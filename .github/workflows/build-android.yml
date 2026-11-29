@@ -13,13 +13,11 @@ jobs:
           sudo sh -c 'echo "deb [signed-by=/usr/share/keyrings/Unity_Technologies_ApS.gpg] https://hub.unity3d.com/linux/repos/deb stable main" > /etc/apt/sources.list.d/unityhub.list'
           sudo apt-get update
           sudo apt-get install -y unityhub xvfb
-          echo "--- dpkg files ---"
-          dpkg -L unityhub | grep -v -E "/usr/share/(doc|icons|applications)" | head -40
-          HUB=$(readlink -f /usr/bin/unityhub 2>/dev/null || command -v unityhub || true)
-          echo "HUB=$HUB"
-          sudo mkdir -p /opt/unityhub
-          if [ ! -e /opt/unityhub/unityhub ] && [ -n "$HUB" ]; then sudo ln -s "$HUB" /opt/unityhub/unityhub; fi
-          ls -la /opt/unityhub | head -20
+          # Unity Hub 4.x installs to /usr/lib/unityhub; the setup action expects /opt/unityhub
+          sudo rm -rf /opt/unityhub
+          sudo ln -s /usr/lib/unityhub /opt/unityhub
+          ls -la /opt/unityhub/ | head -15
+          ls -la /usr/lib/unityhub/resources | head -10 || true
       - uses: RageAgainstThePixel/unity-setup@v1
         with:
           unity-version: 2022.3.62f1
