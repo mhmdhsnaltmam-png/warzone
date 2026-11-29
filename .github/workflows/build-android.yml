@@ -1,36 +1,27 @@
 name: Build Android APK
+
 on:
-  workflow_dispatch: {}
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
 jobs:
   build:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 120
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Unity Hub 3.x
-        run: |
-          wget -qO - https://hub.unity3d.com/linux/keys/public | gpg --dearmor | sudo tee /usr/share/keyrings/Unity_Technologies_ApS.gpg > /dev/null
-          sudo sh -c 'echo "deb [signed-by=/usr/share/keyrings/Unity_Technologies_ApS.gpg] https://hub.unity3d.com/linux/repos/deb stable main" > /etc/apt/sources.list.d/unityhub.list'
-          sudo apt-get update
-          echo "--- available unityhub versions ---"
-          apt-cache madison unityhub | head -20
-          printf 'Package: unityhub\nPin: version 3.*\nPin-Priority: 1001\n' | sudo tee /etc/apt/preferences.d/unityhub
-          sudo apt-get install -y unityhub xvfb
-          dpkg -s unityhub | grep Version
-          ls -la /opt/unityhub | head -15
-      - uses: RageAgainstThePixel/unity-setup@v1
+
+      - uses: actions/setup-java@v4
         with:
-          unity-version: 2022.3.62f1
-          build-targets: Android
-      - uses: RageAgainstThePixel/activate-unity-license@v2
-        with:
-          license: personal
-          username: ${{ secrets.UNITY_EMAIL }}
-          password: ${{ secrets.UNITY_PASSWORD }}
-      - name: Build
-        run: |
-          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.BuildScript.BuildAndroid -customBuildPath "$PWD/build/Android" -logFile -
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build debug APK
+        run: gradle assembleDebug --stacktrace
+
       - uses: actions/upload-artifact@v4
         with:
-          name: WarZone-APK
-          path: build/Android/*.apk
+          name: app-debug
+          path: "**/build/outputs/apk/debug/*.apk"
