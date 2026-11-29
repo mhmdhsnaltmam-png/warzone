@@ -1,34 +1,24 @@
 name: Build Android APK
-
 on:
   workflow_dispatch: {}
-  push:
-    branches: [ main, master ]
-
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/cache@v4
+      - uses: RageAgainstThePixel/unity-setup@v1
         with:
-          path: Library
-          key: Library-Android-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/ProjectVersion.txt') }}
-          restore-keys: Library-Android-
-
-      - uses: game-ci/unity-builder@v4
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          unity-version: 2022.3.62f1
+          build-targets: Android
+      - uses: RageAgainstThePixel/activate-unity-license@v2
         with:
-          targetPlatform: Android
-          unityVersion: 2022.3.62f1
-          buildMethod: WarZone.EditorTools.BuildScript.BuildAndroid
-          allowDirtyBuild: true
-
+          license: personal
+          username: ${{ secrets.UNITY_EMAIL }}
+          password: ${{ secrets.UNITY_PASSWORD }}
+      - name: Build
+        run: |
+          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.BuildScript.BuildAndroid -customBuildPath "$PWD/build/Android" -logFile -
       - uses: actions/upload-artifact@v4
         with:
           name: WarZone-APK
