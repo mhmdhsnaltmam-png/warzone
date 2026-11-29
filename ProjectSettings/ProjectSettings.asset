@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!129 &1
+PlayerSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 26
+  productGUID: 4f73a3e3143a4ea68a5f0bc8d4a10001
+  companyName: WAR ZONE Studio
+  productName: WAR ZONE - LAST SURVIVOR
+  defaultScreenOrientation: 3
+  defaultIsNativeResolution: 1
+  runInBackground: 0
+  displayResolutionDialog: 0
+  usePlayerLog: 1
+  resizableWindow: 0
+  colorSpace: 0
+  applicationIdentifier:
+    Android: com.warzone.lastsurvivor
+  bundleVersion: 1.0
+  AndroidBundleVersionCode: 1
+  AndroidMinSdkVersion: 24
+  AndroidTargetSdkVersion: 0
+  AndroidTargetArchitectures: 2
+  AndroidInstallLocation: 0
+  AndroidEnableSustainedPerformanceMode: 1
+  AndroidFilterTouchesWhenObscured: 0
+  AndroidBlitType: 0
+  AndroidStartInFullscreen: 1
+  AndroidUseSwappy: 0
+  scriptingBackend:
+    Android: 1
+  activeInputHandler: 0
+  apiCompatibilityLevelPerPlatform:
+    Android: 6
+  gcIncremental: 1
+  use32BitDisplayBuffer: 0
+  stripEngineCode: 1
+  managedStrippingLevel:
+    Android: 1
+  scriptingRuntimeVersion: 1
+  scriptingDefineSymbols:
+    Android: 
+  AndroidTargetDevice: 0
+  AndroidMinifyRelease: 0
+  AndroidMinifyDebug: 0
+  AndroidEnableArmv9SecurityFeatures: 0

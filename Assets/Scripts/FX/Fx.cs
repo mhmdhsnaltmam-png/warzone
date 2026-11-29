@@ -1,0 +1,281 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace WarZone
+{
+    /// أدوات إنشاء المجسمات والخامات من الكود (تعمل مع URP والـ Built-in)
+    public static class Gfx
+    {
+        static readonly Dictionary<(Color, float, float), Material> cache = new Dictionary<(Color, float, float), Material>();
+        static readonly Dictionary<(Color, int), Material> texturedCache = new Dictionary<(Color, int), Material>();
+
+        public static Material NewMat(Color c, float smooth = .3f, float metal = 0f)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = Shader.Find("Standard");
+            if (shader == null) shader = Shader.Find("Unlit/Color");
+            if (shader == null) shader = Shader.Find("Sprites/Default");
+            if (shader == null)
+            {
+                Debug.LogError("WAR ZONE: no compatible material shader was found.");
+                return null;
+            }
+            var m = new Material(shader) { color = c };
+            m.enableInstancing = true;
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smooth);
+            if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", smooth);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metal);
+            return m;
+        }
+
+        public static Material TexturedMat(Color c, Texture texture)
+        {
+            var key = (c, texture == null ? 0 : texture.GetInstanceID());
+            if (!texturedCache.TryGetValue(key, out var material) || material == null)
+            {
+                material = NewMat(c, .45f);
+                if (material != null)
+                {
+                    material.mainTexture = texture;
+                    material.mainTextureScale = new Vector2(4f, 4f);
+                    material.enableInstancing = true;
+                }
+                texturedCache[key] = material;
+            }
+            return material;
+        }
+
+        public static Material Mat(Color c, float smooth = .3f, float metal = 0f)
+        {
+            var k = (c, smooth, metal);
+            if (!cache.TryGetValue(k, out var m) || m == null) { m = NewMat(c, smooth, metal); cache[k] = m; }
+            return m;
+        }
+
+        public static GameObject Prim(PrimitiveType t, Transform parent, Vector3 lp, Vector3 scale, Color c,
+            bool collider = false, float smooth = .3f, float metal = 0f)
+        {
+            var g = GameObject.CreatePrimitive(t);
+            if (!collider)
+            {
+                var primitiveCollider = g.GetComponent<Collider>();
+                if (primitiveCollider != null) Object.Destroy(primitiveCollider);
+            }
+            g.transform.SetParent(parent, false);
+            g.transform.localPosition = lp;
+            g.transform.localScale = scale;
+            g.GetComponent<Renderer>().sharedMaterial = Mat(c, smooth, metal);
+            return g;
+        }
+
+        public static void SetLayer(GameObject go, int layer)
+        {
+            go.layer = layer;
+            foreach (Transform t in go.transform) SetLayer(t.gameObject, layer);
+        }
+    }
+
+    /// مؤثرات بصرية: وميض الفوهة، دخان، شرر، انفجارات، خطوط الرصاص
+    public static class Fx
+    {
+        static Material _mat;
+        static Material Mat
+        {
+            get
+            {
+                if (_mat == null)
+                {
+                    // Sprites/Default: alpha-blended, supports vertex colour, works in URP and Built-in,
+                    // and is always included in player builds (URP Particles/Unlit is opaque by default).
+                    Shader shader = Shader.Find("Sprites/Default");
+                    if (shader == null) shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+                    if (shader == null) shader = Shader.Find("UI/Default");
+                    if (shader == null)
+                    {
+                        Debug.LogError("WAR ZONE: no compatible FX shader was found.");
+                        return null;
+                    }
+                    _mat = new Material(shader);
+                    _mat.mainTexture = SoftCircle();
+                }
+                return _mat;
+            }
+        }
+
+        static Texture2D SoftCircle()
+        {
+            const int n = 64;
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x, y), new Vector2(n / 2f, n / 2f)) / (n / 2f);
+                    float a = Mathf.Clamp01(1f - d); a *= a;
+                    t.SetPixel(x, y, new Color(1, 1, 1, a));
+                }
+            t.Apply();
+            return t;
+        }
+
+        public static void Burst(Vector3 pos, Vector3 dir, Color c0, Color c1, int count, float speed, float size,
+            float life, float gravity, float angle, bool grow, bool sphere = false)
+        {
+            if (Application.isMobilePlatform) count = Mathf.Min(count, count > 12 ? 12 : 6);
+            var go = new GameObject("FX");
+            go.transform.position = pos;
+            go.transform.rotation = Quaternion.LookRotation(dir.sqrMagnitude < .001f ? Vector3.up : dir);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var m = ps.main;
+            m.duration = .5f; m.loop = false; m.playOnAwake = false;
+            m.startLifetime = life;
+            m.startSpeed = new ParticleSystem.MinMaxCurve(speed * .5f, speed);
+            m.startSize = new ParticleSystem.MinMaxCurve(size * .5f, size);
+            m.startColor = new ParticleSystem.MinMaxGradient(c0, c1);
+            m.gravityModifier = gravity;
+            m.simulationSpace = ParticleSystemSimulationSpace.World;
+            var e = ps.emission; e.rateOverTime = 0;
+            e.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)count) });
+            var s = ps.shape;
+            s.shapeType = sphere ? ParticleSystemShapeType.Sphere : ParticleSystemShapeType.Cone;
+            s.angle = angle; s.radius = sphere ? .3f : .02f;
+            var col = ps.colorOverLifetime; col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+                      new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(0, 1) });
+            col.color = g;
+            var sz = ps.sizeOverLifetime; sz.enabled = true;
+            sz.size = new ParticleSystem.MinMaxCurve(1f, grow ? AnimationCurve.Linear(0, .4f, 1, 1.6f) : AnimationCurve.Linear(0, 1, 1, .2f));
+            go.GetComponent<ParticleSystemRenderer>().material = Mat;
+            ps.Play();
+            Object.Destroy(go, life + 1f);
+        }
+
+        public static void Muzzle(Transform muzzle)
+        {
+            Burst(muzzle.position, muzzle.forward, new Color(1f, .9f, .5f), new Color(1f, .5f, .1f), 6, 6f, .14f, .07f, 0, 18, false);
+            Burst(muzzle.position, muzzle.forward, new Color(.75f, .75f, .75f, .5f), new Color(.5f, .5f, .5f, .3f), 2, 1.2f, .25f, .7f, -.05f, 20, true);
+            var go = new GameObject("MuzzleLight");
+            go.transform.position = muzzle.position;
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Point; l.color = new Color(1f, .7f, .3f); l.range = 6; l.intensity = 2.5f; l.shadows = LightShadows.None;
+            Object.Destroy(go, .05f);
+        }
+
+        public static void Impact(Vector3 pos, Vector3 normal, bool flesh)
+        {
+            if (flesh)
+                Burst(pos, normal, new Color(.7f, .05f, .05f), new Color(.4f, 0, 0), 8, 3f, .08f, .4f, 1.5f, 40, false);
+            else
+            {
+                Burst(pos, normal, new Color(1f, .85f, .4f), new Color(1f, .6f, .2f), 6, 5f, .05f, .3f, 2f, 35, false);
+                Burst(pos, normal, new Color(.6f, .58f, .52f, .6f), new Color(.45f, .43f, .4f, .4f), 3, 1.2f, .3f, .6f, -.05f, 30, true);
+            }
+        }
+
+        public static void Explosion(Vector3 pos, float radius)
+        {
+            Burst(pos, Vector3.up, new Color(1f, .8f, .3f), new Color(1f, .35f, .05f), 40, radius * 1.5f, 1.4f, .6f, 0, 180, true, true);
+            Burst(pos, Vector3.up, new Color(.25f, .25f, .25f, .8f), new Color(.1f, .1f, .1f, .6f), 25, radius * .6f, 2.8f, 3f, -.06f, 180, true, true);
+            Burst(pos, Vector3.up, new Color(1f, .8f, .4f), new Color(1f, .4f, .1f), 30, radius * 2.2f, .12f, 1.2f, 1.2f, 180, false, true);
+            var go = new GameObject("ExplosionLight");
+            go.transform.position = pos + Vector3.up;
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Point; l.color = new Color(1f, .6f, .25f); l.range = radius * 3f; l.intensity = 8f; l.shadows = LightShadows.None;
+            Object.Destroy(go, .25f);
+        }
+
+        public static void Tracer(Vector3 a, Vector3 b)
+        {
+            var go = new GameObject("Tracer");
+            var lr = go.AddComponent<LineRenderer>();
+            lr.positionCount = 2; lr.SetPosition(0, a); lr.SetPosition(1, b);
+            lr.startWidth = .025f; lr.endWidth = .01f;
+            lr.material = Mat;
+            lr.startColor = new Color(1, .9f, .5f, .9f); lr.endColor = new Color(1, .9f, .5f, 0f);
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            Object.Destroy(go, .04f);
+        }
+    }
+
+    /// أصوات مولّدة برمجياً (لا تحتاج ملفات صوت) — استبدلها لاحقاً بتسجيلات حقيقية
+    public static class Sfx
+    {
+        const int SR = 44100;
+        static readonly Dictionary<string, AudioClip> cache = new Dictionary<string, AudioClip>();
+
+        public static AudioClip Get(string id)
+        {
+            if (!cache.TryGetValue(id, out var c) || c == null) { c = Make(id); cache[id] = c; }
+            return c;
+        }
+
+        static AudioClip Make(string id)
+        {
+            switch (id)
+            {
+                case "shot_rifle": return Gun(id, .45f, 14f, 85f, .8f, .35f);
+                case "shot_smg": return Gun(id, .3f, 20f, 110f, .6f, .45f);
+                case "shot_pistol": return Gun(id, .3f, 22f, 130f, .5f, .5f);
+                case "shot_shotgun": return Gun(id, .7f, 9f, 60f, 1f, .25f);
+                case "shot_sniper": return Gun(id, 1.1f, 6f, 50f, 1f, .2f);
+                case "explosion": return Gun(id, 2.2f, 2.2f, 40f, 1f, .06f);
+                case "mag_out": return Click(id, 900f, .05f);
+                case "mag_in": return Click(id, 600f, .07f);
+                case "bolt": return Click(id, 1400f, .06f);
+                case "empty": return Click(id, 2200f, .03f);
+                case "hit": return Click(id, 3000f, .04f);
+                default: return Click(id, 1000f, .05f);
+            }
+        }
+
+        static AudioClip Gun(string name, float dur, float decay, float thumpF, float thumpA, float lp)
+        {
+            int n = (int)(SR * dur);
+            var d = new float[n];
+            var rnd = new System.Random(name.Length * 7919);
+            float y = 0;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)SR;
+                float noise = (float)(rnd.NextDouble() * 2 - 1);
+                y += (noise - y) * lp;
+                float env = Mathf.Exp(-t * decay);
+                float v = y * 1.6f * env + Mathf.Sin(6.2831f * thumpF * t) * thumpA * Mathf.Exp(-t * decay * 1.4f);
+                d[i] = Mathf.Clamp(v, -1f, 1f);
+            }
+            var c = AudioClip.Create(name, n, 1, SR, false);
+            c.SetData(d, 0);
+            return c;
+        }
+
+        static AudioClip Click(string name, float freq, float dur)
+        {
+            int n = (int)(SR * dur);
+            var d = new float[n];
+            var rnd = new System.Random(name.Length * 31);
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)SR;
+                float env = Mathf.Exp(-t * 90f);
+                d[i] = ((float)(rnd.NextDouble() * 2 - 1) * .4f + Mathf.Sin(6.2831f * freq * t) * .6f) * env;
+            }
+            var c = AudioClip.Create(name, n, 1, SR, false);
+            c.SetData(d, 0);
+            return c;
+        }
+
+        public static void Play(string id, Vector3 pos, float vol = 1f, float pitch = 1f, float spatial = .8f)
+        {
+            var go = new GameObject("SFX");
+            go.transform.position = pos;
+            var a = go.AddComponent<AudioSource>();
+            a.clip = Get(id); a.volume = vol; a.pitch = pitch; a.spatialBlend = spatial;
+            a.minDistance = 3f; a.maxDistance = 150f;
+            a.Play();
+            Object.Destroy(go, a.clip.length / Mathf.Max(.1f, pitch) + .1f);
+        }
+
+        public static void Play2D(string id, float vol = 1f, float pitch = 1f) => Play(id, Vector3.zero, vol, pitch, 0f);
+    }
+}

@@ -1,0 +1,198 @@
+using UnityEngine;
+
+namespace WarZone
+{
+    /// نقطة البداية: تبني العالم واللاعب والواجهة تلقائياً عند الضغط على Play في أي مشهد.
+    /// لا حاجة لإضافة أي شيء يدوياً. (لاحقاً: نحوّل العالم إلى Prefabs ومشاهد حقيقية)
+    public static class GameBootstrap
+    {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Init()
+        {
+            if (GameObject.Find("WarZoneRoot") != null) return;
+            Time.timeScale = 1f;
+            Application.targetFrameRate = PlayerPrefs.GetInt("fps", 30);
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            Screen.orientation = ScreenOrientation.LandscapeLeft;
+
+            var root = new GameObject("WarZoneRoot").transform;
+            BuildWorld(root);
+            BuildPlayer(root);
+        }
+
+        // ---------------- اللاعب ----------------
+        static void BuildPlayer(Transform root)
+        {
+            var cam = Camera.main;
+            if (cam == null)
+            {
+                var cg = new GameObject("Main Camera") { tag = "MainCamera" };
+                cam = cg.AddComponent<Camera>();
+            }
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(.72f, .8f, .88f);
+            if (cam.GetComponent<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
+
+            var pgo = new GameObject("Player");
+            pgo.transform.SetParent(root);
+            pgo.transform.position = new Vector3(0, .05f, -10f);
+            var pc = pgo.AddComponent<PlayerController>();
+            var hp = pgo.AddComponent<Health>(); hp.Init(100f, 50f);
+
+            var sgo = new GameObject("Soldier"); sgo.transform.SetParent(pgo.transform, false);
+            var sm = sgo.AddComponent<SoldierModel>(); sm.Build(pc);
+            Gfx.SetLayer(pgo, 2);   // Ignore Raycast: لا تصيب الرصاصات اللاعب نفسه
+
+            var rig = cam.gameObject.GetComponent<CameraRig>();
+            if (rig == null) rig = cam.gameObject.AddComponent<CameraRig>();
+            rig.Init(pc, sm, cam);
+
+            var ws = pgo.AddComponent<WeaponSystem>(); ws.Init(pc, rig);
+
+            var ugo = new GameObject("GameUI"); ugo.transform.SetParent(root);
+            ugo.AddComponent<GameUI>().Init(pc, rig, ws, hp);
+        }
+
+        // ---------------- العالم ----------------
+        static Texture2D WindowTex(bool brick)
+        {
+            const int n = 32;
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat };
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    bool win = x >= 7 && x < 25 && y >= 8 && y < 26;
+                    float noise = Mathf.PerlinNoise(x * .7f, y * .7f) * .08f;
+                    Color wall = brick && y % 8 == 0 ? new Color(.7f, .7f, .7f) : new Color(.9f, .9f, .9f) - Color.white * noise;
+                    t.SetPixel(x, y, win ? new Color(.1f, .16f, .22f) : wall);
+                }
+            t.Apply();
+            return t;
+        }
+
+        static void BuildWorld(Transform root)
+        {
+            var rnd = new System.Random(7);
+
+            Light sun = null;
+            foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+                if (l.type == LightType.Directional) { sun = l; break; }
+            if (sun == null)
+            {
+                var g = new GameObject("Sun"); g.transform.SetParent(root);
+                sun = g.AddComponent<Light>(); sun.type = LightType.Directional;
+            }
+            sun.transform.rotation = Quaternion.Euler(48, -35, 0);
+            sun.intensity = 1.25f; sun.color = new Color(1, .96f, .88f);
+            sun.shadows = LightShadows.Soft; sun.shadowStrength = .9f;
+
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(.55f, .65f, .8f);
+            RenderSettings.ambientEquatorColor = new Color(.45f, .47f, .5f);
+            RenderSettings.ambientGroundColor = new Color(.25f, .25f, .25f);
+            RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Exponential;
+            RenderSettings.fogDensity = .0035f; RenderSettings.fogColor = new Color(.72f, .8f, .88f);
+
+            var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            ground.name = "Ground"; ground.transform.SetParent(root);
+            ground.transform.localScale = new Vector3(45, 1, 45);
+            ground.GetComponent<Renderer>().sharedMaterial = Gfx.Mat(new Color(.28f, .3f, .27f), .05f);
+
+            // حدود الخريطة
+            for (int i = 0; i < 4; i++)
+            {
+                bool x = i < 2; float s = (i % 2 == 0 ? 1 : -1) * 227f;
+                Gfx.Prim(PrimitiveType.Cube, root, x ? new Vector3(s, 4, 0) : new Vector3(0, 4, s),
+                    x ? new Vector3(4, 8, 460) : new Vector3(460, 8, 4), new Color(.3f, .3f, .32f), true);
+            }
+
+            // طرق
+            var road = new Color(.1f, .1f, .11f);
+            for (int i = -4; i <= 3; i++)
+            {
+                Gfx.Prim(PrimitiveType.Cube, root, new Vector3(i * 60 + 30, .02f, 0), new Vector3(12, .04f, 450), road, false, .15f);
+                Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .02f, i * 60 + 30), new Vector3(450, .04f, 12), road, false, .15f);
+            }
+
+            // مبانٍ بنسيج نوافذ
+            var texA = WindowTex(false); var texB = WindowTex(true);
+            Color[] tints = { new Color(.75f, .75f, .78f), new Color(.8f, .7f, .6f), new Color(.6f, .65f, .72f), new Color(.7f, .55f, .5f) };
+            for (int gx = -3; gx <= 3; gx++)
+                for (int gz = -3; gz <= 3; gz++)
+                {
+                    if (gx == 0 && gz == 0) continue;
+                    float w = 22 + (float)rnd.NextDouble() * 12, d = 22 + (float)rnd.NextDouble() * 12;
+                    float h = 10 + (float)rnd.NextDouble() * (rnd.Next(4) == 0 ? 50 : 22);
+                    var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    b.name = "Building"; b.transform.SetParent(root);
+                    b.transform.position = new Vector3(gx * 60, h / 2, gz * 60);
+                    b.transform.localScale = new Vector3(w, h, d);
+                    var tint = tints[rnd.Next(tints.Length)];
+                    var texture = rnd.Next(2) == 0 ? texA : texB;
+                    b.GetComponent<Renderer>().sharedMaterial = Gfx.TexturedMat(tint, texture);
+                }
+
+            // أشجار حول الساحة
+            for (int i = 0; i < 14; i++)
+            {
+                float z = -24 + i * 3.5f;
+                foreach (float x in new[] { -27f, 27f })
+                {
+                    Gfx.Prim(PrimitiveType.Cylinder, root, new Vector3(x, 1.5f, z), new Vector3(.3f, 1.5f, .3f), new Color(.3f, .2f, .1f), true);
+                    Gfx.Prim(PrimitiveType.Sphere, root, new Vector3(x, 4.2f, z), Vector3.one * 3.2f, new Color(.15f, .35f, .15f));
+                }
+            }
+
+            // سيارات على الطرق (ديكور — القيادة في المرحلة 3)
+            Color[] carC = { new Color(.7f, .1f, .1f), new Color(.1f, .2f, .6f), new Color(.8f, .8f, .8f), new Color(.1f, .1f, .1f) };
+            float[] cz = { -50f, -95f, 70f, 115f };
+            for (int i = 0; i < cz.Length; i++)
+            {
+                var car = new GameObject("Car").transform; car.SetParent(root); car.position = new Vector3(30 + (i % 2 == 0 ? -2.5f : 2.5f), 0, cz[i]);
+                Gfx.Prim(PrimitiveType.Cube, car, new Vector3(0, .6f, 0), new Vector3(1.9f, .7f, 4.4f), carC[i], true, .7f, .4f);
+                Gfx.Prim(PrimitiveType.Cube, car, new Vector3(0, 1.2f, -.2f), new Vector3(1.6f, .6f, 2.2f), new Color(.1f, .15f, .2f), false, .9f);
+                foreach (var p in new[] { new Vector2(-.95f, 1.4f), new Vector2(.95f, 1.4f), new Vector2(-.95f, -1.4f), new Vector2(.95f, -1.4f) })
+                {
+                    var wh = Gfx.Prim(PrimitiveType.Cylinder, car, new Vector3(p.x, .35f, p.y), new Vector3(.7f, .15f, .7f), Color.black);
+                    wh.transform.localRotation = Quaternion.Euler(0, 0, 90);
+                }
+            }
+
+            // غطاء: صناديق وجدران
+            var crate = new Color(.45f, .32f, .18f); var conc = new Color(.55f, .55f, .52f);
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(-10, .5f, 14), Vector3.one, crate, true);
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(-10, 1.5f, 14), Vector3.one, crate, true);
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(12, .5f, 16), Vector3.one, crate, true);
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .6f, 8), new Vector3(6, 1.2f, .5f), conc, true);
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(-8, .6f, -2), new Vector3(.5f, 1.2f, 6), conc, true);
+            for (int k = 0; k < 6; k++)   // درج + منصة للقفز والاختباء
+                Gfx.Prim(PrimitiveType.Cube, root, new Vector3(-18, .2f * (k + 1), -10 + k * .8f), new Vector3(3, .4f * (k + 1), .8f), conc, true);
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(-18, 1.2f, -2.4f), new Vector3(3, 2.4f, 5), conc, true);
+
+            // أهداف تدريب
+            foreach (var p in new[] { new Vector3(-8, 0, 18), new Vector3(0, 0, 24), new Vector3(8, 0, 30), new Vector3(-14, 0, 32),
+                                      new Vector3(30, 0, 60), new Vector3(30, 0, 100), new Vector3(30, 0, 140) })
+                Dummy(root, p);
+
+            // براميل متفجرة
+            foreach (var p in new[] { new Vector3(4, 0, 20), new Vector3(5, 0, 20.9f), new Vector3(-12, 0, 26), new Vector3(14, 0, 6) })
+            {
+                var bar = Gfx.Prim(PrimitiveType.Cylinder, root, p + Vector3.up * .5f, new Vector3(.6f, .5f, .6f), new Color(.75f, .1f, .08f), true, .5f, .3f);
+                bar.name = "Barrel";
+                bar.AddComponent<Health>().Init(30f, 0f);
+                bar.AddComponent<ExplosiveBarrel>();
+            }
+        }
+
+        static void Dummy(Transform root, Vector3 pos)
+        {
+            var g = new GameObject("Dummy"); g.transform.SetParent(root); g.transform.position = pos;
+            g.AddComponent<Health>().Init(100f, 0f);
+            Gfx.Prim(PrimitiveType.Cube, g.transform, new Vector3(0, 1.05f, 0), new Vector3(.5f, .8f, .25f), new Color(.9f, .45f, .1f), true);
+            Gfx.Prim(PrimitiveType.Cube, g.transform, new Vector3(0, .35f, 0), new Vector3(.4f, .7f, .2f), new Color(.25f, .25f, .3f), true);
+            var head = Gfx.Prim(PrimitiveType.Sphere, g.transform, new Vector3(0, 1.62f, 0), Vector3.one * .28f, new Color(.95f, .8f, .6f), true);
+            head.name = "Head";
+            g.AddComponent<Target>();
+        }
+    }
+}

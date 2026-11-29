@@ -1,0 +1,204 @@
+using System;
+using System.Collections;
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+namespace WarZone
+{
+    /// نظام الأسلحة: إطلاق (Hitscan)، انتشار، ارتداد، إعادة تلقيم، تبديل، تصويب
+    public class WeaponSystem : MonoBehaviour
+    {
+        public class Slot { public WeaponStats s; public int mag, reserve; public GameObject model; public Transform muzzle; }
+
+        public Slot[] slots;
+        public int index = -1;
+        public Slot Current => index >= 0 ? slots[index] : null;
+        public bool Reloading { get; private set; }
+        public bool Aiming { get; private set; }
+        public event Action Changed;
+        public event Action<bool> HitMarker;   // true = قتل
+
+        const int IgnoreMask = ~(1 << 2);
+        PlayerController player; CameraRig rig; Transform holder, modelRoot;
+        bool fireHeld; float pendingUntil, nextFire, bloom, kick, reloadT, switchAnim;
+        Vector3 fpsOffset = new Vector3(.22f, -.22f, .45f);
+
+        public void Init(PlayerController p, CameraRig r)
+        {
+            player = p; rig = r;
+            holder = new GameObject("WeaponHolder").transform;
+            modelRoot = new GameObject("Model").transform; modelRoot.SetParent(holder, false);
+            var all = WeaponStats.CreateAll();
+            slots = new Slot[all.Length];
+            for (int i = 0; i < all.Length; i++)
+            {
+                var sl = new Slot { s = all[i], mag = all[i].mag, reserve = all[i].reserve };
+                sl.model = BuildModel(all[i], out sl.muzzle);
+                sl.model.transform.SetParent(modelRoot, false);
+                sl.model.SetActive(false);
+                slots[i] = sl;
+            }
+            Select(0);
+        }
+
+        public void ResetAmmo()
+        {
+            foreach (var s in slots) { s.mag = s.s.mag; s.reserve = s.s.reserve; }
+            Reloading = false; StopAllCoroutines(); Changed?.Invoke();
+        }
+
+        // ---------- أوامر الإدخال ----------
+        public void PressFire(bool down) { fireHeld = down; if (down) pendingUntil = Time.time + .25f; }
+        public void SetAim(bool a)
+        {
+            Aiming = a; rig.SetAim(a, Current.s.adsFov); player.speedMultiplier = a ? .6f : 1f;
+        }
+        public void ToggleAim() => SetAim(!Aiming);
+        public void Next() => Select((index + 1) % slots.Length);
+
+        public void Select(int i)
+        {
+            if (i < 0 || i >= slots.Length || i == index) return;
+            StopAllCoroutines(); Reloading = false; reloadT = 0;
+            if (index >= 0) slots[index].model.SetActive(false);
+            index = i; slots[i].model.SetActive(true); switchAnim = 1f; pendingUntil = 0;
+            rig.SetAim(Aiming, Current.s.adsFov);
+            Sfx.Play2D("bolt", .5f);
+            Changed?.Invoke();
+        }
+
+        public void Reload()
+        {
+            var c = Current;
+            if (c == null || Reloading || c.mag >= c.s.mag || c.reserve <= 0) return;
+            StartCoroutine(ReloadRoutine(c));
+        }
+
+        IEnumerator ReloadRoutine(Slot c)
+        {
+            Reloading = true; reloadT = 0; Changed?.Invoke();
+            Sfx.Play2D("mag_out", .6f);
+            bool inPlayed = false;
+            for (float t = 0; t < c.s.reloadTime; t += Time.deltaTime)
+            {
+                reloadT = t / c.s.reloadTime;
+                if (!inPlayed && reloadT > .6f) { Sfx.Play2D("mag_in", .7f); inPlayed = true; }
+                yield return null;
+            }
+            int take = Mathf.Min(c.s.mag - c.mag, c.reserve);
+            c.mag += take; c.reserve -= take;
+            Reloading = false; reloadT = 0; Changed?.Invoke();
+        }
+
+        // ---------- الإطلاق ----------
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            bloom = Mathf.MoveTowards(bloom, 0, dt * 5f);
+            kick = Mathf.MoveTowards(kick, 0, dt * 7f);
+            switchAnim = Mathf.MoveTowards(switchAnim, 0, dt * 3.5f);
+            var c = Current;
+            if (c == null || Reloading) return;
+            bool want = c.s.auto ? fireHeld : Time.time < pendingUntil;
+            if (want && Time.time >= nextFire && Fire(c) && !c.s.auto) pendingUntil = 0;
+        }
+
+        public float ComputeSpread()
+        {
+            var c = Current; if (c == null) return 0f;
+            float b = Aiming ? c.s.spreadAds : c.s.spreadHip, m = 1f;
+            if (!player.Grounded) m = 2.5f; else if (player.IsMoving) m = player.sprinting ? 1.8f : 1.4f;
+            if (player.stance == Stance.Crouch) m *= .8f; else if (player.stance == Stance.Prone) m *= .6f;
+            return b * m + bloom;
+        }
+
+        bool Fire(Slot c)
+        {
+            if (c.mag <= 0)
+            {
+                nextFire = Time.time + .3f; Sfx.Play2D("empty", .7f);
+                if (c.reserve > 0) Reload();
+                return false;
+            }
+            c.mag--; nextFire = Time.time + 1f / c.s.fireRate; player.sprinting = false;
+            var s = c.s; var ct = rig.cam.transform;
+            float spread = ComputeSpread(); bool anyHit = false, kill = false;
+            Vector3 mp = c.muzzle.position;
+            int tracerLimit = Application.isMobilePlatform ? 1 : 3;
+
+            for (int p = 0; p < s.pellets; p++)
+            {
+                Vector3 dir = Quaternion.AngleAxis(Random.value * 360f, ct.forward) *
+                              (Quaternion.AngleAxis(Random.Range(0f, spread), ct.up) * ct.forward);
+                Vector3 end;
+                if (Physics.Raycast(ct.position, dir, out var hit, s.range, IgnoreMask, QueryTriggerInteraction.Ignore))
+                {
+                    end = hit.point;
+                    float dmg = s.damage * Mathf.Lerp(1f, .5f, hit.distance / s.range);
+                    var h = hit.collider.GetComponentInParent<Health>();
+                    if (h != null && !h.IsDead)
+                    {
+                        if (hit.collider.name == "Head") dmg *= 2f;
+                        h.Damage(dmg, gameObject);
+                        anyHit = true; kill |= h.IsDead;
+                        Fx.Impact(hit.point, hit.normal, true);
+                    }
+                    else Fx.Impact(hit.point, hit.normal, false);
+                }
+                else end = ct.position + dir * s.range;
+                if (p < tracerLimit) Fx.Tracer(mp, end);
+            }
+
+            Fx.Muzzle(c.muzzle);
+            Sfx.Play(s.sound, mp, 1f, Random.Range(.96f, 1.04f));
+            float am = Aiming ? .7f : 1f;
+            rig.AddRecoil(s.recoilUp * am * Random.Range(.85f, 1.15f), Random.Range(-s.recoilSide, s.recoilSide) * am);
+            bloom = Mathf.Min(bloom + s.spreadHip * .12f, s.spreadHip * .8f);
+            kick = 1f;
+            CameraRig.Shake(Mathf.Clamp(s.recoilUp * .12f, .03f, .5f));
+            if (anyHit) { HitMarker?.Invoke(kill); Sfx.Play2D("hit", .5f); }
+            Changed?.Invoke();
+            if (c.mag == 0 && c.reserve > 0) Reload();
+            return true;
+        }
+
+        // ---------- عرض السلاح ----------
+        void LateUpdate()
+        {
+            if (Current == null) return;
+            float dt = Time.deltaTime; var ct = rig.cam.transform;
+            if (rig.firstPerson)
+            {
+                Vector3 t = Aiming ? new Vector3(0, -.065f, .4f) : new Vector3(.22f, -.22f, .45f);
+                fpsOffset = Vector3.Lerp(fpsOffset, t, 1f - Mathf.Exp(-14f * dt));
+                holder.SetPositionAndRotation(ct.TransformPoint(fpsOffset), ct.rotation);
+            }
+            else
+            {
+                Quaternion r = Quaternion.Euler(rig.pitch, rig.yaw, 0);
+                holder.SetPositionAndRotation(player.transform.position + Vector3.up * (player.EyeHeight - .3f) + r * new Vector3(.3f, 0, .4f), r);
+            }
+            float rl = Reloading ? Mathf.Sin(reloadT * Mathf.PI) : 0f;
+            modelRoot.localPosition = new Vector3(0, -rl * .12f - switchAnim * .25f, -kick * .05f);
+            modelRoot.localRotation = Quaternion.Euler(rl * 40f + switchAnim * 50f - kick * 3f, 0, 0);
+        }
+
+        GameObject BuildModel(WeaponStats s, out Transform muzzle)
+        {
+            var root = new GameObject(s.nameEn).transform;
+            var metal = new Color(.1f, .1f, .11f);
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, 0, s.bodyLen / 2), new Vector3(.05f, .085f, s.bodyLen), s.color, false, .5f, .6f);
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .012f, s.bodyLen + s.barrelLen / 2), new Vector3(.022f, .022f, s.barrelLen), metal, false, .6f, .8f);
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, -.085f, .06f), new Vector3(.035f, .1f, .04f), metal);
+            if (s.magH > 0) Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, -.06f - s.magH / 2f, s.bodyLen * .55f), new Vector3(.032f, s.magH, .055f), metal);
+            if (s.stockLen > 0) Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, -.01f, -s.stockLen / 2f), new Vector3(.04f, .09f, s.stockLen), s.color);
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .052f, s.bodyLen * .15f), new Vector3(.012f, .02f, .012f), metal);
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .052f, s.bodyLen + s.barrelLen - .03f), new Vector3(.008f, .022f, .008f), metal);
+            if (s.scope) Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .08f, s.bodyLen * .5f), new Vector3(.045f, .045f, .24f), metal, false, .7f, .8f);
+            var m = new GameObject("Muzzle").transform; m.SetParent(root, false);
+            m.localPosition = new Vector3(0, .012f, s.bodyLen + s.barrelLen + .02f);
+            muzzle = m;
+            return root.gameObject;
+        }
+    }
+}
