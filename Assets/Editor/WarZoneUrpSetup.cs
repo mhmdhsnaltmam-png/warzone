@@ -60,8 +60,28 @@ public static class WarZoneUrpSetup
         "UI/Default",
     };
 
+    // Reliable way to force shaders into the player: materials stored under Resources/ are always
+    // packed with their shaders, no matter how GraphicsSettings.asset is (or isn't) stored.
+    static void EnsureShaderReferenceMaterials()
+    {
+        const string dir = "Assets/Resources/WarZone_ShaderRefs";
+        if (!AssetDatabase.IsValidFolder("Assets/Resources")) AssetDatabase.CreateFolder("Assets", "Resources");
+        if (!AssetDatabase.IsValidFolder(dir)) AssetDatabase.CreateFolder("Assets/Resources", "WarZone_ShaderRefs");
+        foreach (var name in RuntimeShaders)
+        {
+            var shader = Shader.Find(name);
+            if (shader == null) { Debug.LogWarning("WAR ZONE: shader not found: " + name); continue; }
+            string path = dir + "/" + name.Replace("/", "_").Replace(" ", "") + ".mat";
+            if (AssetDatabase.LoadAssetAtPath<Material>(path) != null) continue;
+            AssetDatabase.CreateAsset(new Material(shader), path);
+        }
+        AssetDatabase.SaveAssets();
+        Debug.Log("WAR ZONE: shader reference materials ready.");
+    }
+
     public static void EnsureAlwaysIncludedShaders()
     {
+        EnsureShaderReferenceMaterials();
         var settings = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>("ProjectSettings/GraphicsSettings.asset");
         if (settings == null) return;
         var so = new SerializedObject(settings);

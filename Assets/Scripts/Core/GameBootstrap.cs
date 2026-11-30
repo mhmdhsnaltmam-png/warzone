@@ -16,6 +16,7 @@ namespace WarZone
             Screen.orientation = ScreenOrientation.LandscapeLeft;
 
             var root = new GameObject("WarZoneRoot").transform;
+            new GameObject("ErrorOverlay").AddComponent<ErrorOverlay>().transform.SetParent(root);
             BuildWorld(root);
             BuildPlayer(root);
         }
@@ -193,6 +194,26 @@ namespace WarZone
             var head = Gfx.Prim(PrimitiveType.Sphere, g.transform, new Vector3(0, 1.62f, 0), Vector3.one * .28f, new Color(.95f, .8f, .6f), true);
             head.name = "Head";
             g.AddComponent<Target>();
+        }
+    }
+
+    /// يعرض آخر خطأ يحدث أثناء اللعب بخط صغير أحمر (للتشخيص على الجهاز).
+    public class ErrorOverlay : MonoBehaviour
+    {
+        string msg = "";
+        void OnEnable() { Application.logMessageReceived += OnLog; }
+        void OnDisable() { Application.logMessageReceived -= OnLog; }
+        void OnLog(string c, string st, LogType t)
+        {
+            if (t == LogType.Error || t == LogType.Exception || t == LogType.Assert)
+                msg = c + "\n" + (st.Length > 300 ? st.Substring(0, 300) : st);
+        }
+        void OnGUI()
+        {
+            if (msg.Length == 0) return;
+            var style = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(14, Screen.height / 45), wordWrap = true };
+            style.normal.textColor = Color.red;
+            GUI.Label(new Rect(10, Screen.height * .35f, Screen.width - 20, Screen.height * .6f), msg, style);
         }
     }
 }
