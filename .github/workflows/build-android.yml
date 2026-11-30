@@ -40,8 +40,30 @@ jobs:
           username: ${{ secrets.UNITY_EMAIL }}
           password: ${{ secrets.UNITY_PASSWORD }}
       - name: Build
+        timeout-minutes: 90
         run: |
-          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.BuildScript.BuildAndroid -customBuildPath "$PWD/build/Android" -logFile -
+          mkdir -p build/Android
+          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.BuildScript.BuildAndroid -customBuildPath "$PWD/build/Android" -logFile "$PWD/unity.log" &
+          UPID=$!
+          while kill -0 $UPID 2>/dev/null; do
+            sleep 120
+            echo "=== $(date +%H:%M:%S) alive, log lines: $(wc -l < unity.log) ==="
+            tail -n 3 unity.log | cut -c1-200
+          done
+          wait $UPID
+          CODE=$?
+          echo "Unity exit code: $CODE"
+          exit $CODE
+      - name: Show log tail
+        if: always()
+        run: |
+          grep -nE "error CS|Build Finished|Build succeeded|BuildFailed|Exception|FAILURE|Gradle|il2cpp" unity.log | tail -40 | cut -c1-240 || true
+          tail -n 60 unity.log | cut -c1-240 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unity-log
+          path: unity.log
       - uses: actions/upload-artifact@v4
         with:
           name: WarZone-APK
