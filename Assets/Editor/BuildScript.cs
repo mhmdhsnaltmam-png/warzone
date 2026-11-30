@@ -18,6 +18,8 @@ namespace WarZone.EditorTools
         public static void BuildAndroid()
         {
             WarZoneUrpSetup.ConfigureForBuild();
+        UnityEditor.PlayerSettings.SetUseDefaultGraphicsAPIs(UnityEditor.BuildTarget.Android, false);
+        UnityEditor.PlayerSettings.SetGraphicsAPIs(UnityEditor.BuildTarget.Android, new[] { UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3 });
 
             string dir = Arg("-customBuildPath") ?? "build/Android";
             Directory.CreateDirectory(dir);

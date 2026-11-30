@@ -4,7 +4,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 120
+    timeout-minutes: 170
     steps:
       - name: Free disk space
         run: |
@@ -40,7 +40,7 @@ jobs:
           username: ${{ secrets.UNITY_EMAIL }}
           password: ${{ secrets.UNITY_PASSWORD }}
       - name: Build
-        timeout-minutes: 90
+        timeout-minutes: 150
         run: |
           mkdir -p build/Android
           "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.BuildScript.BuildAndroid -customBuildPath "$PWD/build/Android" -logFile "$PWD/unity.log" &
