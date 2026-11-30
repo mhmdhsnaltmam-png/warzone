@@ -1,35 +1,43 @@
 name: Build Android APK
-
 on:
-  push:
-    branches: [ main ]
-  workflow_dispatch:
-
+  workflow_dispatch: {}
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+      - name: Install a Unity Hub version with the layout the setup action expects
+        run: |
+          wget -qO - https://hub.unity3d.com/linux/keys/public | gpg --dearmor | sudo tee /usr/share/keyrings/Unity_Technologies_ApS.gpg > /dev/null
+          sudo sh -c 'echo "deb [signed-by=/usr/share/keyrings/Unity_Technologies_ApS.gpg] https://hub.unity3d.com/linux/repos/deb stable main" > /etc/apt/sources.list.d/unityhub.list'
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          FOUND=""
+          for V in $(apt-cache madison unityhub | awk '{print $3}'); do
+            echo "=== trying unityhub $V ==="
+            if ! sudo apt-get install -y --allow-downgrades "unityhub=$V" > /tmp/hub-install.log 2>&1; then
+              echo "install failed for $V"; tail -3 /tmp/hub-install.log; continue
+            fi
+            if [ -f /opt/unityhub/resources/app.asar ]; then FOUND="$V"; echo "USING_HUB_VERSION=$V"; break; fi
+            echo "layout not compatible: no /opt/unityhub/resources/app.asar"
+          done
+          if [ -z "$FOUND" ]; then echo "No compatible Unity Hub version found"; exit 1; fi
+          printf "Package: unityhub\nPin: version $FOUND\nPin-Priority: 1001\n" | sudo tee /etc/apt/preferences.d/unityhub
+          ls -la /opt/unityhub | head -15
+      - uses: RageAgainstThePixel/unity-setup@v1
         with:
-          lfs: true
-
-      - uses: actions/cache@v4
+          unity-version: 2022.3.62f1
+          build-targets: Android
+      - uses: RageAgainstThePixel/activate-unity-license@v2
         with:
-          path: Library
-          key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
-          restore-keys: Library-Android-
-
-      - uses: game-ci/unity-builder@v4
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        with:
-          targetPlatform: Android
-          unityVersion: 2022.3.62f1
-          androidExportType: androidPackage
-
+          license: personal
+          username: ${{ secrets.UNITY_EMAIL }}
+          password: ${{ secrets.UNITY_PASSWORD }}
+      - name: Build
+        run: |
+          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.BuildScript.BuildAndroid -customBuildPath "$PWD/build/Android" -logFile -
       - uses: actions/upload-artifact@v4
         with:
-          name: WarZone-Android
-          path: build/Android
+          name: WarZone-APK
+          path: build/Android/*.apk
