@@ -18,7 +18,8 @@ jobs:
           printf 'Package: unityhub\nPin: version 3.19.5\nPin-Priority: 1001\n' | sudo tee /etc/apt/preferences.d/unityhub
           cat <<'EOS' | sudo tee /usr/bin/unity-hub > /dev/null
           #!/bin/bash
-          xvfb-run --auto-servernum /opt/unityhub/unityhub --no-sandbox "$@"
+          xvfb-run --auto-servernum /opt/unityhub/unityhub --no-sandbox "$@" 2>&1 | grep --line-buffered -v -e "ERROR:dbus" -e '^$'
+          exit ${PIPESTATUS[0]}
           EOS
           sudo chmod +x /usr/bin/unity-hub
           unity-hub --headless help | head -5
