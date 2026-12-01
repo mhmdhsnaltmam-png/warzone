@@ -32,7 +32,7 @@ namespace WarZone
             var cp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
             ErrorOverlay.Info = "RP=" + (cp == null ? "NONE" : cp.name) + " shader=" + Gfx.LastShaderName +
                 " renderers=" + Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length +
-                " cam=" + (Camera.main != null ? Camera.main.transform.position.ToString("F0") : "null");
+                "";
         }
 
         // ---------------- اللاعب ----------------
@@ -216,6 +216,7 @@ namespace WarZone
     {
         string msg = "";
         public static string Info = "";
+        string live = ""; float nextInfo;
         void OnEnable() { Application.logMessageReceived += OnLog; }
         void OnDisable() { Application.logMessageReceived -= OnLog; }
         void OnLog(string c, string st, LogType t)
@@ -227,7 +228,18 @@ namespace WarZone
         {
             var small = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(12, Screen.height / 55) };
             small.normal.textColor = Color.green;
-            GUI.Label(new Rect(10, Screen.height - Screen.height / 14f, Screen.width - 20, Screen.height / 14f), Info, small);
+            if (Time.unscaledTime > nextInfo)
+            {
+                nextInfo = Time.unscaledTime + .5f;
+                int vis = 0; foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) if (r.isVisible) vis++;
+                var c = Camera.main;
+                live = " vis=" + vis + " cam=" + (c != null ? c.transform.position.ToString("F0") : "null");
+            }
+            GUI.Label(new Rect(10, Screen.height - Screen.height / 14f, Screen.width - 20, Screen.height / 14f), Info + live, small);
+            var bs = new GUIStyle(GUI.skin.button) { fontSize = Mathf.Max(14, Screen.height / 40) };
+            if (GUI.Button(new Rect(Screen.width * .5f - 120, Screen.height * .12f, 240, Screen.height * .09f),
+                    Gfx.Unlit ? "Mode: UNLIT (tap=LIT)" : "Mode: LIT (tap=UNLIT)", bs))
+                Gfx.ToggleShaders();
             if (msg.Length == 0) return;
             var style = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(14, Screen.height / 45), wordWrap = true };
             style.normal.textColor = Color.red;

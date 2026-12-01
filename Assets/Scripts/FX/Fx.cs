@@ -10,15 +10,48 @@ namespace WarZone
         static readonly Dictionary<(Color, int), Material> texturedCache = new Dictionary<(Color, int), Material>();
 
         public static string LastShaderName = "none";
+        /// true = خامات بسيطة بلا إضاءة (مضمونة الظهور). يمكن التبديل من زر في الشاشة.
+        public static bool Unlit = true;
+        static readonly List<(Material m, Color c)> all = new List<(Material, Color)>();
+
+        static Shader LitShader()
+        {
+            return UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null
+                ? Shader.Find("Universal Render Pipeline/Lit") : null;
+        }
+
+        static Shader PickShader()
+        {
+            Shader shader = null;
+            if (!Unlit) shader = LitShader();
+            if (shader == null) shader = Shader.Find("Unlit/Color");
+            if (shader == null) shader = LitShader();
+            if (shader == null) shader = Shader.Find("Standard");
+            if (shader == null) shader = Shader.Find("Sprites/Default");
+            return shader;
+        }
+
+        /// تبديل كل الخامات الحالية بين Lit وUnlit أثناء اللعب
+        public static void ToggleShaders()
+        {
+            Unlit = !Unlit;
+            var sh = PickShader();
+            if (sh == null) return;
+            LastShaderName = sh.name;
+            for (int i = all.Count - 1; i >= 0; i--)
+            {
+                var (m, c) = all[i];
+                if (m == null) { all.RemoveAt(i); continue; }
+                var tex = m.mainTexture;
+                m.shader = sh;
+                m.color = c;
+                if (tex != null) m.mainTexture = tex;
+            }
+        }
 
         public static Material NewMat(Color c, float smooth = .3f, float metal = 0f)
         {
-            Shader shader = null;
-            if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null)
-                shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null) shader = Shader.Find("Unlit/Color");
-            if (shader == null) shader = Shader.Find("Standard");
-            if (shader == null) shader = Shader.Find("Sprites/Default");
+            Shader shader = PickShader();
             if (shader == null)
             {
                 Debug.LogError("WAR ZONE: no compatible material shader was found.");
@@ -26,6 +59,7 @@ namespace WarZone
             }
             LastShaderName = shader.name;
             var m = new Material(shader) { color = c };
+            all.Add((m, c));
             m.enableInstancing = true;
             if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smooth);
             if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", smooth);
