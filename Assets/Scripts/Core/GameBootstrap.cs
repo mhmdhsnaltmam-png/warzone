@@ -15,10 +15,24 @@ namespace WarZone
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Screen.orientation = ScreenOrientation.LandscapeLeft;
 
+            if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline == null)
+            {
+                var rp = Resources.Load<UnityEngine.Rendering.RenderPipelineAsset>("WarZone_URP/WarZone_UniversalRenderPipeline");
+                if (rp != null)
+                {
+                    UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline = rp;
+                    QualitySettings.renderPipeline = rp;
+                }
+            }
+
             var root = new GameObject("WarZoneRoot").transform;
             new GameObject("ErrorOverlay").AddComponent<ErrorOverlay>().transform.SetParent(root);
             BuildWorld(root);
             BuildPlayer(root);
+            var cp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+            ErrorOverlay.Info = "RP=" + (cp == null ? "NONE" : cp.name) + " shader=" + Gfx.LastShaderName +
+                " renderers=" + Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length +
+                " cam=" + (Camera.main != null ? Camera.main.transform.position.ToString("F0") : "null");
         }
 
         // ---------------- اللاعب ----------------
@@ -201,6 +215,7 @@ namespace WarZone
     public class ErrorOverlay : MonoBehaviour
     {
         string msg = "";
+        public static string Info = "";
         void OnEnable() { Application.logMessageReceived += OnLog; }
         void OnDisable() { Application.logMessageReceived -= OnLog; }
         void OnLog(string c, string st, LogType t)
@@ -210,6 +225,9 @@ namespace WarZone
         }
         void OnGUI()
         {
+            var small = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(12, Screen.height / 55) };
+            small.normal.textColor = Color.green;
+            GUI.Label(new Rect(10, Screen.height - Screen.height / 14f, Screen.width - 20, Screen.height / 14f), Info, small);
             if (msg.Length == 0) return;
             var style = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(14, Screen.height / 45), wordWrap = true };
             style.normal.textColor = Color.red;

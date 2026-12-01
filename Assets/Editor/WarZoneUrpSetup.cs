@@ -12,8 +12,8 @@ using System.Reflection;
 [InitializeOnLoad]
 public static class WarZoneUrpSetup
 {
-    const string SettingsFolder = "Assets/Settings";
-    const string RenderingFolder = SettingsFolder + "/Rendering";
+    const string SettingsFolder = "Assets/Resources";
+    const string RenderingFolder = SettingsFolder + "/WarZone_URP";
     const string RendererPath = RenderingFolder + "/WarZone_UniversalRenderer.asset";
     const string PipelinePath = RenderingFolder + "/WarZone_UniversalRenderPipeline.asset";
 
@@ -58,6 +58,7 @@ public static class WarZoneUrpSetup
         "Universal Render Pipeline/Particles/Unlit",
         "Sprites/Default",
         "UI/Default",
+        "Unlit/Color",
     };
 
     // Reliable way to force shaders into the player: materials stored under Resources/ are always
@@ -158,9 +159,9 @@ public static class WarZoneUrpSetup
     static void EnsureFolders()
     {
         if (!AssetDatabase.IsValidFolder(SettingsFolder))
-            AssetDatabase.CreateFolder("Assets", "Settings");
+            AssetDatabase.CreateFolder("Assets", "Resources");
         if (!AssetDatabase.IsValidFolder(RenderingFolder))
-            AssetDatabase.CreateFolder(SettingsFolder, "Rendering");
+            AssetDatabase.CreateFolder(SettingsFolder, "WarZone_URP");
     }
 
     static UniversalRendererData CreateRendererAsset()

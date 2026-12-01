@@ -9,17 +9,22 @@ namespace WarZone
         static readonly Dictionary<(Color, float, float), Material> cache = new Dictionary<(Color, float, float), Material>();
         static readonly Dictionary<(Color, int), Material> texturedCache = new Dictionary<(Color, int), Material>();
 
+        public static string LastShaderName = "none";
+
         public static Material NewMat(Color c, float smooth = .3f, float metal = 0f)
         {
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null) shader = Shader.Find("Standard");
+            Shader shader = null;
+            if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null)
+                shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null) shader = Shader.Find("Unlit/Color");
+            if (shader == null) shader = Shader.Find("Standard");
             if (shader == null) shader = Shader.Find("Sprites/Default");
             if (shader == null)
             {
                 Debug.LogError("WAR ZONE: no compatible material shader was found.");
                 return null;
             }
+            LastShaderName = shader.name;
             var m = new Material(shader) { color = c };
             m.enableInstancing = true;
             if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smooth);
