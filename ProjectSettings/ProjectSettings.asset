@@ -34,7 +34,7 @@ PlayerSettings:
     Android: 6
   gcIncremental: 1
   use32BitDisplayBuffer: 0
-  stripEngineCode: 1
+  stripEngineCode: 0
   managedStrippingLevel:
     Android: 1
   scriptingRuntimeVersion: 1

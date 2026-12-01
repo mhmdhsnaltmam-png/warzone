@@ -18,6 +18,7 @@ namespace WarZone.EditorTools
         public static void BuildAndroid()
         {
             WarZoneUrpSetup.ConfigureForBuild();
+        UnityEditor.PlayerSettings.stripEngineCode = false;
         UnityEditor.PlayerSettings.SetUseDefaultGraphicsAPIs(UnityEditor.BuildTarget.Android, false);
         UnityEditor.PlayerSettings.SetGraphicsAPIs(UnityEditor.BuildTarget.Android, new[] { UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3 });
 
