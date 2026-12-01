@@ -66,6 +66,9 @@ namespace WarZone
 
             var ugo = new GameObject("GameUI"); ugo.transform.SetParent(root);
             ugo.AddComponent<GameUI>().Init(pc, rig, ws, hp);
+
+            var dgo = new GameObject("EnemyDirector"); dgo.transform.SetParent(root);
+            dgo.AddComponent<EnemyDirector>().Init(root, pc, hp);
         }
 
         // ---------------- العالم ----------------
@@ -226,6 +229,10 @@ namespace WarZone
         }
         void OnGUI()
         {
+            var hud = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(14, Screen.height / 38), fontStyle = FontStyle.Bold };
+            hud.normal.textColor = Color.white;
+            GUI.Label(new Rect(Screen.width * .07f, Screen.height * .12f, 500, Screen.height * .08f),
+                "Enemies: " + EnemyAI.AliveCount + "   Kills: " + EnemyAI.Kills + "   Wave: " + EnemyDirector.Wave, hud);
             var small = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(12, Screen.height / 55) };
             small.normal.textColor = Color.green;
             if (Time.unscaledTime > nextInfo)

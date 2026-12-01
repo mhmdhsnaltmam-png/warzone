@@ -150,6 +150,7 @@ namespace WarZone
             }
 
             Fx.Muzzle(c.muzzle);
+            EnemyAI.NotifyGunshot(mp, s.cls == WeaponClass.Pistol ? 45f : 90f);
             Sfx.Play(s.sound, mp, 1f, Random.Range(.96f, 1.04f));
             float am = Aiming ? .7f : 1f;
             rig.AddRecoil(s.recoilUp * am * Random.Range(.85f, 1.15f), Random.Range(-s.recoilSide, s.recoilSide) * am);
