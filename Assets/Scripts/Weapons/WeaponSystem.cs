@@ -112,6 +112,26 @@ namespace WarZone
             return b * m + bloom;
         }
 
+        /// مساعدة تصويب خفيفة على شاشات اللمس: تسحب الطلقة نحو أقرب عدو مرئي قريب من المؤشر
+        Vector3? FindAssist(Transform ct, float range, float maxAngle)
+        {
+            Vector3? best = null; float bestAng = maxAngle;
+            for (int i = 0; i < EnemyAI.All.Count; i++)
+            {
+                var e = EnemyAI.All[i];
+                if (e == null || e.IsDead) continue;
+                Vector3 chest = e.transform.position + Vector3.up * 1.25f;
+                Vector3 to = chest - ct.position; float d = to.magnitude;
+                if (d > range || d < 1f) continue;
+                float ang = Vector3.Angle(ct.forward, to);
+                if (ang >= bestAng) continue;
+                if (Physics.Linecast(ct.position, chest, out RaycastHit h, IgnoreMask, QueryTriggerInteraction.Ignore)
+                    && h.collider.GetComponentInParent<EnemyAI>() != e) continue;
+                bestAng = ang; best = to / d;
+            }
+            return best;
+        }
+
         bool Fire(Slot c)
         {
             if (c.mag <= 0)
@@ -126,10 +146,14 @@ namespace WarZone
             Vector3 mp = c.muzzle.position;
             int tracerLimit = Application.isMobilePlatform ? 1 : 3;
 
+            Vector3 aim = ct.forward;
+            var assist = FindAssist(ct, s.range, Aiming ? 2.5f : 4.5f);
+            if (assist.HasValue) { aim = Vector3.Slerp(ct.forward, assist.Value, .85f); spread *= .5f; }
+
             for (int p = 0; p < s.pellets; p++)
             {
-                Vector3 dir = Quaternion.AngleAxis(Random.value * 360f, ct.forward) *
-                              (Quaternion.AngleAxis(Random.Range(0f, spread), ct.up) * ct.forward);
+                Vector3 dir = Quaternion.AngleAxis(Random.value * 360f, aim) *
+                              (Quaternion.AngleAxis(Random.Range(0f, spread), Vector3.Cross(aim, Vector3.up).normalized) * aim);
                 Vector3 end;
                 if (Physics.Raycast(ct.position, dir, out var hit, s.range, IgnoreMask, QueryTriggerInteraction.Ignore))
                 {

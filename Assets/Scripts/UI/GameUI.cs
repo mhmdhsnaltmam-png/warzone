@@ -171,13 +171,13 @@ namespace WarZone
             msgTxt = Txt(Rt("Msg", safe, C, C, new Vector2(0, -130), new Vector2(500, 60)), "جارٍ إعادة التلقيم...", 36, accent);
             msgTxt.enabled = false;
 
-            crossRoot = Rt("Cross", safe, C, C, Vector2.zero, Vector2.zero).gameObject;
+            crossRoot = Rt("Cross", cv, C, C, Vector2.zero, Vector2.zero).gameObject;
             for (int i = 0; i < 4; i++)
             {
                 cross[i] = Rt("c" + i, crossRoot.transform, C, C, Vector2.zero, i < 2 ? new Vector2(4, 18) : new Vector2(18, 4));
                 Img(cross[i], new Color(1, 1, 1, .9f));
             }
-            var hm = Rt("Hit", safe, C, C, Vector2.zero, new Vector2(40, 40)); hitMarker = hm.gameObject; hitBars = new Image[2];
+            var hm = Rt("Hit", cv, C, C, Vector2.zero, new Vector2(40, 40)); hitMarker = hm.gameObject; hitBars = new Image[2];
             for (int i = 0; i < 2; i++)
             {
                 var r = Rt("b" + i, hm, C, C, Vector2.zero, new Vector2(34, 4));

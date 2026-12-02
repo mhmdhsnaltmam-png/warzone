@@ -13,6 +13,8 @@ namespace WarZone
         public float jumpHeight = 1.1f, gravity = -22f;
         public float speedMultiplier = 1f;
         public Stance stance = Stance.Stand;
+        public int JumpPresses;
+        public bool GroundedNow;
         public bool sprinting;
 
         public Vector2 MoveInput { get; private set; }
@@ -21,7 +23,7 @@ namespace WarZone
         public float EyeHeight { get; private set; } = 1.65f;
 
         CharacterController cc;
-        Vector3 hv; float vy, height = 1.8f, jumpBuffer;
+        Vector3 hv; float vy, height = 1.8f, jumpBuffer, coyote;
 
         void Awake()
         {
@@ -30,7 +32,18 @@ namespace WarZone
             cc.stepOffset = .45f; cc.slopeLimit = 50f;
         }
 
-        public void Jump() { if (stance != Stance.Stand) { stance = Stance.Stand; return; } jumpBuffer = .14f; }
+        public void Jump()
+        {
+            JumpPresses++;
+            if (stance != Stance.Stand) { stance = Stance.Stand; return; }
+            jumpBuffer = .3f;
+        }
+
+        bool OnGround()
+        {
+            if (cc.isGrounded) return true;
+            return Physics.Raycast(transform.position + Vector3.up * .15f, Vector3.down, .4f, ~(1 << 2), QueryTriggerInteraction.Ignore);
+        }
         public void ToggleCrouch() { stance = stance == Stance.Crouch ? Stance.Stand : Stance.Crouch; sprinting = false; }
         public void ToggleProne() { stance = stance == Stance.Prone ? Stance.Stand : Stance.Prone; sprinting = false; }
         public void ToggleSprint() { if (stance == Stance.Stand) sprinting = !sprinting; }
@@ -60,11 +73,14 @@ namespace WarZone
             Vector3 wish = (transform.right * inp.x + transform.forward * inp.y) * speed * speedMultiplier;
             hv = Vector3.MoveTowards(hv, wish, (cc.isGrounded ? 30f : 8f) * Time.deltaTime);
 
-            if (cc.isGrounded && vy < 0) vy = -2f;
-            if (jumpBuffer > 0f && cc.isGrounded)
+            bool grounded = OnGround();
+            GroundedNow = grounded;
+            if (grounded) coyote = .15f; else coyote -= Time.deltaTime;
+            if (grounded && vy < 0) vy = -2f;
+            if (jumpBuffer > 0f && coyote > 0f)
             {
                 vy = Mathf.Sqrt(jumpHeight * -2f * gravity);
-                jumpBuffer = 0f;
+                jumpBuffer = 0f; coyote = 0f;
             }
             else jumpBuffer = Mathf.Max(0f, jumpBuffer - Time.deltaTime);
             vy += gravity * Time.deltaTime;

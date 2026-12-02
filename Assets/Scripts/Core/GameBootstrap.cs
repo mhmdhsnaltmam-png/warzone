@@ -240,7 +240,8 @@ namespace WarZone
                 nextInfo = Time.unscaledTime + .5f;
                 int vis = 0; foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) if (r.isVisible) vis++;
                 var c = Camera.main;
-                live = " vis=" + vis + " cam=" + (c != null ? c.transform.position.ToString("F0") : "null");
+                var pcx = Object.FindFirstObjectByType<PlayerController>();
+                live = " J=" + (pcx != null ? pcx.JumpPresses : -1) + " G=" + (pcx != null && pcx.GroundedNow ? 1 : 0) + " vis=" + vis + " cam=" + (c != null ? c.transform.position.ToString("F0") : "null");
             }
             GUI.Label(new Rect(10, Screen.height - Screen.height / 14f, Screen.width - 20, Screen.height / 14f), Info + live, small);
             var bs = new GUIStyle(GUI.skin.button) { fontSize = Mathf.Max(14, Screen.height / 40) };

@@ -30,6 +30,7 @@ namespace WarZone
 
         public EnemySkill skill;
         public EnemyState state = EnemyState.Patrol;
+        public bool IsDead { get { return state == EnemyState.Dead || (health != null && health.IsDead); } }
 
         Health health, playerHp;
         PlayerController pc;
