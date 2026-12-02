@@ -164,6 +164,7 @@ namespace WarZone
                         tex = LoadTexture(c, I(O(pbr["baseColorTexture"]), "index"));
                 }
             }
+            col = col.gamma;   // glTF يخزن اللون خطياً، والخامة تحتاجه كقيمة عرض
             var mat = Gfx.NewMat(col, .35f);
             if (mat != null && tex != null) mat.mainTexture = tex;
             return mat;
@@ -290,8 +291,7 @@ namespace WarZone
 
         public static bool Available(string name) { return Resources.Load<TextAsset>("Real/" + name) != null; }
 
-        /// ينشئ نسخة من النموذج: أكبر بُعد أفقي (أو الطول) = targetSize، والقاعدة على الأرض.
-        public static GameObject Spawn(string name, float targetSize, Transform parent, Vector3 pos, float yaw, bool collider = true, bool useHeight = false)
+        static GameObject GetTemplate(string name)
         {
             if (!templates.TryGetValue(name, out var tpl))
             {
@@ -305,6 +305,25 @@ namespace WarZone
                 }
                 templates[name] = tpl;
             }
+            return tpl;
+        }
+
+        /// نسخة خام من النموذج بدون تغيير الحجم (للأسلحة).
+        public static GameObject Clone(string name, Transform parent)
+        {
+            var tpl = GetTemplate(name);
+            if (tpl == null) return null;
+            var inst = UnityEngine.Object.Instantiate(tpl, parent, false);
+            inst.name = "Mesh"; inst.SetActive(true);
+            inst.transform.localPosition = Vector3.zero; inst.transform.localRotation = Quaternion.identity;
+            inst.transform.localScale = Vector3.one;
+            return inst;
+        }
+
+        /// ينشئ نسخة من النموذج: أكبر بُعد أفقي (أو الطول) = targetSize، والقاعدة على الأرض.
+        public static GameObject Spawn(string name, float targetSize, Transform parent, Vector3 pos, float yaw, bool collider = true, bool useHeight = false)
+        {
+            var tpl = GetTemplate(name);
             if (tpl == null) return null;
 
             var root = new GameObject(name);
