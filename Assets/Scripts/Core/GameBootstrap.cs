@@ -132,23 +132,28 @@ namespace WarZone
                 Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .02f, i * 60 + 30), new Vector3(450, .04f, 12), road, false, .15f);
             }
 
-            // مبانٍ بنسيج نوافذ
-            var texA = WindowTex(false); var texB = WindowTex(true);
-            Color[] tints = { new Color(.75f, .75f, .78f), new Color(.8f, .7f, .6f), new Color(.6f, .65f, .72f), new Color(.7f, .55f, .5f) };
-            for (int gx = -3; gx <= 3; gx++)
-                for (int gz = -3; gz <= 3; gz++)
-                {
-                    if (gx == 0 && gz == 0) continue;
-                    float w = 22 + (float)rnd.NextDouble() * 12, d = 22 + (float)rnd.NextDouble() * 12;
-                    float h = 10 + (float)rnd.NextDouble() * (rnd.Next(4) == 0 ? 50 : 22);
-                    var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    b.name = "Building"; b.transform.SetParent(root);
-                    b.transform.position = new Vector3(gx * 60, h / 2, gz * 60);
-                    b.transform.localScale = new Vector3(w, h, d);
-                    var tint = tints[rnd.Next(tints.Length)];
-                    var texture = rnd.Next(2) == 0 ? texA : texB;
-                    b.GetComponent<Renderer>().sharedMaterial = Gfx.TexturedMat(tint, texture);
-                }
+            // مبانٍ: مجسمات حقيقية (Kenney) إن وُجدت، وإلا مكعبات
+            bool kitHouses = KitModels.Available("Buildings", "house_type01");
+            if (kitHouses) BuildKitCity(root, rnd);
+            else
+            {
+                var texA = WindowTex(false); var texB = WindowTex(true);
+                Color[] tints = { new Color(.75f, .75f, .78f), new Color(.8f, .7f, .6f), new Color(.6f, .65f, .72f), new Color(.7f, .55f, .5f) };
+                for (int gx = -3; gx <= 3; gx++)
+                    for (int gz = -3; gz <= 3; gz++)
+                    {
+                        if (gx == 0 && gz == 0) continue;
+                        float w = 22 + (float)rnd.NextDouble() * 12, d = 22 + (float)rnd.NextDouble() * 12;
+                        float h = 10 + (float)rnd.NextDouble() * (rnd.Next(4) == 0 ? 50 : 22);
+                        var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        b.name = "Building"; b.transform.SetParent(root);
+                        b.transform.position = new Vector3(gx * 60, h / 2, gz * 60);
+                        b.transform.localScale = new Vector3(w, h, d);
+                        var tint = tints[rnd.Next(tints.Length)];
+                        var texture = rnd.Next(2) == 0 ? texA : texB;
+                        b.GetComponent<Renderer>().sharedMaterial = Gfx.TexturedMat(tint, texture);
+                    }
+            }
 
             // أشجار حول الساحة
             for (int i = 0; i < 14; i++)
@@ -162,18 +167,23 @@ namespace WarZone
             }
 
             // سيارات على الطرق (ديكور — القيادة في المرحلة 3)
-            Color[] carC = { new Color(.7f, .1f, .1f), new Color(.1f, .2f, .6f), new Color(.8f, .8f, .8f), new Color(.1f, .1f, .1f) };
-            float[] cz = { -50f, -95f, 70f, 115f };
-            for (int i = 0; i < cz.Length; i++)
+            if (KitModels.Available("Cars", "sedan")) BuildKitCars(root, rnd);
+            else
             {
-                var car = new GameObject("Car").transform; car.SetParent(root); car.position = new Vector3(30 + (i % 2 == 0 ? -2.5f : 2.5f), 0, cz[i]);
-                Gfx.Prim(PrimitiveType.Cube, car, new Vector3(0, .6f, 0), new Vector3(1.9f, .7f, 4.4f), carC[i], true, .7f, .4f);
-                Gfx.Prim(PrimitiveType.Cube, car, new Vector3(0, 1.2f, -.2f), new Vector3(1.6f, .6f, 2.2f), new Color(.1f, .15f, .2f), false, .9f);
-                foreach (var p in new[] { new Vector2(-.95f, 1.4f), new Vector2(.95f, 1.4f), new Vector2(-.95f, -1.4f), new Vector2(.95f, -1.4f) })
+                Color[] carC = { new Color(.7f, .1f, .1f), new Color(.1f, .2f, .6f), new Color(.8f, .8f, .8f), new Color(.1f, .1f, .1f) };
+                float[] cz = { -50f, -95f, 70f, 115f };
+                for (int i = 0; i < cz.Length; i++)
                 {
-                    var wh = Gfx.Prim(PrimitiveType.Cylinder, car, new Vector3(p.x, .35f, p.y), new Vector3(.7f, .15f, .7f), Color.black);
-                    wh.transform.localRotation = Quaternion.Euler(0, 0, 90);
+                    var car = new GameObject("Car").transform; car.SetParent(root); car.position = new Vector3(30 + (i % 2 == 0 ? -2.5f : 2.5f), 0, cz[i]);
+                    Gfx.Prim(PrimitiveType.Cube, car, new Vector3(0, .6f, 0), new Vector3(1.9f, .7f, 4.4f), carC[i], true, .7f, .4f);
+                    Gfx.Prim(PrimitiveType.Cube, car, new Vector3(0, 1.2f, -.2f), new Vector3(1.6f, .6f, 2.2f), new Color(.1f, .15f, .2f), false, .9f);
+                    foreach (var p in new[] { new Vector2(-.95f, 1.4f), new Vector2(.95f, 1.4f), new Vector2(-.95f, -1.4f), new Vector2(.95f, -1.4f) })
+                    {
+                        var wh = Gfx.Prim(PrimitiveType.Cylinder, car, new Vector3(p.x, .35f, p.y), new Vector3(.7f, .15f, .7f), Color.black);
+                        wh.transform.localRotation = Quaternion.Euler(0, 0, 90);
+                    }
                 }
+
             }
 
             // غطاء: صناديق وجدران
@@ -199,6 +209,50 @@ namespace WarZone
                 bar.name = "Barrel";
                 bar.AddComponent<Health>().Init(30f, 0f);
                 bar.AddComponent<ExplosiveBarrel>();
+            }
+        }
+
+        static void BuildKitCity(Transform root, System.Random rnd)
+        {
+            var city = new GameObject("City").transform; city.SetParent(root, false);
+            Vector2[] offs = { new Vector2(-12, -12), new Vector2(12, -12), new Vector2(-12, 12), new Vector2(12, 12) };
+            for (int gx = -3; gx <= 3; gx++)
+                for (int gz = -3; gz <= 3; gz++)
+                {
+                    if (gx == 0 && gz == 0) continue;
+                    foreach (var o in offs)
+                    {
+                        string n = "house_type" + (rnd.Next(21) + 1).ToString("00");
+                        float size = 15f + (float)rnd.NextDouble() * 4f;
+                        float yaw = rnd.Next(4) * 90f;
+                        KitModels.Spawn("Buildings", n, size, city, new Vector3(gx * 60 + o.x, 0, gz * 60 + o.y), yaw);
+                    }
+                    KitModels.Spawn("Buildings", "tree_large", 6f, city, new Vector3(gx * 60, 0, gz * 60), rnd.Next(360), false);
+                }
+        }
+
+        static void BuildKitCars(Transform root, System.Random rnd)
+        {
+            var cars = new GameObject("Cars").transform; cars.SetParent(root, false);
+            string[] names = { "sedan", "suv", "taxi", "police", "van", "truck", "delivery", "hatchback-sports",
+                               "firetruck", "ambulance", "garbage-truck", "suv-luxury", "sedan-sports", "race" };
+            int placed = 0, tries = 0;
+            while (placed < 22 && tries++ < 400)
+            {
+                int line = rnd.Next(-4, 4);
+                float along = -200f + (float)rnd.NextDouble() * 400f;
+                float k = Mathf.Repeat(along - 30f, 60f); if (k > 30f) k = 60f - k;   // البعد عن أقرب تقاطع
+                if (k < 10f) continue;
+                bool alongZ = rnd.Next(2) == 0;
+                float lane = (rnd.Next(2) == 0 ? -2.8f : 2.8f);
+                float fix = line * 60 + 30 + lane;
+                var pos = alongZ ? new Vector3(fix, 0, along) : new Vector3(along, 0, fix);
+                if (pos.magnitude < 22f) continue;   // ساحة البداية
+                string n = names[rnd.Next(names.Length)];
+                float len = (n == "truck" || n == "firetruck" || n == "garbage-truck" || n == "delivery") ? 6.6f
+                          : (n == "van" || n == "ambulance") ? 5.4f : 4.6f;
+                float yaw = (alongZ ? (lane > 0 ? 0f : 180f) : (lane > 0 ? 90f : 270f)) + ((float)rnd.NextDouble() - .5f) * 10f;
+                if (KitModels.Spawn("Cars", n, len, cars, pos, yaw) != null) placed++;
             }
         }
 
