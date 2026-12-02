@@ -11,7 +11,7 @@ namespace WarZone
 
         public static string LastShaderName = "none";
         /// true = خامات بسيطة بلا إضاءة (مضمونة الظهور). يمكن التبديل من زر في الشاشة.
-        public static bool Unlit = true;
+        public static bool Unlit = false;
         static readonly List<(Material m, Color c)> all = new List<(Material, Color)>();
 
         static Shader LitShader()
@@ -23,7 +23,12 @@ namespace WarZone
         static Shader PickShader()
         {
             Shader shader = null;
-            if (!Unlit) shader = LitShader();
+            if (!Unlit && UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null)
+            {
+                shader = Shader.Find("WarZone/Lit");
+                if (shader != null && !shader.isSupported) shader = null;
+                if (shader == null) shader = LitShader();
+            }
             if (shader == null) shader = Shader.Find("Unlit/Color");
             if (shader == null) shader = LitShader();
             if (shader == null) shader = Shader.Find("Standard");

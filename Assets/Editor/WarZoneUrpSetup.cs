@@ -60,6 +60,7 @@ public static class WarZoneUrpSetup
         "UI/Default",
         "Unlit/Color",
         "Unlit/Texture",
+        "WarZone/Lit",
     };
 
     // Reliable way to force shaders into the player: materials stored under Resources/ are always

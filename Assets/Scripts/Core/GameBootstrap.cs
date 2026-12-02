@@ -45,7 +45,7 @@ namespace WarZone
                 cam = cg.AddComponent<Camera>();
             }
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(.72f, .8f, .88f);
+            cam.backgroundColor = new Color(.78f, .72f, .62f);
             if (cam.GetComponent<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
 
             var pgo = new GameObject("Player");
@@ -100,21 +100,21 @@ namespace WarZone
                 var g = new GameObject("Sun"); g.transform.SetParent(root);
                 sun = g.AddComponent<Light>(); sun.type = LightType.Directional;
             }
-            sun.transform.rotation = Quaternion.Euler(48, -35, 0);
-            sun.intensity = 1.25f; sun.color = new Color(1, .96f, .88f);
+            sun.transform.rotation = Quaternion.Euler(38, -35, 0);
+            sun.intensity = 1.3f; sun.color = new Color(1f, .9f, .72f);
             sun.shadows = LightShadows.Soft; sun.shadowStrength = .9f;
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(.55f, .65f, .8f);
-            RenderSettings.ambientEquatorColor = new Color(.45f, .47f, .5f);
-            RenderSettings.ambientGroundColor = new Color(.25f, .25f, .25f);
+            RenderSettings.ambientSkyColor = new Color(.5f, .55f, .65f);
+            RenderSettings.ambientEquatorColor = new Color(.42f, .4f, .38f);
+            RenderSettings.ambientGroundColor = new Color(.3f, .26f, .2f);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogDensity = .0035f; RenderSettings.fogColor = new Color(.72f, .8f, .88f);
+            RenderSettings.fogDensity = .004f; RenderSettings.fogColor = new Color(.78f, .72f, .62f);
 
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Ground"; ground.transform.SetParent(root);
             ground.transform.localScale = new Vector3(45, 1, 45);
-            ground.GetComponent<Renderer>().sharedMaterial = Gfx.Mat(new Color(.28f, .3f, .27f), .05f);
+            ground.GetComponent<Renderer>().sharedMaterial = Gfx.Mat(new Color(.62f, .52f, .36f), .05f);
 
             // حدود الخريطة
             for (int i = 0; i < 4; i++)
