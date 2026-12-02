@@ -247,6 +247,17 @@ namespace WarZone
             if (GUI.Button(new Rect(Screen.width * .5f - 120, Screen.height * .12f, 240, Screen.height * .09f),
                     Gfx.Unlit ? "Mode: UNLIT (tap=LIT)" : "Mode: LIT (tap=UNLIT)", bs))
                 Gfx.ToggleShaders();
+            var wsys = Object.FindFirstObjectByType<WeaponSystem>();
+            if (wsys != null && wsys.Current != null && wsys.Current.model != null)
+            {
+                var gf = wsys.Current.model.GetComponent<GunFlip>();
+                if (gf != null)
+                {
+                    float bw = 200, bh = Screen.height * .08f, by = Screen.height * .22f;
+                    if (GUI.Button(new Rect(Screen.width * .5f - bw - 6, by, bw, bh), "Gun: flip dir", bs)) gf.Toggle(1);
+                    if (GUI.Button(new Rect(Screen.width * .5f + 6, by, bw, bh), "Gun: flip up", bs)) gf.Toggle(2);
+                }
+            }
             if (msg.Length == 0) return;
             var style = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(14, Screen.height / 45), wordWrap = true };
             style.normal.textColor = Color.red;

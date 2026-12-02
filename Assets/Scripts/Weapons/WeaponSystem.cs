@@ -186,6 +186,8 @@ namespace WarZone
 
         GameObject BuildModel(WeaponStats s, out Transform muzzle)
         {
+            var real = GunModels.Build(s, out muzzle);
+            if (real != null) return real;
             var root = new GameObject(s.nameEn).transform;
             var metal = new Color(.1f, .1f, .11f);
             Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, 0, s.bodyLen / 2), new Vector3(.05f, .085f, s.bodyLen), s.color, false, .5f, .6f);

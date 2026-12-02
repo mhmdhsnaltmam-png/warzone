@@ -152,10 +152,10 @@ namespace WarZone
             for (int i = 0; i < ws.slots.Length; i++)
             {
                 int k = i;
-                var rt = Rt("Slot" + i, safe, TC, TC, new Vector2((i - 2) * 185, -50), new Vector2(170, 64));
+                var rt = Rt("Slot" + i, safe, TC, TC, new Vector2((i - (ws.slots.Length - 1) / 2f) * 138, -50), new Vector2(128, 58));
                 slotImgs[i] = Img(rt, dark, null, true);
                 rt.gameObject.AddComponent<TouchButton>().onDown = () => ws.Select(k);
-                slotTxt[i] = Txt(Stretch("T", rt), ws.slots[i].s.nameAr, 24, Color.white);
+                slotTxt[i] = Txt(Stretch("T", rt), ws.slots[i].s.nameAr, 20, Color.white);
             }
         }
 
