@@ -34,16 +34,20 @@ namespace WarZone
         {
             muzzle = null;
             if (string.IsNullOrEmpty(s.model)) return null;
-            var prefab = Resources.Load<GameObject>("Guns/" + s.model);
-            if (prefab == null) return null;
-
             var root = new GameObject(s.nameEn).transform;
             var pivot = new GameObject("Pivot").transform; pivot.SetParent(root, false);
-            var inst = Object.Instantiate(prefab, pivot, false);
-            inst.name = "Mesh";
-            inst.transform.localPosition = Vector3.zero;
-            inst.transform.localRotation = Quaternion.identity;
-            inst.transform.localScale = Vector3.one;
+            GameObject inst = null; bool real = false;
+            if (GlbLoader.Available(s.model)) { inst = GlbLoader.Clone(s.model, pivot); real = inst != null; }
+            if (inst == null)
+            {
+                var prefab = Resources.Load<GameObject>("Guns/" + s.model);
+                if (prefab == null) { Object.Destroy(root.gameObject); return null; }
+                inst = Object.Instantiate(prefab, pivot, false);
+                inst.name = "Mesh";
+                inst.transform.localPosition = Vector3.zero;
+                inst.transform.localRotation = Quaternion.identity;
+                inst.transform.localScale = Vector3.one;
+            }
             foreach (var c in inst.GetComponentsInChildren<Collider>()) Object.Destroy(c);
 
             // نقاط المجسم داخل فضاء الجذر
@@ -87,9 +91,12 @@ namespace WarZone
             {
                 var mf = r.GetComponent<MeshFilter>();
                 int n = mf != null && mf.sharedMesh != null ? Mathf.Max(1, mf.sharedMesh.subMeshCount) : 1;
-                var ms = new Material[n];
-                for (int i = 0; i < n; i++) ms[i] = Gfx.Mat(Palette[i % Palette.Length], .5f, .6f);
-                r.sharedMaterials = ms;
+                if (!real)
+                {
+                    var ms = new Material[n];
+                    for (int i = 0; i < n; i++) ms[i] = Gfx.Mat(Palette[i % Palette.Length], .5f, .6f);
+                    r.sharedMaterials = ms;
+                }
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
 
