@@ -1,0 +1,77 @@
+using UnityEngine;
+
+namespace WarZone
+{
+    /// عنصر يُحمَّل من ملف GLB فقط عندما يقترب اللاعب منه، ويُحذف عند الابتعاد (لتخفيف الأداء).
+    public class ProximityProp : MonoBehaviour
+    {
+        public string res; public float size = 2f; public bool useHeight; public float yaw;
+        public float near = 70f; public bool collider = true;
+        public float orbitRadius; public Vector3 orbitCenter; float ang;
+        GameObject inst; static Transform player;
+
+        void Start() { InvokeRepeating(nameof(Tick), Random.value * .5f, .5f); ang = Random.value * 6.28f; }
+
+        void Update()
+        {
+            if (orbitRadius <= 0f) return;
+            ang += Time.deltaTime * .12f;
+            var p = orbitCenter + new Vector3(Mathf.Cos(ang), 0, Mathf.Sin(ang)) * orbitRadius;
+            transform.rotation = Quaternion.LookRotation(new Vector3(-Mathf.Sin(ang), 0, Mathf.Cos(ang)));
+            transform.position = p;
+        }
+
+        void Tick()
+        {
+            if (player == null)
+            {
+                var pc = FindFirstObjectByType<PlayerController>();
+                if (pc == null) return;
+                player = pc.transform;
+            }
+            float d = (player.position - transform.position).sqrMagnitude;
+            if (inst == null && d < near * near)
+            {
+                inst = GlbLoader.Spawn(res, size, transform, transform.position, transform.eulerAngles.y + yaw, collider, useHeight);
+                if (inst == null) enabled = false;   // ملف غير موجود
+            }
+            else if (inst != null && d > (near + 40f) * (near + 40f)) { Destroy(inst); inst = null; }
+        }
+    }
+
+    public static class ShowcaseProps
+    {
+        static void Add(Transform parent, string res, float size, Vector3 pos, float yaw, bool height = false, float near = 70f, bool collider = true)
+        {
+            if (!GlbLoader.Available(res)) return;
+            var g = new GameObject("Prop_" + res); g.transform.SetParent(parent, false);
+            g.transform.position = pos;
+            var p = g.AddComponent<ProximityProp>();
+            p.res = res; p.size = size; p.useHeight = height; p.yaw = yaw; p.near = near; p.collider = collider;
+        }
+
+        /// معرض مجسمات حول ساحة البداية
+        public static void Build(Transform root)
+        {
+            var props = new GameObject("Showcase").transform; props.SetParent(root, false);
+            Add(props, "Prop_Greatsword", 1.8f, new Vector3(-20, 0, -8), 30f, true);
+            Add(props, "Prop_Desk", 1.8f, new Vector3(-20, 0, -14), 90f);
+            Add(props, "Prop_Interior", 3.5f, new Vector3(-14, 0, -20), 0f);
+            Add(props, "Prop_Vest", .8f, new Vector3(-8, 0, -12), 0f, false, 70f, false);
+            Add(props, "Prop_UAV", 6f, new Vector3(14, 0, -20), 20f);
+            Add(props, "Prop_Chicken", 1.2f, new Vector3(8, 0, -12), 0f);
+            Add(props, "Prop_Suturwraith", 3f, new Vector3(21, 0, -6), -90f, true);
+            Add(props, "Prop_Caligrath", 2.6f, new Vector3(21, 0, 2), -90f, true);
+            Add(props, "Prop_Diosa", 2.4f, new Vector3(-21, 0, -22), 90f, true);
+            if (GlbLoader.Available("Prop_Phoenix"))
+            {
+                var g = new GameObject("Prop_Phoenix"); g.transform.SetParent(props, false);
+                var c = new Vector3(0, 28, 0);
+                g.transform.position = c + new Vector3(45, 0, 0);
+                var p = g.AddComponent<ProximityProp>();
+                p.res = "Prop_Phoenix"; p.size = 9f; p.near = 200f; p.collider = false;
+                p.orbitRadius = 45f; p.orbitCenter = c;
+            }
+        }
+    }
+}

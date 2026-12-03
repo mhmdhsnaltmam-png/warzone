@@ -202,6 +202,8 @@ namespace WarZone
                                       new Vector3(30, 0, 60), new Vector3(30, 0, 100), new Vector3(30, 0, 140) })
                 Dummy(root, p);
 
+            ShowcaseProps.Build(root);
+
             // براميل متفجرة
             foreach (var p in new[] { new Vector3(4, 0, 20), new Vector3(5, 0, 20.9f), new Vector3(-12, 0, 26), new Vector3(14, 0, 6) })
             {
@@ -220,6 +222,11 @@ namespace WarZone
                 for (int gz = -3; gz <= 3; gz++)
                 {
                     if (gx == 0 && gz == 0) continue;
+                    if (gx == 2 && gz == -2 && GlbLoader.Available("Building_HK"))
+                    {
+                        GlbLoader.Spawn("Building_HK", 44f, city, new Vector3(120, 0, -120), 0f);
+                        continue;
+                    }
                     foreach (var o in offs)
                     {
                         string n = "house_type" + (rnd.Next(21) + 1).ToString("00");
@@ -253,6 +260,11 @@ namespace WarZone
                           : (n == "van" || n == "ambulance") ? 5.4f : 4.6f;
                 float yaw = (alongZ ? (lane > 0 ? 0f : 180f) : (lane > 0 ? 90f : 270f)) + ((float)rnd.NextDouble() - .5f) * 10f;
                 if (KitModels.Spawn("Cars", n, len, cars, pos, yaw) != null) placed++;
+            }
+            if (GlbLoader.Available("Car_Bugatti"))
+            {
+                GlbLoader.Spawn("Car_Bugatti", 4.5f, cars, new Vector3(27.2f, 0, -60f), 0f);
+                GlbLoader.Spawn("Car_Bugatti", 4.5f, cars, new Vector3(32.8f, 0, 60f), 180f);
             }
         }
 
