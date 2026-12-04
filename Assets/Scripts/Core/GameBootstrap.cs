@@ -222,6 +222,11 @@ namespace WarZone
                 for (int gz = -3; gz <= 3; gz++)
                 {
                     if (gx == 0 && gz == 0) continue;
+                    if (gx == -2 && gz == 2 && GlbLoader.Available("Prop_Track"))
+                    {
+                        GlbLoader.Spawn("Prop_Track", 52f, city, new Vector3(-120, .07f, 120), 0f, false);
+                        continue;
+                    }
                     if (gx == 2 && gz == -2 && GlbLoader.Available("Building_HK"))
                     {
                         GlbLoader.Spawn("Building_HK", 44f, city, new Vector3(120, 0, -120), 0f);
@@ -323,6 +328,16 @@ namespace WarZone
                     float bw = 200, bh = Screen.height * .08f, by = Screen.height * .22f;
                     if (GUI.Button(new Rect(Screen.width * .5f - bw - 6, by, bw, bh), "Gun: flip dir", bs)) gf.Toggle(1);
                     if (GUI.Button(new Rect(Screen.width * .5f + 6, by, bw, bh), "Gun: flip up", bs)) gf.Toggle(2);
+                }
+            }
+            {
+                float tw = Screen.width * .2f, th = Screen.height * .08f, ty = Screen.height * .31f;
+                var tpc = Object.FindFirstObjectByType<PlayerController>();
+                if (tpc != null)
+                {
+                    if (GUI.Button(new Rect(Screen.width * .5f - tw * 1.5f - 8, ty, tw, th), "TP: Showcase", bs)) tpc.Teleport(new Vector3(0, 1.2f, -12));
+                    if (GUI.Button(new Rect(Screen.width * .5f - tw * .5f, ty, tw, th), "TP: HK city", bs)) tpc.Teleport(new Vector3(120, 1.2f, -80));
+                    if (GUI.Button(new Rect(Screen.width * .5f + tw * .5f + 8, ty, tw, th), "TP: Start", bs)) tpc.Teleport(new Vector3(0, 1.2f, 0));
                 }
             }
             if (msg.Length == 0) return;
