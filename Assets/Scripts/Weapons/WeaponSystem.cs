@@ -12,6 +12,7 @@ namespace WarZone
 
         public Slot[] slots;
         public int index = -1;
+        public int Grenades { get; private set; } = 3;
         public Slot Current => index >= 0 ? slots[index] : null;
         public bool Reloading { get; private set; }
         public bool Aiming { get; private set; }
@@ -20,7 +21,7 @@ namespace WarZone
 
         const int IgnoreMask = ~(1 << 2);
         PlayerController player; CameraRig rig; Transform holder, modelRoot;
-        bool fireHeld; float pendingUntil, nextFire, bloom, kick, reloadT, switchAnim;
+        bool fireHeld; float pendingUntil, nextFire, bloom, kick, reloadT, switchAnim, nextGrenade;
         Vector3 fpsOffset = new Vector3(.22f, -.22f, .45f);
 
         public void Init(PlayerController p, CameraRig r)
@@ -44,6 +45,7 @@ namespace WarZone
         public void ResetAmmo()
         {
             foreach (var s in slots) { s.mag = s.s.mag; s.reserve = s.s.reserve; }
+            Grenades = 3; nextGrenade = 0f;
             Reloading = false; StopAllCoroutines(); Changed?.Invoke();
         }
 
@@ -72,6 +74,43 @@ namespace WarZone
             var c = Current;
             if (c == null || Reloading || c.mag >= c.s.mag || c.reserve <= 0) return;
             StartCoroutine(ReloadRoutine(c));
+        }
+
+        public void ThrowGrenade()
+        {
+            if (Grenades <= 0 || Time.time < nextGrenade || player == null || rig == null || rig.cam == null) return;
+            Grenades--; nextGrenade = Time.time + .75f;
+            Transform cam = rig.cam.transform;
+            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            go.name = "HandGrenade"; go.transform.position = cam.position + cam.forward * .7f + cam.right * .18f;
+            go.transform.localScale = Vector3.one * .22f;
+            var body = go.AddComponent<Rigidbody>(); body.mass = .4f; body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            body.velocity = cam.forward * 13f + Vector3.up * 4.5f; body.angularVelocity = Random.insideUnitSphere * 8f;
+            go.AddComponent<GrenadeProjectile>().Init(player.gameObject);
+            Sfx.Play2D("grenade_throw", .7f, 1f);
+        }
+
+        public class GrenadeProjectile : MonoBehaviour
+        {
+            GameObject source; float fuse = 2.8f; bool exploded;
+            public void Init(GameObject owner) { source = owner; }
+            void Update() { if (exploded) return; fuse -= Time.deltaTime; if (fuse <= 0f) Detonate(); }
+            void Detonate()
+            {
+                if (exploded) return; exploded = true;
+                Vector3 pos = transform.position; const float radius = 9f;
+                Fx.Explosion(pos, radius); Sfx.Play("explosion", pos, .8f, 1.1f, .75f);
+                var seen = new System.Collections.Generic.HashSet<Health>();
+                foreach (var c in Physics.OverlapSphere(pos, radius))
+                {
+                    var enemy = c.GetComponentInParent<EnemyAI>();
+                    var h = c.GetComponentInParent<Health>();
+                    if (enemy == null || h == null || h.IsDead || !seen.Add(h)) continue;
+                    float dist = Vector3.Distance(pos, c.ClosestPoint(pos));
+                    h.Damage(120f * (1f - Mathf.Clamp01(dist / radius)), source);
+                }
+                Destroy(gameObject);
+            }
         }
 
         IEnumerator ReloadRoutine(Slot c)
@@ -147,7 +186,7 @@ namespace WarZone
             int tracerLimit = Application.isMobilePlatform ? 1 : 3;
 
             Vector3 aim = ct.forward;
-            var assist = FindAssist(ct, s.range, Aiming ? 2.5f : 4.5f);
+            var assist = FindAssist(ct, s.range, Aiming ? 1.6f : 2.8f);
             if (assist.HasValue) { aim = Vector3.Slerp(ct.forward, assist.Value, .85f); spread *= .5f; }
 
             for (int p = 0; p < s.pellets; p++)

@@ -263,6 +263,8 @@ namespace WarZone
                 case "shot_pistol": return Gun(id, .3f, 22f, 130f, .5f, .5f);
                 case "shot_shotgun": return Gun(id, .7f, 9f, 60f, 1f, .25f);
                 case "shot_sniper": return Gun(id, 1.1f, 6f, 50f, 1f, .2f);
+                case "uav_rotor": return Rotor(id);
+                case "grenade_throw": return Click(id, 180f, .18f);
                 case "explosion": return Gun(id, 2.2f, 2.2f, 40f, 1f, .06f);
                 case "mag_out": return Click(id, 900f, .05f);
                 case "mag_in": return Click(id, 600f, .07f);
@@ -291,6 +293,21 @@ namespace WarZone
             var c = AudioClip.Create(name, n, 1, SR, false);
             c.SetData(d, 0);
             return c;
+        }
+
+        static AudioClip Rotor(string name)
+        {
+            int n = SR * 2;
+            var data = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)SR;
+                float pulse = .72f + .28f * Mathf.Sin(6.2831f * 3.5f * t);
+                data[i] = pulse * (Mathf.Sin(6.2831f * 72f * t) * .27f + Mathf.Sin(6.2831f * 144f * t) * .12f + Mathf.Sin(6.2831f * 36f * t) * .08f);
+            }
+            var clip = AudioClip.Create(name, n, 1, SR, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         static AudioClip Click(string name, float freq, float dur)

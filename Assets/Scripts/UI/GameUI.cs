@@ -11,7 +11,9 @@ namespace WarZone
         PlayerController pc; CameraRig rig; WeaponSystem ws; Health hp;
         Font font; Sprite circle, ring; Transform cv; RectTransform safe;
         readonly System.Collections.Generic.List<GameObject> flightHide = new System.Collections.Generic.List<GameObject>();
-        bool flight; Text statsTxt;
+        readonly System.Collections.Generic.List<Image> enemyDots = new System.Collections.Generic.List<Image>();
+        bool flight; Text statsTxt, mapTitle, grenadeTxt; GameObject flightRoot; RectTransform miniMap; Image playerDot;
+        const float MiniMapRange = 250f;
         readonly Color accent = new Color(1f, .62f, .1f), dark = new Color(0, 0, 0, .45f), light = new Color(1, 1, 1, .22f);
 
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
@@ -75,6 +77,7 @@ namespace WarZone
         public void SetFlight(bool f)
         {
             flight = f;
+            if (flightRoot != null) flightRoot.SetActive(f);
             foreach (var g in flightHide) if (g != null) g.SetActive(!f);
             if (ammoTxt != null) ammoTxt.gameObject.SetActive(!f);
             if (nameTxt != null) nameTxt.gameObject.SetActive(!f);
@@ -170,6 +173,7 @@ namespace WarZone
             CBtn(safe, "قفز", BR, new Vector2(-95, 440), 110, 28, out tmp).onDown = () => pc.Jump();
             CBtn(safe, "تصويب", BR, new Vector2(-300, 400), 110, 26, out aimImg).onDown = () => ws.ToggleAim();
             CBtn(safe, "تلقيم", BR, new Vector2(-440, 190), 110, 26, out tmp).onDown = () => ws.Reload();
+            CBtn(safe, "قنبلة", BR, new Vector2(-440, 400), 110, 26, out tmp).onDown = () => ws.ThrowGrenade();
             // يسار: فوق العصا بمحاذاة واحدة
             CBtn(safe, "جري", BL, new Vector2(95, 470), 100, 26, out sprintImg).onDown = () => pc.ToggleSprint();
             CBtn(safe, "انحناء", BL, new Vector2(215, 470), 100, 24, out crouchImg).onDown = () => pc.ToggleCrouch();
@@ -188,6 +192,32 @@ namespace WarZone
                 rt.gameObject.AddComponent<TouchButton>().onDown = () => ws.Select(k);
                 slotTxt[i] = Txt(Stretch("T", rt), ws.slots[i].s.nameAr, 18, Color.white);
             }
+            BuildFlightControls();
+        }
+
+        TouchButton FlightBtn(Transform parent, string label, Vector2 anchor, Vector2 pos, float size, int fs)
+        {
+            Image img;
+            var button = CBtn(parent, label, anchor, pos, size, fs, out img);
+            flightHide.Remove(button.gameObject);
+            return button;
+        }
+
+        void BuildFlightControls()
+        {
+            flightRoot = Stretch("FlightControls", safe).gameObject;
+            Vector2 BR = new Vector2(1, 0);
+            var fire = FlightBtn(flightRoot.transform, "نار جوية", BR, new Vector2(-190, 205), 150, 28);
+            fire.onDown = () => { if (UavFlight.Active != null) UavFlight.Active.SetGunHeld(true); };
+            fire.onUp = () => { if (UavFlight.Active != null) UavFlight.Active.SetGunHeld(false); };
+            FlightBtn(flightRoot.transform, "صاروخ", BR, new Vector2(-350, 400), 105, 22).onDown = () => { if (UavFlight.Active != null) UavFlight.Active.LaunchMissile(); };
+            FlightBtn(flightRoot.transform, "مسح", BR, new Vector2(-230, 400), 105, 22).onDown = () => { if (UavFlight.Active != null) UavFlight.Active.Scan(); };
+            FlightBtn(flightRoot.transform, "قفل هدف", BR, new Vector2(-110, 400), 105, 20).onDown = () => { if (UavFlight.Active != null) UavFlight.Active.ToggleTargetLock(); };
+            FlightBtn(flightRoot.transform, "قنبلة", BR, new Vector2(-350, 270), 105, 22).onDown = () => { if (UavFlight.Active != null) UavFlight.Active.DropBomb(); };
+            FlightBtn(flightRoot.transform, "تكبير", BR, new Vector2(-230, 270), 105, 22).onDown = () => { if (UavFlight.Active != null) UavFlight.Active.ToggleZoom(); };
+            FlightBtn(flightRoot.transform, "كاميرا", BR, new Vector2(-110, 270), 105, 22).onDown = () => { if (UavFlight.Active != null) UavFlight.Active.ToggleCamera(); };
+            FlightBtn(flightRoot.transform, "خروج", new Vector2(0, 1), new Vector2(80, -80), 90, 20).onDown = () => { if (UavFlight.Active != null) UavFlight.Active.ExitFlight(); };
+            flightRoot.SetActive(false);
         }
 
         // ---------- HUD ----------
@@ -198,6 +228,15 @@ namespace WarZone
             armorFill = Bar("Armor", TL, new Vector2(240, -88), new Color(.2f, .55f, .95f, .9f), out armorTxt);
 
             statsTxt = Txt(Rt("Stats", safe, TL, TL, new Vector2(240, -126), new Vector2(380, 34)), "", 22, new Color(1, 1, 1, .9f));
+            grenadeTxt = Txt(Rt("Grenades", safe, TL, TL, new Vector2(240, -164), new Vector2(380, 30)), "", 20, new Color(1f, .8f, .3f));
+
+            miniMap = Rt("MiniMap", safe, Vector2.one, Vector2.one, new Vector2(-120, -220), new Vector2(200, 200));
+            Img(miniMap, new Color(.02f, .05f, .07f, .78f));
+            var vline = Rt("MapV", miniMap, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(1, 168)); Img(vline, new Color(1, 1, 1, .15f));
+            var hline = Rt("MapH", miniMap, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(168, 1)); Img(hline, new Color(1, 1, 1, .15f));
+            var edge = Rt("MapRing", miniMap, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(170, 170)); Img(edge, new Color(1, 1, 1, .45f), ring);
+            mapTitle = Txt(Rt("MapTitle", miniMap, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -14), new Vector2(170, 28)), "الأعداء 0", 18, Color.white);
+            playerDot = Img(Rt("PlayerDot", miniMap, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(14, 14)), new Color(.3f, 1f, .45f), circle);
             ammoTxt = Txt(Rt("Ammo", safe, BC, BC, new Vector2(0, 95), new Vector2(400, 90)), "", 70, Color.white);
             nameTxt = Txt(Rt("WName", safe, BC, BC, new Vector2(0, 165), new Vector2(400, 50)), "", 32, new Color(1, 1, 1, .8f));
             msgTxt = Txt(Rt("Msg", safe, C, C, new Vector2(0, -130), new Vector2(500, 60)), "جارٍ إعادة التلقيم...", 36, accent);
@@ -225,6 +264,30 @@ namespace WarZone
             var fill = Stretch("Fill", bg); Img(fill, col);
             txt = Txt(Stretch("T", bg), "", 22, Color.white);
             return fill;
+        }
+
+        void UpdateMiniMap()
+        {
+            if (miniMap == null || pc == null) return;
+            Vector3 center = pc.transform.position;
+            if (UavFlight.Active != null && UavFlight.Active.Flying) center = UavFlight.Active.transform.position;
+            int used = 0;
+            foreach (var e in EnemyAI.All)
+            {
+                if (e == null || e.IsDead) continue;
+                Vector3 d = e.transform.position - center; d.y = 0f;
+                if (d.sqrMagnitude > MiniMapRange * MiniMapRange) continue;
+                while (used >= enemyDots.Count)
+                {
+                    var dot = Img(Rt("EnemyDot", miniMap, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(11, 11)), new Color(1f, .2f, .16f), circle);
+                    enemyDots.Add(dot);
+                }
+                var marker = enemyDots[used++];
+                marker.gameObject.SetActive(true);
+                marker.rectTransform.anchoredPosition = new Vector2(d.x, d.z) / MiniMapRange * 78f;
+            }
+            for (int i = used; i < enemyDots.Count; i++) enemyDots[i].gameObject.SetActive(false);
+            SetT(mapTitle, "الأعداء " + used);
         }
 
         // ---------- الإعدادات ----------
@@ -323,6 +386,8 @@ namespace WarZone
 
         void Update()
         {
+            UpdateMiniMap();
+            if (grenadeTxt != null) SetT(grenadeTxt, "قنابل " + ws.Grenades);
             float dt = Time.unscaledDeltaTime;
             float g = 12f + ws.ComputeSpread() * 10f;
             cross[0].anchoredPosition = new Vector2(0, g + 9); cross[1].anchoredPosition = new Vector2(0, -g - 9);
