@@ -114,7 +114,14 @@ namespace WarZone
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Ground"; ground.transform.SetParent(root);
             ground.transform.localScale = new Vector3(45, 1, 45);
-            ground.GetComponent<Renderer>().sharedMaterial = Gfx.Mat(new Color(.62f, .52f, .36f), .05f);
+            var gTex = Resources.Load<Texture2D>("Tex/ground");
+            if (gTex != null)
+            {
+                var gm = Gfx.NewMat(Color.white, .05f);
+                gm.mainTexture = gTex; gm.mainTextureScale = new Vector2(110f, 110f);
+                ground.GetComponent<Renderer>().sharedMaterial = gm;
+            }
+            else ground.GetComponent<Renderer>().sharedMaterial = Gfx.Mat(new Color(.62f, .52f, .36f), .05f);
 
             // حدود الخريطة
             for (int i = 0; i < 4; i++)
@@ -126,10 +133,18 @@ namespace WarZone
 
             // طرق
             var road = new Color(.1f, .1f, .11f);
+            var rTex = Resources.Load<Texture2D>("Tex/road");
+            Material roadZ = null, roadX = null;
+            if (rTex != null)
+            {
+                roadZ = Gfx.NewMat(Color.white, .15f); roadZ.mainTexture = rTex; roadZ.mainTextureScale = new Vector2(2f, 75f);
+                roadX = Gfx.NewMat(Color.white, .15f); roadX.mainTexture = rTex; roadX.mainTextureScale = new Vector2(75f, 2f);
+            }
             for (int i = -4; i <= 3; i++)
             {
-                Gfx.Prim(PrimitiveType.Cube, root, new Vector3(i * 60 + 30, .02f, 0), new Vector3(12, .04f, 450), road, false, .15f);
-                Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .02f, i * 60 + 30), new Vector3(450, .04f, 12), road, false, .15f);
+                var a = Gfx.Prim(PrimitiveType.Cube, root, new Vector3(i * 60 + 30, .02f, 0), new Vector3(12, .04f, 450), road, false, .15f);
+                var b = Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .02f, i * 60 + 30), new Vector3(450, .04f, 12), road, false, .15f);
+                if (roadZ != null) { a.GetComponent<Renderer>().sharedMaterial = roadZ; b.GetComponent<Renderer>().sharedMaterial = roadX; }
             }
 
             // مبانٍ: مجسمات حقيقية (Kenney) إن وُجدت، وإلا مكعبات
