@@ -242,6 +242,7 @@ namespace WarZone
                         GlbLoader.Spawn("Prop_Track", 52f, city, new Vector3(-120, .07f, 120), 0f, false);
                         continue;
                     }
+                    if (EnterableAt(city, gx, gz)) continue;
                     if (gx == 2 && gz == -2 && GlbLoader.Available("Building_HK"))
                     {
                         GlbLoader.Spawn("Building_HK", 44f, city, new Vector3(120, 0, -120), 0f);
@@ -249,13 +250,44 @@ namespace WarZone
                     }
                     foreach (var o in offs)
                     {
+                        // مباني واقعية (Bld_1..Bld_8) إن وُجدت، بنسبة 60% مع إبقاء مباني Kenney للتنوع
+                        string rb = "Bld_" + (rnd.Next(8) + 1);
+                        if (rnd.NextDouble() < .6 && GlbLoader.Available(rb))
+                        {
+                            GlbLoader.Spawn(rb, 15f + (float)rnd.NextDouble() * 5f, city, new Vector3(gx * 60 + o.x, 0, gz * 60 + o.y), rnd.Next(4) * 90f);
+                            continue;
+                        }
                         string n = "house_type" + (rnd.Next(21) + 1).ToString("00");
                         float size = 15f + (float)rnd.NextDouble() * 4f;
                         float yaw = rnd.Next(4) * 90f;
                         KitModels.Spawn("Buildings", n, size, city, new Vector3(gx * 60 + o.x, 0, gz * 60 + o.y), yaw);
                     }
-                    KitModels.Spawn("Buildings", "tree_large", 6f, city, new Vector3(gx * 60, 0, gz * 60), rnd.Next(360), false);
+                    string rt = "Tree_" + (rnd.Next(4) + 1);
+                    if (GlbLoader.Available(rt)) GlbLoader.Spawn(rt, 8f, city, new Vector3(gx * 60, 0, gz * 60), rnd.Next(360), false, true);
+                    else KitModels.Spawn("Buildings", "tree_large", 6f, city, new Vector3(gx * 60, 0, gz * 60), rnd.Next(360), false);
                 }
+        }
+
+        // مبانٍ مهجورة قابلة للدخول (تُحمَّل عند الاقتراب فقط). المفتاح: خلية الشبكة.
+        static readonly (int gx, int gz, string res, float size)[] Enterables =
+        {
+            (2, 2, "Bld_School", 44f), (-2, -2, "Bld_Warehouse", 44f), (3, 0, "Bld_Factory", 44f),
+            (-3, 0, "Bld_Garage", 30f), (0, 3, "Bld_WarehouseInt", 44f), (0, -3, "Bld_Street", 48f),
+            (-3, -3, "Bld_Bathroom", 12f),
+        };
+
+        static bool EnterableAt(Transform city, int gx, int gz)
+        {
+            foreach (var e in Enterables)
+            {
+                if (e.gx != gx || e.gz != gz || !GlbLoader.Available(e.res)) continue;
+                var g = new GameObject("Enter_" + e.res); g.transform.SetParent(city, false);
+                g.transform.position = new Vector3(gx * 60, 0, gz * 60);
+                var p = g.AddComponent<ProximityProp>();
+                p.res = e.res; p.size = e.size; p.near = 120f; p.collider = true; p.enterable = true;
+                return true;
+            }
+            return false;
         }
 
         static void BuildKitCars(Transform root, System.Random rnd)

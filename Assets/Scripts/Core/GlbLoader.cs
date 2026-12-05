@@ -321,7 +321,7 @@ namespace WarZone
         }
 
         /// ينشئ نسخة من النموذج: أكبر بُعد أفقي (أو الطول) = targetSize، والقاعدة على الأرض.
-        public static GameObject Spawn(string name, float targetSize, Transform parent, Vector3 pos, float yaw, bool collider = true, bool useHeight = false)
+        public static GameObject Spawn(string name, float targetSize, Transform parent, Vector3 pos, float yaw, bool collider = true, bool useHeight = false, bool meshCol = false)
         {
             var tpl = GetTemplate(name);
             if (tpl == null) return null;
@@ -344,7 +344,13 @@ namespace WarZone
             inst.transform.localScale = Vector3.one * s;
             inst.transform.localPosition = new Vector3(-b.center.x * s, -b.min.y * s, -b.center.z * s);
 
-            if (collider)
+            if (collider && meshCol)
+            {
+                // مبنى قابل للدخول: مصادم بشكل المجسم نفسه (جدران وأرضية) بدل صندوق مصمت
+                foreach (var mf in inst.GetComponentsInChildren<MeshFilter>())
+                    if (mf.sharedMesh != null) mf.gameObject.AddComponent<MeshCollider>().sharedMesh = mf.sharedMesh;
+            }
+            else if (collider)
             {
                 var bc = root.AddComponent<BoxCollider>();
                 bc.size = b.size * s; bc.center = new Vector3(0, b.size.y * s * .5f, 0);

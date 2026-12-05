@@ -6,7 +6,7 @@ namespace WarZone
     public class ProximityProp : MonoBehaviour
     {
         public string res; public float size = 2f; public bool useHeight; public float yaw;
-        public float near = 70f; public bool collider = true;
+        public float near = 70f; public bool collider = true, enterable;
         public float orbitRadius; public Vector3 orbitCenter; float ang;
         GameObject inst; static Transform player;
 
@@ -32,7 +32,7 @@ namespace WarZone
             float d = (player.position - transform.position).sqrMagnitude;
             if (inst == null && d < near * near)
             {
-                inst = GlbLoader.Spawn(res, size, transform, transform.position, transform.eulerAngles.y + yaw, collider, useHeight);
+                inst = GlbLoader.Spawn(res, size, transform, transform.position, transform.eulerAngles.y + yaw, collider, useHeight, enterable);
                 if (inst == null) enabled = false;   // ملف غير موجود
             }
             else if (inst != null && d > (near + 40f) * (near + 40f)) { Destroy(inst); inst = null; }
