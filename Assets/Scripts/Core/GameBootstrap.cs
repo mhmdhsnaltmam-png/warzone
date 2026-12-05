@@ -248,23 +248,19 @@ namespace WarZone
                         GlbLoader.Spawn("Building_HK", 44f, city, new Vector3(120, 0, -120), 0f);
                         continue;
                     }
-                    foreach (var o in offs)
+                    // إلغاء بيوت Kenney الحمراء: تُملأ الخلايا بمباني مهجورة جديدة (تُحمَّل عند الاقتراب)
+                    string fill = rnd.Next(3) == 0 ? "Bld_Garage" : "Bld_Factory";
+                    if (GlbLoader.Available(fill))
                     {
-                        // مباني واقعية (Bld_1..Bld_8) إن وُجدت، بنسبة 60% مع إبقاء مباني Kenney للتنوع
-                        string rb = "Bld_" + (rnd.Next(8) + 1);
-                        if (rnd.NextDouble() < .6 && GlbLoader.Available(rb))
-                        {
-                            GlbLoader.Spawn(rb, 15f + (float)rnd.NextDouble() * 5f, city, new Vector3(gx * 60 + o.x, 0, gz * 60 + o.y), rnd.Next(4) * 90f);
-                            continue;
-                        }
-                        string n = "house_type" + (rnd.Next(21) + 1).ToString("00");
-                        float size = 15f + (float)rnd.NextDouble() * 4f;
-                        float yaw = rnd.Next(4) * 90f;
-                        KitModels.Spawn("Buildings", n, size, city, new Vector3(gx * 60 + o.x, 0, gz * 60 + o.y), yaw);
+                        var fg = new GameObject("Fill_" + fill); fg.transform.SetParent(city, false);
+                        fg.transform.position = new Vector3(gx * 60, 0, gz * 60);
+                        var fp = fg.AddComponent<ProximityProp>();
+                        fp.res = fill; fp.size = fill == "Bld_Garage" ? 24f : 34f; fp.near = 90f;
+                        fp.collider = true; fp.enterable = true; fp.yaw = rnd.Next(4) * 90f;
                     }
                     string rt = "Tree_" + (rnd.Next(4) + 1);
-                    if (GlbLoader.Available(rt)) GlbLoader.Spawn(rt, 8f, city, new Vector3(gx * 60, 0, gz * 60), rnd.Next(360), false, true);
-                    else KitModels.Spawn("Buildings", "tree_large", 6f, city, new Vector3(gx * 60, 0, gz * 60), rnd.Next(360), false);
+                    if (GlbLoader.Available(rt)) GlbLoader.Spawn(rt, 8f, city, new Vector3(gx * 60 + 22f, 0, gz * 60 + 22f), rnd.Next(360), false, true);
+                    else KitModels.Spawn("Buildings", "tree_large", 6f, city, new Vector3(gx * 60 + 22f, 0, gz * 60 + 22f), rnd.Next(360), false);
                 }
         }
 
