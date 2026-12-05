@@ -58,7 +58,11 @@ namespace WarZone
             Add(props, "Prop_Desk", 1.8f, new Vector3(-20, 0, -14), 90f);
             Add(props, "Prop_Interior", 3.5f, new Vector3(-14, 0, -20), 0f);
             Add(props, "Prop_Vest", .8f, new Vector3(-8, 0, -12), 0f, false, 70f, false);
-            if (GlbLoader.Available("Prop_UAV")) UavFlight.Create(props, new Vector3(16, 0, -14));
+            if (GlbLoader.Available("Prop_UAV"))
+            {
+                UavFlight.Create(props, new Vector3(16, 0, -14), "UAV-1");
+                UavFlight.Create(props, new Vector3(-16, 0, -14), "UAV-2");
+            }
             Add(props, "Prop_BR", 1.9f, new Vector3(2, 0, -22), 180f, true);
             Add(props, "Prop_Chicken", 1.2f, new Vector3(8, 0, -12), 0f);
             Add(props, "Prop_Suturwraith", 3f, new Vector3(21, 0, -6), -90f, true);

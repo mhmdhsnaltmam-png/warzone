@@ -6,22 +6,25 @@ namespace WarZone
     public class UavFlight : MonoBehaviour
     {
         public bool Flying;
+        public static UavFlight Active { get; private set; }
         PlayerController pc; CameraRig rig; WeaponSystem ws; TouchJoystick joy;
         Transform visual; Vector3 visualBasePos; float yawOffset;
         float yaw, pitch, roll, speed = 12f, curSpeed = 12f, hp = 150f, nextGun, nextMissile, hitFlash;
-        float gunHeld; Health playerHealth;
-        bool camFpv; float scanUntil, nextScan, flashUntil, nextBomb;
+        bool gunHeld; Health playerHealth; EnemyAI lockedTarget; AudioSource rotor;
+        bool camFpv; int zoomLevel; float originalFov = 70f; string callSign = "UAV";
+        float scanUntil, nextScan, flashUntil, nextBomb;
         readonly System.Collections.Generic.List<EnemyAI> scanned = new System.Collections.Generic.List<EnemyAI>();
         GUIStyle sBtn, sBtnBig, sHud, sTag;
         Vector3 home; GameObject weaponHolder;
         Collider[] cols;
 
-        public static GameObject Create(Transform parent, Vector3 pos)
+        public static GameObject Create(Transform parent, Vector3 pos, string callSign = "UAV")
         {
             var g = GlbLoader.Spawn("Prop_UAV", 7f, parent, pos, 20f, true, false);
             if (g == null) return null;
-            g.name = "FlyableUav";
-            g.AddComponent<UavFlight>();
+            g.name = "Flyable_" + callSign;
+            var flight = g.AddComponent<UavFlight>();
+            flight.callSign = callSign;
             return g;
         }
 
@@ -33,6 +36,9 @@ namespace WarZone
             yawOffset = PlayerPrefs.GetFloat("uav_yaw", 0f);
             ApplyVisual();
             cols = GetComponents<Collider>();
+            rotor = gameObject.AddComponent<AudioSource>();
+            rotor.clip = Sfx.Get("uav_rotor"); rotor.loop = true; rotor.playOnAwake = false;
+            rotor.spatialBlend = .8f; rotor.minDistance = 6f; rotor.maxDistance = 180f; rotor.volume = .06f; rotor.Play();
         }
 
         void ApplyVisual()
@@ -56,7 +62,8 @@ namespace WarZone
         void Enter()
         {
             FindRefs();
-            if (pc == null || rig == null) return;
+            if (pc == null || rig == null || (Active != null && Active != this)) return;
+            Active = this;
             Flying = true;
             pc.enabled = false;
             if (ws != null) ws.enabled = false;
@@ -65,13 +72,15 @@ namespace WarZone
             if (rig.body != null) rig.body.SetVisible(false);
             rig.enabled = false;
             yaw = transform.eulerAngles.y; pitch = 6f; roll = 0f; hp = 150f; curSpeed = speed;
+            originalFov = rig.cam != null ? rig.cam.fieldOfView : rig.baseFov; zoomLevel = 0; lockedTarget = null;
             transform.position += Vector3.up * 3f;
             if (cols != null) foreach (var c in cols) c.enabled = false;
         }
 
         void Exit(bool crashed)
         {
-            Flying = false;
+            Flying = false; gunHeld = false;
+            if (Active == this) Active = null;
             Vector3 p = transform.position;
             float gy = 0f;
             if (Physics.Raycast(p + Vector3.up * 2f, Vector3.down, out var hit, 400f, ~(1 << 2))) gy = hit.point.y;
@@ -91,11 +100,13 @@ namespace WarZone
             {
                 rig.enabled = true; rig.yaw = yaw; rig.pitch = 0f;
                 if (rig.body != null) rig.body.SetVisible(!rig.firstPerson);
+                if (rig.cam != null) rig.cam.fieldOfView = rig.baseFov;
             }
         }
 
         void Update()
         {
+            if (rotor != null) rotor.volume = Flying ? .32f : .06f;
             if (!Flying) return;
             Vector2 j = joy != null ? joy.Value : Vector2.zero;
             float dt = Time.deltaTime;
@@ -128,7 +139,7 @@ namespace WarZone
             transform.position = np;
             if (pc != null) pc.transform.position = np;
 
-            if (gunHeld > Time.time - .2f && Time.time >= nextGun) { nextGun = Time.time + .09f; FireGun(fwd); }
+            if (gunHeld && Time.time >= nextGun) { nextGun = Time.time + .1f; FireGun(fwd); }
         }
 
         Vector3 Nose(Vector3 fwd) => transform.position + fwd * 3.5f - Vector3.up * .6f;
@@ -151,16 +162,57 @@ namespace WarZone
 
         Vector3 CurFwd() => Quaternion.Euler(-pitch, yaw, 0) * Vector3.forward;
 
-        void LaunchMissile()
+        public void SetGunHeld(bool held) { if (Flying) gunHeld = held; }
+        public void ToggleCamera() { camFpv = !camFpv; }
+        public void ExitFlight() { if (Flying) Exit(false); }
+
+        public bool ToggleTargetLock()
         {
-            if (Time.time < nextMissile) return;
+            if (lockedTarget != null && !lockedTarget.IsDead) { lockedTarget = null; return false; }
+            lockedTarget = AcquireTarget();
+            if (lockedTarget != null && !scanned.Contains(lockedTarget)) scanned.Add(lockedTarget);
+            if (lockedTarget != null) scanUntil = Mathf.Max(scanUntil, Time.time + 600f);
+            return lockedTarget != null;
+        }
+
+        public void ToggleZoom()
+        {
+            if (rig == null || rig.cam == null) return;
+            zoomLevel = (zoomLevel + 1) % 3;
+            float[] levels = { originalFov, Mathf.Max(24f, originalFov * .55f), Mathf.Max(12f, originalFov * .3f) };
+            rig.cam.fieldOfView = levels[zoomLevel];
+        }
+
+        EnemyAI AcquireTarget()
+        {
+            if (rig == null || rig.cam == null) return null;
+            Transform cam = rig.cam.transform; EnemyAI best = null; float bestAngle = 12f;
+            foreach (var e in EnemyAI.All)
+            {
+                if (e == null || e.IsDead) continue;
+                Vector3 point = e.transform.position + Vector3.up * 1.2f;
+                Vector3 to = point - cam.position; float d = to.magnitude;
+                if (d < 2f || d > 500f) continue;
+                float angle = Vector3.Angle(cam.forward, to);
+                if (angle >= bestAngle) continue;
+                if (Physics.Raycast(cam.position, to / d, out var hit, d + 1f, ~(1 << 2), QueryTriggerInteraction.Ignore)
+                    && hit.collider.GetComponentInParent<EnemyAI>() != e) continue;
+                best = e; bestAngle = angle;
+            }
+            return best;
+        }
+
+        public void LaunchMissile()
+        {
+            if (!Flying || Time.time < nextMissile) return;
             nextMissile = Time.time + 1.8f;
             var fwd = CurFwd();
-            Missile.Spawn(Nose(fwd), fwd, 110f, 9f, 170f, pc != null ? pc.gameObject : null, playerHealth);
+            if (lockedTarget == null || lockedTarget.IsDead) lockedTarget = AcquireTarget();
+            Missile.Spawn(Nose(fwd), fwd, 110f, 9f, 170f, pc != null ? pc.gameObject : null, playerHealth, lockedTarget);
             Sfx.Play("shot_shotgun", transform.position, .9f, .6f, .8f);
         }
 
-        void DropBomb()
+        public void DropBomb()
         {
             if (Time.time < nextBomb) return;
             nextBomb = Time.time + 2.5f;
@@ -169,21 +221,21 @@ namespace WarZone
         }
 
         // مسح المنطقة: يكشف الأعداء القريبين لمدة 10 ثوانٍ (علامات حمراء على الشاشة حتى خلف الجدران)
-        void Scan()
+        public void Scan()
         {
-            if (Time.time < nextScan) return;
-            nextScan = Time.time + 12f; scanUntil = Time.time + 10f; flashUntil = Time.time + .25f;
+            if (!Flying || Time.time < nextScan) return;
+            nextScan = Time.time + 12f; scanUntil = Time.time + 600f; flashUntil = Time.time + .25f;
             scanned.Clear();
             foreach (var e in EnemyAI.All)
-                if (e != null && !e.IsDead && (e.transform.position - transform.position).sqrMagnitude < 140f * 140f) scanned.Add(e);
+                if (e != null && !e.IsDead && (e.transform.position - transform.position).sqrMagnitude < 350f * 350f) scanned.Add(e);
             Sfx.Play2D("bolt", .8f, .7f);
         }
 
         public class Missile : MonoBehaviour
         {
-            Vector3 dir; float speed, radius, damage, life = 5f; GameObject src; Health ignoreHp;
+            Vector3 dir; float speed, radius, damage, life = 8f; GameObject src; Health ignoreHp; EnemyAI target;
 
-            public static void Spawn(Vector3 pos, Vector3 dir, float speed, float radius, float damage, GameObject src, Health ignoreHp)
+            public static void Spawn(Vector3 pos, Vector3 dir, float speed, float radius, float damage, GameObject src, Health ignoreHp, EnemyAI target = null)
             {
                 var g = GameObject.CreatePrimitive(PrimitiveType.Capsule);
                 var col = g.GetComponent<Collider>(); if (col != null) Destroy(col);
@@ -195,13 +247,21 @@ namespace WarZone
                 tr.time = .35f; tr.startWidth = .25f; tr.endWidth = 0f;
                 tr.material = Gfx.Mat(new Color(1f, .7f, .3f), .1f); tr.startColor = Color.white; tr.endColor = new Color(1f, 1f, 1f, 0f);
                 var m = g.AddComponent<Missile>();
-                m.dir = dir.normalized; m.speed = speed; m.radius = radius; m.damage = damage; m.src = src; m.ignoreHp = ignoreHp;
+                m.dir = dir.normalized; m.speed = speed; m.radius = radius; m.damage = damage; m.src = src; m.ignoreHp = ignoreHp; m.target = target;
             }
 
             void Update()
             {
                 float dt = Time.deltaTime, step = speed * dt;
                 life -= dt;
+                if (target != null && target.IsDead) target = null;
+                if (target != null)
+                {
+                    Vector3 aimPoint = target.transform.position + Vector3.up * 1.1f;
+                    Vector3 desired = aimPoint - transform.position;
+                    if (desired.sqrMagnitude > .01f) dir = Vector3.RotateTowards(dir, desired.normalized, 150f * Mathf.Deg2Rad * dt, 0f).normalized;
+                    transform.rotation = Quaternion.LookRotation(dir) * Quaternion.Euler(90f, 0f, 0f);
+                }
                 if (Physics.Raycast(transform.position, dir, out var h, step + .3f, ~(1 << 2), QueryTriggerInteraction.Ignore)
                     && h.collider.GetComponentInParent<PlayerController>() == null)
                 { Boom(h.point); return; }
@@ -258,41 +318,37 @@ namespace WarZone
             if (pc == null) return;
             MakeStyles();
             float H = Screen.height, W = Screen.width;
-            float bw = W * .10f, bh = H * .085f, gap = H * .012f;
-
             if (!Flying)
             {
-                if ((pc.transform.position - transform.position).sqrMagnitude < 14f * 14f)
-                    if (GUI.Button(new Rect(W * .5f - bw, H * .56f, bw * 2f, bh), "Ride UAV", sBtnBig)) Enter();
+                if (Active == null && (pc.transform.position - transform.position).sqrMagnitude < 14f * 14f)
+                    if (GUI.Button(new Rect(W * .5f - W * .11f, H * .56f, W * .22f, H * .085f), "قيادة " + callSign, sBtnBig)) Enter();
                 return;
             }
-
-            // لوحة جهاز التحكم (أعلى الوسط)
-            int near = 0; foreach (var e in EnemyAI.All) if (e != null && !e.IsDead && (e.transform.position - transform.position).sqrMagnitude < 140f * 140f) near++;
-            var panel = new Rect(W * .5f - W * .21f, H * .015f, W * .42f, H * .075f);
+            if (lockedTarget != null && lockedTarget.IsDead) lockedTarget = null;
+            int near = 0;
+            foreach (var e in EnemyAI.All)
+                if (e != null && !e.IsDead && (e.transform.position - transform.position).sqrMagnitude < 350f * 350f) near++;
+            var panel = new Rect(W * .5f - W * .23f, H * .015f, W * .46f, H * .075f);
             GUI.Box(panel, GUIContent.none);
             sHud.normal.textColor = Time.time < hitFlash ? Color.red : new Color(.6f, 1f, .6f);
-            GUI.Label(panel, "UAV  HP " + Mathf.CeilToInt(Mathf.Max(0, hp)) + "   ALT " + Mathf.RoundToInt(transform.position.y) + "m   SPD " + Mathf.RoundToInt(curSpeed)
-                + "   ENEMY " + near, sHud);
-
-            // يسار (أعلى): خروج / كاميرا / دوران الموديل
-            float lx = W * .015f, ly = H * .015f;
-            if (GUI.Button(new Rect(lx, ly, bw, bh), "EXIT", sBtn)) Exit(false);
-            if (GUI.Button(new Rect(lx, ly + (bh + gap), bw, bh), camFpv ? "CAM: FPV" : "CAM: CHASE", sBtn)) camFpv = !camFpv;
-            if (GUI.Button(new Rect(lx, ly + (bh + gap) * 2f, bw, bh), "TURN 90", sBtn))
+            string lockText = lockedTarget != null ? "   LOCKED" : "";
+            GUI.Label(panel, callSign + "   ALT " + Mathf.RoundToInt(transform.position.y) + "m   ENEMY " + near + lockText, sHud);
+            if (lockedTarget != null && rig != null && rig.cam != null)
             {
-                yawOffset = Mathf.Repeat(yawOffset + 90f, 360f);
-                PlayerPrefs.SetFloat("uav_yaw", yawOffset); ApplyVisual();
+                Vector3 lp = rig.cam.WorldToScreenPoint(lockedTarget.transform.position + Vector3.up * 1.2f);
+                if (lp.z > 0f)
+                {
+                    float x = lp.x, y = H - lp.y, sz = Mathf.Clamp(300f / lp.z * H / 540f, 20f, 55f);
+                    var old = GUI.color; GUI.color = new Color(.25f, 1f, .45f, .95f);
+                    GUI.DrawTexture(new Rect(x - sz * .5f, y - sz * .5f, sz, 2), Texture2D.whiteTexture);
+                    GUI.DrawTexture(new Rect(x - sz * .5f, y + sz * .5f - 2, sz, 2), Texture2D.whiteTexture);
+                    GUI.DrawTexture(new Rect(x - sz * .5f, y - sz * .5f, 2, sz), Texture2D.whiteTexture);
+                    GUI.DrawTexture(new Rect(x + sz * .5f - 2, y - sz * .5f, 2, sz), Texture2D.whiteTexture);
+                    GUI.color = old;
+                    sTag.normal.textColor = new Color(.35f, 1f, .5f);
+                    GUI.Label(new Rect(x + sz * .5f + 4, y - sz * .5f, 90, 22), "مقفل", sTag);
+                }
             }
-
-            // يمين (أسفل): شبكة 2×2 صغيرة
-            float rx = W - bw * 2f - gap - W * .015f, ry = H - bh * 2f - gap - H * .03f;
-            if (GUI.RepeatButton(new Rect(rx, ry, bw, bh), "GUN", sBtnBig)) gunHeld = Time.time;
-            if (GUI.Button(new Rect(rx + bw + gap, ry, bw, bh), Time.time < nextMissile ? "..." : "MISSILE", sBtn)) LaunchMissile();
-            if (GUI.Button(new Rect(rx, ry + bh + gap, bw, bh), Time.time < nextBomb ? "..." : "BOMB", sBtn)) DropBomb();
-            if (GUI.Button(new Rect(rx + bw + gap, ry + bh + gap, bw, bh), Time.time < nextScan ? "SCAN " + Mathf.CeilToInt(nextScan - Time.time) : "SCAN", sBtn)) Scan();
-
-            // علامات الأعداء بعد المسح
             if (Time.time < scanUntil && rig != null && rig.cam != null)
             {
                 for (int i = scanned.Count - 1; i >= 0; i--)
@@ -313,7 +369,6 @@ namespace WarZone
                     GUI.Label(new Rect(r.xMax + 3, r.y - 2, 90, 22), Mathf.RoundToInt(sp.z) + "m", sTag);
                 }
             }
-            // وميض الصورة (تصوير)
             if (Time.time < flashUntil)
             {
                 var old = GUI.color; GUI.color = new Color(1, 1, 1, (flashUntil - Time.time) * 3f);

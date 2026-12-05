@@ -45,7 +45,7 @@ namespace WarZone
                 cam = cg.AddComponent<Camera>();
             }
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(.78f, .72f, .62f);
+            cam.backgroundColor = new Color(.46f, .73f, .96f);
             if (cam.GetComponent<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
 
             var pgo = new GameObject("Player");
@@ -109,7 +109,7 @@ namespace WarZone
             RenderSettings.ambientEquatorColor = new Color(.42f, .4f, .38f);
             RenderSettings.ambientGroundColor = new Color(.3f, .26f, .2f);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogDensity = .004f; RenderSettings.fogColor = new Color(.78f, .72f, .62f);
+            RenderSettings.fogDensity = .0025f; RenderSettings.fogColor = new Color(.62f, .79f, .94f);
 
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Ground"; ground.transform.SetParent(root);
@@ -273,6 +273,9 @@ namespace WarZone
             if (GlbLoader.Available("Prop_Track")) { GlbLoader.Spawn("Prop_Track", 52f, city, new Vector3(-120, .07f, 120), 0f, false); placed.Add((new Vector2(-120, 120), 26f)); }
             if (GlbLoader.Available("Building_HK")) { GlbLoader.Spawn("Building_HK", 44f, city, new Vector3(120, 0, -120), 0f); placed.Add((new Vector2(120, -120), 22f)); }
 
+            // أحياء سكنية إضافية من نماذج البيوت المضمّنة، مع ترك الطرق وساحة البداية مفتوحة.
+            BuildKitNeighborhoods(city, rnd, placed);
+
             // أشجار منتظمة على جانبي الطرق الرئيسية (كل 60 متراً)
             foreach (float rc in RoadCoords)
                 for (float t = -180f; t <= 180f; t += 60f)
@@ -286,6 +289,32 @@ namespace WarZone
                         if (GlbLoader.Available(rt)) GlbLoader.Spawn(rt, 8f, city, new Vector3(pos.x, 0, pos.y), rnd.Next(360), false, true);
                         else KitModels.Spawn("Buildings", "tree_large", 6f, city, new Vector3(pos.x, 0, pos.y), rnd.Next(360), false);
                     }
+        }
+
+        static void BuildKitNeighborhoods(Transform city, System.Random rnd, System.Collections.Generic.List<(Vector2 p, float r)> occupied)
+        {
+            int count = 0;
+            for (int gx = -7; gx <= 7 && count < 48; gx++)
+                for (int gz = -7; gz <= 7 && count < 48; gz++)
+                {
+                    float x = gx * 28f, z = gz * 28f;
+                    if (OnRoad(x, z, 7f) || new Vector2(x, z).sqrMagnitude < 42f * 42f) continue;
+                    string model = "house_type" + (rnd.Next(21) + 1).ToString("00");
+                    if (!KitModels.Available("Buildings", model)) continue;
+                    float size = 14f + (float)rnd.NextDouble() * 6f;
+                    float radius = size * .55f;
+                    var point = new Vector2(x, z);
+                    bool clear = true;
+                    foreach (var q in occupied)
+                        if (Vector2.Distance(q.p, point) < q.r + radius + 5f) { clear = false; break; }
+                    if (!clear) continue;
+                    var house = KitModels.Spawn("Buildings", model, size, city, new Vector3(x, 0f, z), rnd.Next(360), true);
+                    if (house == null) continue;
+                    house.name = "Residential_" + model;
+                    occupied.Add((point, radius));
+                    count++;
+                }
+            Debug.Log("WAR ZONE: residential buildings added=" + count);
         }
 
         // مبانٍ مهجورة قابلة للدخول (تُحمَّل عند الاقتراب فقط). المفتاح: خلية الشبكة.
