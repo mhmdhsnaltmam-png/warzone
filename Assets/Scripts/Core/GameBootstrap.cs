@@ -245,71 +245,50 @@ namespace WarZone
             p.res = res; p.size = size; p.near = near; p.collider = true; p.enterable = true; p.yaw = yaw;
         }
 
-        /// تنظيم شبيه بـ PUBG: بلدات صغيرة (مبنى رئيسي + مبانٍ حوله) تفصل بينها صحراء مفتوحة وأربعة طرق رئيسية.
+        /// تنظيم شبيه بـ PUBG: عدد قليل من المباني بمواقع ثابتة ومحاذاة منتظمة، تفصل بينها مساحات مفتوحة وأربعة طرق رئيسية.
+        static readonly (string res, float size, float x, float z, float yaw)[] Layout =
+        {
+            // شمال شرق: مجمع مصنع (واحد كبير + كراجان متناظران)
+            ("Bld_Factory", 36f,   90f,  112f, 0f), ("Bld_Garage", 24f,  62f,  68f, 0f), ("Bld_Garage", 24f, 118f,  68f, 0f),
+            // جنوب غرب: مجمع مماثل
+            ("Bld_Factory", 36f,  -90f, -112f, 180f), ("Bld_Garage", 24f, -62f, -68f, 180f), ("Bld_Garage", 24f, -118f, -68f, 180f),
+            // كراجات الأطراف
+            ("Bld_Garage", 26f,  188f,  0f, 90f), ("Bld_Garage", 26f, -188f, 0f, 270f), ("Bld_Garage", 26f, 0f, 190f, 0f),
+            // الشارع المهجور جنوباً، والحمام في الزاوية
+            ("Bld_Street", 110f,  0f, -190f, 0f), ("Bld_Bathroom", 12f, -190f, -190f, 0f),
+        };
+
         static void BuildKitCity(Transform root, System.Random rnd)
         {
             var city = new GameObject("City").transform; city.SetParent(root, false);
             var placed = new System.Collections.Generic.List<(Vector2 p, float r)>();
-
-            // المراكز (البلدات)
-            foreach (var e in Enterables)
+            foreach (var b in Layout)
             {
-                string hres = e.res; float hsize = e.size;
-                if (!GlbLoader.Available(hres))
-                {   // ملف ثقيل/غير موجود: استبدله بمصنع أو كراج
-                    bool g = (e.gx + e.gz) % 2 == 0;
-                    hres = g ? "Bld_Garage" : "Bld_Factory"; hsize = g ? 26f : 38f;
-                    if (!GlbLoader.Available(hres)) continue;
-                }
-                var pos = new Vector3(e.gx * 60, 0, e.gz * 60);
-                PlaceProp(city, hres, hsize, pos, 0f, 130f);
-                placed.Add((new Vector2(pos.x, pos.z), hsize * .5f));
-                // مبانٍ مساعدة حول المركز (ما عدا الحمام الصغير)
-                if (hsize < 20f) continue;
-                int want = 3, tries = 0;
-                while (want > 0 && tries++ < 60)
-                {
-                    string fill = rnd.Next(3) == 0 ? "Bld_Garage" : "Bld_Factory";
-                    if (!GlbLoader.Available(fill)) break;
-                    float fs = fill == "Bld_Garage" ? 22f : 30f;
-                    float ang = (float)rnd.NextDouble() * 6.283f, dist = hsize * .5f + fs * .5f + 8f + (float)rnd.NextDouble() * 22f;
-                    var fp = new Vector2(pos.x + Mathf.Cos(ang) * dist, pos.z + Mathf.Sin(ang) * dist);
-                    if (Mathf.Abs(fp.x) > 190f || Mathf.Abs(fp.y) > 190f || OnRoad(fp.x, fp.y, fs * .5f)) continue;
-                    bool ok = true;
-                    foreach (var q in placed) if (Vector2.Distance(q.p, fp) < q.r + fs * .5f + 5f) { ok = false; break; }
-                    if (!ok) continue;
-                    PlaceProp(city, fill, fs, new Vector3(fp.x, 0, fp.y), rnd.Next(4) * 90f, 110f);
-                    placed.Add((fp, fs * .5f)); want--;
-                }
+                if (!GlbLoader.Available(b.res)) continue;
+                PlaceProp(city, b.res, b.size, new Vector3(b.x, 0, b.z), b.yaw, 130f);
+                placed.Add((new Vector2(b.x, b.z), b.size * .5f));
             }
 
             // أحياء خاصة (حلبة السباق ومبنى HK)
-            if (GlbLoader.Available("Prop_Track")) GlbLoader.Spawn("Prop_Track", 52f, city, new Vector3(-120, .07f, 120), 0f, false);
-            if (GlbLoader.Available("Building_HK")) GlbLoader.Spawn("Building_HK", 44f, city, new Vector3(120, 0, -120), 0f);
+            if (GlbLoader.Available("Prop_Track")) { GlbLoader.Spawn("Prop_Track", 52f, city, new Vector3(-120, .07f, 120), 0f, false); placed.Add((new Vector2(-120, 120), 26f)); }
+            if (GlbLoader.Available("Building_HK")) { GlbLoader.Spawn("Building_HK", 44f, city, new Vector3(120, 0, -120), 0f); placed.Add((new Vector2(120, -120), 22f)); }
 
-            // أشجار متفرقة بعيدة عن الطرق والمباني
-            int trees = 0, tt = 0;
-            while (trees < 45 && tt++ < 400)
-            {
-                float x = -200f + (float)rnd.NextDouble() * 400f, z = -200f + (float)rnd.NextDouble() * 400f;
-                if (new Vector2(x, z).magnitude < 25f || OnRoad(x, z, 4f)) continue;
-                bool ok = true;
-                foreach (var q in placed) if (Vector2.Distance(q.p, new Vector2(x, z)) < q.r + 6f) { ok = false; break; }
-                if (!ok) continue;
-                string rt = "Tree_" + (rnd.Next(4) + 1);
-                if (GlbLoader.Available(rt)) GlbLoader.Spawn(rt, 8f, city, new Vector3(x, 0, z), rnd.Next(360), false, true);
-                else KitModels.Spawn("Buildings", "tree_large", 6f, city, new Vector3(x, 0, z), rnd.Next(360), false);
-                trees++;
-            }
+            // أشجار منتظمة على جانبي الطرق الرئيسية (كل 60 متراً)
+            foreach (float rc in RoadCoords)
+                for (float t = -180f; t <= 180f; t += 60f)
+                    foreach (var pos in new[] { new Vector2(rc + 11f, t), new Vector2(t, rc - 11f) })
+                    {
+                        if (pos.magnitude < 25f || OnRoad(pos.x, pos.y, 4f)) continue;
+                        bool ok = true;
+                        foreach (var q in placed) if (Vector2.Distance(q.p, pos) < q.r + 6f) { ok = false; break; }
+                        if (!ok) continue;
+                        string rt = "Tree_" + (rnd.Next(4) + 1);
+                        if (GlbLoader.Available(rt)) GlbLoader.Spawn(rt, 8f, city, new Vector3(pos.x, 0, pos.y), rnd.Next(360), false, true);
+                        else KitModels.Spawn("Buildings", "tree_large", 6f, city, new Vector3(pos.x, 0, pos.y), rnd.Next(360), false);
+                    }
         }
 
         // مبانٍ مهجورة قابلة للدخول (تُحمَّل عند الاقتراب فقط). المفتاح: خلية الشبكة.
-        static readonly (int gx, int gz, string res, float size)[] Enterables =
-        {
-            (2, 2, "Bld_School", 44f), (-2, -2, "Bld_Warehouse", 44f), (3, 0, "Bld_Factory", 44f),
-            (-3, 0, "Bld_Garage", 30f), (0, 3, "Bld_WarehouseInt", 44f), (0, -3, "Bld_Street", 110f),
-            (-3, -3, "Bld_Bathroom", 12f),
-        };
 
         static void BuildKitCars(Transform root, System.Random rnd)
         {
@@ -364,52 +343,55 @@ namespace WarZone
             if (t == LogType.Error || t == LogType.Exception || t == LogType.Assert)
                 msg = c + "\n" + (st.Length > 300 ? st.Substring(0, 300) : st);
         }
+        bool dev;
         void OnGUI()
         {
-            var hud = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(14, Screen.height / 38), fontStyle = FontStyle.Bold };
-            hud.normal.textColor = Color.white;
-            GUI.Label(new Rect(Screen.width * .07f, Screen.height * .12f, 500, Screen.height * .08f),
-                "Enemies: " + EnemyAI.AliveCount + "   Kills: " + EnemyAI.Kills + "   Wave: " + EnemyDirector.Wave, hud);
-            var small = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(12, Screen.height / 55) };
-            small.normal.textColor = Color.green;
-            if (Time.unscaledTime > nextInfo)
+            float W = Screen.width, H = Screen.height;
+            // زر صغير لفتح أدوات المطوّر (الانتقال/الشادر/قلب السلاح) — مخفية افتراضياً لتبقى الشاشة نظيفة
+            if (UiKit.Button(new Rect(W * .012f, H * .46f, W * .055f, H * .07f), dev ? "X" : "DEV", dev)) dev = !dev;
+            if (dev)
             {
-                nextInfo = Time.unscaledTime + .5f;
-                int vis = 0; foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) if (r.isVisible) vis++;
-                var c = Camera.main;
-                var pcx = Object.FindFirstObjectByType<PlayerController>();
-                live = " J=" + (pcx != null ? pcx.JumpPresses : -1) + " G=" + (pcx != null && pcx.GroundedNow ? 1 : 0) + " vis=" + vis + " cam=" + (c != null ? c.transform.position.ToString("F0") : "null");
-            }
-            GUI.Label(new Rect(10, Screen.height - Screen.height / 14f, Screen.width - 20, Screen.height / 14f), Info + live, small);
-            var bs = new GUIStyle(GUI.skin.button) { fontSize = Mathf.Max(14, Screen.height / 40) };
-            if (GUI.Button(new Rect(Screen.width * .5f - 120, Screen.height * .12f, 240, Screen.height * .09f),
-                    Gfx.Unlit ? "Mode: UNLIT (tap=LIT)" : "Mode: LIT (tap=UNLIT)", bs))
-                Gfx.ToggleShaders();
-            var wsys = Object.FindFirstObjectByType<WeaponSystem>();
-            if (wsys != null && wsys.Current != null && wsys.Current.model != null)
-            {
-                var gf = wsys.Current.model.GetComponent<GunFlip>();
-                if (gf != null)
-                {
-                    float bw = 200, bh = Screen.height * .08f, by = Screen.height * .22f;
-                    if (GUI.Button(new Rect(Screen.width * .5f - bw - 6, by, bw, bh), "Gun: flip dir", bs)) gf.Toggle(1);
-                    if (GUI.Button(new Rect(Screen.width * .5f + 6, by, bw, bh), "Gun: flip up", bs)) gf.Toggle(2);
-                }
-            }
-            {
-                float tw = Screen.width * .2f, th = Screen.height * .08f, ty = Screen.height * .31f;
+                float pw = W * .27f, bh = H * .075f, gap = H * .012f, px = W * .075f, py = H * .30f;
                 var tpc = Object.FindFirstObjectByType<PlayerController>();
+                var wsys = Object.FindFirstObjectByType<WeaponSystem>();
+                var gf = (wsys != null && wsys.Current != null && wsys.Current.model != null) ? wsys.Current.model.GetComponent<GunFlip>() : null;
+                int rows = 4 + (gf != null ? 1 : 0);
+                UiKit.Panel(new Rect(px - 8, py - 8, pw + 16, rows * (bh + gap) + 8));
+                float y = py;
+                if (UiKit.Button(new Rect(px, y, pw, bh), Gfx.Unlit ? "Shader: UNLIT" : "Shader: LIT")) Gfx.ToggleShaders();
+                y += bh + gap;
                 if (tpc != null)
                 {
-                    if (GUI.Button(new Rect(Screen.width * .5f - tw * 1.5f - 8, ty, tw, th), "TP: Showcase", bs)) tpc.Teleport(new Vector3(0, 1.2f, -12));
-                    if (GUI.Button(new Rect(Screen.width * .5f - tw * .5f, ty, tw, th), "TP: HK city", bs)) tpc.Teleport(new Vector3(120, 1.2f, -80));
-                    if (GUI.Button(new Rect(Screen.width * .5f + tw * .5f + 8, ty, tw, th), "TP: Start", bs)) tpc.Teleport(new Vector3(0, 1.2f, 0));
+                    float tw = (pw - gap * 2f) / 3f;
+                    if (UiKit.Button(new Rect(px, y, tw, bh), "Showcase")) tpc.Teleport(new Vector3(0, 1.2f, -12));
+                    if (UiKit.Button(new Rect(px + tw + gap, y, tw, bh), "HK")) tpc.Teleport(new Vector3(120, 1.2f, -80));
+                    if (UiKit.Button(new Rect(px + (tw + gap) * 2f, y, tw, bh), "Start")) tpc.Teleport(new Vector3(0, 1.2f, 0));
+                    y += bh + gap;
+                    if (UiKit.Button(new Rect(px, y, tw, bh), "Town A")) tpc.Teleport(new Vector3(90, 1.2f, 40));
+                    if (UiKit.Button(new Rect(px + tw + gap, y, tw, bh), "Town B")) tpc.Teleport(new Vector3(-90, 1.2f, -40));
+                    if (UiKit.Button(new Rect(px + (tw + gap) * 2f, y, tw, bh), "Street")) tpc.Teleport(new Vector3(0, 1.2f, -150));
+                    y += bh + gap;
                 }
+                if (gf != null)
+                {
+                    float hw = (pw - gap) / 2f;
+                    if (UiKit.Button(new Rect(px, y, hw, bh), "Gun dir")) gf.Toggle(1);
+                    if (UiKit.Button(new Rect(px + hw + gap, y, hw, bh), "Gun up")) gf.Toggle(2);
+                    y += bh + gap;
+                }
+                if (Time.unscaledTime > nextInfo)
+                {
+                    nextInfo = Time.unscaledTime + .5f;
+                    int vis = 0; foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) if (r.isVisible) vis++;
+                    live = " vis=" + vis;
+                }
+                UiKit.Label(new Rect(px, y, pw, bh), (Info + live).Length > 60 ? (Info + live).Substring(0, 60) : (Info + live), Color.green);
             }
             if (msg.Length == 0) return;
             var style = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(14, Screen.height / 45), wordWrap = true };
             style.normal.textColor = Color.red;
             GUI.Label(new Rect(10, Screen.height * .35f, Screen.width - 20, Screen.height * .6f), msg, style);
         }
+
     }
 }

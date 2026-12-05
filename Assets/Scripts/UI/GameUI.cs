@@ -9,7 +9,9 @@ namespace WarZone
     public class GameUI : MonoBehaviour
     {
         PlayerController pc; CameraRig rig; WeaponSystem ws; Health hp;
-        Font font; Sprite circle; Transform cv; RectTransform safe;
+        Font font; Sprite circle, ring; Transform cv; RectTransform safe;
+        readonly System.Collections.Generic.List<GameObject> flightHide = new System.Collections.Generic.List<GameObject>();
+        bool flight; Text statsTxt;
         readonly Color accent = new Color(1f, .62f, .1f), dark = new Color(0, 0, 0, .45f), light = new Color(1, 1, 1, .22f);
 
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
@@ -24,7 +26,7 @@ namespace WarZone
             pc = p; rig = r; ws = w; hp = h;
             font = Resources.Load<Font>("Fonts/ArabicFont");
             if (font == null) font = Font.CreateDynamicFontFromOSFont(new[] { "Noto Sans Arabic", "Noto Naskh Arabic", "Droid Arabic Naskh", "Arial", "Roboto" }, 40);
-            circle = MakeCircle();
+            circle = MakeCircle(); ring = MakeRing();
             if (EventSystem.current == null)
             {
                 var es = new GameObject("EventSystem"); es.transform.SetParent(transform);
@@ -55,6 +57,30 @@ namespace WarZone
             return Sprite.Create(t, new Rect(0, 0, n, n), new Vector2(.5f, .5f));
         }
 
+        Sprite MakeRing()
+        {
+            const int n = 128;
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x, y), new Vector2(n / 2f, n / 2f));
+                    float outer = Mathf.Clamp01(n / 2f - d), inner = Mathf.Clamp01(d - (n / 2f - 5f));
+                    t.SetPixel(x, y, new Color(1, 1, 1, Mathf.Min(outer, inner)));
+                }
+            t.Apply();
+            return Sprite.Create(t, new Rect(0, 0, n, n), new Vector2(.5f, .5f));
+        }
+
+        /// وضع الطيران: إخفاء أزرار القتال الأرضي (تبقى عصا الحركة وسحب الكاميرا)
+        public void SetFlight(bool f)
+        {
+            flight = f;
+            foreach (var g in flightHide) if (g != null) g.SetActive(!f);
+            if (ammoTxt != null) ammoTxt.gameObject.SetActive(!f);
+            if (nameTxt != null) nameTxt.gameObject.SetActive(!f);
+            if (crossRoot != null && f) crossRoot.SetActive(false);
+        }
+
         RectTransform Rt(string n, Transform parent, Vector2 amin, Vector2 amax, Vector2 pos, Vector2 size)
         {
             var rt = new GameObject(n, typeof(RectTransform)).GetComponent<RectTransform>();
@@ -81,8 +107,10 @@ namespace WarZone
         {
             var rt = Rt(label, parent, anchor, anchor, pos, new Vector2(size, size));
             img = Img(rt, dark, circle, true);
+            var rg = Img(Stretch("Ring", rt), new Color(1, 1, 1, .8f), ring);
             var tb = rt.gameObject.AddComponent<TouchButton>();
             Txt(Stretch("T", rt), label, fs, Color.white);
+            flightHide.Add(rt.gameObject);
             return tb;
         }
 
@@ -135,27 +163,30 @@ namespace WarZone
 
             Vector2 BR = new Vector2(1, 0), BL = new Vector2(0, 0), TC = new Vector2(.5f, 1), TR = new Vector2(1, 1);
             Image tmp;
-            var fire = CBtn(safe, "نار", BR, new Vector2(-240, 260), 210, 44, out tmp);
-            tmp.color = new Color(.9f, .2f, .15f, .55f);
+            // يمين: النار كبير في الزاوية، وحوله الأزرار الثانوية بتناسق (قوس)
+            var fire = CBtn(safe, "نار", BR, new Vector2(-200, 200), 200, 42, out tmp);
+            tmp.color = new Color(.85f, .18f, .12f, .6f);
             fire.onDown = () => ws.PressFire(true); fire.onUp = () => ws.PressFire(false); fire.onDrag = d => rig.AddLook(d);
-            CBtn(safe, "تصويب", BR, new Vector2(-130, 520), 130, 30, out aimImg).onDown = () => ws.ToggleAim();
-            CBtn(safe, "قفز", BR, new Vector2(-420, 500), 130, 32, out tmp).onDown = () => pc.Jump();
-            CBtn(safe, "تلقيم", BR, new Vector2(-500, 260), 120, 30, out tmp).onDown = () => ws.Reload();
-            CBtn(safe, "انحناء", BL, new Vector2(110, 560), 105, 26, out crouchImg).onDown = () => pc.ToggleCrouch();
-            CBtn(safe, "انبطاح", BL, new Vector2(110, 690), 105, 26, out proneImg).onDown = () => pc.ToggleProne();
-            CBtn(safe, "جري", BL, new Vector2(330, 620), 105, 30, out sprintImg).onDown = () => pc.ToggleSprint();
-            CBtn(safe, "المنظور", TR, new Vector2(-100, -80), 105, 24, out tmp).onDown = () => rig.ToggleView();
-            CBtn(safe, "إعدادات", TR, new Vector2(-230, -80), 105, 24, out tmp).onDown = () => SetPause(true);
+            CBtn(safe, "قفز", BR, new Vector2(-95, 440), 110, 28, out tmp).onDown = () => pc.Jump();
+            CBtn(safe, "تصويب", BR, new Vector2(-300, 400), 110, 26, out aimImg).onDown = () => ws.ToggleAim();
+            CBtn(safe, "تلقيم", BR, new Vector2(-440, 190), 110, 26, out tmp).onDown = () => ws.Reload();
+            // يسار: فوق العصا بمحاذاة واحدة
+            CBtn(safe, "جري", BL, new Vector2(95, 470), 100, 26, out sprintImg).onDown = () => pc.ToggleSprint();
+            CBtn(safe, "انحناء", BL, new Vector2(215, 470), 100, 24, out crouchImg).onDown = () => pc.ToggleCrouch();
+            CBtn(safe, "انبطاح", BL, new Vector2(335, 470), 100, 24, out proneImg).onDown = () => pc.ToggleProne();
+            // أعلى اليمين
+            CBtn(safe, "إعدادات", TR, new Vector2(-70, -70), 90, 20, out tmp).onDown = () => SetPause(true);
+            CBtn(safe, "المنظور", TR, new Vector2(-175, -70), 90, 20, out tmp).onDown = () => rig.ToggleView();
 
             // خانات الأسلحة
             slotImgs = new Image[ws.slots.Length]; slotTxt = new Text[ws.slots.Length];
             for (int i = 0; i < ws.slots.Length; i++)
             {
                 int k = i;
-                var rt = Rt("Slot" + i, safe, TC, TC, new Vector2((i - (ws.slots.Length - 1) / 2f) * 138, -50), new Vector2(128, 58));
-                slotImgs[i] = Img(rt, dark, null, true);
+                var rt = Rt("Slot" + i, safe, TC, TC, new Vector2((i - (ws.slots.Length - 1) / 2f) * 118, -42), new Vector2(110, 50));
+                slotImgs[i] = Img(rt, dark, null, true); flightHide.Add(rt.gameObject);
                 rt.gameObject.AddComponent<TouchButton>().onDown = () => ws.Select(k);
-                slotTxt[i] = Txt(Stretch("T", rt), ws.slots[i].s.nameAr, 20, Color.white);
+                slotTxt[i] = Txt(Stretch("T", rt), ws.slots[i].s.nameAr, 18, Color.white);
             }
         }
 
@@ -166,6 +197,7 @@ namespace WarZone
             healthFill = Bar("Health", TL, new Vector2(240, -50), new Color(.85f, .15f, .15f, .9f), out healthTxt);
             armorFill = Bar("Armor", TL, new Vector2(240, -88), new Color(.2f, .55f, .95f, .9f), out armorTxt);
 
+            statsTxt = Txt(Rt("Stats", safe, TL, TL, new Vector2(240, -126), new Vector2(380, 34)), "", 22, new Color(1, 1, 1, .9f));
             ammoTxt = Txt(Rt("Ammo", safe, BC, BC, new Vector2(0, 95), new Vector2(400, 90)), "", 70, Color.white);
             nameTxt = Txt(Rt("WName", safe, BC, BC, new Vector2(0, 165), new Vector2(400, 50)), "", 32, new Color(1, 1, 1, .8f));
             msgTxt = Txt(Rt("Msg", safe, C, C, new Vector2(0, -130), new Vector2(500, 60)), "جارٍ إعادة التلقيم...", 36, accent);
@@ -295,7 +327,8 @@ namespace WarZone
             float g = 12f + ws.ComputeSpread() * 10f;
             cross[0].anchoredPosition = new Vector2(0, g + 9); cross[1].anchoredPosition = new Vector2(0, -g - 9);
             cross[2].anchoredPosition = new Vector2(-g - 9, 0); cross[3].anchoredPosition = new Vector2(g + 9, 0);
-            crossRoot.SetActive(!(ws.Aiming && ws.Current != null && ws.Current.s.scope));
+            crossRoot.SetActive(!flight && !(ws.Aiming && ws.Current != null && ws.Current.s.scope));
+            SetT(statsTxt, "الأعداء " + EnemyAI.AliveCount + "    القتلى " + EnemyAI.Kills + "    الموجة " + EnemyDirector.Wave);
 
             if (hitT > 0f) { hitT -= dt; if (hitT <= 0f) hitMarker.SetActive(false); }
             if (dmgT > 0f) dmgT = Mathf.MoveTowards(dmgT, 0f, dt * 1.5f);

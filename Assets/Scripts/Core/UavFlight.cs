@@ -8,7 +8,7 @@ namespace WarZone
         public bool Flying;
         PlayerController pc; CameraRig rig; WeaponSystem ws; TouchJoystick joy;
         Transform visual; Vector3 visualBasePos; float yawOffset;
-        float yaw, pitch, roll, speed = 22f, curSpeed = 22f, hp = 150f, nextGun, nextMissile, hitFlash;
+        float yaw, pitch, roll, speed = 12f, curSpeed = 12f, hp = 150f, nextGun, nextMissile, hitFlash;
         float gunHeld; Health playerHealth;
         bool camFpv; float scanUntil, nextScan, flashUntil, nextBomb;
         readonly System.Collections.Generic.List<EnemyAI> scanned = new System.Collections.Generic.List<EnemyAI>();
@@ -61,6 +61,7 @@ namespace WarZone
             pc.enabled = false;
             if (ws != null) ws.enabled = false;
             if (weaponHolder != null) weaponHolder.SetActive(false);
+            var gui = Object.FindFirstObjectByType<GameUI>(); if (gui != null) gui.SetFlight(true);
             if (rig.body != null) rig.body.SetVisible(false);
             rig.enabled = false;
             yaw = transform.eulerAngles.y; pitch = 6f; roll = 0f; hp = 150f; curSpeed = speed;
@@ -85,6 +86,7 @@ namespace WarZone
             }
             if (ws != null) ws.enabled = true;
             if (weaponHolder != null) weaponHolder.SetActive(true);
+            var gui2 = Object.FindFirstObjectByType<GameUI>(); if (gui2 != null) gui2.SetFlight(false);
             if (rig != null)
             {
                 rig.enabled = true; rig.yaw = yaw; rig.pitch = 0f;
@@ -98,7 +100,7 @@ namespace WarZone
             Vector2 j = joy != null ? joy.Value : Vector2.zero;
             float dt = Time.deltaTime;
             // تحكم ناعم: العصا تُنعَّم ولا تدور بحدّة
-            yaw += j.x * 38f * dt;
+            yaw += j.x * 30f * dt;
             float targetPitch = Mathf.Clamp(j.y * 28f, -28f, 28f);
             pitch = Mathf.MoveTowards(pitch, targetPitch, 35f * dt);
             roll = Mathf.MoveTowards(roll, -j.x * 25f, 50f * dt);
