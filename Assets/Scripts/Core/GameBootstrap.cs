@@ -140,10 +140,10 @@ namespace WarZone
                 roadZ = Gfx.NewMat(Color.white, .15f); roadZ.mainTexture = rTex; roadZ.mainTextureScale = new Vector2(2f, 75f);
                 roadX = Gfx.NewMat(Color.white, .15f); roadX.mainTexture = rTex; roadX.mainTextureScale = new Vector2(75f, 2f);
             }
-            for (int i = -4; i <= 3; i++)
+            foreach (float rc in RoadCoords)
             {
-                var a = Gfx.Prim(PrimitiveType.Cube, root, new Vector3(i * 60 + 30, .02f, 0), new Vector3(12, .04f, 450), road, false, .15f);
-                var b = Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .02f, i * 60 + 30), new Vector3(450, .04f, 12), road, false, .15f);
+                var a = Gfx.Prim(PrimitiveType.Cube, root, new Vector3(rc, .02f, 0), new Vector3(12, .04f, 450), road, false, .15f);
+                var b = Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .02f, rc), new Vector3(450, .04f, 12), road, false, .15f);
                 if (roadZ != null) { a.GetComponent<Renderer>().sharedMaterial = roadZ; b.GetComponent<Renderer>().sharedMaterial = roadX; }
             }
 
@@ -229,62 +229,87 @@ namespace WarZone
             }
         }
 
+        static readonly float[] RoadCoords = { -150f, -30f, 30f, 150f };
+
+        static bool OnRoad(float x, float z, float margin)
+        {
+            foreach (var r in RoadCoords) if (Mathf.Abs(x - r) < 6f + margin || Mathf.Abs(z - r) < 6f + margin) return true;
+            return false;
+        }
+
+        static void PlaceProp(Transform parent, string res, float size, Vector3 pos, float yaw, float near)
+        {
+            var g = new GameObject("Bld_" + res); g.transform.SetParent(parent, false);
+            g.transform.position = pos;
+            var p = g.AddComponent<ProximityProp>();
+            p.res = res; p.size = size; p.near = near; p.collider = true; p.enterable = true; p.yaw = yaw;
+        }
+
+        /// تنظيم شبيه بـ PUBG: بلدات صغيرة (مبنى رئيسي + مبانٍ حوله) تفصل بينها صحراء مفتوحة وأربعة طرق رئيسية.
         static void BuildKitCity(Transform root, System.Random rnd)
         {
             var city = new GameObject("City").transform; city.SetParent(root, false);
-            Vector2[] offs = { new Vector2(-12, -12), new Vector2(12, -12), new Vector2(-12, 12), new Vector2(12, 12) };
-            for (int gx = -3; gx <= 3; gx++)
-                for (int gz = -3; gz <= 3; gz++)
-                {
-                    if (gx == 0 && gz == 0) continue;
-                    if (gx == -2 && gz == 2 && GlbLoader.Available("Prop_Track"))
-                    {
-                        GlbLoader.Spawn("Prop_Track", 52f, city, new Vector3(-120, .07f, 120), 0f, false);
-                        continue;
-                    }
-                    if (EnterableAt(city, gx, gz)) continue;
-                    if (gx == 2 && gz == -2 && GlbLoader.Available("Building_HK"))
-                    {
-                        GlbLoader.Spawn("Building_HK", 44f, city, new Vector3(120, 0, -120), 0f);
-                        continue;
-                    }
-                    // إلغاء بيوت Kenney الحمراء: تُملأ الخلايا بمباني مهجورة جديدة (تُحمَّل عند الاقتراب)
-                    string fill = rnd.Next(3) == 0 ? "Bld_Garage" : "Bld_Factory";
-                    if (GlbLoader.Available(fill))
-                    {
-                        var fg = new GameObject("Fill_" + fill); fg.transform.SetParent(city, false);
-                        fg.transform.position = new Vector3(gx * 60, 0, gz * 60);
-                        var fp = fg.AddComponent<ProximityProp>();
-                        fp.res = fill; fp.size = fill == "Bld_Garage" ? 24f : 34f; fp.near = 90f;
-                        fp.collider = true; fp.enterable = true; fp.yaw = rnd.Next(4) * 90f;
-                    }
-                    string rt = "Tree_" + (rnd.Next(4) + 1);
-                    if (GlbLoader.Available(rt)) GlbLoader.Spawn(rt, 8f, city, new Vector3(gx * 60 + 22f, 0, gz * 60 + 22f), rnd.Next(360), false, true);
-                    else KitModels.Spawn("Buildings", "tree_large", 6f, city, new Vector3(gx * 60 + 22f, 0, gz * 60 + 22f), rnd.Next(360), false);
+            var placed = new System.Collections.Generic.List<(Vector2 p, float r)>();
+
+            // المراكز (البلدات)
+            foreach (var e in Enterables)
+            {
+                string hres = e.res; float hsize = e.size;
+                if (!GlbLoader.Available(hres))
+                {   // ملف ثقيل/غير موجود: استبدله بمصنع أو كراج
+                    bool g = (e.gx + e.gz) % 2 == 0;
+                    hres = g ? "Bld_Garage" : "Bld_Factory"; hsize = g ? 26f : 38f;
+                    if (!GlbLoader.Available(hres)) continue;
                 }
+                var pos = new Vector3(e.gx * 60, 0, e.gz * 60);
+                PlaceProp(city, hres, hsize, pos, 0f, 130f);
+                placed.Add((new Vector2(pos.x, pos.z), hsize * .5f));
+                // مبانٍ مساعدة حول المركز (ما عدا الحمام الصغير)
+                if (hsize < 20f) continue;
+                int want = 3, tries = 0;
+                while (want > 0 && tries++ < 60)
+                {
+                    string fill = rnd.Next(3) == 0 ? "Bld_Garage" : "Bld_Factory";
+                    if (!GlbLoader.Available(fill)) break;
+                    float fs = fill == "Bld_Garage" ? 22f : 30f;
+                    float ang = (float)rnd.NextDouble() * 6.283f, dist = hsize * .5f + fs * .5f + 8f + (float)rnd.NextDouble() * 22f;
+                    var fp = new Vector2(pos.x + Mathf.Cos(ang) * dist, pos.z + Mathf.Sin(ang) * dist);
+                    if (Mathf.Abs(fp.x) > 190f || Mathf.Abs(fp.y) > 190f || OnRoad(fp.x, fp.y, fs * .5f)) continue;
+                    bool ok = true;
+                    foreach (var q in placed) if (Vector2.Distance(q.p, fp) < q.r + fs * .5f + 5f) { ok = false; break; }
+                    if (!ok) continue;
+                    PlaceProp(city, fill, fs, new Vector3(fp.x, 0, fp.y), rnd.Next(4) * 90f, 110f);
+                    placed.Add((fp, fs * .5f)); want--;
+                }
+            }
+
+            // أحياء خاصة (حلبة السباق ومبنى HK)
+            if (GlbLoader.Available("Prop_Track")) GlbLoader.Spawn("Prop_Track", 52f, city, new Vector3(-120, .07f, 120), 0f, false);
+            if (GlbLoader.Available("Building_HK")) GlbLoader.Spawn("Building_HK", 44f, city, new Vector3(120, 0, -120), 0f);
+
+            // أشجار متفرقة بعيدة عن الطرق والمباني
+            int trees = 0, tt = 0;
+            while (trees < 45 && tt++ < 400)
+            {
+                float x = -200f + (float)rnd.NextDouble() * 400f, z = -200f + (float)rnd.NextDouble() * 400f;
+                if (new Vector2(x, z).magnitude < 25f || OnRoad(x, z, 4f)) continue;
+                bool ok = true;
+                foreach (var q in placed) if (Vector2.Distance(q.p, new Vector2(x, z)) < q.r + 6f) { ok = false; break; }
+                if (!ok) continue;
+                string rt = "Tree_" + (rnd.Next(4) + 1);
+                if (GlbLoader.Available(rt)) GlbLoader.Spawn(rt, 8f, city, new Vector3(x, 0, z), rnd.Next(360), false, true);
+                else KitModels.Spawn("Buildings", "tree_large", 6f, city, new Vector3(x, 0, z), rnd.Next(360), false);
+                trees++;
+            }
         }
 
         // مبانٍ مهجورة قابلة للدخول (تُحمَّل عند الاقتراب فقط). المفتاح: خلية الشبكة.
         static readonly (int gx, int gz, string res, float size)[] Enterables =
         {
             (2, 2, "Bld_School", 44f), (-2, -2, "Bld_Warehouse", 44f), (3, 0, "Bld_Factory", 44f),
-            (-3, 0, "Bld_Garage", 30f), (0, 3, "Bld_WarehouseInt", 44f), (0, -3, "Bld_Street", 48f),
+            (-3, 0, "Bld_Garage", 30f), (0, 3, "Bld_WarehouseInt", 44f), (0, -3, "Bld_Street", 110f),
             (-3, -3, "Bld_Bathroom", 12f),
         };
-
-        static bool EnterableAt(Transform city, int gx, int gz)
-        {
-            foreach (var e in Enterables)
-            {
-                if (e.gx != gx || e.gz != gz || !GlbLoader.Available(e.res)) continue;
-                var g = new GameObject("Enter_" + e.res); g.transform.SetParent(city, false);
-                g.transform.position = new Vector3(gx * 60, 0, gz * 60);
-                var p = g.AddComponent<ProximityProp>();
-                p.res = e.res; p.size = e.size; p.near = 120f; p.collider = true; p.enterable = true;
-                return true;
-            }
-            return false;
-        }
 
         static void BuildKitCars(Transform root, System.Random rnd)
         {
@@ -294,13 +319,11 @@ namespace WarZone
             int placed = 0, tries = 0;
             while (placed < 22 && tries++ < 400)
             {
-                int line = rnd.Next(-4, 4);
+                float rc = RoadCoords[rnd.Next(RoadCoords.Length)];
                 float along = -200f + (float)rnd.NextDouble() * 400f;
-                float k = Mathf.Repeat(along - 30f, 60f); if (k > 30f) k = 60f - k;   // البعد عن أقرب تقاطع
-                if (k < 10f) continue;
-                bool alongZ = rnd.Next(2) == 0;
+                                bool alongZ = rnd.Next(2) == 0;
                 float lane = (rnd.Next(2) == 0 ? -2.8f : 2.8f);
-                float fix = line * 60 + 30 + lane;
+                float fix = rc + lane;
                 var pos = alongZ ? new Vector3(fix, 0, along) : new Vector3(along, 0, fix);
                 if (pos.magnitude < 22f) continue;   // ساحة البداية
                 string n = names[rnd.Next(names.Length)];

@@ -32,7 +32,7 @@ namespace WarZone
             float d = (player.position - transform.position).sqrMagnitude;
             if (inst == null && d < near * near)
             {
-                inst = GlbLoader.Spawn(res, size, transform, transform.position, transform.eulerAngles.y + yaw, collider, useHeight, enterable);
+                inst = GlbLoader.Spawn(res, size, transform, transform.position, transform.eulerAngles.y + yaw, collider, useHeight, enterable, enterable);
                 if (inst == null) enabled = false;   // ملف غير موجود
             }
             else if (inst != null && d > (near + 40f) * (near + 40f)) { Destroy(inst); inst = null; }

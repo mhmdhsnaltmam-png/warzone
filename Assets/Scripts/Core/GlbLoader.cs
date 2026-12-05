@@ -321,7 +321,7 @@ namespace WarZone
         }
 
         /// ينشئ نسخة من النموذج: أكبر بُعد أفقي (أو الطول) = targetSize، والقاعدة على الأرض.
-        public static GameObject Spawn(string name, float targetSize, Transform parent, Vector3 pos, float yaw, bool collider = true, bool useHeight = false, bool meshCol = false)
+        public static GameObject Spawn(string name, float targetSize, Transform parent, Vector3 pos, float yaw, bool collider = true, bool useHeight = false, bool meshCol = false, bool trim = false)
         {
             var tpl = GetTemplate(name);
             if (tpl == null) return null;
@@ -336,8 +336,22 @@ namespace WarZone
 
             var rs = inst.GetComponentsInChildren<Renderer>();
             if (rs.Length == 0) { UnityEngine.Object.Destroy(root); return null; }
-            Bounds b = rs[0].bounds;
-            foreach (var r in rs) b.Encapsulate(r.bounds);
+            var keep = new System.Collections.Generic.List<Renderer>(rs);
+            if (trim && rs.Length > 3)
+            {
+                // استبعاد الأجسام الخارجة عن الحجم (أرضية ضخمة، قبة سماء) التي تُصغِّر المبنى أو تدفنه
+                for (int pass = 0; pass < 4 && keep.Count > 3; pass++)
+                {
+                    keep.Sort((x, y) => Mathf.Max(y.bounds.size.x, y.bounds.size.z).CompareTo(Mathf.Max(x.bounds.size.x, x.bounds.size.z)));
+                    var b1 = keep[0].bounds; var b2 = keep[1].bounds;
+                    float e1 = Mathf.Max(b1.size.x, b1.size.z), e2 = Mathf.Max(b2.size.x, b2.size.z) + .001f;
+                    bool flat = b1.size.y < e1 * .15f;
+                    if (e1 > e2 * 4f || (e1 > e2 * 2.2f && flat)) { keep[0].enabled = false; keep.RemoveAt(0); }
+                    else break;
+                }
+            }
+            Bounds b = keep[0].bounds;
+            foreach (var r in keep) b.Encapsulate(r.bounds);
             float big = useHeight ? b.size.y : Mathf.Max(b.size.x, b.size.z);
             if (big < .0001f) { UnityEngine.Object.Destroy(root); return null; }
             float s = targetSize / big;
@@ -348,7 +362,13 @@ namespace WarZone
             {
                 // مبنى قابل للدخول: مصادم بشكل المجسم نفسه (جدران وأرضية) بدل صندوق مصمت
                 foreach (var mf in inst.GetComponentsInChildren<MeshFilter>())
-                    if (mf.sharedMesh != null) mf.gameObject.AddComponent<MeshCollider>().sharedMesh = mf.sharedMesh;
+                {
+                    var m = mf.sharedMesh; var mr = mf.GetComponent<Renderer>();
+                    if (m == null || (mr != null && !mr.enabled)) continue;
+                    long idx = 0; for (int k = 0; k < m.subMeshCount; k++) idx += m.GetIndexCount(k);
+                    if (idx / 3 <= 25000) mf.gameObject.AddComponent<MeshCollider>().sharedMesh = m;   // جدران وأرضية قابلة للدخول
+                    else { var bc2 = mf.gameObject.AddComponent<BoxCollider>(); bc2.center = m.bounds.center; bc2.size = m.bounds.size; }   // مجسم ثقيل: صندوق (حماية الأداء)
+                }
             }
             else if (collider)
             {
