@@ -3,12 +3,12 @@ using UnityEngine;
 
 namespace WarZone
 {
-    /// جهاز مسيّرتين صغيرتين داخل اللعبة: يحدد هدفاً أمام اللاعب، ويعرض مؤشره، ثم يطلق مسيّرة تتبعه.
+    /// نظام 10 مسيّرات صغيرة داخل اللعبة: يحدد هدفاً أمام اللاعب، ويعرض مؤشره، ثم يطلق مسيّرة تتبعه.
     /// هذا نظام لعب خيالي مستقل عن طائرة الاستطلاع القابلة للقيادة UavFlight.
     public class MiniDroneSystem : MonoBehaviour
     {
-        public int Charges { get; private set; } = 2;
-        public int MaxCharges { get; private set; } = 2;
+        public int Charges { get; private set; } = 10;
+        public int MaxCharges { get; private set; } = 10;
 
         PlayerController player;
         CameraRig cameraRig;
@@ -88,7 +88,7 @@ namespace WarZone
 
             MiniDroneProjectile.Create(start, target, fallbackPoint, gameObject, playerHealth);
             Charges--;
-            Sfx.Play("shot_rifle", start, .8f, 1.55f, .75f);
+            Sfx.Play("drone_start", start, .85f, 1f, .9f);
             ShowStatus(target != null ? "تم إطلاق المسيّرة نحو الهدف" : "لا يوجد هدف واضح — المسيّرة تتجه للأمام");
             return true;
         }
@@ -96,7 +96,7 @@ namespace WarZone
         public void ResetCharges()
         {
             Charges = MaxCharges;
-            ShowStatus("تم تجهيز مسيّرتين");
+            ShowStatus("تم تجهيز 10 مسيّرات");
         }
 
         void ShowStatus(string message)

@@ -263,6 +263,8 @@ namespace WarZone
                 case "shot_pistol": return Gun(id, .3f, 22f, 130f, .5f, .5f);
                 case "shot_shotgun": return Gun(id, .7f, 9f, 60f, 1f, .25f);
                 case "shot_sniper": return Gun(id, 1.1f, 6f, 50f, 1f, .2f);
+                case "drone_start": return Gun(id, .65f, 3f, 125f, .65f, .3f);
+                case "drone_motor": return Motor(id);
                 case "explosion": return Gun(id, 2.2f, 2.2f, 40f, 1f, .06f);
                 case "mag_out": return Click(id, 900f, .05f);
                 case "mag_in": return Click(id, 600f, .07f);
@@ -271,6 +273,28 @@ namespace WarZone
                 case "hit": return Click(id, 3000f, .04f);
                 default: return Click(id, 1000f, .05f);
             }
+        }
+
+
+        static AudioClip Motor(string name)
+        {
+            int n = SR * 2;
+            var data = new float[n];
+
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)SR;
+                float modulation = 1f + .12f * Mathf.Sin(6.2831f * 3f * t);
+                float hum =
+                    Mathf.Sin(6.2831f * 115f * t) * .42f +
+                    Mathf.Sin(6.2831f * 230f * t) * .22f +
+                    Mathf.Sin(6.2831f * 460f * t) * .10f;
+                data[i] = hum * modulation;
+            }
+
+            var clip = AudioClip.Create(name, n, 1, SR, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         static AudioClip Gun(string name, float dur, float decay, float thumpF, float thumpA, float lp)
