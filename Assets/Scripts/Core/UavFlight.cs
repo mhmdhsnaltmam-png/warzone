@@ -10,11 +10,15 @@ namespace WarZone
         Transform visual; Vector3 visualBasePos; float yawOffset;
         float yaw, pitch, roll, speed = 12f, curSpeed = 12f, hp = 150f, nextGun, nextMissile, hitFlash;
         float gunHeld; Health playerHealth;
+        int missileAmmo = 80;
+        int bombAmmo = 60;
+        EnemyAI lockedTarget;
         bool camFpv; float scanUntil, nextScan, flashUntil, nextBomb;
         readonly System.Collections.Generic.List<EnemyAI> scanned = new System.Collections.Generic.List<EnemyAI>();
         GUIStyle sBtn, sBtnBig, sHud, sTag;
         Vector3 home; GameObject weaponHolder;
         Collider[] cols;
+        AudioSource engineAudio;
 
         public static GameObject Create(Transform parent, Vector3 pos)
         {
@@ -33,6 +37,41 @@ namespace WarZone
             yawOffset = PlayerPrefs.GetFloat("uav_yaw", 0f);
             ApplyVisual();
             cols = GetComponents<Collider>();
+        }
+
+        void StartEngineAudio()
+        {
+            if (engineAudio == null)
+                engineAudio = gameObject.AddComponent<AudioSource>();
+
+            engineAudio.clip = Sfx.Get("uav_large_motor");
+            engineAudio.loop = true;
+            engineAudio.playOnAwake = false;
+            engineAudio.spatialBlend = 0.15f;
+            engineAudio.volume = 0.65f;
+            engineAudio.pitch = 0.9f;
+            engineAudio.dopplerLevel = 0.2f;
+            engineAudio.minDistance = 8f;
+            engineAudio.maxDistance = 120f;
+            engineAudio.ignoreListenerPause = true;
+
+            if (!engineAudio.isPlaying)
+                engineAudio.Play();
+        }
+
+        void UpdateEngineAudio()
+        {
+            if (engineAudio == null || !engineAudio.isPlaying) return;
+
+            float load = Mathf.InverseLerp(0f, speed * 1.5f, curSpeed);
+            engineAudio.pitch = Mathf.Lerp(0.82f, 1.18f, load);
+            engineAudio.volume = Mathf.Lerp(0.48f, 0.82f, load);
+        }
+
+        void StopEngineAudio()
+        {
+            if (engineAudio != null && engineAudio.isPlaying)
+                engineAudio.Stop();
         }
 
         void ApplyVisual()
@@ -58,6 +97,7 @@ namespace WarZone
             FindRefs();
             if (pc == null || rig == null) return;
             Flying = true;
+            StartEngineAudio();
             pc.enabled = false;
             if (ws != null) ws.enabled = false;
             if (weaponHolder != null) weaponHolder.SetActive(false);
@@ -72,6 +112,7 @@ namespace WarZone
         void Exit(bool crashed)
         {
             Flying = false;
+            StopEngineAudio();
             Vector3 p = transform.position;
             float gy = 0f;
             if (Physics.Raycast(p + Vector3.up * 2f, Vector3.down, out var hit, 400f, ~(1 << 2))) gy = hit.point.y;
@@ -108,6 +149,7 @@ namespace WarZone
 
             Vector3 fwd = Quaternion.Euler(-pitch, yaw, 0) * Vector3.forward;
             curSpeed = Mathf.MoveTowards(curSpeed, speed, 12f * dt);
+            UpdateEngineAudio();
             float step = curSpeed * dt;
             if (Physics.Raycast(transform.position, fwd, out var hit, step + 3f, ~(1 << 2), QueryTriggerInteraction.Ignore)
                 && !hit.collider.transform.IsChildOf(transform) && hit.collider.transform != transform
@@ -127,6 +169,7 @@ namespace WarZone
             np.y = Mathf.Clamp(np.y, 4f, 150f);
             transform.position = np;
             if (pc != null) pc.transform.position = np;
+            lockedTarget = FindMissileTarget(CurFwd());
 
             if (gunHeld > Time.time - .2f && Time.time >= nextGun) { nextGun = Time.time + .09f; FireGun(fwd); }
         }
@@ -151,39 +194,96 @@ namespace WarZone
 
         Vector3 CurFwd() => Quaternion.Euler(-pitch, yaw, 0) * Vector3.forward;
 
+        EnemyAI FindMissileTarget(Vector3 forward)
+        {
+            EnemyAI best = null;
+            float bestDistance = 260f * 260f;
+            Vector3 origin = Nose(forward);
+
+            foreach (var e in EnemyAI.All)
+            {
+                if (e == null || e.IsDead) continue;
+
+                Vector3 aimPoint = e.transform.position + Vector3.up;
+                Vector3 toTarget = aimPoint - origin;
+                float sqrDistance = toTarget.sqrMagnitude;
+                if (sqrDistance > bestDistance || sqrDistance < .01f) continue;
+
+                float dot = Vector3.Dot(forward.normalized, toTarget.normalized);
+                if (dot < .90f) continue;
+
+                if (!Physics.Raycast(origin, toTarget.normalized, out var hit,
+                    Mathf.Sqrt(sqrDistance), ~(1 << 2), QueryTriggerInteraction.Ignore))
+                    continue;
+
+                EnemyAI hitEnemy = hit.collider.GetComponentInParent<EnemyAI>();
+                if (hitEnemy != e) continue;
+
+                best = e;
+                bestDistance = sqrDistance;
+            }
+
+            return best;
+        }
+
         void LaunchMissile()
         {
             if (Time.time < nextMissile) return;
+
+            if (missileAmmo <= 0)
+            {
+                Sfx.Play2D("empty", .8f);
+                return;
+            }
+
+            lockedTarget = FindMissileTarget(CurFwd());
+            if (lockedTarget == null)
+            {
+                Sfx.Play2D("bolt", .6f, .8f);
+                return;
+            }
+
             nextMissile = Time.time + 1.8f;
             var fwd = CurFwd();
-            Missile.Spawn(Nose(fwd), fwd, 110f, 9f, 170f, pc != null ? pc.gameObject : null, playerHealth);
+            Missile.Spawn(Nose(fwd), fwd, 110f, 9f, 170f,
+                pc != null ? pc.gameObject : null, playerHealth, lockedTarget);
+            missileAmmo--;
             Sfx.Play("shot_shotgun", transform.position, .9f, .6f, .8f);
         }
 
         void DropBomb()
         {
             if (Time.time < nextBomb) return;
+            if (bombAmmo <= 0) { Sfx.Play2D("bolt", .6f, .8f); return; }
+
+            var fwd = CurFwd();
+            var target = FindMissileTarget(fwd);
+            if (target == null) { Sfx.Play2D("bolt", .6f, .8f); return; }
+
             nextBomb = Time.time + 2.5f;
-            var d = (CurFwd() * .35f + Vector3.down).normalized;
-            Missile.Spawn(transform.position - Vector3.up * 1.2f, d, 45f, 11f, 220f, pc != null ? pc.gameObject : null, playerHealth);
+            var d = (fwd * .35f + Vector3.down).normalized;
+            Missile.Spawn(transform.position - Vector3.up * 1.2f, d, 55f, 11f, 220f,
+                pc != null ? pc.gameObject : null, playerHealth, target, 75f);
+            bombAmmo--;
         }
 
-        // مسح المنطقة: يكشف الأعداء القريبين لمدة 10 ثوانٍ (علامات حمراء على الشاشة حتى خلف الجدران)
+        // مسح المنطقة: يكشف الأعداء القريبين لمدة 20 ثانية (علامات حمراء على الشاشة حتى خلف الجدران)
         void Scan()
         {
             if (Time.time < nextScan) return;
-            nextScan = Time.time + 12f; scanUntil = Time.time + 10f; flashUntil = Time.time + .25f;
+            nextScan = Time.time + 25f; scanUntil = Time.time + 20f; flashUntil = Time.time + .25f;
             scanned.Clear();
             foreach (var e in EnemyAI.All)
-                if (e != null && !e.IsDead && (e.transform.position - transform.position).sqrMagnitude < 140f * 140f) scanned.Add(e);
+                if (e != null && !e.IsDead && (e.transform.position - transform.position).sqrMagnitude < 1000f * 1000f) scanned.Add(e);
             Sfx.Play2D("bolt", .8f, .7f);
         }
 
         public class Missile : MonoBehaviour
         {
-            Vector3 dir; float speed, radius, damage, life = 5f; GameObject src; Health ignoreHp;
+            Vector3 dir; float speed, radius, damage, life = 7f; GameObject src; Health ignoreHp;
+            EnemyAI target; float turnRate = 130f;
 
-            public static void Spawn(Vector3 pos, Vector3 dir, float speed, float radius, float damage, GameObject src, Health ignoreHp)
+            public static void Spawn(Vector3 pos, Vector3 dir, float speed, float radius, float damage, GameObject src, Health ignoreHp, EnemyAI target = null, float turnRate = 130f)
             {
                 var g = GameObject.CreatePrimitive(PrimitiveType.Capsule);
                 var col = g.GetComponent<Collider>(); if (col != null) Destroy(col);
@@ -195,13 +295,23 @@ namespace WarZone
                 tr.time = .35f; tr.startWidth = .25f; tr.endWidth = 0f;
                 tr.material = Gfx.Mat(new Color(1f, .7f, .3f), .1f); tr.startColor = Color.white; tr.endColor = new Color(1f, 1f, 1f, 0f);
                 var m = g.AddComponent<Missile>();
-                m.dir = dir.normalized; m.speed = speed; m.radius = radius; m.damage = damage; m.src = src; m.ignoreHp = ignoreHp;
+                m.dir = dir.normalized; m.speed = speed; m.radius = radius; m.damage = damage; m.src = src; m.ignoreHp = ignoreHp; m.target = target; m.turnRate = turnRate;
             }
 
             void Update()
             {
                 float dt = Time.deltaTime, step = speed * dt;
                 life -= dt;
+
+                if (target != null && !target.IsDead)
+                {
+                    Vector3 aimPoint = target.transform.position + Vector3.up;
+                    Vector3 desired = (aimPoint - transform.position).normalized;
+                    dir = Vector3.RotateTowards(dir, desired, turnRate * Mathf.Deg2Rad * dt, 0f).normalized;
+                    transform.rotation = Quaternion.LookRotation(dir) * Quaternion.Euler(90f, 0f, 0f);
+                }
+                else target = null;
+
                 if (Physics.Raycast(transform.position, dir, out var h, step + .3f, ~(1 << 2), QueryTriggerInteraction.Ignore)
                     && h.collider.GetComponentInParent<PlayerController>() == null)
                 { Boom(h.point); return; }
@@ -273,7 +383,8 @@ namespace WarZone
             GUI.Box(panel, GUIContent.none);
             sHud.normal.textColor = Time.time < hitFlash ? Color.red : new Color(.6f, 1f, .6f);
             GUI.Label(panel, "UAV  HP " + Mathf.CeilToInt(Mathf.Max(0, hp)) + "   ALT " + Mathf.RoundToInt(transform.position.y) + "m   SPD " + Mathf.RoundToInt(curSpeed)
-                + "   ENEMY " + near, sHud);
+                + "   ENEMY " + near + "   " + (lockedTarget != null && !lockedTarget.IsDead ? "LOCK" : "SEARCH")
+                + "   MSL " + missileAmmo + "   BMB " + bombAmmo, sHud);
 
             // يسار (أعلى): خروج / كاميرا / دوران الموديل
             float lx = W * .015f, ly = H * .015f;
@@ -288,9 +399,71 @@ namespace WarZone
             // يمين (أسفل): شبكة 2×2 صغيرة
             float rx = W - bw * 2f - gap - W * .015f, ry = H - bh * 2f - gap - H * .03f;
             if (GUI.RepeatButton(new Rect(rx, ry, bw, bh), "GUN", sBtnBig)) gunHeld = Time.time;
-            if (GUI.Button(new Rect(rx + bw + gap, ry, bw, bh), Time.time < nextMissile ? "..." : "MISSILE", sBtn)) LaunchMissile();
-            if (GUI.Button(new Rect(rx, ry + bh + gap, bw, bh), Time.time < nextBomb ? "..." : "BOMB", sBtn)) DropBomb();
+            if (GUI.Button(new Rect(rx + bw + gap, ry, bw, bh), Time.time < nextMissile ? "..." : "MSL " + missileAmmo, sBtn)) LaunchMissile();
+            if (GUI.Button(new Rect(rx, ry + bh + gap, bw, bh), Time.time < nextBomb ? "..." : "BMB " + bombAmmo, sBtn)) DropBomb();
             if (GUI.Button(new Rect(rx + bw + gap, ry + bh + gap, bw, bh), Time.time < nextScan ? "SCAN " + Mathf.CeilToInt(nextScan - Time.time) : "SCAN", sBtn)) Scan();
+
+            // منظومة مؤشرات التصويب المستقلة
+            {
+                Color previousColor = GUI.color;
+                float cx = W * .5f;
+                float cy = H * .5f;
+
+                // GUN: شعيرة الرشاش في مركز الشاشة
+                GUI.color = new Color(1f, 1f, 1f, .95f);
+                GUI.DrawTexture(new Rect(cx - 17, cy - 1, 11, 2), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(cx + 6, cy - 1, 11, 2), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(cx - 1, cy - 17, 2, 11), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(cx - 1, cy + 6, 2, 11), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(cx - 2, cy - 2, 4, 4), Texture2D.whiteTexture);
+                sTag.normal.textColor = Color.white;
+                GUI.Label(new Rect(cx + 20, cy + 10, 90, 22), "GUN", sTag);
+
+                // MSL و BMB: علامات مستقلة حول الهدف المقفول
+                if (lockedTarget != null && !lockedTarget.IsDead &&
+                    rig != null && rig.cam != null)
+                {
+                    Vector3 targetScreen = rig.cam.WorldToScreenPoint(
+                        lockedTarget.transform.position + Vector3.up
+                    );
+
+                    if (targetScreen.z > 0f)
+                    {
+                        float tx = targetScreen.x;
+                        float ty = H - targetScreen.y;
+                        float size = Mathf.Clamp(300f / targetScreen.z * H / 540f, 18f, 54f);
+
+                        // MSL: إطار أخضر لقفل الصاروخ
+                        GUI.color = new Color(.1f, 1f, .25f, .95f);
+                        Rect missileBox = new Rect(tx - size * .5f, ty - size * .5f, size, size);
+                        GUI.DrawTexture(new Rect(missileBox.x, missileBox.y, size, 2), Texture2D.whiteTexture);
+                        GUI.DrawTexture(new Rect(missileBox.x, missileBox.yMax - 2, size, 2), Texture2D.whiteTexture);
+                        GUI.DrawTexture(new Rect(missileBox.x, missileBox.y, 2, size), Texture2D.whiteTexture);
+                        GUI.DrawTexture(new Rect(missileBox.xMax - 2, missileBox.y, 2, size), Texture2D.whiteTexture);
+                        sTag.normal.textColor = new Color(.2f, 1f, .3f);
+                        GUI.Label(new Rect(tx + size * .5f + 4, ty - 24, 110, 22),
+                            "MSL LOCK", sTag);
+
+                        // BMB: إطار سماوي أكبر للقنبلة الموجهة
+                        GUI.color = new Color(0f, .85f, 1f, .9f);
+                        float outer = size + 18f;
+                        Rect bombBox = new Rect(tx - outer * .5f, ty - outer * .5f, outer, outer);
+                        GUI.DrawTexture(new Rect(bombBox.x, bombBox.y, 9, 2), Texture2D.whiteTexture);
+                        GUI.DrawTexture(new Rect(bombBox.xMax - 9, bombBox.y, 9, 2), Texture2D.whiteTexture);
+                        GUI.DrawTexture(new Rect(bombBox.x, bombBox.yMax - 2, 9, 2), Texture2D.whiteTexture);
+                        GUI.DrawTexture(new Rect(bombBox.xMax - 9, bombBox.yMax - 2, 9, 2), Texture2D.whiteTexture);
+                        GUI.DrawTexture(new Rect(bombBox.x, bombBox.y, 2, 9), Texture2D.whiteTexture);
+                        GUI.DrawTexture(new Rect(bombBox.xMax - 2, bombBox.y, 2, 9), Texture2D.whiteTexture);
+                        GUI.DrawTexture(new Rect(bombBox.x, bombBox.yMax - 9, 2, 9), Texture2D.whiteTexture);
+                        GUI.DrawTexture(new Rect(bombBox.xMax - 2, bombBox.yMax - 9, 2, 9), Texture2D.whiteTexture);
+                        sTag.normal.textColor = new Color(0f, .9f, 1f);
+                        GUI.Label(new Rect(tx + outer * .5f + 4, ty + 2, 110, 22),
+                            "BMB GUIDED", sTag);
+                    }
+                }
+
+                GUI.color = previousColor;
+            }
 
             // علامات الأعداء بعد المسح
             if (Time.time < scanUntil && rig != null && rig.cam != null)

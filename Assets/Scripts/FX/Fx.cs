@@ -265,6 +265,7 @@ namespace WarZone
                 case "shot_sniper": return Gun(id, 1.1f, 6f, 50f, 1f, .2f);
                 case "drone_start": return Gun(id, .65f, 3f, 125f, .65f, .3f);
                 case "drone_motor": return Motor(id);
+                case "uav_large_motor": return LargeUavMotor(id);
                 case "explosion": return Gun(id, 2.2f, 2.2f, 40f, 1f, .06f);
                 case "mag_out": return Click(id, 900f, .05f);
                 case "mag_in": return Click(id, 600f, .07f);
@@ -276,6 +277,35 @@ namespace WarZone
         }
 
 
+        static AudioClip LargeUavMotor(string name)
+        {
+            int n = SR * 4;
+            var data = new float[n];
+
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)SR;
+
+                float rotorPulse =
+                    1f
+                    + .18f * Mathf.Sin(6.283185f * 18f * t)
+                    + .07f * Mathf.Sin(6.283185f * 36f * t);
+
+                float engine =
+                    Mathf.Sin(6.283185f * 45f * t) * .20f
+                    + Mathf.Sin(6.283185f * 90f * t) * .30f
+                    + Mathf.Sin(6.283185f * 180f * t) * .22f
+                    + Mathf.Sin(6.283185f * 360f * t) * .12f
+                    + Mathf.Sin(6.283185f * 720f * t) * .045f;
+
+                data[i] = Mathf.Clamp(engine * rotorPulse * .85f, -1f, 1f);
+            }
+
+            var clip = AudioClip.Create(name, n, 1, SR, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
         static AudioClip Motor(string name)
         {
             int n = SR * 2;
@@ -284,12 +314,24 @@ namespace WarZone
             for (int i = 0; i < n; i++)
             {
                 float t = i / (float)SR;
-                float modulation = 1f + .12f * Mathf.Sin(6.2831f * 3f * t);
-                float hum =
-                    Mathf.Sin(6.2831f * 115f * t) * .42f +
-                    Mathf.Sin(6.2831f * 230f * t) * .22f +
-                    Mathf.Sin(6.2831f * 460f * t) * .10f;
-                data[i] = hum * modulation;
+
+                float rotor =
+                    1f
+                    + .16f * Mathf.Sin(6.283185f * 22f * t)
+                    + .06f * Mathf.Sin(6.283185f * 44f * t);
+
+                float low =
+                    Mathf.Sin(6.283185f * 92f * t) * .30f
+                    + Mathf.Sin(6.283185f * 184f * t) * .24f
+                    + Mathf.Sin(6.283185f * 276f * t) * .17f;
+
+                float buzz =
+                    Mathf.Sin(6.283185f * 368f * t) * .13f
+                    + Mathf.Sin(6.283185f * 552f * t) * .09f
+                    + Mathf.Sin(6.283185f * 736f * t) * .06f
+                    + Mathf.Sin(6.283185f * 1104f * t) * .035f;
+
+                data[i] = Mathf.Clamp((low + buzz) * rotor * 1.15f, -1f, 1f);
             }
 
             var clip = AudioClip.Create(name, n, 1, SR, false);
