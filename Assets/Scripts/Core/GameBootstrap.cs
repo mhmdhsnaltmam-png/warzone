@@ -45,7 +45,8 @@ namespace WarZone
                 cam = cg.AddComponent<Camera>();
             }
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(.78f, .72f, .62f);
+            cam.backgroundColor = SkyDome.Horizon;
+            SkyDome.Create(cam.transform.parent != null ? cam.transform.parent : root);
             if (cam.GetComponent<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
 
             var pgo = new GameObject("Player");
@@ -109,7 +110,7 @@ namespace WarZone
             RenderSettings.ambientEquatorColor = new Color(.42f, .4f, .38f);
             RenderSettings.ambientGroundColor = new Color(.3f, .26f, .2f);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogDensity = .004f; RenderSettings.fogColor = new Color(.78f, .72f, .62f);
+            RenderSettings.fogDensity = .0032f; RenderSettings.fogColor = new Color(.74f, .80f, .86f);
 
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Ground"; ground.transform.SetParent(root);
@@ -245,33 +246,37 @@ namespace WarZone
             p.res = res; p.size = size; p.near = near; p.collider = true; p.enterable = true; p.yaw = yaw;
         }
 
-        /// تنظيم شبيه بـ PUBG: عدد قليل من المباني بمواقع ثابتة ومحاذاة منتظمة، تفصل بينها مساحات مفتوحة وأربعة طرق رئيسية.
-        static readonly (string res, float size, float x, float z, float yaw)[] Layout =
-        {
-            // شمال شرق: مجمع مصنع (واحد كبير + كراجان متناظران)
-            ("Bld_Factory", 36f,   90f,  112f, 0f), ("Bld_Garage", 24f,  62f,  68f, 0f), ("Bld_Garage", 24f, 118f,  68f, 0f),
-            // جنوب غرب: مجمع مماثل
-            ("Bld_Factory", 36f,  -90f, -112f, 180f), ("Bld_Garage", 24f, -62f, -68f, 180f), ("Bld_Garage", 24f, -118f, -68f, 180f),
-            // كراجات الأطراف
-            ("Bld_Garage", 26f,  188f,  0f, 90f), ("Bld_Garage", 26f, -188f, 0f, 270f), ("Bld_Garage", 26f, 0f, 190f, 0f),
-            // الشارع المهجور جنوباً، والحمام في الزاوية
-            ("Bld_Street", 110f,  0f, -190f, 0f), ("Bld_Bathroom", 12f, -190f, -190f, 0f),
-        };
-
+        /// مدينة كثيفة ومرتبة: أربع كتل داخلية (2×2 مبنى لكل كتلة بمحاذاة ثابتة)، شارع مركزي، أعمدة جانبية، والشارع المهجور جنوباً.
         static void BuildKitCity(Transform root, System.Random rnd)
         {
             var city = new GameObject("City").transform; city.SetParent(root, false);
             var placed = new System.Collections.Generic.List<(Vector2 p, float r)>();
-            foreach (var b in Layout)
+            void Put(string res, float size, float x, float z, float yaw)
             {
-                if (!GlbLoader.Available(b.res)) continue;
-                PlaceProp(city, b.res, b.size, new Vector3(b.x, 0, b.z), b.yaw, 130f);
-                placed.Add((new Vector2(b.x, b.z), b.size * .5f));
+                if (!GlbLoader.Available(res)) return;
+                PlaceProp(city, res, size, new Vector3(x, 0, z), yaw, 110f);
+                placed.Add((new Vector2(x, z), size * .5f));
             }
 
-            // أحياء خاصة (حلبة السباق ومبنى HK)
-            if (GlbLoader.Available("Prop_Track")) { GlbLoader.Spawn("Prop_Track", 52f, city, new Vector3(-120, .07f, 120), 0f, false); placed.Add((new Vector2(-120, 120), 26f)); }
-            if (GlbLoader.Available("Building_HK")) { GlbLoader.Spawn("Building_HK", 44f, city, new Vector3(120, 0, -120), 0f); placed.Add((new Vector2(120, -120), 22f)); }
+            foreach (float cx in new[] { -90f, 90f })
+                foreach (float cz in new[] { -90f, 90f })
+                    foreach (int ix in new[] { -1, 1 })
+                        foreach (int iz in new[] { -1, 1 })
+                        {
+                            bool big = (ix > 0) == (iz > 0);
+                            Put(big ? "Bld_Factory" : "Bld_Garage", big ? 30f : 24f, cx + ix * 27f, cz + iz * 27f, iz > 0 ? 0f : 180f);
+                        }
+            foreach (float z in new[] { -125f, -75f, 75f, 125f }) Put("Bld_Garage", 22f, 0f, z, 0f);
+            foreach (float z in new[] { -30f, 30f, 110f }) Put("Bld_Garage", 26f, 188f, z, 270f);
+            foreach (float z in new[] { -110f, -30f, 30f }) Put("Bld_Garage", 26f, -188f, z, 90f);
+            foreach (float x in new[] { -90f, 90f }) { Put("Bld_Garage", 26f, x, 188f, 180f); Put("Bld_Garage", 26f, x, -188f, 0f); }
+            Put("Bld_Garage", 26f, 0f, 190f, 180f);
+            Put("Bld_Street", 110f, 0f, -190f, 0f);
+            Put("Bld_Bathroom", 12f, -190f, -190f, 0f);
+
+            // أحياء خاصة (حلبة السباق ومبنى HK) على الأطراف
+            if (GlbLoader.Available("Prop_Track")) { GlbLoader.Spawn("Prop_Track", 52f, city, new Vector3(-188, .07f, 110), 0f, false); placed.Add((new Vector2(-188, 110), 26f)); }
+            if (GlbLoader.Available("Building_HK")) { GlbLoader.Spawn("Building_HK", 44f, city, new Vector3(188, 0, -110), 0f); placed.Add((new Vector2(188, -110), 22f)); }
 
             // أشجار منتظمة على جانبي الطرق الرئيسية (كل 60 متراً)
             foreach (float rc in RoadCoords)
@@ -287,8 +292,6 @@ namespace WarZone
                         else KitModels.Spawn("Buildings", "tree_large", 6f, city, new Vector3(pos.x, 0, pos.y), rnd.Next(360), false);
                     }
         }
-
-        // مبانٍ مهجورة قابلة للدخول (تُحمَّل عند الاقتراب فقط). المفتاح: خلية الشبكة.
 
         static void BuildKitCars(Transform root, System.Random rnd)
         {

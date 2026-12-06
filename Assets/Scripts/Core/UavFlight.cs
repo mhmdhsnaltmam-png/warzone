@@ -25,6 +25,34 @@ namespace WarZone
             return g;
         }
 
+        AudioSource hum;
+        static AudioClip humClip;
+
+        static AudioClip MakeHum()
+        {
+            if (humClip != null) return humClip;
+            const int rate = 22050; int n = rate;   // ثانية واحدة قابلة للتكرار بسلاسة (دورات صحيحة)
+            var d = new float[n]; var rnd = new System.Random(7); float noise = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)rate;
+                float saw = 2f * (t * 84f - Mathf.Floor(t * 84f + .5f));
+                noise = noise * .85f + ((float)rnd.NextDouble() * 2f - 1f) * .15f;
+                d[i] = (Mathf.Sin(2f * Mathf.PI * 84f * t) * .35f + saw * .18f + Mathf.Sin(2f * Mathf.PI * 168f * t) * .2f + Mathf.Sin(2f * Mathf.PI * 336f * t) * .08f * (.6f + .4f * Mathf.Sin(2f * Mathf.PI * 14f * t)) + noise * .25f) * .6f;
+            }
+            humClip = AudioClip.Create("UavHum", n, 1, rate, false);
+            humClip.SetData(d, 0);
+            return humClip;
+        }
+
+        void StartHum()
+        {
+            if (hum == null) { hum = gameObject.AddComponent<AudioSource>(); hum.clip = MakeHum(); hum.loop = true; hum.spatialBlend = 0f; hum.volume = .55f; }
+            hum.pitch = .9f; if (!hum.isPlaying) hum.Play();
+        }
+
+        void StopHum() { if (hum != null) hum.Stop(); }
+
         void Start()
         {
             home = transform.position;
@@ -57,7 +85,7 @@ namespace WarZone
         {
             FindRefs();
             if (pc == null || rig == null) return;
-            Flying = true;
+            Flying = true; StartHum();
             pc.enabled = false;
             if (ws != null) ws.enabled = false;
             if (weaponHolder != null) weaponHolder.SetActive(false);
@@ -71,7 +99,7 @@ namespace WarZone
 
         void Exit(bool crashed)
         {
-            Flying = false;
+            Flying = false; StopHum();
             Vector3 p = transform.position;
             float gy = 0f;
             if (Physics.Raycast(p + Vector3.up * 2f, Vector3.down, out var hit, 400f, ~(1 << 2))) gy = hit.point.y;
@@ -97,6 +125,7 @@ namespace WarZone
         void Update()
         {
             if (!Flying) return;
+            if (hum != null) hum.pitch = .85f + Mathf.Clamp01(Mathf.Abs(curSpeed) / 14f) * .55f;
             Vector2 j = joy != null ? joy.Value : Vector2.zero;
             float dt = Time.deltaTime;
             // تحكم ناعم: العصا تُنعَّم ولا تدور بحدّة
@@ -172,10 +201,10 @@ namespace WarZone
         void Scan()
         {
             if (Time.time < nextScan) return;
-            nextScan = Time.time + 12f; scanUntil = Time.time + 10f; flashUntil = Time.time + .25f;
+            nextScan = Time.time + 8f; scanUntil = Time.time + 6f; flashUntil = Time.time + .25f;
             scanned.Clear();
             foreach (var e in EnemyAI.All)
-                if (e != null && !e.IsDead && (e.transform.position - transform.position).sqrMagnitude < 140f * 140f) scanned.Add(e);
+                if (e != null && !e.IsDead && (e.transform.position - transform.position).sqrMagnitude < 320f * 320f) scanned.Add(e);
             Sfx.Play2D("bolt", .8f, .7f);
         }
 

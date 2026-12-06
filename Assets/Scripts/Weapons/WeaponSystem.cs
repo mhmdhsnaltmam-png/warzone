@@ -148,7 +148,7 @@ namespace WarZone
 
             Vector3 aim = ct.forward;
             var assist = FindAssist(ct, s.range, Aiming ? 2.5f : 4.5f);
-            if (assist.HasValue) { aim = Vector3.Slerp(ct.forward, assist.Value, .85f); spread *= .5f; }
+            if (assist.HasValue) { aim = Vector3.Slerp(ct.forward, assist.Value, .55f); spread *= .5f; }
 
             for (int p = 0; p < s.pellets; p++)
             {
