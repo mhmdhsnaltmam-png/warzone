@@ -24,7 +24,11 @@ namespace WarZone
         bool finished;
         bool detonated;
 
+        bool targetInSight;
+        float targetDistance;
+
         GUIStyle buttonStyle;
+        GUIStyle targetStyle;
 
         public static MiniDroneProjectile Create(
             Vector3 position,
@@ -139,15 +143,19 @@ namespace WarZone
         {
             motorAudio = gameObject.AddComponent<AudioSource>();
             motorAudio.clip = Sfx.Get("drone_motor");
+            motorAudio.playOnAwake = false;
             motorAudio.loop = true;
-            motorAudio.volume = .55f;
+            motorAudio.volume = .85f;
             motorAudio.pitch = 1f;
-            motorAudio.spatialBlend = .9f;
-            motorAudio.minDistance = 3f;
-            motorAudio.maxDistance = 150f;
+            motorAudio.spatialBlend = 0f;
+            motorAudio.dopplerLevel = 0f;
+            motorAudio.priority = 0;
+            motorAudio.ignoreListenerPause = true;
 
             if (motorAudio.clip != null)
                 motorAudio.Play();
+            else
+                Debug.LogError("MiniDrone: drone_motor audio clip is missing");
         }
 
         void Update()
@@ -212,6 +220,9 @@ namespace WarZone
 
             transform.position = next;
 
+            // كشف العدو الموجود أمام مقدمة المسيّرة.
+            UpdateTargetIndicator(forward);
+
             // إبقاء موقع اللاعب متزامناً مع المسيّرة مثل الطائرة الكبيرة.
             if (player != null)
                 player.transform.position = next;
@@ -235,9 +246,86 @@ namespace WarZone
                     Mathf.Abs(j.y) * .65f
                 );
 
-                motorAudio.pitch = Mathf.Lerp(.85f, 1.35f, load);
-                motorAudio.volume = Mathf.Lerp(.45f, .68f, load);
+                motorAudio.pitch = Mathf.Lerp(.9f, 1.4f, load);
+                motorAudio.volume = Mathf.Lerp(.78f, 1f, load);
             }
+        }
+
+        void UpdateTargetIndicator(Vector3 forward)
+        {
+            targetInSight = false;
+            targetDistance = 0f;
+
+            Vector3 origin = transform.position + forward * .9f;
+
+            if (Physics.Raycast(
+                origin,
+                forward,
+                out RaycastHit hit,
+                120f,
+                ~(1 << 2),
+                QueryTriggerInteraction.Ignore))
+            {
+                // تجاهل جسم المسيّرة واللاعب.
+                if (hit.collider.transform.IsChildOf(transform) ||
+                    hit.collider.GetComponentInParent<PlayerController>() != null)
+                    return;
+
+                EnemyAI enemy = hit.collider.GetComponentInParent<EnemyAI>();
+                Health hp = hit.collider.GetComponentInParent<Health>();
+
+                if (enemy != null && hp != null && !hp.IsDead)
+                {
+                    targetInSight = true;
+                    targetDistance = hit.distance;
+                }
+            }
+        }
+
+        void DrawTargetIndicator()
+        {
+            float cx = Screen.width * .5f;
+            float cy = Screen.height * .5f;
+
+            Color color = targetInSight ? Color.green : Color.red;
+            Color previous = GUI.color;
+            GUI.color = color;
+
+            float gap = 9f;
+            float length = 19f;
+            float thickness = 3f;
+
+            // أربعة أذرع حول نقطة التصويب.
+            GUI.DrawTexture(new Rect(cx - gap - length, cy - thickness / 2f,
+                length, thickness), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(cx + gap, cy - thickness / 2f,
+                length, thickness), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(cx - thickness / 2f, cy - gap - length,
+                thickness, length), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(cx - thickness / 2f, cy + gap,
+                thickness, length), Texture2D.whiteTexture);
+
+            if (targetStyle == null)
+            {
+                targetStyle = new GUIStyle(GUI.skin.label);
+                targetStyle.fontSize = Mathf.Clamp(Screen.height / 48, 16, 25);
+                targetStyle.fontStyle = FontStyle.Bold;
+                targetStyle.alignment = TextAnchor.MiddleCenter;
+            }
+
+            targetStyle.normal.textColor = color;
+
+            string message = targetInSight
+                ? "هدف أمامك  " + Mathf.RoundToInt(targetDistance) + " م"
+                : "لا يوجد هدف";
+
+            GUI.Label(
+                new Rect(cx - 150f, cy + 32f, 300f, 38f),
+                message,
+                targetStyle
+            );
+
+            GUI.color = previous;
         }
 
         void LateUpdate()
@@ -298,6 +386,8 @@ namespace WarZone
                 buttonStyle.fontStyle = FontStyle.Bold;
             }
 
+            DrawTargetIndicator();
+
             float w = Screen.width;
             float h = Screen.height;
             float bw = Mathf.Clamp(w * .19f, 120f, 190f);
@@ -342,31 +432,41 @@ namespace WarZone
             if (motorAudio != null)
                 motorAudio.Stop();
 
-            const float radius = 5.5f;
-            const float damage = 115f;
+            const float radius = 9f;
+            const float maxDamage = 240f;
+            const float minDamage = 160f;
 
             Fx.Explosion(point, radius);
-            Sfx.Play("explosion", point, .85f, 1.25f, .9f);
+            Sfx.Play("explosion", point, 1.2f, .9f, .35f);
 
             var damaged = new HashSet<Health>();
 
             foreach (Collider col in Physics.OverlapSphere(point, radius))
             {
+                EnemyAI enemy = col.GetComponentInParent<EnemyAI>();
                 Health hp = col.GetComponentInParent<Health>();
 
-                if (hp == null ||
+                if (enemy == null ||
+                    hp == null ||
                     hp == sourceHealth ||
+                    hp.IsDead ||
                     !damaged.Add(hp))
                     continue;
 
                 float distance =
                     Vector3.Distance(point, col.ClosestPoint(point));
 
-                float amount =
-                    damage * (1f - Mathf.Clamp01(distance / radius));
+                float normalizedDistance =
+                    Mathf.Clamp01(distance / radius);
 
-                if (amount > 0f)
-                    hp.Damage(amount, player != null ? player.gameObject : null);
+                // ضرر كافٍ للقضاء على جميع فئات الأعداء الحالية داخل النطاق.
+                float amount =
+                    Mathf.Lerp(maxDamage, minDamage, normalizedDistance);
+
+                hp.Damage(
+                    amount,
+                    player != null ? player.gameObject : null
+                );
             }
 
             ExitFlight();
