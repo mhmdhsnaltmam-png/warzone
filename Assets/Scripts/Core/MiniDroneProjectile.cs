@@ -3,183 +3,344 @@ using UnityEngine;
 
 namespace WarZone
 {
+    /// مسيّرة رباعية المراوح قابلة للقيادة اليدوية.
     public class MiniDroneProjectile : MonoBehaviour
     {
-        EnemyAI target;
-        Vector3 destination;
-        GameObject source;
+        PlayerController player;
+        CameraRig cameraRig;
+        TouchJoystick joystick;
         Health sourceHealth;
-        float life = 5.5f;
-        float speed = 23f;
-        bool detonated;
+        MiniDroneSystem owner;
 
         Transform[] rotors = new Transform[4];
         AudioSource motorAudio;
 
-        public static void Create(
+        float yaw;
+        float pitch;
+        float roll;
+        float speed = 12f;
+
+        bool fpv;
+        bool finished;
+        bool detonated;
+
+        GUIStyle buttonStyle;
+
+        public static MiniDroneProjectile Create(
             Vector3 position,
-            EnemyAI target,
-            Vector3 destination,
-            GameObject source,
-            Health sourceHealth)
+            float initialYaw,
+            PlayerController player,
+            CameraRig cameraRig,
+            TouchJoystick joystick,
+            Health sourceHealth,
+            MiniDroneSystem owner)
         {
-            var root = new GameObject("MiniDrone_Quadcopter");
+            GameObject root = new GameObject("MiniDrone_Manual_Quadcopter");
             root.transform.position = position;
+            root.transform.rotation = Quaternion.Euler(0f, initialYaw, 0f);
 
-            var dark = Gfx.Mat(new Color(.10f, .14f, .12f), .55f, .7f);
-            var metal = Gfx.Mat(new Color(.32f, .36f, .34f), .6f, .75f);
-            var red = Gfx.Mat(new Color(1f, .16f, .06f), .25f, .3f);
-            var black = Gfx.Mat(new Color(.035f, .04f, .04f), .25f, .2f);
+            MiniDroneProjectile drone =
+                root.AddComponent<MiniDroneProjectile>();
 
-            // جسم الطائرة
-            var body = Gfx.Prim(
-                PrimitiveType.Cube, root.transform,
-                Vector3.zero, new Vector3(.38f, .13f, .48f),
-                new Color(.12f, .17f, .14f), false, .5f, .65f);
+            drone.player = player;
+            drone.cameraRig = cameraRig;
+            drone.joystick = joystick;
+            drone.sourceHealth = sourceHealth;
+            drone.owner = owner;
+            drone.yaw = initialYaw;
 
-            // مقدمة مضيئة
+            drone.BuildVisual();
+            drone.StartMotor();
+
+            return drone;
+        }
+
+        void BuildVisual()
+        {
+            Transform root = transform;
+
+            // جسم المسيّرة
             Gfx.Prim(
-                PrimitiveType.Sphere, root.transform,
-                new Vector3(0, 0, .27f),
+                PrimitiveType.Cube, root,
+                Vector3.zero,
+                new Vector3(.38f, .13f, .48f),
+                new Color(.12f, .17f, .14f),
+                false, .5f, .65f
+            );
+
+            // مقدمة حمراء
+            Gfx.Prim(
+                PrimitiveType.Sphere, root,
+                new Vector3(0f, 0f, .27f),
                 new Vector3(.12f, .10f, .12f),
-                new Color(1f, .18f, .05f), false);
+                new Color(1f, .18f, .05f),
+                false
+            );
 
-            // أربعة أذرع ومحركات ومراوح
             float[] sides = { -1f, 1f };
-
-            var drone = root.AddComponent<MiniDroneProjectile>();
-
             int index = 0;
+
             foreach (float x in sides)
             {
                 foreach (float z in sides)
                 {
-                    Vector3 motorPos = new Vector3(x * .43f, 0, z * .38f);
+                    Vector3 motorPos =
+                        new Vector3(x * .43f, 0f, z * .38f);
 
-                    Vector3 armMid = motorPos * .5f;
                     var arm = Gfx.Prim(
-                        PrimitiveType.Cube, root.transform,
-                        armMid, new Vector3(.075f, .065f, .075f),
-                        new Color(.18f, .21f, .19f), false);
+                        PrimitiveType.Cube, root,
+                        motorPos * .5f,
+                        new Vector3(.075f, .065f, .075f),
+                        new Color(.18f, .21f, .19f),
+                        false
+                    );
 
                     arm.transform.localRotation =
-                        Quaternion.LookRotation(new Vector3(x, 0, z));
+                        Quaternion.LookRotation(new Vector3(x, 0f, z));
 
                     Gfx.Prim(
-                        PrimitiveType.Cylinder, root.transform,
-                        motorPos, new Vector3(.13f, .055f, .13f),
-                        new Color(.3f, .33f, .3f), false, .5f, .7f);
+                        PrimitiveType.Cylinder, root,
+                        motorPos,
+                        new Vector3(.13f, .055f, .13f),
+                        new Color(.3f, .33f, .3f),
+                        false, .5f, .7f
+                    );
 
-                    var rotor = new GameObject("Spinning_Propeller");
-                    rotor.transform.SetParent(root.transform, false);
-                    rotor.transform.localPosition = motorPos + Vector3.up * .065f;
+                    GameObject rotor =
+                        new GameObject("Spinning_Propeller");
+
+                    rotor.transform.SetParent(root, false);
+                    rotor.transform.localPosition =
+                        motorPos + Vector3.up * .065f;
 
                     Gfx.Prim(
                         PrimitiveType.Cube, rotor.transform,
-                        Vector3.zero, new Vector3(.68f, .018f, .055f),
-                        new Color(.07f, .08f, .07f), false);
+                        Vector3.zero,
+                        new Vector3(.68f, .018f, .055f),
+                        new Color(.07f, .08f, .07f),
+                        false
+                    );
 
-                    Gfx.Prim(
-                        PrimitiveType.Cube, rotor.transform,
-                        Vector3.zero, new Vector3(.055f, .018f, .68f),
-                        new Color(.07f, .08f, .07f), false);
-
-                    drone.rotors[index++] = rotor.transform;
+                    rotors[index++] = rotor.transform;
                 }
             }
 
-            // ضوء خلفي
+            // الضوء الخلفي
             Gfx.Prim(
-                PrimitiveType.Sphere, root.transform,
-                new Vector3(0, -.02f, -.27f),
+                PrimitiveType.Sphere, root,
+                new Vector3(0f, -.02f, -.27f),
                 Vector3.one * .09f,
-                new Color(.1f, .4f, 1f), false);
+                new Color(.1f, .4f, 1f),
+                false
+            );
+        }
 
-            // أثر الطيران
-            var trail = root.AddComponent<TrailRenderer>();
-            trail.time = .25f;
-            trail.startWidth = .08f;
-            trail.endWidth = .005f;
-            trail.material = Gfx.Mat(new Color(1f, .55f, .18f), .1f);
-            trail.startColor = new Color(1f, .65f, .3f, .65f);
-            trail.endColor = new Color(1f, .3f, .08f, 0f);
+        void StartMotor()
+        {
+            motorAudio = gameObject.AddComponent<AudioSource>();
+            motorAudio.clip = Sfx.Get("drone_motor");
+            motorAudio.loop = true;
+            motorAudio.volume = .55f;
+            motorAudio.pitch = 1f;
+            motorAudio.spatialBlend = .9f;
+            motorAudio.minDistance = 3f;
+            motorAudio.maxDistance = 150f;
 
-            drone.target = target;
-            drone.destination = destination;
-            drone.source = source;
-            drone.sourceHealth = sourceHealth;
-
-            // صوت المراوح المستمر
-            drone.motorAudio = root.AddComponent<AudioSource>();
-            drone.motorAudio.clip = Sfx.Get("drone_motor");
-            drone.motorAudio.loop = true;
-            drone.motorAudio.volume = .55f;
-            drone.motorAudio.pitch = 1f;
-            drone.motorAudio.spatialBlend = .9f;
-            drone.motorAudio.minDistance = 3f;
-            drone.motorAudio.maxDistance = 110f;
-            drone.motorAudio.Play();
+            if (motorAudio.clip != null)
+                motorAudio.Play();
         }
 
         void Update()
         {
-            if (detonated) return;
-
-            // دوران المراوح الأربع
-            foreach (var rotor in rotors)
-            {
-                if (rotor != null)
-                    rotor.Rotate(Vector3.up, 1800f * Time.deltaTime, Space.Self);
-            }
-
-            life -= Time.deltaTime;
-
-            Vector3 aim =
-                target != null && !target.IsDead
-                ? target.transform.position + Vector3.up * .9f
-                : destination;
-
-            Vector3 delta = aim - transform.position;
-
-            if (delta.sqrMagnitude < 2.2f || life <= 0f)
-            {
-                Detonate(transform.position);
+            if (finished)
                 return;
-            }
 
-            Vector3 direction = delta.normalized;
-            float step = speed * Time.deltaTime;
+            float dt = Time.deltaTime;
+            Vector2 j = joystick != null
+                ? joystick.Value
+                : Vector2.zero;
 
+            // نفس أسلوب قيادة الطائرة الكبيرة.
+            yaw += j.x * 30f * dt;
+
+            float targetPitch =
+                Mathf.Clamp(j.y * 28f, -28f, 28f);
+
+            pitch = Mathf.MoveTowards(
+                pitch, targetPitch, 35f * dt
+            );
+
+            roll = Mathf.MoveTowards(
+                roll, -j.x * 25f, 50f * dt
+            );
+
+            transform.rotation =
+                Quaternion.Euler(-pitch, yaw, roll);
+
+            Vector3 forward =
+                Quaternion.Euler(-pitch, yaw, 0f) *
+                Vector3.forward;
+
+            float step = speed * dt;
+
+            // تجنب الاصطدامات دون تفجير تلقائي.
             if (Physics.Raycast(
-                transform.position, direction,
-                out var hit, step + .25f,
-                ~(1 << 2), QueryTriggerInteraction.Ignore))
+                transform.position,
+                forward,
+                out var hit,
+                step + .8f,
+                ~(1 << 2),
+                QueryTriggerInteraction.Ignore))
             {
-                if (hit.collider.GetComponentInParent<PlayerController>() == null)
+                if (!hit.collider.transform.IsChildOf(transform) &&
+                    hit.collider.GetComponentInParent<PlayerController>() == null)
                 {
-                    Detonate(hit.point);
-                    return;
+                    transform.position += hit.normal * .35f;
+                    yaw += 12f;
+                    Fx.Impact(hit.point, hit.normal, false);
+                    Sfx.Play("hit", hit.point, .5f, .8f, .8f);
+                    forward = Quaternion.Euler(-pitch, yaw, 0f) *
+                              Vector3.forward;
                 }
             }
 
-            transform.rotation = Quaternion.Slerp(
-                transform.rotation,
-                Quaternion.LookRotation(direction),
-                1f - Mathf.Exp(-8f * Time.deltaTime));
+            Vector3 next = transform.position + forward * step;
 
-            transform.position += direction * step;
-        }
+            next.x = Mathf.Clamp(next.x, -215f, 215f);
+            next.z = Mathf.Clamp(next.z, -215f, 215f);
+            next.y = Mathf.Clamp(next.y, 3f, 120f);
 
-        void Detonate(Vector3 point)
-        {
-            if (detonated) return;
-            detonated = true;
+            transform.position = next;
 
+            // إبقاء موقع اللاعب متزامناً مع المسيّرة مثل الطائرة الكبيرة.
+            if (player != null)
+                player.transform.position = next;
+
+            // دوران المراوح.
+            foreach (Transform rotor in rotors)
+            {
+                if (rotor != null)
+                    rotor.Rotate(
+                        Vector3.up,
+                        1800f * Time.deltaTime,
+                        Space.Self
+                    );
+            }
+
+            // تغيير نغمة المحرك بحسب حركة العصا.
             if (motorAudio != null)
             {
-                motorAudio.Stop();
-                motorAudio.enabled = false;
+                float load = Mathf.Clamp01(
+                    Mathf.Abs(j.x) * .35f +
+                    Mathf.Abs(j.y) * .65f
+                );
+
+                motorAudio.pitch = Mathf.Lerp(.85f, 1.35f, load);
+                motorAudio.volume = Mathf.Lerp(.45f, .68f, load);
             }
+        }
+
+        void LateUpdate()
+        {
+            if (finished || cameraRig == null || cameraRig.cam == null)
+                return;
+
+            Transform cam = cameraRig.cam.transform;
+            Vector3 forward = transform.forward;
+
+            if (fpv)
+            {
+                cam.position =
+                    transform.position +
+                    forward * .55f +
+                    Vector3.up * .22f;
+
+                cam.rotation = Quaternion.LookRotation(forward);
+            }
+            else
+            {
+                Vector3 desired =
+                    transform.position -
+                    forward * 8f +
+                    Vector3.up * 3f;
+
+                cam.position = Vector3.Lerp(
+                    cam.position,
+                    desired,
+                    1f - Mathf.Exp(-5f * Time.deltaTime)
+                );
+
+                Vector3 lookPoint =
+                    transform.position +
+                    forward * 4f;
+
+                cam.rotation = Quaternion.Slerp(
+                    cam.rotation,
+                    Quaternion.LookRotation(
+                        lookPoint - cam.position
+                    ),
+                    1f - Mathf.Exp(-6f * Time.deltaTime)
+                );
+            }
+        }
+
+        void OnGUI()
+        {
+            if (finished)
+                return;
+
+            if (buttonStyle == null)
+            {
+                buttonStyle = new GUIStyle(GUI.skin.button);
+                buttonStyle.fontSize = Mathf.Clamp(
+                    Screen.height / 45, 16, 28
+                );
+                buttonStyle.fontStyle = FontStyle.Bold;
+            }
+
+            float w = Screen.width;
+            float h = Screen.height;
+            float bw = Mathf.Clamp(w * .19f, 120f, 190f);
+            float bh = Mathf.Clamp(h * .075f, 48f, 75f);
+            float x = w - bw - 20f;
+
+            if (GUI.Button(
+                new Rect(x, h - bh * 3f - 35f, bw, bh),
+                "خروج",
+                buttonStyle))
+            {
+                ExitFlight();
+                return;
+            }
+
+            if (GUI.Button(
+                new Rect(x, h - bh * 2f - 25f, bw, bh),
+                fpv ? "كاميرا خلفية" : "كاميرا FPV",
+                buttonStyle))
+            {
+                fpv = !fpv;
+            }
+
+            if (GUI.Button(
+                new Rect(x, h - bh - 15f, bw, bh),
+                "تفجير",
+                buttonStyle))
+            {
+                Detonate();
+            }
+        }
+
+        void Detonate()
+        {
+            if (finished || detonated)
+                return;
+
+            detonated = true;
+
+            Vector3 point = transform.position;
+
+            if (motorAudio != null)
+                motorAudio.Stop();
 
             const float radius = 5.5f;
             const float damage = 115f;
@@ -189,11 +350,13 @@ namespace WarZone
 
             var damaged = new HashSet<Health>();
 
-            foreach (var col in Physics.OverlapSphere(point, radius))
+            foreach (Collider col in Physics.OverlapSphere(point, radius))
             {
-                var hp = col.GetComponentInParent<Health>();
+                Health hp = col.GetComponentInParent<Health>();
 
-                if (hp == null || hp == sourceHealth || !damaged.Add(hp))
+                if (hp == null ||
+                    hp == sourceHealth ||
+                    !damaged.Add(hp))
                     continue;
 
                 float distance =
@@ -203,10 +366,32 @@ namespace WarZone
                     damage * (1f - Mathf.Clamp01(distance / radius));
 
                 if (amount > 0f)
-                    hp.Damage(amount, source);
+                    hp.Damage(amount, player != null ? player.gameObject : null);
             }
 
+            ExitFlight();
+        }
+
+        void ExitFlight()
+        {
+            if (finished)
+                return;
+
+            finished = true;
+
+            if (motorAudio != null)
+                motorAudio.Stop();
+
+            if (owner != null)
+                owner.OnDroneExit(this, yaw);
+
             Destroy(gameObject);
+        }
+
+        void OnDestroy()
+        {
+            if (motorAudio != null)
+                motorAudio.Stop();
         }
     }
 }

@@ -1,10 +1,8 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace WarZone
 {
-    /// نظام 10 مسيّرات صغيرة داخل اللعبة: يحدد هدفاً أمام اللاعب، ويعرض مؤشره، ثم يطلق مسيّرة تتبعه.
-    /// هذا نظام لعب خيالي مستقل عن طائرة الاستطلاع القابلة للقيادة UavFlight.
+    /// نظام قيادة المسيّرات الصغيرة يدوياً، مستقل عن UavFlight.
     public class MiniDroneSystem : MonoBehaviour
     {
         public int Charges { get; private set; } = 10;
@@ -12,10 +10,12 @@ namespace WarZone
 
         PlayerController player;
         CameraRig cameraRig;
+        WeaponSystem weapons;
         Health playerHealth;
-        EnemyAI selectedTarget;
-        float nextTargetRefresh;
-        GUIStyle markerStyle;
+        GameObject weaponHolder;
+        MiniDroneProjectile activeDrone;
+        GameUI gameUI;
+
         string status = "";
         float statusUntil;
 
@@ -27,70 +27,152 @@ namespace WarZone
 
         void Start()
         {
-            cameraRig = CameraRig.I;
-            RefreshTarget();
+            FindReferences();
         }
 
-        void Update()
+        void FindReferences()
         {
-            if (Time.time >= nextTargetRefresh)
-            {
-                nextTargetRefresh = Time.time + .15f;
-                RefreshTarget();
-            }
-        }
+            if (player == null)
+                player = GetComponent<PlayerController>();
 
-        void RefreshTarget()
-        {
-            if (cameraRig == null) cameraRig = CameraRig.I;
-            if (cameraRig == null || cameraRig.cam == null || player == null) return;
+            if (cameraRig == null)
+                cameraRig = CameraRig.I;
 
-            Vector3 origin = cameraRig.cam.transform.position;
-            Vector3 forward = cameraRig.cam.transform.forward;
-            EnemyAI best = null;
-            float bestScore = float.NegativeInfinity;
-            foreach (var enemy in EnemyAI.All)
-            {
-                if (enemy == null || enemy.IsDead) continue;
-                Vector3 delta = enemy.transform.position + Vector3.up * 1.1f - origin;
-                float distance = delta.magnitude;
-                if (distance > 115f || distance < .1f) continue;
-                float alignment = Vector3.Dot(forward, delta / distance);
-                if (alignment < .68f) continue;
-                float score = alignment * 2f - distance / 115f;
-                if (score <= bestScore) continue;
-                if (Physics.Linecast(origin, enemy.transform.position + Vector3.up, out var hit, ~(1 << 2), QueryTriggerInteraction.Ignore)
-                    && hit.collider.GetComponentInParent<EnemyAI>() != enemy) continue;
-                best = enemy;
-                bestScore = score;
-            }
-            selectedTarget = best;
+            if (weapons == null && player != null)
+                weapons = player.GetComponent<WeaponSystem>();
+
+            if (playerHealth == null && player != null)
+                playerHealth = player.GetComponent<Health>();
+
+            if (weaponHolder == null)
+                weaponHolder = GameObject.Find("WeaponHolder");
+
+            if (gameUI == null)
+                gameUI = Object.FindFirstObjectByType<GameUI>();
         }
 
         public bool TryLaunch()
         {
+            FindReferences();
+
+            if (activeDrone != null)
+            {
+                ShowStatus("أنت تقود المسيّرة بالفعل");
+                return false;
+            }
+
             if (Charges <= 0)
             {
                 ShowStatus("انتهت المسيّرات");
                 return false;
             }
-            if (player == null || cameraRig == null || cameraRig.cam == null)
+
+            if (player == null || cameraRig == null ||
+                cameraRig.cam == null || player.joystick == null)
             {
                 ShowStatus("تعذر تشغيل المسيّرة");
                 return false;
             }
 
             Vector3 forward = cameraRig.cam.transform.forward;
-            Vector3 start = player.transform.position + Vector3.up * 1.45f + player.transform.right * .45f + forward * .7f;
-            EnemyAI target = selectedTarget;
-            Vector3 fallbackPoint = start + forward * 65f;
-            if (target != null) fallbackPoint = target.transform.position + Vector3.up * 1.1f;
+            Vector3 start =
+                player.transform.position +
+                Vector3.up * 1.8f +
+                forward * 1.5f;
 
-            MiniDroneProjectile.Create(start, target, fallbackPoint, gameObject, playerHealth);
+            float initialYaw = player.transform.eulerAngles.y;
+
+            activeDrone = MiniDroneProjectile.Create(
+                start,
+                initialYaw,
+                player,
+                cameraRig,
+                player.joystick,
+                playerHealth,
+                this
+            );
+
+            if (activeDrone == null)
+            {
+                ShowStatus("فشل إنشاء المسيّرة");
+                return false;
+            }
+
             Charges--;
-            Sfx.Play("drone_start", start, .85f, 1f, .9f);
-            ShowStatus(target != null ? "تم إطلاق المسيّرة نحو الهدف" : "لا يوجد هدف واضح — المسيّرة تتجه للأمام");
+
+            // نفس آلية دخول الطائرة الكبيرة دون تعديل UavFlight.
+            player.enabled = false;
+
+            if (weapons != null)
+            {
+                weapons.PressFire(false);
+                weapons.enabled = false;
+            }
+
+            if (weaponHolder != null)
+                weaponHolder.SetActive(false);
+
+            if (gameUI != null)
+                gameUI.SetFlight(true);
+
+            if (cameraRig.body != null)
+                cameraRig.body.SetVisible(false);
+
+            cameraRig.enabled = false;
+
+            ShowStatus("أنت الآن تتحكم بالمسيّرة");
             return true;
+        }
+
+        public void OnDroneExit(MiniDroneProjectile drone, float yaw)
+        {
+            if (activeDrone != drone)
+                return;
+
+            Vector3 p = drone.transform.position;
+            float groundY = 0f;
+
+            if (Physics.Raycast(
+                p + Vector3.up * 2f,
+                Vector3.down,
+                out var hit,
+                400f,
+                ~(1 << 2),
+                QueryTriggerInteraction.Ignore))
+            {
+                groundY = hit.point.y;
+            }
+
+            Vector3 landing = new Vector3(p.x, groundY, p.z);
+
+            activeDrone = null;
+
+            if (player != null)
+            {
+                player.enabled = true;
+                player.Teleport(landing + new Vector3(3f, 1.2f, 0f));
+            }
+
+            if (weapons != null)
+                weapons.enabled = true;
+
+            if (weaponHolder != null)
+                weaponHolder.SetActive(true);
+
+            if (gameUI != null)
+                gameUI.SetFlight(false);
+
+            if (cameraRig != null)
+            {
+                cameraRig.enabled = true;
+                cameraRig.yaw = yaw;
+                cameraRig.pitch = 0f;
+
+                if (cameraRig.body != null)
+                    cameraRig.body.SetVisible(!cameraRig.firstPerson);
+            }
+
+            ShowStatus("عدت إلى الجندي");
         }
 
         public void ResetCharges()
@@ -102,51 +184,28 @@ namespace WarZone
         void ShowStatus(string message)
         {
             status = message;
-            statusUntil = Time.unscaledTime + 2.2f;
+            statusUntil = Time.unscaledTime + 2.5f;
         }
 
         void OnGUI()
         {
-            if (player == null || cameraRig == null || cameraRig.cam == null) return;
-            if (markerStyle == null)
-                markerStyle = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(13, Screen.height / 48), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            if (Time.unscaledTime > statusUntil || string.IsNullOrEmpty(status))
+                return;
 
-            float w = Screen.width, h = Screen.height;
-            markerStyle.normal.textColor = new Color(1f, .28f, .16f);
-            if (selectedTarget != null && !selectedTarget.IsDead)
-            {
-                Vector3 sp = cameraRig.cam.WorldToScreenPoint(selectedTarget.transform.position + Vector3.up * 1.5f);
-                if (sp.z > 0f)
-                {
-                    float x = sp.x, y = h - sp.y;
-                    float size = Mathf.Clamp(520f / sp.z, 24f, 62f);
-                    Rect r = new Rect(x - size * .5f, y - size * .5f, size, size);
-                    DrawCorner(r, size * .28f, 3f);
-                    GUI.Label(new Rect(r.x - 45, r.yMax + 2, r.width + 90, 25), "هدف المسيّرة", markerStyle);
-                }
-            }
-            if (Time.unscaledTime < statusUntil)
-            {
-                markerStyle.normal.textColor = Color.white;
-                GUI.Label(new Rect(w * .28f, h * .17f, w * .44f, 38f), status, markerStyle);
-            }
-        }
+            int size = Mathf.Clamp(Screen.height / 38, 18, 30);
 
-        static void DrawCorner(Rect r, float len, float thickness)
-        {
-            Texture2D tex = Texture2D.whiteTexture;
-            Color old = GUI.color;
-            GUI.color = new Color(1f, .18f, .12f, .95f);
-            GUI.DrawTexture(new Rect(r.x, r.y, len, thickness), tex);
-            GUI.DrawTexture(new Rect(r.x, r.y, thickness, len), tex);
-            GUI.DrawTexture(new Rect(r.xMax - len, r.y, len, thickness), tex);
-            GUI.DrawTexture(new Rect(r.xMax - thickness, r.y, thickness, len), tex);
-            GUI.DrawTexture(new Rect(r.x, r.yMax - thickness, len, thickness), tex);
-            GUI.DrawTexture(new Rect(r.x, r.yMax - len, thickness, len), tex);
-            GUI.DrawTexture(new Rect(r.xMax - len, r.yMax - thickness, len, thickness), tex);
-            GUI.DrawTexture(new Rect(r.xMax - thickness, r.yMax - len, thickness, len), tex);
-            GUI.color = old;
+            GUIStyle style = new GUIStyle(GUI.skin.label);
+            style.fontSize = size;
+            style.alignment = TextAnchor.MiddleCenter;
+            style.fontStyle = FontStyle.Bold;
+            style.normal.textColor = Color.white;
+
+            GUI.Label(
+                new Rect(Screen.width * .2f, Screen.height * .12f,
+                Screen.width * .6f, 55f),
+                status,
+                style
+            );
         }
     }
-
 }
