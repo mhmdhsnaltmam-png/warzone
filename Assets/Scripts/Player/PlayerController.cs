@@ -4,14 +4,30 @@ namespace WarZone
 {
     public enum Stance { Stand, Crouch, Prone }
 
-    /// حركة اللاعب: مشي، جري، قفز، انحناء، انبطاح (CharacterController)
     [RequireComponent(typeof(CharacterController))]
     public class PlayerController : MonoBehaviour
     {
         public TouchJoystick joystick;
-        public float walkSpeed = 3.8f, sprintSpeed = 6.6f, crouchSpeed = 2f, proneSpeed = 1f;
-        public float jumpHeight = 1.1f, gravity = -22f;
+
+        [Header("Movement")]
+        public float walkSpeed = 3.8f;
+        public float sprintSpeed = 6.6f;
+        public float crouchSpeed = 2f;
+        public float proneSpeed = 1f;
         public float speedMultiplier = 1f;
+
+        [Header("Movement Response")]
+        public float groundAcceleration = 24f;
+        public float groundDeceleration = 30f;
+        public float airAcceleration = 7f;
+        public float airDeceleration = 4f;
+
+        [Header("Jump")]
+        public float jumpHeight = 1.1f;
+        public float gravity = -22f;
+        public float jumpBufferTime = .22f;
+        public float coyoteTime = .14f;
+
         public Stance stance = Stance.Stand;
         public int JumpPresses;
         public bool GroundedNow;
@@ -23,75 +39,249 @@ namespace WarZone
         public float EyeHeight { get; private set; } = 1.65f;
 
         CharacterController cc;
-        Vector3 hv; float vy, height = 1.8f, jumpBuffer, coyote;
+        Vector3 hv;
+        float vy;
+        float height = 1.8f;
+        float jumpBuffer;
+        float coyote;
+        readonly Collider[] clearanceHits = new Collider[24];
+
+        const float StandHeight = 1.8f;
+        const float CrouchHeight = 1.2f;
+        const float ProneHeight = .7f;
 
         void Awake()
         {
             cc = GetComponent<CharacterController>();
-            cc.radius = .3f; cc.height = 1.8f; cc.center = new Vector3(0, .9f, 0);
-            cc.stepOffset = .45f; cc.slopeLimit = 50f;
+            cc.radius = .3f;
+            cc.height = StandHeight;
+            cc.center = new Vector3(0, StandHeight * .5f, 0);
+            cc.stepOffset = .35f;
+            cc.slopeLimit = 50f;
+            height = StandHeight;
+            EyeHeight = height - .15f;
+        }
+
+        bool CanFitHeight(float targetHeight)
+        {
+            if (targetHeight <= height) return true;
+
+            bool wasEnabled = cc.enabled;
+            cc.enabled = false;
+
+            float r = Mathf.Max(.05f, cc.radius - .025f);
+            Vector3 bottom = transform.position + Vector3.up * (r + .025f);
+            Vector3 top = transform.position + Vector3.up * (targetHeight - r);
+
+            int count = Physics.OverlapCapsuleNonAlloc(
+                bottom, top, r, clearanceHits,
+                ~(1 << 2), QueryTriggerInteraction.Ignore
+            );
+
+            bool clear = true;
+
+            for (int i = 0; i < count; i++)
+            {
+                Collider hit = clearanceHits[i];
+                if (hit == null) continue;
+
+                Transform t = hit.transform;
+                if (t == transform || t.IsChildOf(transform)) continue;
+
+                clear = false;
+                break;
+            }
+
+            cc.enabled = wasEnabled;
+            return clear;
         }
 
         public void Jump()
         {
             JumpPresses++;
-            if (stance != Stance.Stand) { stance = Stance.Stand; return; }
-            jumpBuffer = .3f;
+
+            if (stance != Stance.Stand)
+            {
+                if (CanFitHeight(StandHeight))
+                {
+                    stance = Stance.Stand;
+                    sprinting = false;
+                }
+                return;
+            }
+
+            jumpBuffer = jumpBufferTime;
         }
 
         bool OnGround()
         {
             if (cc.isGrounded) return true;
-            return Physics.Raycast(transform.position + Vector3.up * .15f, Vector3.down, .4f, ~(1 << 2), QueryTriggerInteraction.Ignore);
+
+            return Physics.Raycast(
+                transform.position + Vector3.up * .15f,
+                Vector3.down,
+                .4f,
+                ~(1 << 2),
+                QueryTriggerInteraction.Ignore
+            );
         }
-        public void ToggleCrouch() { stance = stance == Stance.Crouch ? Stance.Stand : Stance.Crouch; sprinting = false; }
-        public void ToggleProne() { stance = stance == Stance.Prone ? Stance.Stand : Stance.Prone; sprinting = false; }
-        public void ToggleSprint() { if (stance == Stance.Stand) sprinting = !sprinting; }
+
+        public void ToggleCrouch()
+        {
+            Stance next = stance == Stance.Crouch
+                ? Stance.Stand : Stance.Crouch;
+
+            if (next == Stance.Stand && !CanFitHeight(StandHeight))
+                return;
+
+            stance = next;
+            sprinting = false;
+        }
+
+        public void ToggleProne()
+        {
+            Stance next = stance == Stance.Prone
+                ? Stance.Stand : Stance.Prone;
+
+            if (next == Stance.Stand && !CanFitHeight(StandHeight))
+                return;
+
+            stance = next;
+            sprinting = false;
+        }
+
+        public void ToggleSprint()
+        {
+            if (stance == Stance.Stand)
+                sprinting = !sprinting;
+        }
 
         public void Teleport(Vector3 p)
         {
-            cc.enabled = false; transform.position = p; cc.enabled = true;
-            hv = Vector3.zero; vy = 0; stance = Stance.Stand; sprinting = false;
+            cc.enabled = false;
+            transform.position = p;
+            cc.enabled = true;
+
+            hv = Vector3.zero;
+            vy = 0f;
+            jumpBuffer = 0f;
+            coyote = 0f;
+            stance = Stance.Stand;
+            sprinting = false;
+            height = StandHeight;
+            cc.height = height;
+            cc.center = new Vector3(0, height * .5f, 0);
+            EyeHeight = height - .15f;
         }
 
         void Update()
         {
-            Vector2 inp = joystick != null ? joystick.Value : Vector2.zero;
+            float dt = Time.deltaTime;
+            if (dt <= 0f) return;
+
+            Vector2 inp = joystick != null
+                ? joystick.Value : Vector2.zero;
+
 #if ENABLE_LEGACY_INPUT_MANAGER
-            if (inp.sqrMagnitude < .0001f) inp = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+            if (inp.sqrMagnitude < .0001f)
+                inp = new Vector2(
+                    Input.GetAxisRaw("Horizontal"),
+                    Input.GetAxisRaw("Vertical")
+                );
+
             if (Input.GetKeyDown(KeyCode.Space)) Jump();
             if (Input.GetKeyDown(KeyCode.C)) ToggleCrouch();
             if (Input.GetKeyDown(KeyCode.Z)) ToggleProne();
             if (Input.GetKeyDown(KeyCode.LeftShift)) ToggleSprint();
 #endif
+
             inp = Vector2.ClampMagnitude(inp, 1f);
             if (inp.magnitude < .12f) inp = Vector2.zero;
-            MoveInput = inp;
-            if (inp.y < .3f) sprinting = false;
 
-            float speed = stance == Stance.Crouch ? crouchSpeed : stance == Stance.Prone ? proneSpeed : (sprinting ? sprintSpeed : walkSpeed);
-            Vector3 wish = (transform.right * inp.x + transform.forward * inp.y) * speed * speedMultiplier;
-            hv = Vector3.MoveTowards(hv, wish, (cc.isGrounded ? 30f : 8f) * Time.deltaTime);
+            MoveInput = inp;
+
+            if (stance != Stance.Stand || inp.y < .3f)
+                sprinting = false;
+
+            float speed;
+
+            if (stance == Stance.Crouch)
+                speed = crouchSpeed;
+            else if (stance == Stance.Prone)
+                speed = proneSpeed;
+            else
+                speed = sprinting ? sprintSpeed : walkSpeed;
+
+            Vector3 wish =
+                (transform.right * inp.x + transform.forward * inp.y)
+                * speed * speedMultiplier;
 
             bool grounded = OnGround();
             GroundedNow = grounded;
-            if (grounded) coyote = .15f; else coyote -= Time.deltaTime;
-            if (grounded && vy < 0) vy = -2f;
-            if (jumpBuffer > 0f && coyote > 0f)
+
+            bool hasInput = inp.sqrMagnitude > .001f;
+            bool accelerating = hasInput;
+
+            float response;
+
+            if (grounded)
+                response = accelerating
+                    ? groundAcceleration : groundDeceleration;
+            else
+                response = accelerating
+                    ? airAcceleration : airDeceleration;
+
+            hv = Vector3.MoveTowards(
+                hv, wish, response * dt
+            );
+
+            if (grounded)
+                coyote = coyoteTime;
+            else
+                coyote = Mathf.Max(0f, coyote - dt);
+
+            if (grounded && vy < 0f)
+                vy = -2f;
+
+            if (jumpBuffer > 0f && coyote > 0f
+                && stance == Stance.Stand)
             {
                 vy = Mathf.Sqrt(jumpHeight * -2f * gravity);
-                jumpBuffer = 0f; coyote = 0f;
+                jumpBuffer = 0f;
+                coyote = 0f;
+                grounded = false;
+                GroundedNow = false;
             }
-            else jumpBuffer = Mathf.Max(0f, jumpBuffer - Time.deltaTime);
-            vy += gravity * Time.deltaTime;
-            cc.Move((hv + Vector3.up * vy) * Time.deltaTime);
+            else
+            {
+                jumpBuffer = Mathf.Max(0f, jumpBuffer - dt);
+            }
 
-            float target = stance == Stance.Stand ? 1.8f : stance == Stance.Crouch ? 1.2f : .7f;
-            height = Mathf.MoveTowards(height, target, 6f * Time.deltaTime);
-            cc.height = height; cc.center = new Vector3(0, height / 2f, 0);
+            vy += gravity * dt;
+
+            cc.Move(
+                (hv + Vector3.up * vy) * dt
+            );
+
+            float targetHeight =
+                stance == Stance.Crouch ? CrouchHeight :
+                stance == Stance.Prone ? ProneHeight :
+                StandHeight;
+
+            if (targetHeight > height && !CanFitHeight(targetHeight))
+                targetHeight = height;
+
+            float resizeSpeed = targetHeight < height ? 8f : 5f;
+            height = Mathf.MoveTowards(
+                height, targetHeight, resizeSpeed * dt
+            );
+
+            cc.height = height;
+            cc.center = new Vector3(0f, height * .5f, 0f);
             EyeHeight = height - .15f;
 
-            if (transform.position.y < -30f) Teleport(new Vector3(0, 1, -10));
+            if (transform.position.y < -30f)
+                Teleport(new Vector3(0, 1, -10));
         }
     }
 }

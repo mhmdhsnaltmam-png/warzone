@@ -2,19 +2,32 @@ using UnityEngine;
 
 namespace WarZone
 {
-    /// كاميرا منظور أول/ثالث + ارتداد + اهتزاز + تكبير التصويب
+    /// كاميرا منظور أول/ثالث مع انتقال ناعم وارتداد وتصويب واهتزاز تدريجي.
     public class CameraRig : MonoBehaviour
     {
         public static CameraRig I;
+
         public PlayerController player;
         public SoldierModel body;
         public Camera cam;
+
         public bool firstPerson = true;
         public float yaw, pitch, baseFov = 70f;
         public bool aiming;
 
-        float adsFov = 45f, shake;
+        float adsFov = 45f;
+        float shake;
+        float shakeClock;
+
         Vector2 recoil;
+
+        Vector3 smoothPosition;
+        Vector3 positionVelocity;
+        bool cameraReady;
+
+        float bobPhase;
+        float bobBlend;
+
         const int IgnoreMask = ~(1 << 2);
 
         public static float Sens
@@ -25,54 +38,252 @@ namespace WarZone
 
         public void Init(PlayerController p, SoldierModel b, Camera c)
         {
-            I = this; player = p; body = b; cam = c;
+            I = this;
+            player = p;
+            body = b;
+            cam = c;
+
             baseFov = PlayerPrefs.GetFloat("fov", 70f);
-            cam.fieldOfView = baseFov; cam.nearClipPlane = .03f; cam.farClipPlane = 800f;
-            body.SetVisible(!firstPerson);
+
+            cam.fieldOfView = baseFov;
+            cam.nearClipPlane = .03f;
+            cam.farClipPlane = 800f;
+
+            if (body != null)
+                body.SetVisible(!firstPerson);
+
+            cameraReady = false;
+            positionVelocity = Vector3.zero;
         }
 
-        /// إدخال السحب بالبكسل، مستقل عن دقة الشاشة
+        /// إدخال السحب بالبكسل، مستقل عن دقة الشاشة.
         public void AddLook(Vector2 px)
         {
-            float k = 200f / Screen.height * Sens * (aiming ? .55f : 1f);
+            float k = 200f / Screen.height * Sens
+                      * (aiming ? .55f : 1f);
+
             yaw += px.x * k;
             pitch = Mathf.Clamp(pitch - px.y * k, -80f, 80f);
         }
 
-        public void AddRecoil(float up, float side) { recoil += new Vector2(up, side); }
-        public static void Shake(float m) { if (I != null) I.shake = Mathf.Max(I.shake, m); }
-        public void SetAim(bool a, float zoomFov) { aiming = a; adsFov = zoomFov; }
-        public void ToggleView() { firstPerson = !firstPerson; body.SetVisible(!firstPerson); }
+        public void AddRecoil(float up, float side)
+        {
+            recoil += new Vector2(up, side);
+        }
+
+        public static void Shake(float m)
+        {
+            if (I != null)
+                I.shake = Mathf.Max(I.shake, m);
+        }
+
+        public void SetAim(bool a, float zoomFov)
+        {
+            aiming = a;
+            adsFov = zoomFov;
+        }
+
+        public void ToggleView()
+        {
+            firstPerson = !firstPerson;
+
+            if (body != null)
+                body.SetVisible(!firstPerson);
+
+            cameraReady = false;
+            positionVelocity = Vector3.zero;
+        }
 
         void LateUpdate()
         {
-            if (player == null) return;
+            if (player == null || cam == null)
+                return;
+
             float dt = Time.deltaTime;
+            if (dt <= 0f)
+                return;
 
-            Vector2 d = recoil * (1f - Mathf.Exp(-18f * dt));
-            recoil -= d;
-            pitch = Mathf.Clamp(pitch - d.x, -80f, 80f);
-            yaw += d.y;
+            // ارتداد السلاح بشكل تدريجي.
+            Vector2 recoilStep = recoil * (1f - Mathf.Exp(-18f * dt));
+            recoil -= recoilStep;
 
-            player.transform.rotation = Quaternion.Euler(0, yaw, 0);
-            Quaternion rot = Quaternion.Euler(pitch, yaw, 0);
-            Vector3 pivot = player.transform.position + Vector3.up * player.EyeHeight;
+            pitch = Mathf.Clamp(pitch - recoilStep.x, -80f, 80f);
+            yaw += recoilStep.y;
 
-            cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, aiming ? adsFov : baseFov, 1f - Mathf.Exp(-12f * dt));
+            player.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
-            Vector3 pos;
-            if (firstPerson) pos = pivot;
+            Quaternion rot = Quaternion.Euler(pitch, yaw, 0f);
+
+            Vector3 pivot = player.transform.position
+                            + Vector3.up * player.EyeHeight;
+
+            // انتقال ناعم لدرجة التكبير عند التصويب.
+            float targetFov = aiming ? adsFov : baseFov;
+
+            cam.fieldOfView = Mathf.Lerp(
+                cam.fieldOfView,
+                targetFov,
+                1f - Mathf.Exp(-12f * dt)
+            );
+
+            Vector3 desiredPosition;
+
+            if (firstPerson)
+            {
+                desiredPosition = pivot + GetHeadBob(rot, dt);
+            }
             else
             {
-                Vector3 desired = pivot + rot * Vector3.right * (aiming ? .45f : .65f)
-                                  - rot * Vector3.forward * (aiming ? 1.6f : 3f) + Vector3.up * .2f;
-                Vector3 dir = desired - pivot; float len = dir.magnitude; dir /= len;
-                if (Physics.SphereCast(pivot, .2f, dir, out var hit, len, IgnoreMask, QueryTriggerInteraction.Ignore))
-                    len = Mathf.Max(.3f, hit.distance);
-                pos = pivot + dir * len;
+                Vector3 desired =
+                    pivot
+                    + rot * Vector3.right * (aiming ? .45f : .65f)
+                    - rot * Vector3.forward * (aiming ? 1.6f : 3f)
+                    + Vector3.up * .2f;
+
+                Vector3 direction = desired - pivot;
+                float distance = direction.magnitude;
+
+                if (distance > .001f)
+                {
+                    direction /= distance;
+
+                    if (Physics.SphereCast(
+                        pivot,
+                        .2f,
+                        direction,
+                        out RaycastHit hit,
+                        distance,
+                        IgnoreMask,
+                        QueryTriggerInteraction.Ignore))
+                    {
+                        distance = Mathf.Clamp(
+                            hit.distance - .04f,
+                            .3f,
+                            distance
+                        );
+                    }
+
+                    desiredPosition = pivot + direction * distance;
+                }
+                else
+                {
+                    desiredPosition = pivot;
+                }
             }
-            if (shake > 0f) { pos += Random.insideUnitSphere * shake * .05f; shake = Mathf.MoveTowards(shake, 0f, dt * 2.5f); }
-            cam.transform.SetPositionAndRotation(pos, rot);
+
+            // يمنع الكاميرا من اختراق الجدران عند الاقتراب منها.
+            if (!firstPerson)
+            {
+                Vector3 offset = desiredPosition - pivot;
+                float safeDistance = offset.magnitude;
+
+                if (safeDistance > .001f)
+                {
+                    Vector3 direction = offset / safeDistance;
+
+                    if (Physics.SphereCast(
+                        pivot,
+                        .2f,
+                        direction,
+                        out RaycastHit hit,
+                        safeDistance,
+                        IgnoreMask,
+                        QueryTriggerInteraction.Ignore))
+                    {
+                        safeDistance = Mathf.Max(.3f, hit.distance - .04f);
+                        desiredPosition = pivot + direction * safeDistance;
+                    }
+                }
+            }
+
+            // تهيئة موقع الكاميرا أول مرة أو عند تغيير المنظور.
+            if (!cameraReady)
+            {
+                smoothPosition = desiredPosition;
+                positionVelocity = Vector3.zero;
+                cameraReady = true;
+            }
+
+            // عند وجود عائق نُبعد الكاميرا فورًا لتجنب دخول الجدار.
+            if (!firstPerson)
+            {
+                Vector3 currentOffset = smoothPosition - pivot;
+                float allowedDistance = Vector3.Distance(
+                    desiredPosition, pivot
+                );
+
+                if (currentOffset.magnitude > allowedDistance)
+                    smoothPosition = desiredPosition;
+            }
+
+            float smoothTime = firstPerson ? .035f : .085f;
+
+            smoothPosition = Vector3.SmoothDamp(
+                smoothPosition,
+                desiredPosition,
+                ref positionVelocity,
+                smoothTime,
+                100f,
+                dt
+            );
+
+            Vector3 finalPosition = smoothPosition + GetSmoothShake(dt);
+
+            cam.transform.SetPositionAndRotation(finalPosition, rot);
+        }
+
+        Vector3 GetHeadBob(Quaternion rotation, float dt)
+        {
+            float input = player.IsMoving ? 1f : 0f;
+
+            float targetBlend =
+                input > 0f && player.GroundedNow ? 1f : 0f;
+
+            bobBlend = Mathf.MoveTowards(
+                bobBlend,
+                targetBlend,
+                dt * (targetBlend > bobBlend ? 5f : 8f)
+            );
+
+            float speed = player.sprinting ? 11f : 8f;
+            bobPhase += dt * speed;
+
+            float amount = player.sprinting ? .022f : .012f;
+
+            if (aiming)
+                amount *= .25f;
+
+            float vertical = Mathf.Sin(bobPhase * 2f) * amount * bobBlend;
+            float horizontal = Mathf.Cos(bobPhase) * amount * .3f * bobBlend;
+
+            return rotation * new Vector3(horizontal, vertical, 0f);
+        }
+
+        Vector3 GetSmoothShake(float dt)
+        {
+            if (shake <= .001f)
+            {
+                shake = 0f;
+                return Vector3.zero;
+            }
+
+            shakeClock += dt * 24f;
+
+            Vector3 wave = new Vector3(
+                Mathf.Sin(shakeClock * 1.13f),
+                Mathf.Sin(shakeClock * 1.71f + 1.2f),
+                Mathf.Sin(shakeClock * .83f + 2.4f)
+            );
+
+            Vector3 offset = wave * shake * .05f;
+
+            shake = Mathf.MoveTowards(
+                shake,
+                0f,
+                dt * 2.5f
+            );
+
+            return offset;
         }
     }
 }
