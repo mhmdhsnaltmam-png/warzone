@@ -8,11 +8,10 @@ namespace WarZone
     /// الواجهة بالكامل تُبنى من الكود: أزرار لمس، HUD، إعدادات، شاشة الموت — بالعربية
     public class GameUI : MonoBehaviour
     {
-        PlayerController pc; CameraRig rig; WeaponSystem ws; Health hp;
+        PlayerController pc; CameraRig rig; WeaponSystem ws; Health hp; MiniDroneSystem miniDrones; Text miniDroneLabel;
         Font font; Sprite circle, ring; Transform cv; RectTransform safe;
         readonly System.Collections.Generic.List<GameObject> flightHide = new System.Collections.Generic.List<GameObject>();
         bool flight; Text statsTxt;
-        RectTransform radarRoot; Image[] radarDots; const float RadarRange = 90f, RadarRadius = 105f;
         readonly Color accent = new Color(1f, .62f, .1f), dark = new Color(0, 0, 0, .45f), light = new Color(1, 1, 1, .22f);
 
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
@@ -25,6 +24,8 @@ namespace WarZone
         public void Init(PlayerController p, CameraRig r, WeaponSystem w, Health h)
         {
             pc = p; rig = r; ws = w; hp = h;
+            miniDrones = pc.GetComponent<MiniDroneSystem>();
+            if (miniDrones == null) miniDrones = pc.gameObject.AddComponent<MiniDroneSystem>();
             font = Resources.Load<Font>("Fonts/ArabicFont");
             if (font == null) font = Font.CreateDynamicFontFromOSFont(new[] { "Noto Sans Arabic", "Noto Naskh Arabic", "Droid Arabic Naskh", "Arial", "Roboto" }, 40);
             circle = MakeCircle(); ring = MakeRing();
@@ -169,6 +170,9 @@ namespace WarZone
             tmp.color = new Color(.85f, .18f, .12f, .6f);
             fire.onDown = () => ws.PressFire(true); fire.onUp = () => ws.PressFire(false); fire.onDrag = d => rig.AddLook(d);
             CBtn(safe, "قفز", BR, new Vector2(-95, 440), 110, 28, out tmp).onDown = () => pc.Jump();
+            var miniDroneButton = CBtn(safe, "مسيّرة", BR, new Vector2(-95, 315), 112, 25, out tmp);
+            miniDroneLabel = miniDroneButton.GetComponentInChildren<Text>();
+            miniDroneButton.onDown = () => miniDrones.TryLaunch();
             CBtn(safe, "تصويب", BR, new Vector2(-300, 400), 110, 26, out aimImg).onDown = () => ws.ToggleAim();
             CBtn(safe, "تلقيم", BR, new Vector2(-440, 190), 110, 26, out tmp).onDown = () => ws.Reload();
             // يسار: فوق العصا بمحاذاة واحدة
@@ -207,11 +211,9 @@ namespace WarZone
             crossRoot = Rt("Cross", cv, C, C, Vector2.zero, Vector2.zero).gameObject;
             for (int i = 0; i < 4; i++)
             {
-                cross[i] = Rt("c" + i, crossRoot.transform, C, C, Vector2.zero, i < 2 ? new Vector2(3, 13) : new Vector2(13, 3));
-                Img(cross[i], new Color(1, 1, 1, .95f));
+                cross[i] = Rt("c" + i, crossRoot.transform, C, C, Vector2.zero, i < 2 ? new Vector2(4, 18) : new Vector2(18, 4));
+                Img(cross[i], new Color(1, 1, 1, .9f));
             }
-            Img(Rt("dot", crossRoot.transform, C, C, Vector2.zero, new Vector2(4, 4)), new Color(1f, .3f, .2f, .95f), circle);
-            BuildRadar();
             var hm = Rt("Hit", cv, C, C, Vector2.zero, new Vector2(40, 40)); hitMarker = hm.gameObject; hitBars = new Image[2];
             for (int i = 0; i < 2; i++)
             {
@@ -220,48 +222,6 @@ namespace WarZone
             }
             hitMarker.SetActive(false);
             vignette = Img(Stretch("Vignette", cv), new Color(.8f, 0, 0, 0));
-        }
-
-        // ---------- رادار الأعداء (أعلى اليمين) ----------
-        void BuildRadar()
-        {
-            Vector2 TR = new Vector2(1, 1), C = new Vector2(.5f, .5f);
-            radarRoot = Rt("Radar", safe, TR, TR, new Vector2(-135, -300), new Vector2(RadarRadius * 2f + 10f, RadarRadius * 2f + 10f));
-            Img(radarRoot, new Color(.05f, .12f, .08f, .62f), circle);
-            Img(Stretch("Ring", radarRoot), new Color(.5f, 1f, .6f, .75f), ring);
-            var mid = Rt("Mid", radarRoot, C, C, Vector2.zero, new Vector2(RadarRadius, RadarRadius)); Img(mid, new Color(.5f, 1f, .6f, .25f), ring);
-            Img(Rt("H", radarRoot, C, C, Vector2.zero, new Vector2(RadarRadius * 2f, 2)), new Color(.5f, 1f, .6f, .18f));
-            Img(Rt("V", radarRoot, C, C, Vector2.zero, new Vector2(2, RadarRadius * 2f)), new Color(.5f, 1f, .6f, .18f));
-            Img(Rt("Me", radarRoot, C, C, Vector2.zero, new Vector2(14, 14)), new Color(.3f, .8f, 1f, 1f), circle);
-            Txt(Rt("N", radarRoot, C, C, new Vector2(0, RadarRadius - 12), new Vector2(40, 30)), "N", 20, new Color(1f, 1f, 1f, .85f));
-            radarDots = new Image[40];
-            for (int i = 0; i < radarDots.Length; i++)
-            {
-                radarDots[i] = Img(Rt("d" + i, radarRoot, C, C, Vector2.zero, new Vector2(13, 13)), new Color(1f, .15f, .1f, .95f), circle);
-                radarDots[i].gameObject.SetActive(false);
-            }
-        }
-
-        void UpdateRadar()
-        {
-            if (radarRoot == null || pc == null) return;
-            var cam = Camera.main; float yaw = (cam != null ? cam.transform.eulerAngles.y : 0f) * Mathf.Deg2Rad;
-            float sn = Mathf.Sin(yaw), cs = Mathf.Cos(yaw);
-            Vector3 me = pc.transform.position; int n = 0;
-            for (int i = 0; i < EnemyAI.All.Count && n < radarDots.Length; i++)
-            {
-                var e = EnemyAI.All[i];
-                if (e == null || e.IsDead) continue;
-                Vector3 v = e.transform.position - me;
-                float x = v.x * cs - v.z * sn, y = v.x * sn + v.z * cs;
-                var p = new Vector2(x, y) / RadarRange * RadarRadius;
-                bool far = p.magnitude > RadarRadius - 6f;
-                if (far) p = p.normalized * (RadarRadius - 6f);
-                radarDots[n].rectTransform.anchoredPosition = p;
-                radarDots[n].color = far ? new Color(1f, .45f, .1f, .55f) : new Color(1f, .15f, .1f, .95f);
-                radarDots[n].gameObject.SetActive(true); n++;
-            }
-            for (; n < radarDots.Length; n++) radarDots[n].gameObject.SetActive(false);
         }
 
         RectTransform Bar(string n, Vector2 anchor, Vector2 pos, Color col, out Text txt)
@@ -333,7 +293,7 @@ namespace WarZone
         void Respawn()
         {
             deadPanel.SetActive(false); pc.enabled = true; ws.enabled = true;
-            hp.Init(100f, 50f); ws.ResetAmmo(); pc.Teleport(spawn); rig.yaw = 0; rig.pitch = 0;
+            hp.Init(100f, 50f); ws.ResetAmmo(); if (miniDrones != null) miniDrones.ResetCharges(); pc.Teleport(spawn); rig.yaw = 0; rig.pitch = 0;
         }
 
         // ---------- أحداث ----------
@@ -369,10 +329,9 @@ namespace WarZone
         void Update()
         {
             float dt = Time.unscaledDeltaTime;
-            float g = 5f + ws.ComputeSpread() * 8f;
-            cross[0].anchoredPosition = new Vector2(0, g + 6.5f); cross[1].anchoredPosition = new Vector2(0, -g - 6.5f);
-            cross[2].anchoredPosition = new Vector2(-g - 6.5f, 0); cross[3].anchoredPosition = new Vector2(g + 6.5f, 0);
-            UpdateRadar();
+            float g = 12f + ws.ComputeSpread() * 10f;
+            cross[0].anchoredPosition = new Vector2(0, g + 9); cross[1].anchoredPosition = new Vector2(0, -g - 9);
+            cross[2].anchoredPosition = new Vector2(-g - 9, 0); cross[3].anchoredPosition = new Vector2(g + 9, 0);
             crossRoot.SetActive(!flight && !(ws.Aiming && ws.Current != null && ws.Current.s.scope));
             SetT(statsTxt, "الأعداء " + EnemyAI.AliveCount + "    القتلى " + EnemyAI.Kills + "    الموجة " + EnemyDirector.Wave);
 
@@ -380,6 +339,8 @@ namespace WarZone
             if (dmgT > 0f) dmgT = Mathf.MoveTowards(dmgT, 0f, dt * 1.5f);
             vignette.color = new Color(.8f, 0, 0, dmgT * .45f);
             msgTxt.enabled = ws.Reloading;
+            if (miniDroneLabel != null && miniDrones != null)
+                SetT(miniDroneLabel, "مسيّرة " + miniDrones.Charges + "/" + miniDrones.MaxCharges);
 
             Color on = new Color(accent.r, accent.g, accent.b, .65f);
             sprintImg.color = pc.sprinting ? on : dark;
