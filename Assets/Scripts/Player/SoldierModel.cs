@@ -11,6 +11,7 @@ namespace WarZone
         Renderer[] rends;
         Renderer[] realModelRenderers;
         Transform realModelRoot;
+        Animator realAnimator;
         Quaternion realModelBaseRotation;
         bool usingRealModel;
         readonly System.Collections.Generic.List<GameObject> outfitParts =
@@ -90,10 +91,14 @@ namespace WarZone
             // ابنِ البديل أولاً ليبقى جاهزاً إذا تعذر تحميل النموذج الحقيقي.
             BuildTacticalGear();
             Renderer[] fallbackRenderers = root.GetComponentsInChildren<Renderer>();
-            GameObject realSoldier = GlbLoader.Spawn(
-                "Enemy_Soldier", 1.8f, root, transform.position,
-                transform.eulerAngles.y, false, true
+            GameObject realSoldier = Phase1CharacterFactory.Attach(
+                "PlayerSoldier", root, 1.8f, out realAnimator
             );
+            if (realSoldier == null)
+                realSoldier = GlbLoader.Spawn(
+                    "Enemy_Soldier", 1.8f, root, transform.position,
+                    transform.eulerAngles.y, false, true
+                );
             if (realSoldier != null)
             {
                 usingRealModel = true;
@@ -347,6 +352,9 @@ namespace WarZone
                                * runMultiplier * stanceSpeed;
 
             phase += dt * cycleSpeed;
+
+            if (realAnimator != null)
+                realAnimator.SetFloat("MoveSpeed", movementBlend * (pc.sprinting ? 1f : .55f), .12f, dt);
 
             crouchBlend = Mathf.MoveTowards(
                 crouchBlend,
