@@ -15,7 +15,9 @@ jobs:
           df -h /
       - uses: actions/checkout@v4
       - name: Source smoke checks
-        run: python3 Tools/ci/source_smoke_check.py 2>&1 | tee source-smoke-report.txt
+        run: |
+          set -o pipefail
+          python3 Tools/ci/source_smoke_check.py 2>&1 | tee source-smoke-report.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
