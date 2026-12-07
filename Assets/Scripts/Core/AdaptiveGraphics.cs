@@ -29,6 +29,16 @@ namespace WarZone
             }
 
             instance = this;
+
+            // One-time migration: honour the newly approved high-quality adaptive default.
+            if (PlayerPrefs.GetInt("adaptive_graphics_v1", 0) == 0)
+            {
+                PlayerPrefs.SetInt("q", 3);
+                PlayerPrefs.SetInt("fps", 0);
+                PlayerPrefs.SetInt("adaptive_graphics_v1", 1);
+                PlayerPrefs.Save();
+            }
+
             requestedQuality = Mathf.Clamp(PlayerPrefs.GetInt("q", 3), 0, 3);
             hardwareCeiling = DetectHardwareCeiling();
             activeQuality = Mathf.Min(requestedQuality, hardwareCeiling);
