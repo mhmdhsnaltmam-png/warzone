@@ -36,6 +36,14 @@ namespace WarZone
             QualitySettings.vSyncCount = 0;
             if (!mobile) return;
 
+            // Start the new adaptive system at high quality once; later player choices are respected.
+            if (!PlayerPrefs.HasKey("adaptive_quality_initialized"))
+            {
+                PlayerPrefs.SetInt("q", 2);
+                PlayerPrefs.SetInt("adaptive_quality_initialized", 1);
+                PlayerPrefs.Save();
+            }
+
             int target = PlayerPrefs.GetInt("fps", 30);
             Application.targetFrameRate = target == 60 ? 60 : 30;
             ApplyTier(BaseTier);
@@ -49,6 +57,9 @@ namespace WarZone
 
             float dt = Time.unscaledDeltaTime;
             if (dt <= 0f || dt > .5f) return;
+
+            // Immediately respect a lower quality level selected in the settings menu.
+            if (appliedTier > BaseTier) ApplyTier(BaseTier);
 
             smoothedDelta = smoothedDelta <= 0f
                 ? dt
