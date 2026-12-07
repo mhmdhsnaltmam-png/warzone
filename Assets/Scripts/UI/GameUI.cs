@@ -16,7 +16,7 @@ namespace WarZone
 
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
         Image vignette; Image[] slotImgs; Text[] slotTxt;
-        Image sprintImg, crouchImg, proneImg, aimImg, fpsImg30, fpsImg60; Image[] qImgs, outfitImgs; Button upgradeButton; Text upgradeLabel;
+        Image sprintImg, crouchImg, proneImg, aimImg, fpsImgAuto, fpsImg30, fpsImg60; Image[] qImgs, outfitImgs; Button upgradeButton; Text upgradeLabel;
         RectTransform[] cross = new RectTransform[4]; GameObject crossRoot, hitMarker, pausePanel, deadPanel;
         Image[] hitBars; float hitT, dmgT, lastHp = 100f; Color hitCol;
         readonly Vector3 spawn = new Vector3(0, .05f, -10f);
@@ -287,8 +287,9 @@ namespace WarZone
             string[] qn = { "منخفضة", "متوسطة", "عالية", "فائقة" }; qImgs = new Image[4];
             for (int i = 0; i < 4; i++) { int k = i; PBtn(p, qn[i], new Vector2(-330 + i * 220, -20), new Vector2(200, 70), () => SetQuality(k), out qImgs[i]); }
             Txt(Rt("FL", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, -110), new Vector2(700, 50)), "معدل الإطارات", 34, Color.white);
-            PBtn(p, "30", new Vector2(-110, -180), new Vector2(200, 70), () => SetFps(30), out fpsImg30);
-            PBtn(p, "60", new Vector2(110, -180), new Vector2(200, 70), () => SetFps(60), out fpsImg60);
+            PBtn(p, "تلقائي", new Vector2(-220, -180), new Vector2(180, 70), () => SetFps(0), out fpsImgAuto);
+            PBtn(p, "30", new Vector2(0, -180), new Vector2(180, 70), () => SetFps(30), out fpsImg30);
+            PBtn(p, "60", new Vector2(220, -180), new Vector2(180, 70), () => SetFps(60), out fpsImg60);
             Txt(Rt("OutfitTitle", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, -255), new Vector2(700, 48)), "اختر الزي", 34, accent);
             string[] outfitNames = { "الجندي الأصلي", "الفرعوني", "المومياء البيضاء", "المومياء الصفراء" };
             outfitImgs = new Image[4];
@@ -331,10 +332,10 @@ namespace WarZone
         void SetPause(bool on)
         {
             pausePanel.SetActive(on); Time.timeScale = on ? 0f : 1f; ws.PressFire(false);
-            if (on) { SetQuality(PlayerPrefs.GetInt("q", 1), false); SetFps(PlayerPrefs.GetInt("fps", 30), false); }
+            if (on) { SetQuality(PlayerPrefs.GetInt("q", 3), false); SetFps(PlayerPrefs.GetInt("fps", 0), false); }
         }
 
-        void ApplySettings() { SetQuality(PlayerPrefs.GetInt("q", 1), true); SetFps(PlayerPrefs.GetInt("fps", 30), true); }
+        void ApplySettings() { SetQuality(PlayerPrefs.GetInt("q", 3), true); SetFps(PlayerPrefs.GetInt("fps", 0), true); }
 
         void SetQuality(int i, bool apply = true)
         {
@@ -342,20 +343,16 @@ namespace WarZone
             PlayerPrefs.SetInt("q", i);
             for (int k = 0; k < 4; k++) if (qImgs != null && qImgs[k] != null) qImgs[k].color = k == i ? accent : new Color(1, 1, 1, .2f);
             if (!apply) return;
-            QualitySettings.SetQualityLevel(Mathf.RoundToInt(i / 3f * (QualitySettings.names.Length - 1)), true);
-            QualitySettings.shadowDistance = new[] { 25f, 45f, 80f, 120f }[i];
-            QualitySettings.shadows = i == 0 ? ShadowQuality.Disable : i == 1 ? ShadowQuality.HardOnly : ShadowQuality.All;
-            QualitySettings.pixelLightCount = i == 0 ? 0 : i == 1 ? 1 : 2;
-            QualitySettings.antiAliasing = i >= 2 ? 2 : 0;
-            if (Application.platform == RuntimePlatform.Android)
-                QualitySettings.resolutionScalingFixedDPIFactor = new[] { .65f, .8f, .9f, 1f }[i];
+            AdaptiveGraphics.SetUserQuality(i);
         }
 
         void SetFps(int v, bool apply = true)
         {
             PlayerPrefs.SetInt("fps", v);
-            if (fpsImg30 != null) { fpsImg30.color = v == 30 ? accent : new Color(1, 1, 1, .2f); fpsImg60.color = v == 60 ? accent : new Color(1, 1, 1, .2f); }
-            if (apply) Application.targetFrameRate = v;
+            if (fpsImgAuto != null) fpsImgAuto.color = v == 0 ? accent : new Color(1, 1, 1, .2f);
+            if (fpsImg30 != null) fpsImg30.color = v == 30 ? accent : new Color(1, 1, 1, .2f);
+            if (fpsImg60 != null) fpsImg60.color = v == 60 ? accent : new Color(1, 1, 1, .2f);
+            if (apply) AdaptiveGraphics.SetTargetFps(v);
         }
 
         void Respawn()
