@@ -14,6 +14,14 @@ jobs:
           sudo apt-get clean
           df -h /
       - uses: actions/checkout@v4
+      - name: Source smoke checks
+        run: python3 Tools/ci/source_smoke_check.py 2>&1 | tee source-smoke-report.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-smoke-report
+          path: source-smoke-report.txt
+          if-no-files-found: ignore
       - name: Install Unity Hub 3.19.5 (last version with the layout the setup action expects)
         run: |
           wget -qO - https://hub.unity3d.com/linux/keys/public | gpg --dearmor | sudo tee /usr/share/keyrings/Unity_Technologies_ApS.gpg > /dev/null
@@ -30,14 +38,6 @@ jobs:
           EOS
           sudo chmod +x /usr/bin/unity-hub
           unity-hub --headless help | head -5
-      - name: Source smoke checks
-        run: python3 Tools/ci/source_smoke_check.py 2>&1 | tee source-smoke-report.txt
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: source-smoke-report
-          path: source-smoke-report.txt
-          if-no-files-found: ignore
       - uses: RageAgainstThePixel/unity-setup@v1
         with:
           unity-version: 2022.3.62f1
