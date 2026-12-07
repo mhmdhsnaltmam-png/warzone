@@ -4,6 +4,12 @@ on:
   push:
     branches:
       - development/performance-first
+
+# Keep only the newest APK build for this branch.
+concurrency:
+  group: warzone-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-22.04
