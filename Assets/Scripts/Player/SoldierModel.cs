@@ -83,7 +83,19 @@ namespace WarZone
             armL.localRotation = armLBase;
             armR.localRotation = armRBase;
 
+            // احتفظ بالمجسمات البديلة ومصادماتها كخطة رجوع، واستخدم نموذج GLB الحقيقي عند توفره.
+            Renderer[] fallbackRenderers = root.GetComponentsInChildren<Renderer>();
             BuildTacticalGear();
+            GameObject realSoldier = GlbLoader.Spawn(
+                "Enemy_Soldier", 1.8f, root, transform.position,
+                transform.eulerAngles.y, false, true
+            );
+            if (realSoldier != null)
+            {
+                for (int i = 0; i < fallbackRenderers.Length; i++)
+                    if (fallbackRenderers[i] != null)
+                        fallbackRenderers[i].enabled = false;
+            }
             SetOutfit(PlayerPrefs.GetInt("soldier_outfit", 0));
         }
 
