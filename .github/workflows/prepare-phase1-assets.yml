@@ -1,6 +1,11 @@
 name: Prepare Phase 1 Character Assets
 on:
   workflow_dispatch: {}
+  push:
+    branches:
+      - development/soldier-visual-pass
+    paths:
+      - .github/workflows/prepare-phase1-assets.yml
 
 permissions:
   contents: read
