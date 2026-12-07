@@ -26,12 +26,14 @@ checks = {
         "enum EnemySkill", "enum EnemyState", "NotifyGunshot",
         "DoCombat", "FindCover", "DieRoutine", "class EnemyDirector", "SpawnWave",
         "GlbLoader.Spawn", '"Enemy_Soldier2"', "fallbackRenderers",
+        "realEnemyRoot", "realEnemyBaseRotation",
     ],
     "Assets/Scripts/Player/SoldierModel.cs": [
         "class SoldierModel", "BuildTacticalGear", "BuildPharaoh",
         "BuildMummy", "SetOutfit", "GlbLoader.Spawn",
         '"Enemy_Soldier"', "fallbackRenderers",
         "usingRealModel", "realModelRenderers", "ApplyRealOutfitTint",
+        "realModelRoot", "realModelBaseRotation", "visualBob",
         'block.SetColor("_BaseColor", tint)',
     ],
     "Assets/Scripts/Core/UavFlight.cs": [
