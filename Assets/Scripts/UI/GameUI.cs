@@ -331,10 +331,10 @@ namespace WarZone
         void SetPause(bool on)
         {
             pausePanel.SetActive(on); Time.timeScale = on ? 0f : 1f; ws.PressFire(false);
-            if (on) { SetQuality(PlayerPrefs.GetInt("q", 1), false); SetFps(PlayerPrefs.GetInt("fps", 30), false); }
+            if (on) { SetQuality(PlayerPrefs.GetInt("q", 2), false); SetFps(PlayerPrefs.GetInt("fps", 60), false); }
         }
 
-        void ApplySettings() { SetQuality(PlayerPrefs.GetInt("q", 1), true); SetFps(PlayerPrefs.GetInt("fps", 30), true); }
+        void ApplySettings() { SetQuality(PlayerPrefs.GetInt("q", 2), true); SetFps(PlayerPrefs.GetInt("fps", 60), true); }
 
         void SetQuality(int i, bool apply = true)
         {
@@ -349,6 +349,8 @@ namespace WarZone
             QualitySettings.antiAliasing = i >= 2 ? 2 : 0;
             if (Application.platform == RuntimePlatform.Android)
                 QualitySettings.resolutionScalingFixedDPIFactor = new[] { .65f, .8f, .9f, 1f }[i];
+            var adaptive = FindObjectOfType<MobileQualityAdaptive>();
+            if (adaptive != null) adaptive.SetPreferredQuality(i);
         }
 
         void SetFps(int v, bool apply = true)
