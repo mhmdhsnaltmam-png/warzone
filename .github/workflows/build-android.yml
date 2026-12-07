@@ -4,6 +4,12 @@ on:
   push:
     branches:
       - development/soldier-visual-pass
+
+# لا تشغّل عدة نسخ Unity متزامنة لنفس الفرع؛ الأحدث فقط يكمل.
+concurrency:
+  group: warzone-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-22.04
