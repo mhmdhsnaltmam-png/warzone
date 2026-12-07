@@ -181,6 +181,8 @@ namespace WarZone
 
             foreach (var r in inst.GetComponentsInChildren<MeshRenderer>())
             {
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (real) continue; // نماذج GLB تحتفظ بخاماتها الأصلية
                 var mf = r.GetComponent<MeshFilter>();
                 int n = mf != null && mf.sharedMesh != null ? Mathf.Max(1, mf.sharedMesh.subMeshCount) : 1;
                 {
@@ -208,7 +210,7 @@ namespace WarZone
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
 
-            if (s.scope)
+            if (s.scope && !real)
                 BuildIceScope(root, s);
 
             var mz = new GameObject("Muzzle").transform; mz.SetParent(root, false);

@@ -13,6 +13,7 @@ namespace WarZone
         public float spreadHip, spreadAds, recoilUp, recoilSide, adsFov;
         public int mag, reserve, pellets = 1;
         public bool auto, scope;
+        public float blast; // نصف قطر الانفجار (0 = رصاصة عادية)
         public float bodyLen, barrelLen, magH, stockLen;
         public Color color;
 
@@ -26,7 +27,7 @@ namespace WarZone
                     cls = WeaponClass.AssaultRifle,
                     nameAr = "M4 الجليدية",
                     nameEn = "M4 Ice",
-                    model = "AssaultRifle_1",
+                    model = "wz_m4_snow",
                     sound = "shot_rifle",
                     damage = 30f,
                     fireRate = 10f,
@@ -53,7 +54,7 @@ namespace WarZone
                     cls = WeaponClass.Sniper,
                     nameAr = "قناصة الجليد",
                     nameEn = "Ice Sniper",
-                    model = "SniperRifle_1",
+                    model = "wz_sniper",
                     sound = "shot_sniper",
                     damage = 100f,
                     fireRate = 1f,
@@ -73,6 +74,72 @@ namespace WarZone
                     magH = .07f,
                     stockLen = .28f,
                     color = new Color(.55f, .85f, 1f)
+                }
+                ,
+                new WeaponStats
+                {
+                    id = "m4_fire", cls = WeaponClass.AssaultRifle, nameAr = "M4 النارية", nameEn = "M4 Fire",
+                    model = "wz_m4_fire", sound = "shot_rifle",
+                    damage = 32f, fireRate = 9f, reloadTime = 2.2f, range = 170f,
+                    spreadHip = 2.2f, spreadAds = 0.45f, recoilUp = 0.55f, recoilSide = 0.18f,
+                    adsFov = 48f, mag = 30, reserve = 150, auto = true,
+                    bodyLen = 0.4f, barrelLen = 0.32f, stockLen = 0.22f,
+                    color = new Color(.3f, .3f, .32f)
+                }
+                ,
+                new WeaponStats
+                {
+                    id = "smg", cls = WeaponClass.SMG, nameAr = "رشاش", nameEn = "SMG",
+                    model = "wz_smg", sound = "shot_smg",
+                    damage = 22f, fireRate = 13f, reloadTime = 1.8f, range = 90f,
+                    spreadHip = 2.4f, spreadAds = 0.8f, recoilUp = 0.32f, recoilSide = 0.18f,
+                    adsFov = 55f, mag = 35, reserve = 175, auto = true,
+                    bodyLen = 0.32f, barrelLen = 0.2f, stockLen = 0.16f,
+                    color = new Color(.3f, .3f, .32f)
+                }
+                ,
+                new WeaponStats
+                {
+                    id = "lmg", cls = WeaponClass.AssaultRifle, nameAr = "ثقيل", nameEn = "LMG",
+                    model = "wz_lmg", sound = "shot_rifle",
+                    damage = 34f, fireRate = 8f, reloadTime = 4f, range = 200f,
+                    spreadHip = 3.2f, spreadAds = 0.7f, recoilUp = 0.62f, recoilSide = 0.25f,
+                    adsFov = 50f, mag = 75, reserve = 225, auto = true,
+                    bodyLen = 0.48f, barrelLen = 0.4f, stockLen = 0.24f,
+                    color = new Color(.3f, .3f, .32f)
+                }
+                ,
+                new WeaponStats
+                {
+                    id = "shotgun", cls = WeaponClass.Shotgun, nameAr = "صيد", nameEn = "Shotgun",
+                    model = "wz_shotgun", sound = "shot_shotgun",
+                    damage = 14f, fireRate = 1.2f, reloadTime = 2.8f, range = 45f,
+                    spreadHip = 5f, spreadAds = 3.5f, recoilUp = 2f, recoilSide = 0.5f,
+                    adsFov = 58f, mag = 8, reserve = 40, auto = false, pellets = 8,
+                    bodyLen = 0.4f, barrelLen = 0.35f, stockLen = 0.22f,
+                    color = new Color(.3f, .3f, .32f)
+                }
+                ,
+                new WeaponStats
+                {
+                    id = "pistol", cls = WeaponClass.Pistol, nameAr = "مسدس", nameEn = "Pistol",
+                    model = "wz_pistol", sound = "shot_pistol",
+                    damage = 28f, fireRate = 5f, reloadTime = 1.4f, range = 60f,
+                    spreadHip = 2.2f, spreadAds = 0.8f, recoilUp = 0.7f, recoilSide = 0.2f,
+                    adsFov = 58f, mag = 15, reserve = 90, auto = false,
+                    bodyLen = 0.18f, barrelLen = 0.08f, stockLen = 0f,
+                    color = new Color(.3f, .3f, .32f)
+                }
+                ,
+                new WeaponStats
+                {
+                    id = "launcher", cls = WeaponClass.Shotgun, nameAr = "قاذف", nameEn = "Launcher",
+                    model = "wz_launcher", sound = "shot_shotgun",
+                    damage = 120f, fireRate = 0.8f, reloadTime = 3.2f, range = 120f,
+                    spreadHip = 1.5f, spreadAds = 0.5f, recoilUp = 2.4f, recoilSide = 0.4f,
+                    adsFov = 52f, mag = 6, reserve = 18, auto = false, blast = 6f,
+                    bodyLen = 0.4f, barrelLen = 0.25f, stockLen = 0.18f,
+                    color = new Color(.3f, .3f, .32f)
                 }
             };
         }

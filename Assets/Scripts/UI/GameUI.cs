@@ -223,10 +223,10 @@ namespace WarZone
             for (int i = 0; i < ws.slots.Length; i++)
             {
                 int k = i;
-                var rt = Rt("Slot" + i, safe, TC, TC, new Vector2((i - (ws.slots.Length - 1) / 2f) * 118, -42), new Vector2(110, 50));
+                var rt = Rt("Slot" + i, safe, TC, TC, new Vector2((i - (ws.slots.Length - 1) / 2f) * 94, -42), new Vector2(90, 50));
                 slotImgs[i] = Img(rt, Color.white, icePanel, true); slotImgs[i].type = Image.Type.Sliced; StyleIce(slotImgs[i]); flightHide.Add(rt.gameObject);
                 rt.gameObject.AddComponent<TouchButton>().onDown = () => ws.Select(k);
-                slotTxt[i] = Txt(Stretch("T", rt), ws.slots[i].s.nameAr, 18, Color.white);
+                slotTxt[i] = Txt(Stretch("T", rt), ws.slots[i].s.nameAr, 15, Color.white);
             }
 
             Image upgradeImage;
@@ -291,12 +291,12 @@ namespace WarZone
             PBtn(p, "30", new Vector2(0, -180), new Vector2(180, 70), () => SetFps(30), out fpsImg30);
             PBtn(p, "60", new Vector2(220, -180), new Vector2(180, 70), () => SetFps(60), out fpsImg60);
             Txt(Rt("OutfitTitle", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, -255), new Vector2(700, 48)), "اختر الزي", 34, accent);
-            string[] outfitNames = { "الجندي الأصلي", "الفرعوني", "المومياء البيضاء", "المومياء الصفراء" };
-            outfitImgs = new Image[4];
-            for (int i = 0; i < 4; i++)
+            string[] outfitNames = { "الجندي الأصلي", "الفرعوني", "المومياء البيضاء", "المومياء الصفراء", "التكتيكي" };
+            outfitImgs = new Image[5];
+            for (int i = 0; i < 5; i++)
             {
                 int outfitId = i;
-                PBtn(p, outfitNames[i], new Vector2(-450 + i * 300, -320), new Vector2(270, 68), () => SetOutfitSelection(outfitId), out outfitImgs[i]);
+                PBtn(p, outfitNames[i], new Vector2(-520 + i * 260, -320), new Vector2(245, 68), () => SetOutfitSelection(outfitId), out outfitImgs[i]);
             }
             PBtn(p, "استئناف", new Vector2(-220, -445), new Vector2(380, 80), () => SetPause(false), out tmp);
             PBtn(p, "إعادة اللعبة", new Vector2(220, -445), new Vector2(380, 80), () => { SetPause(false); Respawn(); }, out tmp);

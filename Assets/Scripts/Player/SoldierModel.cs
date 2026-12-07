@@ -15,6 +15,8 @@ namespace WarZone
         Quaternion realModelBaseRotation;
         Vector3 realModelBasePosition;
         bool usingRealModel;
+        string realModelName = "PlayerSoldier";
+        bool visible = true;
         readonly System.Collections.Generic.List<GameObject> outfitParts =
             new System.Collections.Generic.List<GameObject>();
         readonly System.Collections.Generic.List<GameObject> tacticalParts =
@@ -176,7 +178,7 @@ namespace WarZone
 
         public void SetOutfit(int outfit)
         {
-            currentOutfit = Mathf.Clamp(outfit, 0, 3);
+            currentOutfit = Mathf.Clamp(outfit, 0, 4);
             for (int i = 0; i < tacticalParts.Count; i++)
                 if (tacticalParts[i] != null)
                     tacticalParts[i].SetActive(currentOutfit == 0);
@@ -195,8 +197,11 @@ namespace WarZone
             {
                 for (int i = 0; i < tacticalParts.Count; i++)
                     if (tacticalParts[i] != null) tacticalParts[i].SetActive(false);
-                ApplyRealOutfitTint();
+                SwapRealModel(currentOutfit == 3 ? "YellowMummyOutfit" :
+                              currentOutfit == 4 ? "TacticalOutfit" : "PlayerSoldier");
+                if (realModelName == "PlayerSoldier") ApplyRealOutfitTint();
                 rends = realModelRenderers;
+                SetVisible(visible);
                 return;
             }
 
@@ -207,6 +212,26 @@ namespace WarZone
                 BuildMummy(new Color(.72f, .48f, .18f), new Color(.96f, .73f, .36f));
 
             rends = GetComponentsInChildren<Renderer>();
+        }
+
+        // يبدّل الجسم كاملاً بزي له عظام؛ إذا لم يوجد يبقى النموذج الحالي.
+        void SwapRealModel(string name)
+        {
+            if (name == realModelName) return;
+            Animator animator;
+            GameObject next = Phase1CharacterFactory.Attach(name, root, 1.8f, out animator);
+            if (next == null) return;
+            if (realModelRoot != null)
+            {
+                realModelRoot.gameObject.SetActive(false);
+                Destroy(realModelRoot.gameObject);
+            }
+            realModelName = name;
+            realAnimator = animator;
+            realModelRoot = next.transform;
+            realModelBaseRotation = realModelRoot.localRotation;
+            realModelBasePosition = realModelRoot.localPosition;
+            realModelRenderers = next.GetComponentsInChildren<Renderer>();
         }
 
         void ApplyRealOutfitTint()
@@ -321,6 +346,7 @@ namespace WarZone
 
         public void SetVisible(bool v)
         {
+            visible = v;
             if (rends == null) return;
 
             foreach (var r in rends)

@@ -20,9 +20,40 @@ namespace WarZone.EditorTools
             Directory.CreateDirectory(ResourcesRoot);
             PrepareCharacter("Player", "PlayerSoldier_Humanoid", "PlayerSoldier_CoreAnimations", "PlayerSoldier_CombatStates");
             PrepareCharacter("Enemy", "EnemySoldier_Humanoid", "EnemySoldier_CoreAnimations", "EnemySoldier_CombatStates");
+            PrepareOutfit("TacticalOutfit");
+            PrepareOutfit("YellowMummyOutfit");
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             Debug.Log("PHASE1_CHARACTERS_PREPARED");
+        }
+
+        // الأزياء ذات العظام تستخدم حركات اللاعب نفسها (Humanoid retargeting).
+        static void PrepareOutfit(string name)
+        {
+            try
+            {
+                string path = "Assets/WarZoneOutfits/" + name + "_Humanoid.fbx";
+                if (!File.Exists(path)) { Debug.LogWarning("Outfit missing: " + path); return; }
+                ConfigureHumanoid(path, null, false);
+                Avatar avatar = AssetDatabase.LoadAssetAtPath<Avatar>(path);
+                var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ResourcesRoot + "/PlayerSoldier.controller");
+                var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (avatar == null || !avatar.isValid || !avatar.isHuman || controller == null || model == null)
+                {
+                    Debug.LogWarning("Outfit not usable: " + name);
+                    return;
+                }
+                GameObject instance = UnityEngine.Object.Instantiate(model);
+                instance.name = name;
+                Animator animator = instance.GetComponent<Animator>();
+                if (animator == null) animator = instance.AddComponent<Animator>();
+                animator.avatar = avatar;
+                animator.runtimeAnimatorController = controller;
+                PrefabUtility.SaveAsPrefabAsset(instance, ResourcesRoot + "/" + name + ".prefab");
+                UnityEngine.Object.DestroyImmediate(instance);
+                Debug.Log("OUTFIT_OK " + name);
+            }
+            catch (Exception e) { Debug.LogWarning("Outfit failed " + name + ": " + e.Message); }
         }
 
         static void PrepareCharacter(string key, string rigName, params string[] animationNames)

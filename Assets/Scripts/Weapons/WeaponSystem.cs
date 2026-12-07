@@ -223,6 +223,12 @@ namespace WarZone
                 if (Physics.Raycast(ct.position, dir, out var hit, s.range, IgnoreMask, QueryTriggerInteraction.Ignore))
                 {
                     end = hit.point;
+                    if (s.blast > 0f)
+                    {
+                        Explode(hit.point + hit.normal * .2f, s, ref anyHit, ref kill);
+                        Fx.Tracer(mp, end);
+                        continue;
+                    }
                     float dmg = s.damage * Mathf.Lerp(1f, .5f, hit.distance / s.range);
                     var h = hit.collider.GetComponentInParent<Health>();
                     if (h != null && !h.IsDead)
@@ -250,6 +256,22 @@ namespace WarZone
             Changed?.Invoke();
             if (c.mag == 0 && c.reserve > 0) Reload();
             return true;
+        }
+
+        void Explode(Vector3 pos, WeaponStats s, ref bool anyHit, ref bool kill)
+        {
+            Fx.Explosion(pos, s.blast);
+            Sfx.Play("explosion", pos, 1f, 1f, .9f);
+            var seen = new System.Collections.Generic.HashSet<Health>();
+            foreach (var col in Physics.OverlapSphere(pos, s.blast))
+            {
+                var h = col.GetComponentInParent<Health>();
+                if (h == null || h.IsDead || !seen.Add(h)) continue;
+                float d = Vector3.Distance(pos, col.bounds.ClosestPoint(pos));
+                h.Damage(s.damage * (1f - Mathf.Clamp01(d / s.blast)), gameObject);
+                if (h.gameObject == player.gameObject) continue;
+                anyHit = true; kill |= h.IsDead;
+            }
         }
 
         // ---------- عرض السلاح ----------
