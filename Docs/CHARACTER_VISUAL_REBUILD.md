@@ -1,72 +1,70 @@
-# Character Visual Rebuild — Production Gate
+# WAR ZONE — Full Game Rebuild Scope
 
 **Branch:** `development/soldier-visual-pass`  
-**Status:** approved scope; implementation and device validation still pending.
+**Decision:** user-approved full rebuild of the game's presentation and gameplay content.  
+**Protected exception:** the existing large UAV and small drone systems must remain intact.
 
-## User-approved visual direction
+## User's direction
 
-Replace the current primitive-built player and enemy bodies with production-quality, rigged 3D character assets. The user explicitly accepts a large install (up to approximately 3 GB) in exchange for substantially better visual quality. This is not permission to waste memory: assets must still be imported and packaged deliberately for Android.
+Replace the old/primitive game content throughout the project with a substantially more realistic, polished, modern mobile shooter experience. The user accepts an install size of up to approximately 3 GB if justified by quality. This is a ceiling, not a target, and does not waive Android optimization.
 
-## What must be retired
+## Protected systems — do not redesign, remove, rename, or regress
 
-- The cube/sphere/capsule body construction in `SoldierModel.Build`.
-- The primitive body construction in `EnemyAI.BuildModel`.
-- The primitive-only Pharaoh and mummy outfit construction.
-- Any placeholder fallback that silently presents a primitive soldier as the finished character.
+1. **Large UAV:** preserve its existing aircraft/drone model, flight/piloting behavior, FPV/chase cameras, controls, engine audio, scan/reveal, weapons/payloads, missiles and bombs, charges/ammunition, and every existing button name and function.
+2. **Small UAV/drone:** preserve its existing model, movement/piloting behavior, camera, controls, motor audio, detonation behavior, charges and damage.
+3. Keep both UAV systems working with the rebuilt world and player. Only make the minimum compatibility changes required by a new world/character interface. Any such change requires regression tests proving the same controls and behavior remain available.
 
-Do not delete these implementations until their replacements compile and the new player/enemy prefabs are wired in. Once the new path is verified, remove the obsolete visual builders and their unused materials/assets.
+The UAV exception is explicit: do not replace these systems as part of the visual rebuild.
 
-## What must remain intact
+## Rebuild scope — everything else is eligible for replacement
 
-- PlayerController movement, stance, health, camera, weapon system, hitboxes and collision.
-- EnemyAI perception, state machine, health, damage, difficulty, spawn director and death handling.
-- Weapon inventory, ammo, M4 Ice and Ice Sniper, five-level progression, scopes, reload and headshot logic.
-- Outfit selection and saved selection, touch UI, UAV, missiles, bombs and small drone controls.
-- Adaptive graphics and existing save keys unless a migration is required.
+- Player and enemy character meshes, rigs, materials, outfits and animation.
+- Weapons and attachments, scopes, effects, reload/aim presentation and combat feedback, while retaining the intended weapon inventory/progression and verified combat functionality.
+- Environment, terrain, island layout, cities, villages, military base, airport, harbor, beach, forests, mountains, roads, buildings, interiors, props and lighting.
+- Vehicles and traversal systems, including drivable cars first, then other vehicle classes where feasible.
+- HUD, menus, touch controls, map/radar, inventory, loot, lobby, results and other UI.
+- Game mode flow, missions, loot/economy, safe zone, waves, progression and encounter design.
+- Audio, ambience, animation, visual effects, materials and presentation.
+- Architecture and supporting code where replacement is needed to achieve the new design.
 
-The visual rig must be a child/presentation layer; it must not replace gameplay colliders or alter combat origins without regression tests.
+## Character production requirements
 
-## Character asset requirements
+- Realistic human-proportioned 3D player and enemy characters, not primitive cube/sphere placeholder bodies.
+- Proper humanoid skeletons, validated bone hierarchy, hand/weapon sockets and retargetable animation sets.
+- PBR materials and suitable normal/roughness/metallic maps.
+- Tactical operator outfit plus purpose-built Pharaoh, white mummy and yellow mummy costumes.
+- Animation coverage: idle, walk, sprint, start/stop, turn, jump/land, crouch, prone, aim, fire, reload, hit reaction and death.
+- Keep gameplay hitboxes/colliders independent from render meshes unless a tested replacement is provided.
 
-### Player and enemy base characters
-- Real human-proportioned high-quality 3D meshes; no primitive-built body.
-- Humanoid skeleton with validated bone hierarchy and retargetable animations.
-- PBR materials and authored normal/roughness/metallic maps where available.
-- Correct scale, forward axis, bind pose, root motion policy and weapon hand sockets.
-- Separate gameplay collider/hitbox hierarchy retained independently of render mesh.
-- Player and enemy variants share a tested rig/animation contract where possible.
+## World and gameplay quality
 
-### Animation set
-Idle, walk, sprint, start/stop, turn, jump/land, crouch, prone, aim, fire, reload, hit reaction and death. Missing clips must be reported; do not claim an animation exists merely because a rig imports.
+- Build a coherent, explorable island with recognizable districts and landmarks.
+- Use production-quality environment assets with documented licenses.
+- Add vehicle interaction and driving with mobile-friendly controls.
+- Deliver both Battle Royale and Military Survival as coherent playable modes, not just menu labels.
+- Improve sound, weapon feel, hit feedback, animation blending and UI consistency.
 
-### Outfits
-- Tactical military operator: helmet, plate carrier, pouches, backpack, gloves, knee protection and boots.
-- Pharaoh: purpose-built high-quality costume mesh/materials, not colored cubes attached to the old body.
-- White mummy and yellow mummy: layered bandage materials/geometry with believable wrapping and silhouette.
-- Outfit switching must not rebuild or damage the gameplay rig, hitboxes or weapon sockets.
+## Technical and asset rules
 
-## Asset intake and validation
+- Inspect existing assets before reuse; a file's presence does not prove it is rigged, animated, licensed or usable in a player build.
+- Use original or properly licensed assets only. Do not package ripped PUBG Mobile assets.
+- Record each asset's source/license, size, texture resolution, polygon count, rig/animation contents and Android import settings.
+- Use LODs, texture compression, shared materials, culling and distance-based activation.
+- Keep the project buildable in Unity 2022.3.62f1 and target Android.
+- Profile CPU/GPU frame time, memory and thermal behavior on real devices. Adaptive quality must lower cost gracefully on weaker hardware.
 
-The repository audit identified two soldier GLB assets in the existing Real resource set, but their presence does not prove that they are rigged, animation-ready or suitable as the player model. Inspect both assets before choosing them. If either is unsuitable, replace it with a properly licensed, Android-compatible rigged asset. Record source, license, polygon count, texture sizes, skeleton/animation contents and import settings for every production asset.
+## Migration and deletion policy
 
-Never download or package ripped PUBG Mobile assets. Use original or properly licensed assets with documented redistribution rights.
-
-## Android performance and packaging
-
-- Use LOD groups (at least high/medium/low where the source supports it).
-- Use texture compression suitable for Android and avoid duplicating shared materials.
-- Keep high-resolution source textures in the project only when required; ship platform-compressed textures.
-- Enable distance-based character detail and scalable shadows.
-- Measure memory, GPU frame time, CPU frame time and thermal behavior on the target phone.
-- A 3 GB allowance is a ceiling the user is willing to accept, not a target or guarantee. Actual APK/AAB size depends on imported assets and Unity build settings.
+Do not mass-delete old code/assets before replacement paths compile and work. Replace systems in controlled slices; run source checks and Android builds; test the new path; then remove obsolete implementation and unused assets. Keep the protected UAV systems out of destructive cleanup. Preserve a working rollback point on the development branch. Do not merge to `main` until the user has tested and approved the build.
 
 ## Acceptance gates
 
-1. Asset inspection report proves rig, materials, scale and license.
-2. Player model appears correctly in game with all four outfit selections.
-3. Enemy models render correctly while existing AI and health behavior remain unchanged.
-4. Weapon attachment, aim pose, reload, crouch and prone are visually correct.
-5. Unity Android build succeeds and source smoke checks pass.
-6. User tests the APK on the Itel device; no merge to `main` until the user approves the result.
+1. Asset and license inventory completed for new production content.
+2. New player/enemy characters, outfits and animation render correctly.
+3. New map, world, UI and core gameplay are playable on Android.
+4. Weapons, combat, health, AI and progression pass regression tests.
+5. Large UAV and small drone pass dedicated regression tests with their controls and functions unchanged.
+6. Android build succeeds; source smoke checks pass; performance and memory are measured.
+7. User tests the APK on the target Itel device and approves before merge.
 
-**Current truth:** the audited implementation still builds primitive player and enemy models. This document defines the approved replacement; it does not claim that the replacement has already been implemented.
+**Truthful status:** this document records the approved scope. It is not evidence that the full rebuild has already been implemented. The current audited project still contains primitive-built player/enemy visuals, a limited arena and static display cars.
