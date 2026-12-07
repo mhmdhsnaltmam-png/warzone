@@ -103,6 +103,8 @@ namespace WarZone
             );
             if (realEnemy != null)
             {
+                realEnemyRoot = realEnemy.transform;
+                realEnemyBaseRotation = realEnemyRoot.localRotation;
                 for (int i = 0; i < fallbackRenderers.Length; i++)
                     if (fallbackRenderers[i] != null)
                         fallbackRenderers[i].enabled = false;
@@ -404,6 +406,14 @@ namespace WarZone
             float sw = Mathf.Sin(animT) * 30f * sp;
             legL.localRotation = Quaternion.Euler(sw, 0, 0);
             legR.localRotation = Quaternion.Euler(-sw, 0, 0);
+            if (realEnemyRoot != null)
+            {
+                float bob = sp > 0f ? Mathf.Abs(Mathf.Sin(animT * 2f)) * .035f : 0f;
+                float sway = sp > 0f ? Mathf.Sin(animT) * 2.2f : 0f;
+                realEnemyRoot.localPosition = new Vector3(0f, bob, 0f);
+                realEnemyRoot.localRotation = realEnemyBaseRotation *
+                    Quaternion.Euler(0f, 0f, sway);
+            }
             moving = false;
         }
     }
