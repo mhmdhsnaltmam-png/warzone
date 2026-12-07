@@ -31,14 +31,13 @@ jobs:
           sudo chmod +x /usr/bin/unity-hub
           unity-hub --headless help | head -5
       - name: Source smoke checks
-        run: python3 Tools/ci/source_smoke_check.py
+        run: python3 Tools/ci/source_smoke_check.py 2>&1 | tee source-smoke-report.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: source-smoke-report
-          path: |
-            source-smoke-report.txt
-            !**/.git/**
+          path: source-smoke-report.txt
+          if-no-files-found: ignore
       - uses: RageAgainstThePixel/unity-setup@v1
         with:
           unity-version: 2022.3.62f1
