@@ -81,9 +81,57 @@ namespace WarZone
             armL.localRotation = armLBase;
             armR.localRotation = armRBase;
 
+            // Prefer the detailed soldier mesh already shipped in Resources/Real.
+            // Keep the procedural rig as a safe fallback if the asset cannot be parsed.
+            TryBuildRealSoldier();
             SetOutfit(PlayerPrefs.GetInt("soldier_outfit", 0));
         }
 
+
+        bool TryBuildRealSoldier()
+        {
+            if (root == null) return false;
+
+            GameObject model = GlbLoader.Clone("Enemy_Soldier", root);
+            if (model == null) model = GlbLoader.Clone("Enemy_Soldier2", root);
+            if (model == null) return false;
+
+            var modelRenderers = model.GetComponentsInChildren<Renderer>();
+            if (modelRenderers == null || modelRenderers.Length == 0)
+            {
+                Destroy(model);
+                return false;
+            }
+
+            Bounds bounds = modelRenderers[0].bounds;
+            for (int i = 1; i < modelRenderers.Length; i++)
+                bounds.Encapsulate(modelRenderers[i].bounds);
+
+            if (bounds.size.y < .2f || bounds.size.y > 20f)
+            {
+                Destroy(model);
+                return false;
+            }
+
+            Vector3 center = root.InverseTransformPoint(bounds.center);
+            Vector3 bottom = root.InverseTransformPoint(
+                new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
+            float scale = 1.72f / bounds.size.y;
+
+            model.transform.localScale = Vector3.one * scale;
+            model.transform.localPosition = new Vector3(
+                -center.x * scale,
+                -bottom.y * scale,
+                -center.z * scale);
+
+            // Hide only the old block-based body; the real mesh remains visible.
+            var oldRenderers = root.GetComponentsInChildren<Renderer>();
+            foreach (var renderer in oldRenderers)
+                if (renderer != null && !renderer.transform.IsChildOf(model.transform))
+                    renderer.enabled = false;
+
+            return true;
+        }
 
         public int CurrentOutfit => currentOutfit;
 
