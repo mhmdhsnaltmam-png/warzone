@@ -384,7 +384,9 @@ namespace WarZone
                 {
                     nextInfo = Time.unscaledTime + .5f;
                     int vis = 0; foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) if (r.isVisible) vis++;
-                    live = "FPS " + AdaptiveGraphics.AverageFps + "/" + AdaptiveGraphics.TargetFps + " Q " +\n                        AdaptiveGraphics.ActiveQuality + "/" + AdaptiveGraphics.RequestedQuality + " HW " +\n                        AdaptiveGraphics.HardwareCeiling + " vis " + vis;
+                    live = "FPS " + AdaptiveGraphics.AverageFps + "/" + AdaptiveGraphics.TargetFps + " Q " +
+                        AdaptiveGraphics.ActiveQuality + "/" + AdaptiveGraphics.RequestedQuality + " HW " +
+                        AdaptiveGraphics.HardwareCeiling + " vis " + vis;
                 }
                 UiKit.Label(new Rect(px, y, pw, bh), (Info + live).Length > 60 ? (Info + live).Substring(0, 60) : (Info + live), Color.green);
             }
