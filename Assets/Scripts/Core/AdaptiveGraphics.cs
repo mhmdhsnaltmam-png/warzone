@@ -19,6 +19,9 @@ namespace WarZone
 
         public static int ActiveQuality => instance != null ? instance.activeQuality : 1;
         public static int TargetFps => instance != null ? instance.targetFps : Application.targetFrameRate;
+        public static int HardwareCeiling => instance != null ? instance.hardwareCeiling : 1;
+        public static int RequestedQuality => instance != null ? instance.requestedQuality : 1;
+        public static int AverageFps => instance != null ? Mathf.RoundToInt(instance.fpsAverage) : 0;
 
         void Awake()
         {
