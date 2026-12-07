@@ -9,6 +9,8 @@ namespace WarZone
 
         Transform root, legL, legR, armL, armR;
         Renderer[] rends;
+        Renderer[] realModelRenderers;
+        bool usingRealModel;
         readonly System.Collections.Generic.List<GameObject> outfitParts =
             new System.Collections.Generic.List<GameObject>();
         readonly System.Collections.Generic.List<GameObject> tacticalParts =
@@ -83,15 +85,17 @@ namespace WarZone
             armL.localRotation = armLBase;
             armR.localRotation = armRBase;
 
-            // احتفظ بالمجسمات البديلة ومصادماتها كخطة رجوع، واستخدم نموذج GLB الحقيقي عند توفره.
-            Renderer[] fallbackRenderers = root.GetComponentsInChildren<Renderer>();
+            // ابنِ البديل أولاً ليبقى جاهزاً إذا تعذر تحميل النموذج الحقيقي.
             BuildTacticalGear();
+            Renderer[] fallbackRenderers = root.GetComponentsInChildren<Renderer>();
             GameObject realSoldier = GlbLoader.Spawn(
                 "Enemy_Soldier", 1.8f, root, transform.position,
                 transform.eulerAngles.y, false, true
             );
             if (realSoldier != null)
             {
+                usingRealModel = true;
+                realModelRenderers = realSoldier.GetComponentsInChildren<Renderer>();
                 for (int i = 0; i < fallbackRenderers.Length; i++)
                     if (fallbackRenderers[i] != null)
                         fallbackRenderers[i].enabled = false;
@@ -174,6 +178,17 @@ namespace WarZone
 
             if (root == null) return;
 
+            // عند استخدام نموذج GLB لا نضيف أشكالاً بدائية فوقه؛ نغيّر لونه
+            // عبر MaterialPropertyBlock مع إبقاء خاماته وملمسها الأصلي.
+            if (usingRealModel && realModelRenderers != null)
+            {
+                for (int i = 0; i < tacticalParts.Count; i++)
+                    if (tacticalParts[i] != null) tacticalParts[i].SetActive(false);
+                ApplyRealOutfitTint();
+                rends = realModelRenderers;
+                return;
+            }
+
             if (currentOutfit == 1) BuildPharaoh();
             else if (currentOutfit == 2)
                 BuildMummy(new Color(.88f, .86f, .76f), new Color(.99f, .96f, .87f));
@@ -181,6 +196,24 @@ namespace WarZone
                 BuildMummy(new Color(.72f, .48f, .18f), new Color(.96f, .73f, .36f));
 
             rends = GetComponentsInChildren<Renderer>();
+        }
+
+        void ApplyRealOutfitTint()
+        {
+            Color tint = currentOutfit == 1 ? new Color(1f, .82f, .58f, 1f) :
+                         currentOutfit == 2 ? new Color(1f, .98f, .9f, 1f) :
+                         currentOutfit == 3 ? new Color(1f, .78f, .42f, 1f) :
+                         Color.white;
+            var block = new MaterialPropertyBlock();
+            for (int i = 0; i < realModelRenderers.Length; i++)
+            {
+                var renderer = realModelRenderers[i];
+                if (renderer == null) continue;
+                renderer.GetPropertyBlock(block);
+                block.SetColor("_BaseColor", tint);
+                block.SetColor("_Color", tint);
+                renderer.SetPropertyBlock(block);
+            }
         }
 
         void OutfitPart(PrimitiveType type, Transform parent, Vector3 pos,
