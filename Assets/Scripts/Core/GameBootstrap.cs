@@ -11,7 +11,7 @@ namespace WarZone
         {
             if (GameObject.Find("WarZoneRoot") != null) return;
             Time.timeScale = 1f;
-            Application.targetFrameRate = PlayerPrefs.GetInt("fps", 30);
+            Application.targetFrameRate = PlayerPrefs.GetInt("fps", 60);
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Screen.orientation = ScreenOrientation.LandscapeLeft;
 
@@ -26,6 +26,7 @@ namespace WarZone
             }
 
             var root = new GameObject("WarZoneRoot").transform;
+            root.gameObject.AddComponent<AdaptiveGraphics>();
             new GameObject("ErrorOverlay").AddComponent<ErrorOverlay>().transform.SetParent(root);
             BuildWorld(root);
             BuildPlayer(root);
