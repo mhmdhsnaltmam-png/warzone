@@ -1,0 +1,201 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+
+namespace WarZone.EditorTools
+{
+    /// Imports Phase 1 Humanoid rigs and builds runtime-ready character prefabs/controllers.
+    public static class Phase1AssetImporter
+    {
+        const string SourceRoot = "Assets/WarZonePhase1/Source";
+        const string ResourcesRoot = "Assets/Resources/WarZonePhase1";
+
+        [MenuItem("WAR ZONE/Prepare Phase 1 Characters")]
+        public static void Prepare()
+        {
+            Directory.CreateDirectory(ResourcesRoot);
+            PrepareCharacter("Player", "PlayerSoldier_Humanoid", "PlayerSoldier_CoreAnimations", "PlayerSoldier_CombatStates");
+            PrepareCharacter("Enemy", "EnemySoldier_Humanoid", "EnemySoldier_CoreAnimations", "EnemySoldier_CombatStates");
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            Debug.Log("PHASE1_CHARACTERS_PREPARED");
+        }
+
+        static void PrepareCharacter(string key, string rigName, params string[] animationNames)
+        {
+            string rigPath = FindFbx(rigName);
+            if (string.IsNullOrEmpty(rigPath))
+                throw new FileNotFoundException("Phase 1 rig FBX not found: " + rigName);
+
+            ConfigureHumanoid(rigPath, null, false);
+            Avatar avatar = AssetDatabase.LoadAssetAtPath<Avatar>(rigPath);
+            if (avatar == null || !avatar.isValid || !avatar.isHuman)
+                throw new InvalidOperationException("Invalid Humanoid Avatar: " + rigPath);
+
+            var clips = new List<AnimationClip>();
+            foreach (string animationName in animationNames)
+            {
+                string path = FindFbx(animationName);
+                if (string.IsNullOrEmpty(path))
+                    throw new FileNotFoundException("Phase 1 animation FBX not found: " + animationName);
+                ConfigureHumanoid(path, avatar, true);
+                foreach (UnityEngine.Object asset in AssetDatabase.LoadAllAssetsAtPath(path))
+                {
+                    var clip = asset as AnimationClip;
+                    if (clip != null && !clip.name.StartsWith("__preview__", StringComparison.OrdinalIgnoreCase)
+                        && !clips.Exists(x => x.name == clip.name))
+                        clips.Add(clip);
+                }
+            }
+
+            if (clips.Count == 0)
+                throw new InvalidOperationException("No animation clips imported for " + key);
+
+            string controllerPath = ResourcesRoot + "/" + key + "Soldier.controller";
+            AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
+            controller.AddParameter("MoveSpeed", AnimatorControllerParameterType.Float);
+
+            AnimatorStateMachine machine = controller.layers[0].stateMachine;
+            AnimationClip idle = FindClip(clips, "idle") ?? clips[0];
+            AnimationClip walk = FindClip(clips, "walk");
+            AnimationClip run = FindClip(clips, "run");
+
+            Motion locomotion = idle;
+            if (walk != null || run != null)
+            {
+                var tree = new BlendTree
+                {
+                    name = key + " Locomotion",
+                    blendType = BlendTreeType.Simple1D,
+                    blendParameter = "MoveSpeed",
+                    useAutomaticThresholds = false
+                };
+                tree.AddChild(idle, 0f);
+                if (walk != null) tree.AddChild(walk, run != null ? .5f : 1f);
+                if (run != null) tree.AddChild(run, 1f);
+                AssetDatabase.AddObjectToAsset(tree, controller);
+                locomotion = tree;
+            }
+
+            AnimatorState locomotionState = machine.AddState("Locomotion");
+            locomotionState.motion = locomotion;
+            machine.defaultState = locomotionState;
+
+            foreach (AnimationClip clip in clips)
+            {
+                if (clip == idle || clip == walk || clip == run) continue;
+                string n = clip.name.ToLowerInvariant();
+                string trigger = n.Contains("fire") || n.Contains("shoot") ? "Fire" :
+                                 n.Contains("jump") || n.Contains("dive") ? "Jump" :
+                                 n.Contains("hurt") || n.Contains("hit") ? "Hit" :
+                                 n.Contains("defeat") || n.Contains("death") || n.Contains("fall") ? "Dead" : null;
+                if (trigger == null) continue;
+                if (!HasParameter(controller, trigger))
+                    controller.AddParameter(trigger, AnimatorControllerParameterType.Trigger);
+                AnimatorState action = machine.AddState(UniqueStateName(machine, clip.name));
+                action.motion = clip;
+                AnimatorStateTransition enter = machine.AddAnyStateTransition(action);
+                enter.hasExitTime = false;
+                enter.duration = .08f;
+                enter.AddCondition(AnimatorConditionMode.If, 0f, trigger);
+                AnimatorStateTransition exit = action.AddTransition(locomotionState);
+                exit.hasExitTime = true;
+                exit.exitTime = .92f;
+                exit.duration = .12f;
+            }
+
+            string prefabPath = ResourcesRoot + "/" + key + "Soldier.prefab";
+            GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(rigPath);
+            if (model == null) throw new InvalidOperationException("FBX model root missing: " + rigPath);
+            GameObject instance = PrefabUtility.InstantiatePrefab(model) as GameObject;
+            if (instance == null) instance = UnityEngine.Object.Instantiate(model);
+            instance.name = key + "Soldier";
+            Animator animator = instance.GetComponent<Animator>();
+            if (animator == null) animator = instance.AddComponent<Animator>();
+            animator.avatar = avatar;
+            animator.runtimeAnimatorController = controller;
+            PrefabUtility.SaveAsPrefabAsset(instance, prefabPath);
+            UnityEngine.Object.DestroyImmediate(instance);
+
+            Debug.Log("PHASE1_CHARACTER_OK " + key + " avatar=" + avatar.name + " clips=" + clips.Count + " prefab=" + prefabPath);
+        }
+
+        static void ConfigureHumanoid(string path, Avatar avatar, bool animationOnly)
+        {
+            var importer = AssetImporter.GetAtPath(path) as ModelImporter;
+            if (importer == null) throw new InvalidOperationException("Not a ModelImporter: " + path);
+            bool changed = false;
+            if (importer.animationType != ModelImporterAnimationType.Human)
+            {
+                importer.animationType = ModelImporterAnimationType.Human;
+                changed = true;
+            }
+            if (animationOnly)
+            {
+                if (importer.avatarSetup != ModelImporterAvatarSetup.CopyFromOther)
+                {
+                    importer.avatarSetup = ModelImporterAvatarSetup.CopyFromOther;
+                    changed = true;
+                }
+                if (importer.sourceAvatar != avatar)
+                {
+                    importer.sourceAvatar = avatar;
+                    changed = true;
+                }
+                if (importer.importMesh)
+                {
+                    importer.importMesh = false;
+                    changed = true;
+                }
+            }
+            else if (importer.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel)
+            {
+                importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                changed = true;
+            }
+            if (!importer.importAnimation)
+            {
+                importer.importAnimation = true;
+                changed = true;
+            }
+            if (changed) importer.SaveAndReimport();
+        }
+
+        static string FindFbx(string contains)
+        {
+            foreach (string guid in AssetDatabase.FindAssets(contains + " t:Model", new[] { SourceRoot }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (path.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase) &&
+                    Path.GetFileNameWithoutExtension(path).IndexOf(contains, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return path;
+            }
+            return null;
+        }
+
+        static AnimationClip FindClip(List<AnimationClip> clips, string token)
+        {
+            return clips.Find(c => c.name.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        static bool HasParameter(AnimatorController controller, string name)
+        {
+            foreach (var p in controller.parameters) if (p.name == name) return true;
+            return false;
+        }
+
+        static string UniqueStateName(AnimatorStateMachine machine, string requested)
+        {
+            string name = requested;
+            int i = 2;
+            while (machine.states != null && Array.Exists(machine.states, s => s.state.name == name))
+                name = requested + "_" + i++;
+            return name;
+        }
+    }
+}
+#endif
