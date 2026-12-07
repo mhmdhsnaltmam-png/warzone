@@ -1,0 +1,161 @@
+using UnityEngine;
+
+namespace WarZone
+{
+    /// Adaptive mobile graphics: selects a safe starting profile and scales quality
+    /// when sustained frame-time drops are detected.
+    public class AdaptiveGraphics : MonoBehaviour
+    {
+        static AdaptiveGraphics instance;
+
+        int hardwareCeiling = 2;
+        int requestedQuality = 3;
+        int activeQuality = 2;
+        int targetFps = 30;
+        float fpsAverage;
+        float sampleClock;
+        float recoveryClock;
+        int slowSamples;
+
+        public static int ActiveQuality => instance != null ? instance.activeQuality : 1;
+        public static int TargetFps => instance != null ? instance.targetFps : Application.targetFrameRate;
+
+        void Awake()
+        {
+            if (instance != null && instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+
+            instance = this;
+            requestedQuality = Mathf.Clamp(PlayerPrefs.GetInt("q", 3), 0, 3);
+            hardwareCeiling = DetectHardwareCeiling();
+            activeQuality = Mathf.Min(requestedQuality, hardwareCeiling);
+
+            int savedFps = PlayerPrefs.GetInt("fps", 0);
+            targetFps = savedFps == 30 || savedFps == 45 || savedFps == 60
+                ? savedFps : RecommendedFps(hardwareCeiling);
+
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = targetFps;
+            ApplyProfile(activeQuality);
+            fpsAverage = targetFps;
+        }
+
+        static int DetectHardwareCeiling()
+        {
+            int ram = SystemInfo.systemMemorySize;
+            int cpu = SystemInfo.processorCount;
+            int gpu = SystemInfo.graphicsMemorySize;
+
+            bool strong = ram >= 6000 && cpu >= 8 && (gpu >= 1024 || gpu == 0);
+            if (strong) return 3;
+
+            bool balanced = ram >= 4000 && cpu >= 6 && (gpu >= 512 || gpu == 0);
+            if (balanced) return 2;
+
+            return 1;
+        }
+
+        static int RecommendedFps(int ceiling)
+        {
+            if (ceiling >= 3) return 60;
+            if (ceiling == 2) return 45;
+            return 30;
+        }
+
+        public static void SetUserQuality(int quality)
+        {
+            if (instance == null) return;
+            instance.requestedQuality = Mathf.Clamp(quality, 0, 3);
+            instance.activeQuality = Mathf.Min(instance.requestedQuality, instance.hardwareCeiling);
+            instance.slowSamples = 0;
+            instance.recoveryClock = 0f;
+            instance.ApplyProfile(instance.activeQuality);
+        }
+
+        public static void SetTargetFps(int fps)
+        {
+            if (instance == null)
+            {
+                Application.targetFrameRate = fps <= 0 ? 60 : fps;
+                return;
+            }
+
+            instance.targetFps = fps == 30 || fps == 45 || fps == 60
+                ? fps : RecommendedFps(instance.hardwareCeiling);
+            Application.targetFrameRate = instance.targetFps;
+            instance.fpsAverage = instance.targetFps;
+            instance.slowSamples = 0;
+            instance.recoveryClock = 0f;
+        }
+
+        void ApplyProfile(int tier)
+        {
+            tier = Mathf.Clamp(tier, 0, 3);
+            int levels = QualitySettings.names != null ? QualitySettings.names.Length : 0;
+            if (levels > 0)
+                QualitySettings.SetQualityLevel(Mathf.RoundToInt(tier / 3f * (levels - 1)), true);
+
+            QualitySettings.shadows = tier == 0 ? ShadowQuality.Disable :
+                tier == 1 ? ShadowQuality.HardOnly : ShadowQuality.All;
+            QualitySettings.shadowResolution = tier >= 3 ? ShadowResolution.VeryHigh :
+                tier == 2 ? ShadowResolution.Medium : ShadowResolution.Low;
+            QualitySettings.shadowDistance = tier == 3 ? 100f : tier == 2 ? 65f : tier == 1 ? 35f : 18f;
+            QualitySettings.pixelLightCount = tier == 3 ? 4 : tier == 2 ? 2 : tier == 1 ? 1 : 0;
+            QualitySettings.antiAliasing = tier >= 3 ? 4 : tier == 2 ? 2 : 0;
+            QualitySettings.lodBias = tier == 3 ? 2f : tier == 2 ? 1.35f : tier == 1 ? .9f : .65f;
+            QualitySettings.maximumLODLevel = tier == 3 ? 0 : tier == 2 ? 1 : 2;
+
+            if (Application.platform == RuntimePlatform.Android)
+                QualitySettings.resolutionScalingFixedDPIFactor =
+                    tier == 3 ? 1f : tier == 2 ? .9f : tier == 1 ? .8f : .7f;
+        }
+
+        void Update()
+        {
+            float dt = Time.unscaledDeltaTime;
+            if (dt <= 0.0001f) return;
+
+            float currentFps = 1f / dt;
+            fpsAverage = Mathf.Lerp(fpsAverage, currentFps, .08f);
+            sampleClock += dt;
+            if (sampleClock < 4f) return;
+            sampleClock = 0f;
+
+            if (fpsAverage < targetFps - 8f)
+            {
+                slowSamples++;
+                recoveryClock = 0f;
+                if (slowSamples >= 2 && activeQuality > 0)
+                {
+                    activeQuality--;
+                    ApplyProfile(activeQuality);
+                    slowSamples = 0;
+                }
+            }
+            else
+            {
+                slowSamples = 0;
+                if (fpsAverage > targetFps - 3f)
+                {
+                    recoveryClock += 4f;
+                    if (recoveryClock >= 24f && activeQuality < requestedQuality &&
+                        activeQuality < hardwareCeiling)
+                    {
+                        activeQuality++;
+                        ApplyProfile(activeQuality);
+                        recoveryClock = 0f;
+                    }
+                }
+                else recoveryClock = 0f;
+            }
+        }
+
+        void OnDestroy()
+        {
+            if (instance == this) instance = null;
+        }
+    }
+}
