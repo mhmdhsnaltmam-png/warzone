@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Fast source-level smoke checks for WAR ZONE. This is not a Unity compile or gameplay test."""
+"""Fast source-level smoke checks for WAR ZONE; not a Unity compile or gameplay test."""
 from pathlib import Path
 import sys
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 checks = {
     "Assets/Scripts/Core/AdaptiveGraphics.cs": [
         "class AdaptiveGraphics", "DetectHardwareCeiling", "RecommendedFps",
@@ -16,7 +16,7 @@ checks = {
     ],
     "Assets/Scripts/Weapons/WeaponSystem.cs": [
         "class WeaponSystem", "UpgradeCurrent", "ReloadRoutine",
-        "FindAssist", "hit.collider.name == \"Head\"", "EnemyAI.All",
+        "FindAssist", 'hit.collider.name == "Head"', "EnemyAI.All",
     ],
     "Assets/Scripts/UI/GameUI.cs": [
         "class GameUI", "BuildControls()", "BuildHud()", "BuildPause()",
@@ -47,8 +47,8 @@ for rel, tokens in checks.items():
     else:
         print(f"PASS {rel} ({len(tokens)} system markers)")
 
-# Lightweight delimiter validation across project C# sources. Unity remains the
-# authoritative compiler; this catches accidental truncation/unbalanced braces.
+# Lightweight delimiter validation catches accidental truncation/unbalanced
+# braces. Unity's own compiler remains the authoritative compile check.
 def delimiter_error(source):
     pairs = {")": "(", "]": "[", "}": "{"}
     stack = []
@@ -58,21 +58,35 @@ def delimiter_error(source):
         ch = source[i]
         nxt = source[i + 1] if i + 1 < len(source) else ""
         if state == "line":
-            if ch == "\\n": state = "code"
+            if ch == "\n":
+                state = "code"
         elif state == "block":
-            if ch == "*" and nxt == "/": state = "code"; i += 1
+            if ch == "*" and nxt == "/":
+                state = "code"
+                i += 1
         elif state == "string":
-            if ch == "\\\\": i += 1
-            elif ch == '"': state = "code"
+            if ch == "\\":
+                i += 1
+            elif ch == '"':
+                state = "code"
         elif state == "char":
-            if ch == "\\\\": i += 1
-            elif ch == "'": state = "code"
+            if ch == "\\":
+                i += 1
+            elif ch == "'":
+                state = "code"
         else:
-            if ch == "/" and nxt == "/": state = "line"; i += 1
-            elif ch == "/" and nxt == "*": state = "block"; i += 1
-            elif ch == '"': state = "string"
-            elif ch == "'": state = "char"
-            elif ch in "([{": stack.append((ch, i))
+            if ch == "/" and nxt == "/":
+                state = "line"
+                i += 1
+            elif ch == "/" and nxt == "*":
+                state = "block"
+                i += 1
+            elif ch == '"':
+                state = "string"
+            elif ch == "'":
+                state = "char"
+            elif ch in "([{":
+                stack.append((ch, i))
             elif ch in ")]}":
                 if not stack or stack[-1][0] != pairs[ch]:
                     return f"unexpected {ch} at character {i}"
@@ -104,4 +118,4 @@ if errors:
         print(f"- {error}")
     sys.exit(1)
 
-print("\nRESULT: PASS — source structure checks only; Unity compilation and device gameplay still require separate validation.")
+print("\nRESULT: PASS — source structure only; Unity compilation and device gameplay require separate validation.")
