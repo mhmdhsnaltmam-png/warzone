@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Fast source-level smoke checks for WAR ZONE. This is not a Unity compile or gameplay test."""
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+checks = {
+    "Assets/Scripts/Core/AdaptiveGraphics.cs": [
+        "class AdaptiveGraphics", "DetectHardwareCeiling", "RecommendedFps",
+        "ApplyProfile", "SetUserQuality", "SetTargetFps",
+        "resolutionScalingFixedDPIFactor", "fpsAverage",
+    ],
+    "Assets/Scripts/Core/GameBootstrap.cs": [
+        "class GameBootstrap", "AddComponent<AdaptiveGraphics>()",
+        "BuildWorld(root)", "BuildPlayer(root)", "EnemyDirector",
+    ],
+    "Assets/Scripts/Weapons/WeaponSystem.cs": [
+        "class WeaponSystem", "UpgradeCurrent", "ReloadRoutine",
+        "FindAssist", "hit.collider.name == \"Head\"", "EnemyAI.All",
+    ],
+    "Assets/Scripts/UI/GameUI.cs": [
+        "class GameUI", "BuildControls()", "BuildHud()", "BuildPause()",
+        "BuildDead()", "SetFlight(bool f)",
+    ],
+    "Assets/Scripts/Enemy/EnemyAI.cs": [
+        "enum EnemySkill", "enum EnemyState", "NotifyGunshot",
+        "DoCombat", "FindCover", "DieRoutine", "class EnemyDirector", "SpawnWave",
+    ],
+    "Assets/Scripts/Player/SoldierModel.cs": [
+        "class SoldierModel", "BuildTacticalGear", "BuildPharaoh",
+        "BuildMummy", "SetOutfit",
+    ],
+}
+
+errors = []
+print("WAR ZONE SOURCE SMOKE CHECK")
+print("===========================")
+for rel, tokens in checks.items():
+    path = ROOT / rel
+    if not path.is_file():
+        errors.append(f"MISSING FILE: {rel}")
+        continue
+    source = path.read_text(encoding="utf-8")
+    missing = [token for token in tokens if token not in source]
+    if missing:
+        errors.append(f"{rel}: missing expected markers: {', '.join(missing)}")
+    else:
+        print(f"PASS {rel} ({len(tokens)} system markers)")
+
+# Lightweight delimiter validation across project C# sources. Unity remains the
+# authoritative compiler; this catches accidental truncation/unbalanced braces.
+def delimiter_error(source):
+    pairs = {")": "(", "]": "[", "}": "{"}
+    stack = []
+    i = 0
+    state = "code"
+    while i < len(source):
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < len(source) else ""
+        if state == "line":
+            if ch == "\\n": state = "code"
+        elif state == "block":
+            if ch == "*" and nxt == "/": state = "code"; i += 1
+        elif state == "string":
+            if ch == "\\\\": i += 1
+            elif ch == '"': state = "code"
+        elif state == "char":
+            if ch == "\\\\": i += 1
+            elif ch == "'": state = "code"
+        else:
+            if ch == "/" and nxt == "/": state = "line"; i += 1
+            elif ch == "/" and nxt == "*": state = "block"; i += 1
+            elif ch == '"': state = "string"
+            elif ch == "'": state = "char"
+            elif ch in "([{": stack.append((ch, i))
+            elif ch in ")]}":
+                if not stack or stack[-1][0] != pairs[ch]:
+                    return f"unexpected {ch} at character {i}"
+                stack.pop()
+        i += 1
+    if state in ("block", "string", "char"):
+        return f"unterminated {state}"
+    if stack:
+        return f"unclosed {stack[-1][0]} at character {stack[-1][1]}"
+    return None
+
+cs_files = sorted((ROOT / "Assets/Scripts").rglob("*.cs"))
+if not cs_files:
+    errors.append("No C# source files found under Assets/Scripts")
+else:
+    bad = []
+    for path in cs_files:
+        issue = delimiter_error(path.read_text(encoding="utf-8"))
+        if issue:
+            bad.append(f"{path.relative_to(ROOT)}: {issue}")
+    if bad:
+        errors.extend(bad)
+    else:
+        print(f"PASS delimiter scan ({len(cs_files)} C# files)")
+
+if errors:
+    print("\nFAILED CHECKS:")
+    for error in errors:
+        print(f"- {error}")
+    sys.exit(1)
+
+print("\nRESULT: PASS — source structure checks only; Unity compilation and device gameplay still require separate validation.")
