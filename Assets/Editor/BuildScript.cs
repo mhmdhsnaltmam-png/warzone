@@ -50,6 +50,12 @@ namespace WarZone.EditorTools
                 EditorApplication.Exit(1);
         }
 
+        public static void BuildAndroidWithPhase1()
+        {
+            Phase1AssetImporter.Prepare();
+            BuildAndroid();
+        }
+
         static string Arg(string name)
         {
             var a = Environment.GetCommandLineArgs();
