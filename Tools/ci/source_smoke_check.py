@@ -25,10 +25,24 @@ checks = {
     "Assets/Scripts/Enemy/EnemyAI.cs": [
         "enum EnemySkill", "enum EnemyState", "NotifyGunshot",
         "DoCombat", "FindCover", "DieRoutine", "class EnemyDirector", "SpawnWave",
+        "GlbLoader.Spawn", '"Enemy_Soldier2"', "fallbackRenderers",
     ],
     "Assets/Scripts/Player/SoldierModel.cs": [
         "class SoldierModel", "BuildTacticalGear", "BuildPharaoh",
-        "BuildMummy", "SetOutfit",
+        "BuildMummy", "SetOutfit", "GlbLoader.Spawn",
+        '"Enemy_Soldier"', "fallbackRenderers",
+    ],
+    "Assets/Scripts/Core/UavFlight.cs": [
+        "class UavFlight", "missileAmmo = 80", "bombAmmo = 60",
+        "LaunchMissile()", "DropBomb()", "Scan()", "CAM: FPV", "CAM: CHASE",
+    ],
+    "Assets/Scripts/Core/MiniDroneSystem.cs": [
+        "class MiniDroneSystem", "Charges { get; private set; } = 10",
+        "TryLaunch()", "ResetCharges()",
+    ],
+    "Assets/Scripts/Core/MiniDroneProjectile.cs": [
+        "class MiniDroneProjectile", "void Detonate()",
+        "maxDamage = 240f", "minDamage = 160f",
     ],
 }
 
