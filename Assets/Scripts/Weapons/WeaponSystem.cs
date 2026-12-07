@@ -201,8 +201,19 @@ namespace WarZone
             int tracerLimit = Application.isMobilePlatform ? 1 : 3;
 
             Vector3 aim = ct.forward;
-            var assist = FindAssist(ct, s.range, Aiming ? 2.5f : 4.5f);
-            if (assist.HasValue) { aim = Vector3.Slerp(ct.forward, assist.Value, .85f); spread *= .5f; }
+            // إذا كان المؤشر على عدو حي فلا نسحب الطلقة نحو الصدر
+            bool onTarget = false;
+            if (Physics.Raycast(ct.position, ct.forward, out var look, s.range, IgnoreMask, QueryTriggerInteraction.Ignore))
+            {
+                var enemy = look.collider.GetComponentInParent<EnemyAI>();
+                onTarget = enemy != null && !enemy.IsDead;
+            }
+            if (onTarget) spread *= .5f;
+            else
+            {
+                var assist = FindAssist(ct, s.range, Aiming ? 2.5f : 4.5f);
+                if (assist.HasValue) { aim = Vector3.Slerp(ct.forward, assist.Value, .85f); spread *= .5f; }
+            }
 
             for (int p = 0; p < s.pellets; p++)
             {
