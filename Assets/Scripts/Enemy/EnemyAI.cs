@@ -114,9 +114,13 @@ namespace WarZone
                 realEnemyRoot = realEnemy.transform;
                 realEnemyBaseRotation = realEnemyRoot.localRotation;
                 realEnemyBasePosition = realEnemyRoot.localPosition;
+                // Keep the guaranteed primitive soldier visible as a safety layer.
+                // Imported rigs can contain valid Renderer components yet still render
+                // off-screen or with incompatible materials on some Android devices.
+                // The fallback ensures enemies never disappear if that happens.
                 for (int i = 0; i < fallbackRenderers.Length; i++)
                     if (fallbackRenderers[i] != null)
-                        fallbackRenderers[i].enabled = false;
+                        fallbackRenderers[i].enabled = true;
             }
         }
 
@@ -466,26 +470,71 @@ namespace WarZone
         void SpawnWave(int n)
         {
             var taken = new List<Vector3>();
+            Vector3 playerPos = pc.transform.position;
+            Vector3 forward = pc.transform.forward;
+            int frontCount = Mathf.Min(4, n);
+
             for (int i = 0; i < n; i++)
             {
-                Vector3 p = Vector3.zero; bool ok = false;
-                for (int t = 0; t < 40 && !ok; t++)
+                Vector3 p = playerPos;
+                bool found = false;
+
+                // Put the first enemies in front of the player and close enough to see.
+                // Remaining enemies are distributed around the player for a real encounter.
+                for (int attempt = 0; attempt < 64 && !found; attempt++)
                 {
-                    p = EnemyAI.RandomRoadPoint();
-                    ok = (p - pc.transform.position).magnitude > 45f;
-                    for (int j = 0; j < taken.Count && ok; j++)
-                        if ((taken[j] - p).magnitude < 10f) ok = false;
+                    float angle = i < frontCount
+                        ? Random.Range(-55f, 55f)
+                        : Random.Range(0f, 360f);
+                    if (i < frontCount)
+                        angle += (i - (frontCount - 1) * .5f) * 18f;
+
+                    float radius = Random.Range(26f, 39f);
+                    Vector3 dir = Quaternion.Euler(0f, angle, 0f) * forward;
+                    p = playerPos + dir * radius;
+                    p.y = 0f;
+
+                    if (Mathf.Abs(p.x) > 205f || Mathf.Abs(p.z) > 205f) continue;
+                    if (Physics.CheckSphere(p + Vector3.up * .9f, .65f,
+                        ~((1 << EnemyAI.EnemyLayer) | (1 << 2)),
+                        QueryTriggerInteraction.Ignore)) continue;
+
+                    found = true;
+                    for (int j = 0; j < taken.Count; j++)
+                    {
+                        if ((taken[j] - p).sqrMagnitude < 64f)
+                        {
+                            found = false;
+                            break;
+                        }
+                    }
                 }
-                if (!ok) continue;
+
+                // Never silently skip an enemy: use a nearby open fallback position.
+                if (!found)
+                {
+                    float angle = i * 137.5f;
+                    Vector3 dir = Quaternion.Euler(0f, angle, 0f) * forward;
+                    p = playerPos + dir * (28f + (i % 4) * 3f);
+                    p.y = 0f;
+                }
+
                 taken.Add(p);
-                float r = Random.value;
-                var skill = r < .5f ? EnemySkill.Rookie : r < .85f ? EnemySkill.Regular : EnemySkill.Veteran;
+                float roll = Random.value;
+                var skill = roll < .5f ? EnemySkill.Rookie : roll < .85f ? EnemySkill.Regular : EnemySkill.Veteran;
                 var go = new GameObject("Enemy");
                 go.transform.SetParent(root);
                 go.transform.position = p;
-                go.transform.rotation = Quaternion.Euler(0, Random.value * 360f, 0);
+                Vector3 toPlayer = playerPos - p;
+                toPlayer.y = 0f;
+                go.transform.rotation = toPlayer.sqrMagnitude > .01f
+                    ? Quaternion.LookRotation(toPlayer)
+                    : Quaternion.identity;
                 go.AddComponent<EnemyAI>().Setup(skill, pc, playerHp);
             }
+
+            Debug.Log("[EnemyDirector] Spawned wave enemies=" + n +
+                " front=" + frontCount + " alive=" + EnemyAI.AliveCount);
         }
     }
 }
