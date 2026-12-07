@@ -45,7 +45,7 @@ namespace WarZone
                 cam = cg.AddComponent<Camera>();
             }
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(.78f, .72f, .62f);
+            cam.backgroundColor = SkyDome.Horizon;
             if (cam.GetComponent<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
 
             var pgo = new GameObject("Player");
@@ -92,6 +92,10 @@ namespace WarZone
         {
             var rnd = new System.Random(7);
 
+            // The project already contains a lightweight gradient sky dome; enable it
+            // instead of leaving the camera on the old flat sand-colored background.
+            SkyDome.Create(root);
+
             Light sun = null;
             foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                 if (l.type == LightType.Directional) { sun = l; break; }
@@ -101,15 +105,15 @@ namespace WarZone
                 sun = g.AddComponent<Light>(); sun.type = LightType.Directional;
             }
             sun.transform.rotation = Quaternion.Euler(38, -35, 0);
-            sun.intensity = 1.3f; sun.color = new Color(1f, .9f, .72f);
+            sun.intensity = 1.25f; sun.color = new Color(1f, .95f, .86f);
             sun.shadows = LightShadows.Soft; sun.shadowStrength = .9f;
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(.5f, .55f, .65f);
-            RenderSettings.ambientEquatorColor = new Color(.42f, .4f, .38f);
-            RenderSettings.ambientGroundColor = new Color(.3f, .26f, .2f);
+            RenderSettings.ambientSkyColor = new Color(.58f, .68f, .82f);
+            RenderSettings.ambientEquatorColor = new Color(.48f, .5f, .52f);
+            RenderSettings.ambientGroundColor = new Color(.32f, .3f, .26f);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogDensity = .004f; RenderSettings.fogColor = new Color(.78f, .72f, .62f);
+            RenderSettings.fogDensity = .0018f; RenderSettings.fogColor = new Color(.68f, .77f, .86f);
 
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Ground"; ground.transform.SetParent(root);
