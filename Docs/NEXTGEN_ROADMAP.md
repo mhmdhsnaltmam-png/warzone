@@ -1,62 +1,72 @@
 # WAR ZONE – LAST SURVIVOR
-## Next-generation development roadmap
+## Full rebuild roadmap
 
-**Target:** High-end mobile shooter presentation close in ambition to leading battle-royale games, with automatic quality reduction on weaker devices.
-**Primary rule:** Smooth gameplay and stable controls take priority over expensive visual effects.
+**Target:** A polished, realistic, high-quality Android shooter with a broad battle-royale/survival experience and adaptive graphics.
+**Priority:** Stable controls and smooth performance first; visual fidelity scaled to device capability.
 **Working branch:** `development/soldier-visual-pass`
-**Protected baseline:** `main` remains untouched until a stage is built, played, and reviewed.
+**Protected baseline:** `main` remains untouched until the user tests and approves a build.
+**User-approved exception:** preserve the existing large UAV and small drone systems; do not redesign or remove them.
 
-## Non-negotiable preservation
-- Keep the existing weapon inventory, ammo, M4 Ice, Ice Sniper, five-level progression, scopes, outfits, UAV/drone controls, enemy health/AI, touch controls, and headshot correction.
-- Do not remove existing UI actions or rename buttons without a verified replacement.
-- Keep all changes staged on development branches. Merge to main only after a successful Android build and in-game checks.
+## Protected UAV systems
 
-## Stage 1 — Visual/performance foundation
-- [x] Add a runtime adaptive graphics controller.
-- [x] Detect broad hardware tiers from RAM, CPU count, and graphics memory.
-- [x] Provide automatic FPS selection (30/45/60 recommendation) and manual 30/60 options.
-- [x] Reduce shadows, LOD detail, anti-aliasing, pixel lights, and render scale after sustained frame-rate drops.
-- [x] Restore quality slowly only after sustained stable performance.
-- [x] Add tactical vest, pouches, backpack, shoulder/knee protection, helmet trim, and goggles to the default player outfit.
-- [ ] Build APK and test on a real Android device; tune thresholds from measured frame pacing.
-- [ ] Verify every special outfit and all current weapon/UAV controls after the changes.
+- Large UAV: preserve model, piloting/flight, FPV/chase camera, controls, audio, scan/reveal and all existing weapon/payload actions (including missile and bomb controls).
+- Small drone: preserve model, piloting, camera, controls, audio, charges and detonation behavior.
+- Any unavoidable integration change must be minimal and regression-tested. Do not rename or remove buttons or alter behavior.
 
-## Stage 2 — Character and weapon presentation
-- Replace procedural placeholder characters with optimized rigged soldier models where compatible.
-- Add proper locomotion, aiming, firing, reload, hit reaction, crouch, prone, and death animations.
-- Improve enemy appearance while preserving EnemyAI states, hitboxes, damage, and difficulty.
-- Improve weapon meshes/materials, muzzle flash, bullet impacts, reload animation, recoil, and scope presentation.
-- Preserve Ice weapon identity and level 1–5 progression.
+## Rebuild everything else
 
-## Stage 3 — World and map
-- Replace the small test arena with a larger island layout.
-- Build distinct military base, city, village, forest, mountain, airport, harbor, and beach areas.
-- Add terrain elevation, roads, landmarks, cover, interiors, loot locations, and navigation routes.
-- Use level-of-detail, occlusion, texture streaming, and distance-based prop activation to control memory and draw calls.
+### Stage 0 — Inventory and safe migration
+- [ ] Inventory all current systems, assets, scene/bootstrap dependencies and save keys.
+- [ ] Mark large/small UAV code, assets, UI controls and dependencies as protected.
+- [ ] Establish rollback commit and automated source/build checks.
+- [ ] Create an asset/license manifest and identify missing production assets.
 
-## Stage 4 — Vehicles and traversal
-- First make selected cars drivable with stable mobile controls, camera, collision, entry/exit, and damage.
-- Then add armored vehicles and boats.
-- Add helicopters/aircraft only after flight controls, camera, combat, and performance can be tested reliably.
+### Stage 1 — Character pipeline
+- [ ] Replace primitive player and enemy bodies with realistic, rigged 3D characters.
+- [ ] Deliver tactical operator, Pharaoh, white mummy and yellow mummy outfits as proper meshes/materials.
+- [ ] Add and validate locomotion, sprint, jump, crouch, prone, aim, fire, reload, hit and death animation sets.
+- [ ] Preserve combat hitboxes, health, enemy AI and weapon sockets through migration.
 
-## Stage 5 — UAV and combat systems
-- Improve small-drone and large-UAV handling, camera, scanning, target reveal, and existing payload controls.
-- Preserve existing names and functions for missile, bomb, scan, and drone controls.
-- Add combat feedback and effects with scalable quality settings.
+### Stage 2 — Weapons and combat presentation
+- [ ] Replace placeholder weapon visuals with high-quality optimized meshes/materials.
+- [ ] Improve attachments, scopes, aim alignment, recoil, muzzle flash, impacts, reload and hit feedback.
+- [ ] Preserve inventory, ammunition, M4 Ice, Ice Sniper and level 1–5 progression.
+- [ ] Regression-test headshots, body damage, reload, switching and all weapon UI actions.
 
-## Stage 6 — Game modes and progression
-- Battle Royale loop: deployment, loot, safe zone, survival, final encounters, results.
-- Military Survival loop: escalating enemy waves, objectives, rewards, and extraction/survival outcomes.
-- Improve enemy tactics and encounter variety without breaking existing AI states.
+### Stage 3 — World and island
+- [ ] Replace the small test arena with a coherent explorable island.
+- [ ] Build military base, city, village, forests, mountains, airport, harbor and beach districts.
+- [ ] Add terrain elevation, roads, landmarks, cover, interiors, loot zones and navigation.
+- [ ] Use LOD, occlusion, texture streaming and distance activation.
 
-## Stage 7 — Optimization and release
-- Profile CPU, GPU, memory, thermal behavior, and frame pacing on low/mid/high Android devices.
-- Verify 30 FPS fallback and 60 FPS target where hardware supports it.
-- Test long sessions, pause/resume, respawn, weapon switching, aiming, headshots, vehicles, UAV, and both game modes.
-- Build signed/release APK only after all stage gates pass.
+### Stage 4 — Vehicles
+- [ ] Implement drivable cars with mobile controls, camera, collision, entry/exit and damage.
+- [ ] Add selected armored vehicles and boats after car handling is stable.
+- [ ] Add helicopters/aircraft only when control, camera, combat and performance are validated.
+- [ ] Keep the protected UAV/drone systems separate from new vehicle work.
 
-## Current implementation status
-- The adaptive graphics controller and automatic FPS setting have been added to the working branch.
-- Tactical details have been added to the default player outfit.
-- No Unity build or device test has yet been completed for these new changes.
-- The large map, drivable vehicles, full character animation set, and complete game modes are roadmap work, not completed features.
+### Stage 5 — UI, audio and game feel
+- [ ] Rebuild HUD, menus, map/radar, inventory, loot, lobby and results presentation.
+- [ ] Improve touch controls without losing essential actions.
+- [ ] Add coherent weapon audio, ambience, footsteps, impacts and scalable effects.
+
+### Stage 6 — Playable modes and progression
+- [ ] Build a complete Battle Royale loop: deployment, loot, safe zone, survival and results.
+- [ ] Build a complete Military Survival loop: waves, objectives, rewards and extraction/survival results.
+- [ ] Improve enemy tactics and encounter variety while preserving tested health/damage behavior.
+- [ ] Regression-test both UAV systems in both modes wherever they are available.
+
+### Stage 7 — Android optimization and release
+- [ ] Configure scalable quality tiers, resolution, shadows, LOD and effects.
+- [ ] Measure CPU/GPU frame time, memory, thermal behavior and stability on target hardware.
+- [ ] Verify 30 FPS fallback and higher frame rates only where measured hardware permits.
+- [ ] Test long sessions, pause/resume, respawn, combat, vehicles, both UAVs and both modes.
+- [ ] Build and publish a release only after successful Android build and user approval.
+
+## Asset and package policy
+
+The user accepts an install size up to approximately 3 GB if the quality requires it. This is a maximum allowance, not a target. Use original or properly licensed assets only; do not use ripped PUBG assets. Track licenses, asset sizes, texture resolutions, polygon counts, rig/animation contents and Android import settings. Compress and optimize assets for Android.
+
+## Current verified state
+
+The repository audit found a runtime-bootstrap Unity project, primitive player/enemy construction, a limited 450m arena, static display cars and existing weapon/UAV systems. Existing adaptive graphics code is present but still requires real-device profiling. The full rebuild above is approved scope, not completed work. Each stage must be implemented, built and tested before claiming completion.
