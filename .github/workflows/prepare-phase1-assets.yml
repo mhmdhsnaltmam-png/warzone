@@ -40,7 +40,7 @@ jobs:
           test -s /tmp/phase1/extracted/WARZONE_ASSET_PACK/Animations/EnemySoldier_CombatStates.fbx
           mkdir -p /tmp/phase1/report
           find /tmp/phase1/extracted/WARZONE_ASSET_PACK -type f -printf '%P\t%s bytes\n' | sort > /tmp/phase1/report/asset-inventory.txt
-          cp /tmp/phase1/extracted/WARZONE_ASSET_PACK/Docs/* /tmp/phase1/report/
+          cp /tmp/phase1/extracted/WARZONE_ASSET_PACK/Documentation/* /tmp/phase1/report/
           cp /tmp/phase1/extracted/WARZONE_ASSET_PACK/Licenses/license_manifest.csv /tmp/phase1/report/
 
       - name: Upload verified source pack and inventory
