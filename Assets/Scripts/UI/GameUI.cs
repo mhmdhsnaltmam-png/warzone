@@ -9,14 +9,14 @@ namespace WarZone
     public class GameUI : MonoBehaviour
     {
         PlayerController pc; CameraRig rig; WeaponSystem ws; Health hp; MiniDroneSystem miniDrones; Text miniDroneLabel;
-        Font font; Sprite circle, ring; Transform cv; RectTransform safe;
+        Font font; Sprite circle, ring, icePanel; Transform cv; RectTransform safe;
         readonly System.Collections.Generic.List<GameObject> flightHide = new System.Collections.Generic.List<GameObject>();
         bool flight; Text statsTxt;
-        readonly Color accent = new Color(1f, .62f, .1f), dark = new Color(0, 0, 0, .45f), light = new Color(1, 1, 1, .22f);
+        readonly Color accent = new Color(.12f, .72f, 1f), dark = new Color(.015f, .055f, .09f, .82f), light = new Color(.12f, .5f, .72f, .3f);
 
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
         Image vignette; Image[] slotImgs; Text[] slotTxt;
-        Image sprintImg, crouchImg, proneImg, aimImg, fpsImg30, fpsImg60; Image[] qImgs;
+        Image sprintImg, crouchImg, proneImg, aimImg, fpsImg30, fpsImg60; Image[] qImgs, outfitImgs; Button upgradeButton; Text upgradeLabel;
         RectTransform[] cross = new RectTransform[4]; GameObject crossRoot, hitMarker, pausePanel, deadPanel;
         Image[] hitBars; float hitT, dmgT, lastHp = 100f; Color hitCol;
         readonly Vector3 spawn = new Vector3(0, .05f, -10f);
@@ -28,7 +28,7 @@ namespace WarZone
             if (miniDrones == null) miniDrones = pc.gameObject.AddComponent<MiniDroneSystem>();
             font = Resources.Load<Font>("Fonts/ArabicFont");
             if (font == null) font = Font.CreateDynamicFontFromOSFont(new[] { "Noto Sans Arabic", "Noto Naskh Arabic", "Droid Arabic Naskh", "Arial", "Roboto" }, 40);
-            circle = MakeCircle(); ring = MakeRing();
+            circle = MakeCircle(); ring = MakeRing(); icePanel = MakeIcePanel();
             if (EventSystem.current == null)
             {
                 var es = new GameObject("EventSystem"); es.transform.SetParent(transform);
@@ -59,7 +59,42 @@ namespace WarZone
             return Sprite.Create(t, new Rect(0, 0, n, n), new Vector2(.5f, .5f));
         }
 
-        Sprite MakeRing()
+        Sprite MakeIcePanel()
+        {
+            const int n = 128;
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            t.filterMode = FilterMode.Bilinear;
+            t.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float dx = Mathf.Max(Mathf.Abs(x - 63.5f) - 43f, 0f);
+                float dy = Mathf.Max(Mathf.Abs(y - 63.5f) - 43f, 0f);
+                float d = Mathf.Sqrt(dx * dx + dy * dy);
+                Color c;
+                if (d > 47f) c = new Color(0, 0, 0, 0);
+                else if (d > 42f) c = new Color(.12f, .72f, 1f, 1f);
+                else c = Color.Lerp(new Color(.025f, .08f, .13f), new Color(.12f, .27f, .38f), y / 127f * .55f);
+                t.SetPixel(x, y, c);
+            }
+            t.Apply();
+            return Sprite.Create(t, new Rect(0, 0, n, n), new Vector2(.5f, .5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(24, 24, 24, 24));
+        }
+
+        void StyleIce(Image img)
+        {
+            if (img == null) return;
+            var outline = img.gameObject.GetComponent<Outline>();
+            if (outline == null) outline = img.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(.12f, .72f, 1f, .75f);
+            outline.effectDistance = new Vector2(2f, -2f);
+            var shadow = img.gameObject.GetComponent<Shadow>();
+            if (shadow == null) shadow = img.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f, .025f, .06f, .85f);
+            shadow.effectDistance = new Vector2(3f, -4f);
+        }
+
+    Sprite MakeRing()
         {
             const int n = 128;
             var t = new Texture2D(n, n, TextureFormat.RGBA32, false);
@@ -108,8 +143,8 @@ namespace WarZone
         TouchButton CBtn(Transform parent, string label, Vector2 anchor, Vector2 pos, float size, int fs, out Image img)
         {
             var rt = Rt(label, parent, anchor, anchor, pos, new Vector2(size, size));
-            img = Img(rt, dark, circle, true);
-            var rg = Img(Stretch("Ring", rt), new Color(1, 1, 1, .8f), ring);
+            img = Img(rt, dark, circle, true); StyleIce(img);
+            var rg = Img(Stretch("Ring", rt), new Color(.25f, .82f, 1f, .95f), ring);
             var tb = rt.gameObject.AddComponent<TouchButton>();
             Txt(Stretch("T", rt), label, fs, Color.white);
             flightHide.Add(rt.gameObject);
@@ -119,8 +154,8 @@ namespace WarZone
         Button PBtn(Transform parent, string label, Vector2 pos, Vector2 size, Action act, out Image img)
         {
             var rt = Rt(label, parent, new Vector2(.5f, .5f), new Vector2(.5f, .5f), pos, size);
-            img = Img(rt, new Color(1, 1, 1, .2f), null, true);
-            var b = rt.gameObject.AddComponent<Button>(); b.targetGraphic = img; b.onClick.AddListener(() => act());
+            img = Img(rt, Color.white, icePanel, true); img.type = Image.Type.Sliced; StyleIce(img);
+            var b = rt.gameObject.AddComponent<Button>(); b.targetGraphic = img; b.transition = Selectable.Transition.None; b.onClick.AddListener(() => act());
             Txt(Stretch("T", rt), label, 34, Color.white);
             return b;
         }
@@ -167,7 +202,7 @@ namespace WarZone
             Image tmp;
             // يمين: النار كبير في الزاوية، وحوله الأزرار الثانوية بتناسق (قوس)
             var fire = CBtn(safe, "نار", BR, new Vector2(-200, 200), 200, 42, out tmp);
-            tmp.color = new Color(.85f, .18f, .12f, .6f);
+            tmp.color = new Color(.12f, .72f, 1f, .9f);
             fire.onDown = () => ws.PressFire(true); fire.onUp = () => ws.PressFire(false); fire.onDrag = d => rig.AddLook(d);
             CBtn(safe, "قفز", BR, new Vector2(-95, 440), 110, 28, out tmp).onDown = () => pc.Jump();
             var miniDroneButton = CBtn(safe, "مسيّرة", BR, new Vector2(-95, 315), 112, 25, out tmp);
@@ -189,10 +224,18 @@ namespace WarZone
             {
                 int k = i;
                 var rt = Rt("Slot" + i, safe, TC, TC, new Vector2((i - (ws.slots.Length - 1) / 2f) * 118, -42), new Vector2(110, 50));
-                slotImgs[i] = Img(rt, dark, null, true); flightHide.Add(rt.gameObject);
+                slotImgs[i] = Img(rt, Color.white, icePanel, true); slotImgs[i].type = Image.Type.Sliced; StyleIce(slotImgs[i]); flightHide.Add(rt.gameObject);
                 rt.gameObject.AddComponent<TouchButton>().onDown = () => ws.Select(k);
                 slotTxt[i] = Txt(Stretch("T", rt), ws.slots[i].s.nameAr, 18, Color.white);
             }
+
+            Image upgradeImage;
+            upgradeButton = PBtn(safe, "ترقية السلاح", new Vector2(0, -112),
+                new Vector2(260, 58), UpgradeSelected, out upgradeImage);
+            upgradeLabel = Txt(Rt("UpgradeLevel", safe, TC, TC,
+                new Vector2(0, -153), new Vector2(300, 30)), "", 20, accent);
+            flightHide.Add(upgradeButton.gameObject);
+            flightHide.Add(upgradeLabel.gameObject);
         }
 
         // ---------- HUD ----------
@@ -246,9 +289,34 @@ namespace WarZone
             Txt(Rt("FL", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, -110), new Vector2(700, 50)), "معدل الإطارات", 34, Color.white);
             PBtn(p, "30", new Vector2(-110, -180), new Vector2(200, 70), () => SetFps(30), out fpsImg30);
             PBtn(p, "60", new Vector2(110, -180), new Vector2(200, 70), () => SetFps(60), out fpsImg60);
-            PBtn(p, "استئناف", new Vector2(-220, -330), new Vector2(380, 80), () => SetPause(false), out tmp);
-            PBtn(p, "إعادة اللعبة", new Vector2(220, -330), new Vector2(380, 80), () => { SetPause(false); Respawn(); }, out tmp);
+            Txt(Rt("OutfitTitle", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, -255), new Vector2(700, 48)), "اختر الزي", 34, accent);
+            string[] outfitNames = { "الجندي الأصلي", "الفرعوني", "المومياء البيضاء", "المومياء الصفراء" };
+            outfitImgs = new Image[4];
+            for (int i = 0; i < 4; i++)
+            {
+                int outfitId = i;
+                PBtn(p, outfitNames[i], new Vector2(-450 + i * 300, -320), new Vector2(270, 68), () => SetOutfitSelection(outfitId), out outfitImgs[i]);
+            }
+            PBtn(p, "استئناف", new Vector2(-220, -445), new Vector2(380, 80), () => SetPause(false), out tmp);
+            PBtn(p, "إعادة اللعبة", new Vector2(220, -445), new Vector2(380, 80), () => { SetPause(false); Respawn(); }, out tmp);
+            RefreshOutfitButtons();
             pausePanel.SetActive(false);
+        }
+
+        void SetOutfitSelection(int outfitId)
+        {
+            if (rig == null || rig.body == null) return;
+            rig.body.SetOutfit(outfitId);
+            RefreshOutfitButtons();
+        }
+
+        void RefreshOutfitButtons()
+        {
+            if (outfitImgs == null) return;
+            int selected = rig != null && rig.body != null ? rig.body.CurrentOutfit : PlayerPrefs.GetInt("soldier_outfit", 0);
+            for (int i = 0; i < outfitImgs.Length; i++)
+                if (outfitImgs[i] != null)
+                    outfitImgs[i].color = selected == i ? new Color(accent.r, accent.g, accent.b, .9f) : Color.white;
         }
 
         void BuildDead()
@@ -303,6 +371,23 @@ namespace WarZone
             ammoTxt.text = c.mag + " / " + c.reserve;
             SetT(nameTxt, c.s.nameAr);
             for (int i = 0; i < slotImgs.Length; i++) slotImgs[i].color = i == ws.index ? new Color(accent.r, accent.g, accent.b, .7f) : dark;
+
+            int level = WeaponProgression.GetLevel(c.s.id);
+            if (upgradeLabel != null)
+                SetT(upgradeLabel, level >= WeaponProgression.MaxLevel ? "المستوى 5 - مكتمل" : "ترقية مجانية | المستوى " + level + "/5");
+            if (upgradeButton != null)
+            {
+                upgradeButton.interactable = level < WeaponProgression.MaxLevel;
+                var image = upgradeButton.GetComponent<Image>();
+                if (image != null) image.color = level < WeaponProgression.MaxLevel ? Color.white : new Color(.48f, .58f, .66f, .7f);
+            }
+        }
+
+        void UpgradeSelected()
+        {
+            if (ws == null || ws.Current == null) return;
+            ws.UpgradeCurrent();
+            RefreshWeapon();
         }
 
         void OnHealth(Health h)

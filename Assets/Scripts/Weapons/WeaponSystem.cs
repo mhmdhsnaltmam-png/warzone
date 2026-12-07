@@ -32,6 +32,7 @@ namespace WarZone
             slots = new Slot[all.Length];
             for (int i = 0; i < all.Length; i++)
             {
+                WeaponProgression.Apply(all[i]);
                 var sl = new Slot { s = all[i], mag = all[i].mag, reserve = all[i].reserve };
                 sl.model = BuildModel(all[i], out sl.muzzle);
                 sl.model.transform.SetParent(modelRoot, false);
@@ -51,18 +52,71 @@ namespace WarZone
         public void PressFire(bool down) { fireHeld = down; if (down) pendingUntil = Time.time + .25f; }
         public void SetAim(bool a)
         {
-            Aiming = a; rig.SetAim(a, Current.s.adsFov); player.speedMultiplier = a ? .6f : 1f;
+            Aiming = a;
+            float zoom = Current != null ? Current.s.adsFov : 60f;
+            if (rig != null) rig.SetAim(a, zoom);
+            if (player != null) player.speedMultiplier = a ? .6f : 1f;
+        }
+
+        public int UpgradeCurrent()
+        {
+            if (Current == null || Current.s == null) return 0;
+            if (Reloading) return WeaponProgression.GetLevel(Current.s.id);
+
+            string weaponId = Current.s.id;
+            int oldLevel = WeaponProgression.GetLevel(weaponId);
+            if (oldLevel >= WeaponProgression.MaxLevel) return oldLevel;
+
+            var baseStats = WeaponStats.CreateAll();
+            WeaponStats nextStats = null;
+
+            for (int i = 0; i < baseStats.Length; i++)
+            {
+                if (baseStats[i].id == weaponId)
+                {
+                    nextStats = baseStats[i];
+                    break;
+                }
+            }
+
+            if (nextStats == null) return oldLevel;
+
+            int oldMagCapacity = Current.s.mag;
+            int oldReserveCapacity = Current.s.reserve;
+            int oldMag = Current.mag;
+            int oldReserve = Current.reserve;
+
+            int level = WeaponProgression.Upgrade(weaponId);
+            if (level == oldLevel) return level;
+
+            WeaponProgression.Apply(nextStats);
+
+            int newMagCapacity = nextStats.mag;
+            int newReserveCapacity = nextStats.reserve;
+
+            Current.s = nextStats;
+            Current.mag = Mathf.Clamp(
+                oldMag + (newMagCapacity - oldMagCapacity),
+                0, newMagCapacity);
+            Current.reserve = Mathf.Max(
+                0, oldReserve + (newReserveCapacity - oldReserveCapacity));
+
+            if (Aiming && rig != null)
+                rig.SetAim(true, Current.s.adsFov);
+
+            Changed?.Invoke();
+            return level;
         }
         public void ToggleAim() => SetAim(!Aiming);
-        public void Next() => Select((index + 1) % slots.Length);
+        public void Next() { if (slots != null && slots.Length > 0) Select((index + 1) % slots.Length); }
 
         public void Select(int i)
         {
-            if (i < 0 || i >= slots.Length || i == index) return;
+            if (slots == null || i < 0 || i >= slots.Length || i == index) return;
             StopAllCoroutines(); Reloading = false; reloadT = 0;
             if (index >= 0) slots[index].model.SetActive(false);
             index = i; slots[i].model.SetActive(true); switchAnim = 1f; pendingUntil = 0;
-            rig.SetAim(Aiming, Current.s.adsFov);
+            if (rig != null) rig.SetAim(Aiming, Current.s.adsFov);
             Sfx.Play2D("bolt", .5f);
             Changed?.Invoke();
         }

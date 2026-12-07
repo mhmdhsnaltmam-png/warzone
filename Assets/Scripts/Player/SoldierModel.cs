@@ -9,6 +9,10 @@ namespace WarZone
 
         Transform root, legL, legR, armL, armR;
         Renderer[] rends;
+        readonly System.Collections.Generic.List<GameObject> outfitParts =
+            new System.Collections.Generic.List<GameObject>();
+        int currentOutfit;
+
 
         Quaternion armLBase, armRBase;
         float phase;
@@ -77,7 +81,115 @@ namespace WarZone
             armL.localRotation = armLBase;
             armR.localRotation = armRBase;
 
+            SetOutfit(PlayerPrefs.GetInt("soldier_outfit", 0));
+        }
+
+
+        public int CurrentOutfit => currentOutfit;
+
+        public void SetOutfit(int outfit)
+        {
+            currentOutfit = Mathf.Clamp(outfit, 0, 3);
+            PlayerPrefs.SetInt("soldier_outfit", currentOutfit);
+            PlayerPrefs.Save();
+
+            foreach (var part in outfitParts)
+                if (part != null) Destroy(part);
+            outfitParts.Clear();
+
+            if (root == null) return;
+
+            if (currentOutfit == 1) BuildPharaoh();
+            else if (currentOutfit == 2)
+                BuildMummy(new Color(.88f, .86f, .76f), new Color(.99f, .96f, .87f));
+            else if (currentOutfit == 3)
+                BuildMummy(new Color(.72f, .48f, .18f), new Color(.96f, .73f, .36f));
+
             rends = GetComponentsInChildren<Renderer>();
+        }
+
+        void OutfitPart(PrimitiveType type, Transform parent, Vector3 pos,
+            Vector3 scale, Color color, Vector3 rotation = default)
+        {
+            var part = Gfx.Prim(type, parent, pos, scale, color, false, .55f, .2f);
+            part.transform.localRotation = Quaternion.Euler(rotation);
+            outfitParts.Add(part);
+        }
+
+        void BuildPharaoh()
+        {
+            Color gold = new Color(.88f, .58f, .12f);
+            Color bright = new Color(1f, .78f, .3f);
+            Color blue = new Color(.035f, .2f, .42f);
+
+            OutfitPart(PrimitiveType.Sphere, root, new Vector3(0, 1.72f, 0),
+                new Vector3(.31f, .22f, .31f), gold);
+            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.57f, -.19f),
+                new Vector3(.3f, .32f, .07f), blue, new Vector3(-8f, 0, 0));
+            OutfitPart(PrimitiveType.Cube, root, new Vector3(-.2f, 1.48f, -.015f),
+                new Vector3(.12f, .4f, .18f), blue, new Vector3(0, 0, -8f));
+            OutfitPart(PrimitiveType.Cube, root, new Vector3(.2f, 1.48f, -.015f),
+                new Vector3(.12f, .4f, .18f), blue, new Vector3(0, 0, 8f));
+            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.63f, .24f),
+                new Vector3(.19f, .035f, .025f), bright);
+
+            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.43f, .17f),
+                new Vector3(.48f, .13f, .055f), gold);
+            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.25f, .18f),
+                new Vector3(.43f, .28f, .05f), bright);
+            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.04f, .15f),
+                new Vector3(.48f, .075f, .06f), gold);
+            OutfitPart(PrimitiveType.Sphere, root, new Vector3(0, 1.25f, .215f),
+                new Vector3(.12f, .14f, .035f), blue);
+
+            foreach (var arm in new[] { armL, armR })
+            {
+                OutfitPart(PrimitiveType.Cube, arm, new Vector3(0, -.08f, 0),
+                    new Vector3(.155f, .11f, .15f), gold);
+                OutfitPart(PrimitiveType.Cube, arm, new Vector3(0, -.38f, 0),
+                    new Vector3(.145f, .07f, .14f), bright);
+            }
+
+            foreach (var leg in new[] { legL, legR })
+                OutfitPart(PrimitiveType.Cube, leg, new Vector3(0, -.12f, 0),
+                    new Vector3(.2f, .09f, .21f), gold);
+        }
+
+        void BuildMummy(Color bandage, Color highlight)
+        {
+            OutfitPart(PrimitiveType.Sphere, root, new Vector3(0, 1.7f, 0),
+                new Vector3(.305f, .215f, .305f), bandage);
+
+            for (int i = 0; i < 5; i++)
+            {
+                float y = 1.12f + i * .075f;
+                OutfitPart(PrimitiveType.Cube, root, new Vector3(0, y, .178f),
+                    new Vector3(.44f, .045f, .04f),
+                    i % 2 == 0 ? highlight : bandage,
+                    new Vector3(0, 0, i % 2 == 0 ? 7f : -7f));
+            }
+
+            for (int i = 0; i < 3; i++)
+                OutfitPart(PrimitiveType.Cube, root,
+                    new Vector3(0, 1.55f + i * .055f, .2f),
+                    new Vector3(.27f - i * .025f, .035f, .035f),
+                    i % 2 == 0 ? highlight : bandage);
+
+            foreach (var arm in new[] { armL, armR })
+                for (int i = 0; i < 5; i++)
+                    OutfitPart(PrimitiveType.Cube, arm,
+                        new Vector3(0, -.08f - i * .075f, .015f),
+                        new Vector3(.145f, .045f, .145f),
+                        i % 2 == 0 ? highlight : bandage,
+                        new Vector3(0, 0, i % 2 == 0 ? 8f : -8f));
+
+            foreach (var leg in new[] { legL, legR })
+                for (int i = 0; i < 7; i++)
+                    OutfitPart(PrimitiveType.Cube, leg,
+                        new Vector3(0, -.12f - i * .095f, .012f),
+                        new Vector3(.205f, .05f, .22f),
+                        i % 2 == 0 ? highlight : bandage,
+                        new Vector3(0, 0, i % 2 == 0 ? 7f : -7f));
         }
 
         Transform Pivot(string n, Vector3 lp)

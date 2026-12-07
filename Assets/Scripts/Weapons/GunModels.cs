@@ -30,6 +30,98 @@ namespace WarZone
 
         static Vector3 Axis(int i) { return i == 0 ? Vector3.right : i == 1 ? Vector3.up : Vector3.forward; }
 
+        static Material CreateScopeLensMaterial(Color color)
+        {
+            bool urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null;
+            Shader shader = Shader.Find(urp ? "Universal Render Pipeline/Lit" : "Standard");
+            if (shader == null) shader = Shader.Find("Sprites/Default");
+            if (shader == null) return Gfx.Mat(color, .9f, .25f);
+
+            var material = new Material(shader);
+            material.color = color;
+
+            if (material.HasProperty("_BaseColor"))
+                material.SetColor("_BaseColor", color);
+
+            if (urp)
+            {
+                material.SetFloat("_Surface", 1f);
+                material.SetFloat("_Blend", 0f);
+                material.SetFloat("_SrcBlend", 5f);
+                material.SetFloat("_DstBlend", 10f);
+                material.SetFloat("_ZWrite", 0f);
+                material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                material.renderQueue = 3000;
+            }
+            else if (shader.name == "Standard")
+            {
+                material.SetFloat("_Mode", 3f);
+                material.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                material.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                material.SetInt("_ZWrite", 0);
+                material.DisableKeyword("_ALPHATEST_ON");
+                material.EnableKeyword("_ALPHABLEND_ON");
+                material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                material.renderQueue = 3000;
+            }
+
+            return material;
+        }
+
+        static GameObject ScopeCylinder(Transform parent, string name,
+            Vector3 position, Vector3 scale, Color color, float metallic = .82f,
+            bool transparent = false)
+        {
+            var part = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            part.name = name;
+            Object.Destroy(part.GetComponent<Collider>());
+            part.transform.SetParent(parent, false);
+            part.transform.localPosition = position;
+            part.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            part.transform.localScale = scale;
+            var renderer = part.GetComponent<MeshRenderer>();
+            if (renderer != null)
+            {
+                renderer.sharedMaterial = transparent ? CreateScopeLensMaterial(color) : Gfx.Mat(color, .9f, metallic);
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            return part;
+        }
+
+        static void BuildIceScope(Transform parent, WeaponStats stats)
+        {
+            float z = stats.bodyLen * .52f;
+            Color steel = new Color(.34f, .52f, .64f);
+            Color darkSteel = new Color(.055f, .12f, .18f);
+            Color lens = new Color(.12f, .68f, .92f, .82f);
+
+            // جسم المنظار المعدني
+            ScopeCylinder(parent, "IceScope_MainTube",
+                new Vector3(0, .105f, z), new Vector3(.034f, .19f, .034f), darkSteel);
+
+            // حلقات التثبيت الأمامية والخلفية
+            ScopeCylinder(parent, "IceScope_RearMount",
+                new Vector3(0, .105f, z - .075f), new Vector3(.052f, .025f, .052f), steel);
+            ScopeCylinder(parent, "IceScope_FrontMount",
+                new Vector3(0, .105f, z + .075f), new Vector3(.052f, .025f, .052f), steel);
+
+            // حواف العدسات
+            ScopeCylinder(parent, "IceScope_RearRim",
+                new Vector3(0, .105f, z - .105f), new Vector3(.047f, .018f, .047f), darkSteel);
+            ScopeCylinder(parent, "IceScope_FrontRim",
+                new Vector3(0, .105f, z + .105f), new Vector3(.047f, .018f, .047f), darkSteel);
+
+            // العدستان الزجاجيتان
+            ScopeCylinder(parent, "IceScope_RearLens",
+                new Vector3(0, .105f, z - .116f), new Vector3(.034f, .006f, .034f), lens, .25f, true);
+            ScopeCylinder(parent, "IceScope_FrontLens",
+                new Vector3(0, .105f, z + .116f), new Vector3(.034f, .006f, .034f), lens, .25f, true);
+
+            // قاعدة التثبيت فوق جسم السلاح
+            ScopeCylinder(parent, "IceScope_Rail",
+                new Vector3(0, .065f, z), new Vector3(.018f, .055f, .022f), steel);
+        }
+
         public static GameObject Build(WeaponStats s, out Transform muzzle)
         {
             muzzle = null;
@@ -91,14 +183,33 @@ namespace WarZone
             {
                 var mf = r.GetComponent<MeshFilter>();
                 int n = mf != null && mf.sharedMesh != null ? Mathf.Max(1, mf.sharedMesh.subMeshCount) : 1;
-                if (!real)
                 {
+                    Color[] icePalette = s.id == "m4_ice"
+                        ? new Color[] {
+                            new Color(.18f, .48f, .68f),
+                            new Color(.65f, .88f, 1f),
+                            new Color(.08f, .16f, .24f),
+                            new Color(.38f, .58f, .7f),
+                            new Color(.78f, .94f, 1f)
+                        }
+                        : new Color[] {
+                            new Color(.48f, .68f, .78f),
+                            new Color(.82f, .92f, 1f),
+                            new Color(.12f, .25f, .34f),
+                            new Color(.58f, .72f, .82f),
+                            new Color(.25f, .48f, .62f)
+                        };
+
                     var ms = new Material[n];
-                    for (int i = 0; i < n; i++) ms[i] = Gfx.Mat(Palette[i % Palette.Length], .5f, .6f);
+                    for (int i = 0; i < n; i++)
+                        ms[i] = Gfx.Mat(icePalette[i % icePalette.Length], .82f, .78f);
                     r.sharedMaterials = ms;
                 }
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
+
+            if (s.scope)
+                BuildIceScope(root, s);
 
             var mz = new GameObject("Muzzle").transform; mz.SetParent(root, false);
             mz.localPosition = new Vector3(0, .01f, s.bodyLen + s.barrelLen + .02f);

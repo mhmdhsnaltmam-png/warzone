@@ -13,7 +13,6 @@ namespace WarZone
         public Action<Vector2> onDrag;
 
         readonly HashSet<int> activePointers = new HashSet<int>();
-
         public void OnPointerDown(PointerEventData eventData)
         {
             if (!activePointers.Add(eventData.pointerId)) return;
