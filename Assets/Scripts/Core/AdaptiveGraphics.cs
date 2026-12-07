@@ -126,10 +126,13 @@ namespace WarZone
         void Update()
         {
             float dt = Time.unscaledDeltaTime;
-            if (dt <= 0.0001f) return;
+            // Ignore pause/resume and loading hitches; they are not representative gameplay samples.
+            if (dt <= 0.0001f || dt > .5f) return;
 
             float currentFps = 1f / dt;
-            fpsAverage = Mathf.Lerp(fpsAverage, currentFps, .08f);
+            // Time-based smoothing keeps the response consistent at 30, 45 and 60 FPS.
+            float smoothing = 1f - Mathf.Exp(-5f * dt);
+            fpsAverage = Mathf.Lerp(fpsAverage, currentFps, smoothing);
             sampleClock += dt;
             if (sampleClock < 4f) return;
             sampleClock = 0f;
