@@ -11,6 +11,8 @@ namespace WarZone
         Renderer[] rends;
         readonly System.Collections.Generic.List<GameObject> outfitParts =
             new System.Collections.Generic.List<GameObject>();
+        readonly System.Collections.Generic.List<GameObject> tacticalParts =
+            new System.Collections.Generic.List<GameObject>();
         int currentOutfit;
 
 
@@ -81,15 +83,76 @@ namespace WarZone
             armL.localRotation = armLBase;
             armR.localRotation = armRBase;
 
+            BuildTacticalGear();
             SetOutfit(PlayerPrefs.GetInt("soldier_outfit", 0));
         }
 
+        void TacticalPart(PrimitiveType type, Transform parent, Vector3 pos,
+            Vector3 scale, Color color, Vector3 rotation = default)
+        {
+            var part = Gfx.Prim(type, parent, pos, scale, color, false, .55f, .25f);
+            part.transform.localRotation = Quaternion.Euler(rotation);
+            tacticalParts.Add(part);
+        }
+
+        // تفاصيل معدات خفيفة للمظهر العسكري؛ تُفعّل فقط مع الزي الأصلي.
+        void BuildTacticalGear()
+        {
+            Color armor = new Color(.075f, .105f, .085f);
+            Color edge = new Color(.24f, .29f, .21f);
+            Color pouch = new Color(.19f, .22f, .15f);
+            Color black = new Color(.025f, .032f, .03f);
+            Color glass = new Color(.12f, .34f, .42f);
+
+            // سترة واقية ولوح صدر أمامي
+            TacticalPart(PrimitiveType.Cube, root, new Vector3(0, 1.27f, .166f),
+                new Vector3(.355f, .34f, .055f), armor);
+            TacticalPart(PrimitiveType.Cube, root, new Vector3(0, 1.43f, .145f),
+                new Vector3(.37f, .075f, .07f), edge);
+            TacticalPart(PrimitiveType.Cube, root, new Vector3(0, 1.08f, .035f),
+                new Vector3(.43f, .085f, .29f), black);
+
+            // ثلاث حقائب ذخيرة صغيرة على الصدر
+            for (int i = -1; i <= 1; i++)
+                TacticalPart(PrimitiveType.Cube, root,
+                    new Vector3(i * .115f, 1.12f, .205f),
+                    new Vector3(.09f, .12f, .065f), pouch);
+
+            // حقيبة ظهر مدمجة
+            TacticalPart(PrimitiveType.Cube, root, new Vector3(0, 1.27f, -.19f),
+                new Vector3(.31f, .39f, .14f), armor);
+            TacticalPart(PrimitiveType.Cube, root, new Vector3(0, 1.08f, -.19f),
+                new Vector3(.25f, .12f, .15f), edge);
+
+            // واقيات الكتفين والركبتين
+            TacticalPart(PrimitiveType.Sphere, root, new Vector3(-.29f, 1.42f, 0),
+                new Vector3(.19f, .14f, .2f), edge);
+            TacticalPart(PrimitiveType.Sphere, root, new Vector3(.29f, 1.42f, 0),
+                new Vector3(.19f, .14f, .2f), edge);
+            TacticalPart(PrimitiveType.Cube, legL, new Vector3(0, -.52f, .115f),
+                new Vector3(.205f, .16f, .065f), armor);
+            TacticalPart(PrimitiveType.Cube, legR, new Vector3(0, -.52f, .115f),
+                new Vector3(.205f, .16f, .065f), armor);
+
+            // خوذة مع نظارات حماية وحزام جانبي
+            TacticalPart(PrimitiveType.Cube, root, new Vector3(0, 1.655f, .145f),
+                new Vector3(.29f, .045f, .23f), edge);
+            TacticalPart(PrimitiveType.Cube, root, new Vector3(0, 1.665f, .228f),
+                new Vector3(.22f, .065f, .035f), black);
+            TacticalPart(PrimitiveType.Cube, root, new Vector3(-.052f, 1.665f, .25f),
+                new Vector3(.075f, .043f, .012f), glass);
+            TacticalPart(PrimitiveType.Cube, root, new Vector3(.052f, 1.665f, .25f),
+                new Vector3(.075f, .043f, .012f), glass);
+        }
 
         public int CurrentOutfit => currentOutfit;
 
         public void SetOutfit(int outfit)
         {
             currentOutfit = Mathf.Clamp(outfit, 0, 3);
+            for (int i = 0; i < tacticalParts.Count; i++)
+                if (tacticalParts[i] != null)
+                    tacticalParts[i].SetActive(currentOutfit == 0);
             PlayerPrefs.SetInt("soldier_outfit", currentOutfit);
             PlayerPrefs.Save();
 
