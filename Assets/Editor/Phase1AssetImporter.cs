@@ -163,6 +163,28 @@ namespace WarZone.EditorTools
                 importer.importAnimation = true;
                 changed = true;
             }
+            // تكرار حركات الوقوف والمشي والركض، وإلا تتوقف بعد أول دورة.
+            if (animationOnly)
+            {
+                ModelImporterClipAnimation[] clips = importer.clipAnimations;
+                if (clips == null || clips.Length == 0) clips = importer.defaultClipAnimations;
+                bool loopChanged = false;
+                foreach (ModelImporterClipAnimation clip in clips)
+                {
+                    string n = clip.name.ToLowerInvariant();
+                    bool loop = n.Contains("idle") || n.Contains("walk") || n.Contains("run");
+                    if (loop && !clip.loopTime)
+                    {
+                        clip.loopTime = true;
+                        loopChanged = true;
+                    }
+                }
+                if (loopChanged)
+                {
+                    importer.clipAnimations = clips;
+                    changed = true;
+                }
+            }
             if (changed) importer.SaveAndReimport();
         }
 
