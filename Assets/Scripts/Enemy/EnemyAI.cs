@@ -35,6 +35,8 @@ namespace WarZone
         Health health, playerHp;
         PlayerController pc;
         Transform pt, body, legL, legR, muzzle;
+        Transform realEnemyRoot;
+        Quaternion realEnemyBaseRotation;
 
         float sight, fov, reaction, spread, damage, interval, walk, run, coverBias;
         float nextSee, seenSince = -1f, lastSeen = -99f, nextFire, reloadEnd, stateEnter, stateUntil;
