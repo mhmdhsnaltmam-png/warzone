@@ -11,7 +11,7 @@ namespace WarZone
         {
             if (GameObject.Find("WarZoneRoot") != null) return;
             Time.timeScale = 1f;
-            Application.targetFrameRate = PlayerPrefs.GetInt("fps", 30);
+            Application.targetFrameRate = PlayerPrefs.GetInt("fps", 60);
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Screen.orientation = ScreenOrientation.LandscapeLeft;
 
@@ -29,6 +29,7 @@ namespace WarZone
             new GameObject("ErrorOverlay").AddComponent<ErrorOverlay>().transform.SetParent(root);
             BuildWorld(root);
             BuildPlayer(root);
+            root.gameObject.AddComponent<MobileQualityAdaptive>();
             var cp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
             ErrorOverlay.Info = "RP=" + (cp == null ? "NONE" : cp.name) + " shader=" + Gfx.LastShaderName +
                 " renderers=" + Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length +
@@ -45,7 +46,7 @@ namespace WarZone
                 cam = cg.AddComponent<Camera>();
             }
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(.78f, .72f, .62f);
+            cam.backgroundColor = new Color(.36f, .62f, .82f);
             if (cam.GetComponent<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
 
             var pgo = new GameObject("Player");
@@ -109,7 +110,7 @@ namespace WarZone
             RenderSettings.ambientEquatorColor = new Color(.42f, .4f, .38f);
             RenderSettings.ambientGroundColor = new Color(.3f, .26f, .2f);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogDensity = .004f; RenderSettings.fogColor = new Color(.78f, .72f, .62f);
+            RenderSettings.fogDensity = .004f; RenderSettings.fogColor = new Color(.52f, .66f, .76f);
 
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Ground"; ground.transform.SetParent(root);
