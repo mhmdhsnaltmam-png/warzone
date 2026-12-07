@@ -36,6 +36,7 @@ namespace WarZone
         PlayerController pc;
         Transform pt, body, legL, legR, muzzle;
         Transform realEnemyRoot;
+        Animator realEnemyAnimator;
         Quaternion realEnemyBaseRotation;
 
         float sight, fov, reaction, spread, damage, interval, walk, run, coverBias;
@@ -99,10 +100,14 @@ namespace WarZone
 
             // استبدال العرض البدائي بنموذج عدو ثلاثي الأبعاد؛ تبقى مصادمات الرأس والجسم الأصلية للقتال.
             Renderer[] fallbackRenderers = body.GetComponentsInChildren<Renderer>();
-            GameObject realEnemy = GlbLoader.Spawn(
-                "Enemy_Soldier2", 1.8f, body, transform.position,
-                transform.eulerAngles.y, false, true
+            GameObject realEnemy = Phase1CharacterFactory.Attach(
+                "EnemySoldier", body, 1.8f, out realEnemyAnimator
             );
+            if (realEnemy == null)
+                realEnemy = GlbLoader.Spawn(
+                    "Enemy_Soldier2", 1.8f, body, transform.position,
+                    transform.eulerAngles.y, false, true
+                );
             if (realEnemy != null)
             {
                 realEnemyRoot = realEnemy.transform;
@@ -404,6 +409,10 @@ namespace WarZone
         void Animate(float dt)
         {
             float sp = moving ? 1f : 0f;
+            if (realEnemyAnimator != null)
+                realEnemyAnimator.SetFloat("MoveSpeed",
+                    sp * (state == EnemyState.Chase || state == EnemyState.Retreat || state == EnemyState.Investigate ? 1f : .55f),
+                    .12f, dt);
             animT += dt * (state == EnemyState.Chase || state == EnemyState.Retreat || state == EnemyState.Investigate ? 10f : 6f) * sp;
             float sw = Mathf.Sin(animT) * 30f * sp;
             legL.localRotation = Quaternion.Euler(sw, 0, 0);
