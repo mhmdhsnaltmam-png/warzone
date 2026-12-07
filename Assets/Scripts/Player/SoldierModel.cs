@@ -13,6 +13,7 @@ namespace WarZone
         Transform realModelRoot;
         Animator realAnimator;
         Quaternion realModelBaseRotation;
+        Vector3 realModelBasePosition;
         bool usingRealModel;
         readonly System.Collections.Generic.List<GameObject> outfitParts =
             new System.Collections.Generic.List<GameObject>();
@@ -104,6 +105,7 @@ namespace WarZone
                 usingRealModel = true;
                 realModelRoot = realSoldier.transform;
                 realModelBaseRotation = realModelRoot.localRotation;
+                realModelBasePosition = realModelRoot.localPosition;
                 realModelRenderers = realSoldier.GetComponentsInChildren<Renderer>();
                 for (int i = 0; i < fallbackRenderers.Length; i++)
                     if (fallbackRenderers[i] != null)
@@ -457,7 +459,7 @@ namespace WarZone
                 float visualBob = bob + (movementBlend > .01f
                     ? Mathf.Abs(Mathf.Sin(phase * 2f)) * .018f * movementBlend
                     : 0f);
-                realModelRoot.localPosition = new Vector3(0f, visualBob, 0f);
+                realModelRoot.localPosition = realModelBasePosition + Vector3.up * visualBob;
                 realModelRoot.localRotation = realModelBaseRotation *
                     Quaternion.Euler(0f, 0f, -lean * .45f);
             }
