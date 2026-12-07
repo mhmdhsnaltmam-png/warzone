@@ -94,6 +94,19 @@ namespace WarZone
             var m = new GameObject("Muzzle").transform; m.SetParent(body, false);
             m.localPosition = new Vector3(.2f, 1.14f, .78f);
             muzzle = m;
+
+            // استبدال العرض البدائي بنموذج عدو ثلاثي الأبعاد؛ تبقى مصادمات الرأس والجسم الأصلية للقتال.
+            Renderer[] fallbackRenderers = body.GetComponentsInChildren<Renderer>();
+            GameObject realEnemy = GlbLoader.Spawn(
+                "Enemy_Soldier2", 1.8f, body, transform.position,
+                transform.eulerAngles.y, false, true
+            );
+            if (realEnemy != null)
+            {
+                for (int i = 0; i < fallbackRenderers.Length; i++)
+                    if (fallbackRenderers[i] != null)
+                        fallbackRenderers[i].enabled = false;
+            }
         }
 
         // ---------------- أدوات ----------------
