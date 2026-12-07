@@ -31,6 +31,8 @@ checks = {
         "class SoldierModel", "BuildTacticalGear", "BuildPharaoh",
         "BuildMummy", "SetOutfit", "GlbLoader.Spawn",
         '"Enemy_Soldier"', "fallbackRenderers",
+        "usingRealModel", "realModelRenderers", "ApplyRealOutfitTint",
+        'block.SetColor("_BaseColor", tint)',
     ],
     "Assets/Scripts/Core/UavFlight.cs": [
         "class UavFlight", "missileAmmo = 80", "bombAmmo = 60",
