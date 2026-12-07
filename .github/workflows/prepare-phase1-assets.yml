@@ -1,0 +1,50 @@
+name: Prepare Phase 1 Character Assets
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: development/soldier-visual-pass
+
+      - name: Download Phase 1 release asset
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/phase1
+          curl --fail --location --retry 3 \
+            "https://github.com/mhmdhsnaltmam-png/warzone/releases/download/phase1-assets-2026-12-07/WARZONE_ASSET_PACK_Phase1.zip" \
+            --output /tmp/phase1/WARZONE_ASSET_PACK_Phase1.zip
+          echo "05c0df622717da82e4f772d04a9242d1869dfb6c2d6b65bfe300e40589a49ae6  /tmp/phase1/WARZONE_ASSET_PACK_Phase1.zip" | sha256sum --check
+          unzip -t /tmp/phase1/WARZONE_ASSET_PACK_Phase1.zip
+          unzip -q /tmp/phase1/WARZONE_ASSET_PACK_Phase1.zip -d /tmp/phase1/extracted
+          test -s /tmp/phase1/extracted/WARZONE_ASSET_PACK/Characters/Player/PlayerSoldier_L0.glb
+          test -s /tmp/phase1/extracted/WARZONE_ASSET_PACK/Characters/Enemies/EnemySoldier_L0.glb
+          test -s /tmp/phase1/extracted/WARZONE_ASSET_PACK/Rig/PlayerSoldier_Humanoid.fbx
+          test -s /tmp/phase1/extracted/WARZONE_ASSET_PACK/Rig/EnemySoldier_Humanoid.fbx
+          test -s /tmp/phase1/extracted/WARZONE_ASSET_PACK/Animations/PlayerSoldier_CoreAnimations.fbx
+          test -s /tmp/phase1/extracted/WARZONE_ASSET_PACK/Animations/PlayerSoldier_CombatStates.fbx
+          test -s /tmp/phase1/extracted/WARZONE_ASSET_PACK/Animations/EnemySoldier_CoreAnimations.fbx
+          test -s /tmp/phase1/extracted/WARZONE_ASSET_PACK/Animations/EnemySoldier_CombatStates.fbx
+          mkdir -p /tmp/phase1/report
+          find /tmp/phase1/extracted/WARZONE_ASSET_PACK -type f -printf '%P\t%s bytes\n' | sort > /tmp/phase1/report/asset-inventory.txt
+          cp /tmp/phase1/extracted/WARZONE_ASSET_PACK/Docs/* /tmp/phase1/report/
+          cp /tmp/phase1/extracted/WARZONE_ASSET_PACK/Licenses/license_manifest.csv /tmp/phase1/report/
+
+      - name: Upload verified source pack and inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: WARZONE-Phase1-Verified-Assets
+          path: |
+            /tmp/phase1/WARZONE_ASSET_PACK_Phase1.zip
+            /tmp/phase1/extracted/WARZONE_ASSET_PACK/
+            /tmp/phase1/report/
+          if-no-files-found: error
+          retention-days: 30
