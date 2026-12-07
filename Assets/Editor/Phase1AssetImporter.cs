@@ -111,6 +111,8 @@ namespace WarZone.EditorTools
             string prefabPath = ResourcesRoot + "/" + key + "Soldier.prefab";
             GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(rigPath);
             if (model == null) throw new InvalidOperationException("FBX model root missing: " + rigPath);
+            if (model.GetComponentsInChildren<SkinnedMeshRenderer>(true).Length == 0)
+                throw new InvalidOperationException("Rig FBX has no skinned character mesh: " + rigPath);
             GameObject instance = PrefabUtility.InstantiatePrefab(model) as GameObject;
             if (instance == null) instance = UnityEngine.Object.Instantiate(model);
             instance.name = key + "Soldier";
@@ -118,6 +120,8 @@ namespace WarZone.EditorTools
             if (animator == null) animator = instance.AddComponent<Animator>();
             animator.avatar = avatar;
             animator.runtimeAnimatorController = controller;
+            if (animator.avatar == null || !animator.avatar.isValid || !animator.avatar.isHuman)
+                throw new InvalidOperationException("Prefab Animator has no valid Humanoid Avatar: " + rigPath);
             PrefabUtility.SaveAsPrefabAsset(instance, prefabPath);
             UnityEngine.Object.DestroyImmediate(instance);
 
