@@ -1,6 +1,13 @@
 name: Build Android APK
 on:
   workflow_dispatch: {}
+  push:
+    branches:
+      - development/nextgen-3gb
+
+concurrency:
+  group: warzone-nextgen-android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-22.04
