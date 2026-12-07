@@ -23,6 +23,20 @@ jobs:
           sudo apt-get clean
           df -h /
       - uses: actions/checkout@v4
+      - name: Download and stage Phase 1 character assets
+        run: |
+          set -euo pipefail
+          mkdir -p Assets/WarZonePhase1/Source
+          curl --fail --location --retry 3 \
+            "https://github.com/mhmdhsnaltmam-png/warzone/releases/download/phase1-assets-2026-12-07/WARZONE_ASSET_PACK_Phase1.zip" \
+            --output /tmp/WARZONE_ASSET_PACK_Phase1.zip
+          echo "05c0df622717da82e4f772d04a9242d1869dfb6c2d6b65bfe300e40589a49ae6  /tmp/WARZONE_ASSET_PACK_Phase1.zip" | sha256sum --check
+          unzip -q /tmp/WARZONE_ASSET_PACK_Phase1.zip -d /tmp/warzone-phase1
+          cp -a /tmp/warzone-phase1/WARZONE_ASSET_PACK/. Assets/WarZonePhase1/Source/
+          test -s Assets/WarZonePhase1/Source/Rig/PlayerSoldier_Humanoid.fbx
+          test -s Assets/WarZonePhase1/Source/Rig/EnemySoldier_Humanoid.fbx
+          test -s Assets/WarZonePhase1/Source/Animations/PlayerSoldier_CoreAnimations.fbx
+          test -s Assets/WarZonePhase1/Source/Animations/EnemySoldier_CoreAnimations.fbx
       - name: Source smoke checks
         run: |
           set -o pipefail
@@ -62,7 +76,7 @@ jobs:
         timeout-minutes: 150
         run: |
           mkdir -p build/Android
-          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.BuildScript.BuildAndroid -customBuildPath "$PWD/build/Android" -logFile "$PWD/unity.log" &
+          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.BuildScript.BuildAndroidWithPhase1 -customBuildPath "$PWD/build/Android" -logFile "$PWD/unity.log" &
           UPID=$!
           while kill -0 $UPID 2>/dev/null; do
             sleep 120
