@@ -179,32 +179,32 @@ namespace WarZone
             inst.transform.localPosition = -scale * (mn2 + mx2) * .5f;
             pivot.localPosition = new Vector3(0, .045f - scale * size2.y * .5f, (s.bodyLen + s.barrelLen - s.stockLen) * .5f);
 
-            foreach (var r in inst.GetComponentsInChildren<MeshRenderer>())
+            var renderers = inst.GetComponentsInChildren<MeshRenderer>();
+            var iceBlock = new MaterialPropertyBlock();
+            for (int i = 0; i < renderers.Length; i++)
             {
-                var mf = r.GetComponent<MeshFilter>();
-                int n = mf != null && mf.sharedMesh != null ? Mathf.Max(1, mf.sharedMesh.subMeshCount) : 1;
-                {
-                    Color[] icePalette = s.id == "m4_ice"
-                        ? new Color[] {
-                            new Color(.18f, .48f, .68f),
-                            new Color(.65f, .88f, 1f),
-                            new Color(.08f, .16f, .24f),
-                            new Color(.38f, .58f, .7f),
-                            new Color(.78f, .94f, 1f)
-                        }
-                        : new Color[] {
-                            new Color(.48f, .68f, .78f),
-                            new Color(.82f, .92f, 1f),
-                            new Color(.12f, .25f, .34f),
-                            new Color(.58f, .72f, .82f),
-                            new Color(.25f, .48f, .62f)
-                        };
+                var r = renderers[i];
 
-                    var ms = new Material[n];
-                    for (int i = 0; i < n; i++)
-                        ms[i] = Gfx.Mat(icePalette[i % icePalette.Length], .82f, .78f);
-                    r.sharedMaterials = ms;
-                }
+                // Tint the original material instead of replacing it.
+                // This keeps the model's source textures, UVs and material detail.
+                Color tint = s.id == "m4_ice"
+                    ? new Color[] {
+                        new Color(.82f, .93f, 1f),
+                        new Color(.94f, .99f, 1f),
+                        new Color(.68f, .82f, .94f),
+                        new Color(.88f, .96f, 1f)
+                    }[i % 4]
+                    : new Color[] {
+                        new Color(.78f, .9f, .98f),
+                        new Color(.9f, .96f, 1f),
+                        new Color(.62f, .78f, .9f),
+                        new Color(.84f, .93f, 1f)
+                    }[i % 4];
+
+                iceBlock.Clear();
+                iceBlock.SetColor("_BaseColor", tint);
+                iceBlock.SetColor("_Color", tint);
+                r.SetPropertyBlock(iceBlock);
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
 
