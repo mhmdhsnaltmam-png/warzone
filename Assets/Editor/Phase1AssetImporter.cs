@@ -150,11 +150,8 @@ namespace WarZone.EditorTools
                     importer.sourceAvatar = avatar;
                     changed = true;
                 }
-                if (importer.importMesh)
-                {
-                    importer.importMesh = false;
-                    changed = true;
-                }
+                // Unity 2022.3 ModelImporter has no importMesh property.
+                // Keep the animation FBX import valid and reuse only its AnimationClip assets.
             }
             else if (importer.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel)
             {
