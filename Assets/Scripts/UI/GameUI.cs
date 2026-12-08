@@ -16,7 +16,7 @@ namespace WarZone
 
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
         Image vignette; Image[] slotImgs; Text[] slotTxt;
-        RectTransform radarRoot; RectTransform radarPlayer; RectTransform[] radarEnemyDots = new RectTransform[24];
+        RectTransform radarRoot; RectTransform radarPlayer; RectTransform radarNorth; RectTransform[] radarEnemyDots = new RectTransform[24];
         EnemyAI[] radarEnemies = new EnemyAI[0]; float nextRadarRefresh; const float RadarRange = 180f;
         Image sprintImg, crouchImg, proneImg, aimImg, fpsImgAuto, fpsImg30, fpsImg60; Image[] qImgs, outfitImgs; Button upgradeButton; Text upgradeLabel;
         RectTransform[] cross = new RectTransform[4]; GameObject crossRoot, hitMarker, pausePanel, deadPanel;
@@ -350,6 +350,7 @@ namespace WarZone
                 new Vector2(.5f, 1f), new Vector2(0, -3), new Vector2(32, 22)),
                 "N", 14, new Color(.55f, .9f, 1f, .95f));
             north.raycastTarget = false;
+            radarNorth = north.rectTransform;
             radarRoot.SetAsLastSibling();
         }
 
@@ -365,8 +366,7 @@ namespace WarZone
             Vector3 origin = pc.transform.position;
             float heading = pc.transform.eulerAngles.y;
             // تبقى حركة اللاعب للأعلى بينما يدور مؤشر الشمال مع اتجاه الخريطة.
-            Transform northMarker = radarRoot.Find("MapNorth");
-            if (northMarker != null) northMarker.localRotation = Quaternion.Euler(0f, 0f, heading);
+            if (radarNorth != null) radarNorth.localRotation = Quaternion.Euler(0f, 0f, heading);
             Quaternion mapRotation = Quaternion.Euler(0f, -heading, 0f);
             int shown = 0;
             for (int i = 0; i < radarEnemies.Length && shown < radarEnemyDots.Length; i++)
@@ -538,9 +538,12 @@ namespace WarZone
             cross[2].anchoredPosition = new Vector2(-g - 9, 0); cross[3].anchoredPosition = new Vector2(g + 9, 0);
             crossRoot.SetActive(!flight && !(ws.Aiming && ws.Current != null && ws.Current.s.scope));
             SetT(statsTxt, "الأعداء " + EnemyAI.AliveCount + "    القتلى " + EnemyAI.Kills + "    الموجة " + EnemyDirector.Wave);
-            if (!flight) UpdateRadar(); else if (radarRoot != null) radarRoot.gameObject.SetActive(false);
-            if (flight && radarRoot != null) radarRoot.gameObject.SetActive(false);
-            else if (radarRoot != null && !radarRoot.gameObject.activeSelf) radarRoot.gameObject.SetActive(true);
+            if (radarRoot != null)
+            {
+                bool showMap = !flight;
+                if (radarRoot.gameObject.activeSelf != showMap) radarRoot.gameObject.SetActive(showMap);
+                if (showMap) UpdateRadar();
+            }
 
             if (hitT > 0f) { hitT -= dt; if (hitT <= 0f) hitMarker.SetActive(false); }
             if (dmgT > 0f) dmgT = Mathf.MoveTowards(dmgT, 0f, dt * 1.5f);
