@@ -42,7 +42,7 @@ This document records both a research shortlist and import status. The Poly Have
 
 ## Current status
 
-- Research shortlist created; Six Poly Haven PBR material sets imported (24 1K maps, 12,916,224 bytes total) with per-pack CC0 records and Unity Editor texture-import settings. These cover asphalt, forest ground, coast sand/rocks, worn concrete, aerial rocks and rusty metal.
+- Research shortlist created; six Poly Haven PBR material sets imported (24 1K maps, 12,916,224 bytes total) with per-pack CC0 records and Unity Editor texture-import settings. These cover asphalt, forest ground, coast sand/rocks, worn concrete, aerial rocks and rusty metal.
 - All other candidate packs remain unimported and do not count toward the project inventory.
 - Current project inventory is 37 binary asset files totaling 26,060,991 bytes (about 24.85 MiB).
 - The 3 GiB target is not met. No Unity/Android build or Actions build workflow may be started before the user's gate is satisfied.
