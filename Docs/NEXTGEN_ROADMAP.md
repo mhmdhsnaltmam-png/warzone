@@ -93,5 +93,8 @@ The repository audit found a runtime-bootstrap Unity project, primitive player/e
 ## Additional source review — 2026-12-08
 
 - Follow-up source correction: fixed undeclared screen-size/gap references in the mini-drone altitude-control layout. This was found by source inspection; Unity compilation is still pending.
-- Tactical contact fairness: enemies appear on the radar/test-map only while they have line of sight to the player or while the large-UAV scan's 20-second reveal is active. The large-UAV scan now sets that timed reveal state. This preserves the scan feature while avoiding permanent wall-penetrating map pings.
+- Tactical contact fairness: enemies appear on the radar/test-map only while they have line of sight to the player or while the large-UAV scan's 20-second reveal is active. The large-UAV scan now sets that timed reveal state. Both radar and field-map now use the same reveal filter, preventing free wall-penetrating pings.
+- Mini-drone altitude controls are positioned in the upper-left safe strip above the movement joystick hit zone, avoiding touch overlap with movement input.
+- The field-map entry has a larger edge-anchored touch target below the radar.
 - Added `Docs/UI_CONTROL_LAYOUT.md` to record the edge-based control layout and accurately distinguish layered 3D-like UI buttons from true 3D mesh buttons. True mesh button replacement and aspect-ratio/device validation remain outstanding.
+- Large-UAV missiles now reuse up to 24 projectile objects with cleared trails and shared materials, reducing repeated primitive/material/trail creation during repeated launches. Runtime profiling remains pending.
