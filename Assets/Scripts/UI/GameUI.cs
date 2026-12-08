@@ -381,7 +381,8 @@ namespace WarZone
 
             islandMapFrame = Rt("IslandMapSurface", panel, new Vector2(.5f, .5f),
                 new Vector2(.5f, .5f), new Vector2(0, -5), new Vector2(CurrentMapPixels, CurrentMapPixels));
-            Img(islandMapFrame, new Color(.12f, .19f, .16f, 1f), null, false);
+            Img(islandMapFrame, new Color(.12f, .19f, .16f, 1f), null, true);
+            islandMapFrame.gameObject.AddComponent<MapPanZoom>();
 
             for (int i = 1; i < 4; i++)
             {
