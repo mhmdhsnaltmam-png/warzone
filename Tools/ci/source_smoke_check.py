@@ -84,6 +84,8 @@ checks = {
     "Assets/Scripts/Enemy/EnemyAI.cs": [
         "enum EnemySkill",
         "fovDot = Mathf.Cos(fov * .5f * Mathf.Deg2Rad)", "Vector3.Dot(transform.forward, flatTo)", "flatLengthSq > .0001f",
+        "float distSq = toP.sqrMagnitude", "float invDist = 1f / Mathf.Sqrt(distSq)",
+        "Vector3 toward = toP * invDist", "Reuse one normalized direction for strafe and range correction",
         "MoveSpeedHash = Animator.StringToHash(\"MoveSpeed\")", "SetFloat(MoveSpeedHash", "enum EnemyState", "NotifyGunshot",
         "DoCombat", "FindCover", "DieRoutine", "PlayEnemyTrigger", "hasFireTrigger", "hasHitTrigger",
         "perceptionInterval", "Random.Range(.18f, .26f)",
