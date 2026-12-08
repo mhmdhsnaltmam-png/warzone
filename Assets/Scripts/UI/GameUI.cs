@@ -409,7 +409,7 @@ namespace WarZone
                 new Vector2(.5f, .5f), Vector2.zero, new Vector2(790, 860));
             Img(panel, new Color(.025f, .075f, .105f, .99f), icePanel, false);
             Txt(Rt("MapTitle", panel, new Vector2(.5f, 1f), new Vector2(.5f, 1f),
-                new Vector2(0, -52), new Vector2(560, 58)), "الخريطة الميدانية", 38, accent);
+                new Vector2(0, -52), new Vector2(560, 58)), "خريطة ساحة الاختبار", 38, accent);
             Image closeImage;
             PBtnAt(panel, "إغلاق", new Vector2(1f, 1f), new Vector2(-88, -52),
                 new Vector2(132, 48), () => SetIslandMap(false), out closeImage);
@@ -455,7 +455,7 @@ namespace WarZone
 
             Txt(Rt("MapLegend", panel, new Vector2(.5f, 0f), new Vector2(.5f, 0f),
                 new Vector2(0, 48), new Vector2(680, 38)),
-                "● موقعك   ● طرق   | تظهر نقاط الأعداء القريبة فقط", 19, Color.white);
+                "نموذج تجريبي 450×450م | موقعك والطرق والجهات المكشوفة", 19, Color.white);
             islandMapPanel.SetActive(false);
         }
 
