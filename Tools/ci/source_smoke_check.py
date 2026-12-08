@@ -60,6 +60,8 @@ checks = {
     ],
     "Assets/Scripts/Weapons/WeaponSystem.cs": [
         "class WeaponSystem", "UpgradeCurrent", "ReloadRoutine", "soldier.PlayFireAnimation()",
+        "float rangeSq = range * range", "float bestDot = Mathf.Cos(maxAngle * Mathf.Deg2Rad)",
+        "Vector3.Dot(forward, to) * invDist", "Compare cosine values instead of Vector3.Angle",
         "Top Picatinny rail", "Optic body with distinct front and rear glass",
         "FindAssist", 'hit.collider.name == "Head"', "EnemyAI.All",
         "index < slots.Length ? slots[index] : null", "if (slots == null) return;",
