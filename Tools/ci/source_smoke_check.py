@@ -54,6 +54,13 @@ checks = {
         "Object.DontDestroyOnLoad(voiceRoot)",
         "var a = AcquireVoice()",
         "voiceStartedAt[index] = Time.unscaledTime",
+        "const int TracerPoolSize = 16",
+        "static void EnsureTracerPool()",
+        "static void UpdateTracers(float now)",
+        "Object.DontDestroyOnLoad(tracerRoot)",
+        "line.sharedMaterial = material",
+        "tracerExpiry[chosen] = now + .04f",
+        "nextTracer = (chosen + 1) % TracerPoolSize",
     ],
     "Assets/Scripts/Player/CameraRig.cs": [
         "class CameraRig", "Physics.SphereCast(",
