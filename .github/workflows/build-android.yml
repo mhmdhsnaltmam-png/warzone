@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - development/soldier-visual-pass
+      - feature/polish-models
 
 # لا تشغّل عدة نسخ Unity متزامنة لنفس الفرع؛ الأحدث فقط يكمل.
 concurrency:
