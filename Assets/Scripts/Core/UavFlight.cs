@@ -351,24 +351,58 @@ namespace WarZone
             // مخزن مشترك لتجنب إنشاء مصفوفة Colliders عند كل انفجار.
             // HashSet لكل صاروخ يمنع تكرار ضرر الهدف ذي عدة Colliders.
             static readonly Collider[] overlapBuffer = new Collider[128];
+            static readonly System.Collections.Generic.Stack<Missile> pool =
+                new System.Collections.Generic.Stack<Missile>(24);
+            const int MaxPoolSize = 24;
             readonly System.Collections.Generic.HashSet<Health> damagedHealth =
                 new System.Collections.Generic.HashSet<Health>();
             Vector3 dir; float speed, radius, damage, life = 7f; GameObject src; Health ignoreHp;
             EnemyAI target; float turnRate = 130f;
+            TrailRenderer trail;
 
-            public static void Spawn(Vector3 pos, Vector3 dir, float speed, float radius, float damage, GameObject src, Health ignoreHp, EnemyAI target = null, float turnRate = 130f)
+            static Missile CreatePooled()
             {
                 var g = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                var col = g.GetComponent<Collider>(); if (col != null) Destroy(col);
+                var col = g.GetComponent<Collider>();
+                if (col != null) col.enabled = false;
                 g.name = "UavMissile";
-                g.transform.position = pos; g.transform.localScale = new Vector3(.22f, .55f, .22f);
-                g.transform.rotation = Quaternion.LookRotation(dir) * Quaternion.Euler(90, 0, 0);
-                g.GetComponent<Renderer>().sharedMaterial = Gfx.Mat(new Color(.25f, .27f, .22f), .5f, .6f);
+                g.transform.localScale = new Vector3(.22f, .55f, .22f);
+                g.GetComponent<Renderer>().sharedMaterial =
+                    Gfx.Mat(new Color(.25f, .27f, .22f), .5f, .6f);
                 var tr = g.AddComponent<TrailRenderer>();
-                tr.time = .35f; tr.startWidth = .25f; tr.endWidth = 0f;
-                tr.material = Gfx.Mat(new Color(1f, .7f, .3f), .1f); tr.startColor = Color.white; tr.endColor = new Color(1f, 1f, 1f, 0f);
-                var m = g.AddComponent<Missile>();
-                m.dir = dir.normalized; m.speed = speed; m.radius = radius; m.damage = damage; m.src = src; m.ignoreHp = ignoreHp; m.target = target; m.turnRate = turnRate;
+                tr.time = .35f;
+                tr.startWidth = .25f;
+                tr.endWidth = 0f;
+                tr.sharedMaterial = Gfx.Mat(new Color(1f, .7f, .3f), .1f);
+                tr.startColor = Color.white;
+                tr.endColor = new Color(1f, 1f, 1f, 0f);
+                var missile = g.AddComponent<Missile>();
+                missile.trail = tr;
+                g.SetActive(false);
+                return missile;
+            }
+
+            public static void Spawn(Vector3 pos, Vector3 direction, float speed, float radius,
+                float damage, GameObject src, Health ignoreHp, EnemyAI target = null,
+                float turnRate = 130f)
+            {
+                Missile m = pool.Count > 0 ? pool.Pop() : CreatePooled();
+                Transform missileTransform = m.transform;
+                missileTransform.position = pos;
+                missileTransform.rotation = Quaternion.LookRotation(direction) *
+                    Quaternion.Euler(90f, 0f, 0f);
+                if (m.trail != null) m.trail.Clear();
+                m.dir = direction.normalized;
+                m.speed = speed;
+                m.radius = radius;
+                m.damage = damage;
+                m.life = 7f;
+                m.src = src;
+                m.ignoreHp = ignoreHp;
+                m.target = target;
+                m.turnRate = turnRate;
+                m.damagedHealth.Clear();
+                m.gameObject.SetActive(true);
             }
 
             void Update()
@@ -435,7 +469,19 @@ namespace WarZone
                 }
 
                 damagedHealth.Clear();
-                Destroy(gameObject);
+                target = null;
+                src = null;
+                ignoreHp = null;
+                if (pool.Count < MaxPoolSize)
+                {
+                    if (trail != null) trail.Clear();
+                    gameObject.SetActive(false);
+                    pool.Push(this);
+                }
+                else
+                {
+                    Destroy(gameObject);
+                }
             }
         }
 
