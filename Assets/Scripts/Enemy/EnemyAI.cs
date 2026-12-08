@@ -45,6 +45,7 @@ namespace WarZone
         float sight, fov, reaction, spread, damage, interval, walk, run, coverBias;
         float nextSee, perceptionInterval, seenSince = -1f, lastSeen = -99f, nextFire, reloadEnd, stateEnter, stateUntil;
         float strafeUntil, animT, retreatUntil, coverCooldown;
+        float animationClock;
         int strafeDir = 1, avoidSign = 1, mag = 30;
         bool canSee, reloading, retreated, atCover, moving;
         // Cache obstacle steering briefly so each enemy does not issue up to seven
@@ -309,7 +310,17 @@ namespace WarZone
                     }
                     break;
             }
-            Animate(dt);
+            // Keep nearby combat animation at full frame rate. Distant soldiers
+            // update their procedural pose less often to reduce per-frame transform work.
+            animationClock += dt;
+            float distanceSq = (transform.position - pt.position).sqrMagnitude;
+            float animationInterval = distanceSq > 80f * 80f ? .08f :
+                distanceSq > 40f * 40f ? .04f : 0f;
+            if (animationInterval <= 0f || animationClock >= animationInterval)
+            {
+                Animate(animationClock);
+                animationClock = 0f;
+            }
         }
 
         void DoCombat(float now, float dt)
