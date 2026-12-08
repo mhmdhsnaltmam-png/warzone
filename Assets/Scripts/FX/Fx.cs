@@ -122,6 +122,29 @@ namespace WarZone
     /// مؤثرات بصرية: وميض الفوهة، دخان، شرر، انفجارات، خطوط الرصاص
     public static class Fx
     {
+        // Reuse managed FX configuration objects; Burst is called frequently during automatic fire.
+        static readonly ParticleSystem.Burst[] SingleBurst = new ParticleSystem.Burst[1];
+        static readonly GradientColorKey[] GradientColors =
+        {
+            new GradientColorKey(Color.white, 0f),
+            new GradientColorKey(Color.white, 1f)
+        };
+        static readonly GradientAlphaKey[] GradientAlphas =
+        {
+            new GradientAlphaKey(1f, 0f),
+            new GradientAlphaKey(0f, 1f)
+        };
+        static readonly Gradient LifetimeGradient = CreateLifetimeGradient();
+        static readonly AnimationCurve GrowCurve = AnimationCurve.Linear(0f, .4f, 1f, 1.6f);
+        static readonly AnimationCurve ShrinkCurve = AnimationCurve.Linear(0f, 1f, 1f, .2f);
+
+        static Gradient CreateLifetimeGradient()
+        {
+            var gradient = new Gradient();
+            gradient.SetKeys(GradientColors, GradientAlphas);
+            return gradient;
+        }
+
         static Material _mat;
         static Material Mat
         {
@@ -179,17 +202,15 @@ namespace WarZone
             m.gravityModifier = gravity;
             m.simulationSpace = ParticleSystemSimulationSpace.World;
             var e = ps.emission; e.rateOverTime = 0;
-            e.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)count) });
+            SingleBurst[0] = new ParticleSystem.Burst(0f, (short)count);
+            e.SetBursts(SingleBurst);
             var s = ps.shape;
             s.shapeType = sphere ? ParticleSystemShapeType.Sphere : ParticleSystemShapeType.Cone;
             s.angle = angle; s.radius = sphere ? .3f : .02f;
             var col = ps.colorOverLifetime; col.enabled = true;
-            var g = new Gradient();
-            g.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
-                      new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(0, 1) });
-            col.color = g;
+            col.color = LifetimeGradient;
             var sz = ps.sizeOverLifetime; sz.enabled = true;
-            sz.size = new ParticleSystem.MinMaxCurve(1f, grow ? AnimationCurve.Linear(0, .4f, 1, 1.6f) : AnimationCurve.Linear(0, 1, 1, .2f));
+            sz.size = new ParticleSystem.MinMaxCurve(1f, grow ? GrowCurve : ShrinkCurve);
             go.GetComponent<ParticleSystemRenderer>().material = Mat;
             ps.Play();
             Object.Destroy(go, life + 1f);
