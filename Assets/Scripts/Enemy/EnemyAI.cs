@@ -342,16 +342,20 @@ namespace WarZone
                 return;
             }
             Vector3 toP = pt.position - transform.position; toP.y = 0;
-            float d = toP.magnitude;
-            if (d < .01f) return;
+            float distSq = toP.sqrMagnitude;
+            if (distSq < .0001f) return;
+            float invDist = 1f / Mathf.Sqrt(distSq);
+            float d = distSq * invDist;
+            Vector3 toward = toP * invDist;
             Face(toP);
 
             if (now >= strafeUntil) { strafeDir = Random.value < .5f ? -1 : 1; strafeUntil = now + Random.Range(1f, 2.5f); }
-            Vector3 right = Vector3.Cross(Vector3.up, toP.normalized);
+            // Reuse one normalized direction for strafe and range correction.
+            Vector3 right = Vector3.Cross(Vector3.up, toward);
             Vector3 wish = right * strafeDir * .6f;
             float pref = skill == EnemySkill.Rookie ? 22f : 28f;
-            if (d > pref + 8f) wish += toP.normalized;
-            else if (d < pref - 12f) wish -= toP.normalized;
+            if (d > pref + 8f) wish += toward;
+            else if (d < pref - 12f) wish -= toward;
             if (wish.sqrMagnitude > .01f)
             {
                 Vector3 mv = Steer(wish.normalized, walk * .7f * dt);
