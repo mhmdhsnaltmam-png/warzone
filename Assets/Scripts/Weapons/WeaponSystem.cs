@@ -12,7 +12,7 @@ namespace WarZone
 
         public Slot[] slots;
         public int index = -1;
-        public Slot Current => index >= 0 ? slots[index] : null;
+        public Slot Current => slots != null && index >= 0 && index < slots.Length ? slots[index] : null;
         public bool Reloading { get; private set; }
         public bool Aiming { get; private set; }
         public event Action Changed;
@@ -47,7 +47,12 @@ namespace WarZone
 
         public void ResetAmmo()
         {
-            foreach (var s in slots) { s.mag = s.s.mag; s.reserve = s.s.reserve; }
+            if (slots == null) return;
+            foreach (var s in slots)
+            {
+                if (s == null || s.s == null) continue;
+                s.mag = s.s.mag; s.reserve = s.s.reserve;
+            }
             Reloading = false; StopAllCoroutines(); Changed?.Invoke();
         }
 
@@ -116,8 +121,10 @@ namespace WarZone
         public void Select(int i)
         {
             if (slots == null || i < 0 || i >= slots.Length || i == index) return;
+            if (slots[i] == null || slots[i].s == null || slots[i].model == null) return;
             StopAllCoroutines(); Reloading = false; reloadT = 0;
-            if (index >= 0) slots[index].model.SetActive(false);
+            if (index >= 0 && index < slots.Length && slots[index] != null && slots[index].model != null)
+                slots[index].model.SetActive(false);
             index = i; slots[i].model.SetActive(true); switchAnim = 1f; pendingUntil = 0;
             if (rig != null) rig.SetAim(Aiming, Current.s.adsFov);
             Sfx.Play2D("bolt", .5f);
@@ -191,6 +198,10 @@ namespace WarZone
 
         bool Fire(Slot c)
         {
+            // Guard incomplete slots/camera references instead of crashing the combat loop.
+            if (c == null || c.s == null || c.muzzle == null ||
+                player == null || rig == null || rig.cam == null)
+                return false;
             if (c.mag <= 0)
             {
                 nextFire = Time.time + .3f; Sfx.Play2D("empty", .7f);
@@ -281,7 +292,8 @@ namespace WarZone
         // ---------- عرض السلاح ----------
         void LateUpdate()
         {
-            if (Current == null) return;
+            if (Current == null || player == null || rig == null || rig.cam == null ||
+                holder == null || modelRoot == null) return;
             float dt = Time.deltaTime; var ct = rig.cam.transform;
             if (rig.firstPerson)
             {
