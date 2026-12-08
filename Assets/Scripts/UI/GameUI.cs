@@ -506,6 +506,13 @@ namespace WarZone
                     new Vector2(landmarkWorld[i].x * (68f / 225f), landmarkWorld[i].z * (68f / 225f)),
                     new Vector2(9f, 9f));
                 Img(mark, new Color(.95f, .72f, .28f, .95f), circle);
+                bool cityAssets = KitModels.Available("Buildings", "house_type01");
+                bool landmarkExists = cityAssets && (i < 2 ? GlbLoader.Available("Bld_Factory")
+                    : i == 2 ? GlbLoader.Available("Building_HK")
+                    : i == 3 ? GlbLoader.Available("Prop_Track")
+                    : i < 6 ? GlbLoader.Available("Bld_Garage")
+                    : GlbLoader.Available("Bld_Street"));
+                mark.gameObject.SetActive(landmarkExists);
                 miniMapLandmarks[i] = mark;
             }
             miniMapPlayer = Rt("MiniMapPlayer", inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(16, 16));
