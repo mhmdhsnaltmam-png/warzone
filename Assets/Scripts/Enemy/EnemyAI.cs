@@ -128,9 +128,32 @@ namespace WarZone
             // لا نستبدله إلا بعد نجاح استيراد Humanoid مع SkinnedMeshRenderer صالح.
             if (realEnemy != null)
             {
-                realEnemyRoot = realEnemy.transform;
-                if (realEnemyAnimator != null)
+                // Never hide the procedural soldier until the imported character is proven renderable.
+                // A non-null prefab can still contain a missing/invalid skin or a non-Humanoid rig.
+                SkinnedMeshRenderer[] importedSkins =
+                    realEnemy.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                bool hasValidSkin = false;
+                for (int i = 0; i < importedSkins.Length; i++)
                 {
+                    SkinnedMeshRenderer skinRenderer = importedSkins[i];
+                    if (skinRenderer != null && skinRenderer.sharedMesh != null &&
+                        skinRenderer.sharedMesh.vertexCount > 0 && skinRenderer.sharedMaterials.Length > 0)
+                    {
+                        hasValidSkin = true;
+                        break;
+                    }
+                }
+                bool hasValidHumanoid = realEnemyAnimator != null &&
+                    realEnemyAnimator.avatar != null &&
+                    realEnemyAnimator.avatar.isValid && realEnemyAnimator.avatar.isHuman;
+                bool realEnemyHasValidHumanoidSkin = hasValidSkin && hasValidHumanoid;
+
+                if (realEnemyHasValidHumanoidSkin)
+                {
+                    realEnemyRoot = realEnemy.transform;
+                    for (int i = 0; i < importedSkins.Length; i++)
+                        if (importedSkins[i] != null)
+                            importedSkins[i].enabled = true;
                     foreach (AnimatorControllerParameter parameter in realEnemyAnimator.parameters)
                     {
                         if (parameter.type != AnimatorControllerParameterType.Trigger) continue;
@@ -138,12 +161,20 @@ namespace WarZone
                         else if (parameter.name == "Hit") hasHitTrigger = true;
                         else if (parameter.name == "Dead") hasDeadTrigger = true;
                     }
+                    realEnemyBaseRotation = realEnemyRoot.localRotation;
+                    realEnemyBasePosition = realEnemyRoot.localPosition;
+                    for (int i = 0; i < fallbackRenderers.Length; i++)
+                        if (fallbackRenderers[i] != null)
+                            fallbackRenderers[i].enabled = false;
+                    Debug.Log("[EnemyAI] ENEMY_REAL_MODEL_OK skinned=" + importedSkins.Length);
                 }
-                realEnemyBaseRotation = realEnemyRoot.localRotation;
-                realEnemyBasePosition = realEnemyRoot.localPosition;
-                for (int i = 0; i < fallbackRenderers.Length; i++)
-                    if (fallbackRenderers[i] != null)
-                        fallbackRenderers[i].enabled = false;
+                else
+                {
+                    realEnemy.SetActive(false);
+                    realEnemyAnimator = null;
+                    realEnemyRoot = null;
+                    Debug.LogWarning("[EnemyAI] ENEMY_REAL_MODEL_REJECTED; keeping visible procedural fallback");
+                }
             }
         }
 
