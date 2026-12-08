@@ -19,13 +19,14 @@ namespace WarZone
         public event Action<bool> HitMarker;   // true = قتل
 
         const int IgnoreMask = ~(1 << 2);
-        PlayerController player; CameraRig rig; Transform holder, modelRoot;
+        PlayerController player; CameraRig rig; SoldierModel soldier; Transform holder, modelRoot;
         bool fireHeld; float pendingUntil, nextFire, bloom, kick, reloadT, switchAnim;
         Vector3 fpsOffset = new Vector3(.22f, -.22f, .45f);
 
         public void Init(PlayerController p, CameraRig r)
         {
             player = p; rig = r;
+            soldier = p != null ? p.GetComponentInChildren<SoldierModel>(true) : null;
             holder = new GameObject("WeaponHolder").transform;
             modelRoot = new GameObject("Model").transform; modelRoot.SetParent(holder, false);
             var all = WeaponStats.CreateAll();
@@ -244,6 +245,7 @@ namespace WarZone
                 if (p < tracerLimit) Fx.Tracer(mp, end);
             }
 
+            if (soldier != null) soldier.PlayFireAnimation();
             Fx.Muzzle(c.muzzle);
             EnemyAI.NotifyGunshot(mp, s.cls == WeaponClass.Pistol ? 45f : 90f);
             Sfx.Play(s.sound, mp, 1f, Random.Range(.96f, 1.04f));
