@@ -48,6 +48,7 @@
 ### Stage 5 — UI, audio and game feel
 - [ ] Rebuild HUD, menus, full island map/radar, inventory, loot, lobby and results presentation.
 - [x] Add edge-anchored tactical minimap with player heading and nearby enemy pings; keep the center clear for aiming.
+- [x] Feed radar contacts from the existing EnemyAI registry instead of repeatedly searching the scene, avoiding periodic array allocations.
 - [ ] Replace/extend the tactical radar with a proper explored-island map texture, landmarks, roads, safe-zone ring and player markers.
 - [ ] Improve touch controls without losing essential actions.
 - [ ] Add coherent weapon audio, ambience, footsteps, impacts and scalable effects.
@@ -80,3 +81,5 @@ The repository audit found a runtime-bootstrap Unity project, primitive player/e
 - Added the minimap as a first implementation only: it is a live tactical radar, not yet the final island cartographic map. Terrain/road/landmark/safe-zone map artwork and map interaction remain outstanding.
 - Do not dispatch or run a workflow, Unity build, or Android build until the user-approved content is complete and verified useful asset payload reaches 3 GB.
 - Source edits have not been Unity-compiled or device-tested; verify before claiming runtime correctness.
+
+- Follow-up: minimap contact updates now read `EnemyAI.All` directly and skip dead enemies; no scene-wide `FindObjectsOfType` call or recurring enemy-array allocation remains in the radar update path.
