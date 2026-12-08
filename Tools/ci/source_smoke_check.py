@@ -98,6 +98,8 @@ checks = {
         "fovDot = Mathf.Cos(fov * .5f * Mathf.Deg2Rad)", "Vector3.Dot(transform.forward, flatTo)", "flatLengthSq > .0001f",
         "float distanceSq = to.sqrMagnitude", "distanceSq < maxSight * maxSight",
         "bool closeRange = distanceSq < 49f", "forwardDot * forwardDot > fovDot * fovDot * flatLengthSq",
+        "float dirSq = dir.sqrMagnitude", "float dirInv = 1f / Mathf.Sqrt(dirSq)",
+        "float mdSq = md.sqrMagnitude", "md * mdInv, mdSq * mdInv",
         "float distSq = toP.sqrMagnitude", "float invDist = 1f / Mathf.Sqrt(distSq)",
         "Vector3 toward = toP * invDist", "Reuse one normalized direction for strafe and range correction",
         "MoveSpeedHash = Animator.StringToHash(\"MoveSpeed\")", "SetFloat(MoveSpeedHash", "enum EnemyState", "NotifyGunshot",
