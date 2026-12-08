@@ -15,6 +15,9 @@ checks = {
         "Unity editor compile and asset import (no APK)",
         "-batchmode -nographics -quit",
         "unity-compile.log",
+        "Download and stage Phase 1 character assets",
+        "Phase1AssetImporter.Prepare",
+        "phase1-prepared-character-prefabs",
         "RageAgainstThePixel/unity-setup@v1",
     ],
     "Assets/WarZoneOutfits/ASSET_SOURCES.md": [
