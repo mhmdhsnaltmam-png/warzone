@@ -13,6 +13,7 @@ namespace WarZone
         float nextTargetRefresh;
         float nextHudEnemyCount;
         float nextEngineAudioUpdate;
+        float nextCollisionDamage;
         int cachedNearbyEnemies;
         int missileAmmo = 80;
         int bombAmmo = 60;
@@ -167,13 +168,20 @@ namespace WarZone
                 && !hit.collider.transform.IsChildOf(transform) && hit.collider.transform != transform
                 && hit.collider.GetComponentInParent<PlayerController>() == null)
             {
-                // اصطدام: ارتداد وضرر بدل الخروج الفوري
-                hp -= 20f; curSpeed = 0f; hitFlash = Time.time + .4f;
-                transform.position += hit.normal * 4f;
-                yaw += 25f;
-                Fx.Impact(hit.point, hit.normal, false);
-                Sfx.Play("hit", hit.point, 1f, .6f, .9f);
-                if (hp <= 0f) { Fx.Explosion(transform.position, 8f); Exit(true); return; }
+                // اصطدام: إيقاف آمن مع فترة حماية تمنع استنزاف الصحة كل إطار
+                // إذا بقي جسم الطائرة ملاصقاً للعائق.
+                curSpeed = 0f;
+                if (Time.time >= nextCollisionDamage)
+                {
+                    nextCollisionDamage = Time.time + .8f;
+                    hp -= 20f;
+                    hitFlash = Time.time + .4f;
+                    transform.position += hit.normal * 1.2f;
+                    yaw += 12f;
+                    Fx.Impact(hit.point, hit.normal, false);
+                    Sfx.Play("hit", hit.point, .7f, .6f, .9f);
+                    if (hp <= 0f) { Fx.Explosion(transform.position, 8f); Exit(true); return; }
+                }
                 return;
             }
             Vector3 np = transform.position + fwd * step;
