@@ -114,6 +114,7 @@ namespace WarZone
 
             // Stream a 4 km island foundation around the player instead of the old 450 m boxed test floor.
             root.gameObject.AddComponent<IslandTerrainStreamer>();
+            root.gameObject.AddComponent<IslandDistrictBuilder>();
 
             // طرق
             var road = new Color(.1f, .1f, .11f);
