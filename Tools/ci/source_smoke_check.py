@@ -48,6 +48,9 @@ checks = {
         "class WeaponSystem", "UpgradeCurrent", "ReloadRoutine", "soldier.PlayFireAnimation()",
         "Top Picatinny rail", "Optic body with distinct front and rear glass",
         "FindAssist", 'hit.collider.name == "Head"', "EnemyAI.All",
+        "index < slots.Length ? slots[index] : null", "if (slots == null) return;",
+        "c == null || c.s == null || c.muzzle == null",
+        "holder == null || modelRoot == null",
     ],
     "Assets/Scripts/UI/GameUI.cs": [
         "class GameUI", "BuildControls()", "BuildHud()", "BuildPause()",
