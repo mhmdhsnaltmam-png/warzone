@@ -98,11 +98,8 @@ namespace WarZone
             GameObject realSoldier = Phase1CharacterFactory.Attach(
                 "PlayerSoldier", root, 1.8f, out realAnimator
             );
-            if (realSoldier == null)
-                realSoldier = GlbLoader.Spawn(
-                    "Enemy_Soldier", 1.8f, root, transform.position,
-                    transform.eulerAngles.y, false, true
-                );
+            // لا نستبدل البديل الإجرائي بمجسم GLB ثابت؛ لا يُخفى البديل
+            // إلا عندما يعيد المستورد شخصية Humanoid ذات SkinnedMeshRenderer صالحة.
             if (realSoldier != null)
             {
                 usingRealModel = true;
