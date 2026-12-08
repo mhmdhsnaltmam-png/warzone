@@ -206,9 +206,11 @@ namespace WarZone
         bool GoTo(Vector3 p, float speed, float dt)
         {
             Vector3 to = p - transform.position; to.y = 0;
-            float dist = to.magnitude;
-            if (dist < 1.8f) return true;
-            Vector3 mv = Steer(to / dist, speed * dt);
+            float distSq = to.sqrMagnitude;
+            // Most arrivals are close; avoid a square root for the arrival test.
+            if (distSq < 3.24f) return true;
+            float invDist = 1f / Mathf.Sqrt(distSq);
+            Vector3 mv = Steer(to * invDist, speed * dt);
             transform.position += mv;
             if (mv.sqrMagnitude > 1e-6f) { Face(mv); moving = true; }
             return false;
