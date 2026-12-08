@@ -199,8 +199,13 @@ namespace WarZone
             {
                 for (int i = 0; i < tacticalParts.Count; i++)
                     if (tacticalParts[i] != null) tacticalParts[i].SetActive(false);
-                SwapRealModel(currentOutfit == 3 ? "YellowMummyOutfit" :
-                              currentOutfit == 4 ? "TacticalOutfit" : "PlayerSoldier");
+                string requestedModel = currentOutfit == 1 ? "PharaohOutfit" :
+                                        currentOutfit == 2 ? "WhiteMummyOutfit" :
+                                        currentOutfit == 3 ? "YellowMummyOutfit" :
+                                        currentOutfit == 4 ? "TacticalOutfit" : "PlayerSoldier";
+                // إذا لم يتوفر ملف الزي الحقيقي، ارجع إلى جندي اللاعب بدلاً من إبقاء زي سابق.
+                if (!SwapRealModel(requestedModel))
+                    SwapRealModel("PlayerSoldier");
                 if (realModelName == "PlayerSoldier") ApplyRealOutfitTint();
                 rends = realModelRenderers;
                 SetVisible(visible);
@@ -217,12 +222,12 @@ namespace WarZone
         }
 
         // يبدّل الجسم كاملاً بزي له عظام؛ إذا لم يوجد يبقى النموذج الحالي.
-        void SwapRealModel(string name)
+        bool SwapRealModel(string name)
         {
-            if (name == realModelName) return;
+            if (name == realModelName) return true;
             Animator animator;
             GameObject next = Phase1CharacterFactory.Attach(name, root, 1.8f, out animator);
-            if (next == null) return;
+            if (next == null) return false;
             if (realModelRoot != null)
             {
                 realModelRoot.gameObject.SetActive(false);
@@ -235,6 +240,7 @@ namespace WarZone
             realModelBaseRotation = realModelRoot.localRotation;
             realModelBasePosition = realModelRoot.localPosition;
             realModelRenderers = next.GetComponentsInChildren<Renderer>();
+            return true;
         }
 
         void ApplyRealOutfitTint()
