@@ -5,6 +5,7 @@ namespace WarZone
     /// نموذج جندي إجرائي مع حركة تدريجية للمشي والجري والانحناء والانبطاح.
     public class SoldierModel : MonoBehaviour
     {
+        static readonly int MoveSpeedHash = Animator.StringToHash("MoveSpeed");
         PlayerController pc;
 
         Transform root, legL, legR, armL, armR;
@@ -484,7 +485,7 @@ namespace WarZone
             phase += dt * cycleSpeed;
 
             if (realAnimator != null)
-                realAnimator.SetFloat("MoveSpeed", movementBlend * (pc.sprinting ? 1f : .55f), .12f, dt);
+                realAnimator.SetFloat(MoveSpeedHash, movementBlend * (pc.sprinting ? 1f : .55f), .12f, dt);
 
             crouchBlend = Mathf.MoveTowards(
                 crouchBlend,
