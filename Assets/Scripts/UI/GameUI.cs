@@ -296,8 +296,8 @@ namespace WarZone
             statsTxt = Txt(Rt("Stats", safe, TL, TL, new Vector2(240, -126), new Vector2(380, 34)), "", 22, new Color(1, 1, 1, .9f));
             BuildRadar(TL);
             Image mapButtonImage;
-            var mapButton = PBtnAt(safe, "الخريطة", TL, new Vector2(105, -475),
-                new Vector2(150, 48), () => SetIslandMap(true), out mapButtonImage);
+            var mapButton = PBtnAt(safe, "الخريطة", TL, new Vector2(105, -510),
+                new Vector2(180, 68), () => SetIslandMap(true), out mapButtonImage);
             mapButtonImage.color = new Color(.08f, .3f, .43f, .96f);
             flightHide.Add(mapButton.gameObject);
             ammoTxt = Txt(Rt("Ammo", safe, BC, BC, new Vector2(0, 95), new Vector2(400, 90)), "", 70, Color.white);
