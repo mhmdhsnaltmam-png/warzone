@@ -6,6 +6,7 @@ This document records both a research shortlist and import status. The Poly Have
 
 - Index: https://github.com/hakyong-tae/game-asset-library
 - 3D files: https://github.com/hakyong-tae/game-asset-library-3d
+- Source index snapshot used for this import: `hakyong-tae/game-asset-library-3d` commit `c60ded91ffc2df3bf6c5f1f6c8694505c9a7828d`.
 - 3D source README: https://github.com/hakyong-tae/game-asset-library-3d
 - License manifest: https://github.com/hakyong-tae/game-asset-library-3d/blob/main/LICENSES.md
 - The library states that Kenney, Quaternius/KayKit, Poly Haven and selected OpenGameArt entries are CC0; only import entries whose `packs.json` record says CC0 and has source/license evidence. Do not import CC-BY icons without attribution or any non-CC0 pack.
