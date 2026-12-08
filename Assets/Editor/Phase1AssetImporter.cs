@@ -43,18 +43,59 @@ namespace WarZone.EditorTools
                 var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 if (avatar == null || !avatar.isValid || !avatar.isHuman || controller == null || model == null)
                 {
-                    Debug.LogWarning("Outfit not usable: " + name);
+                    Debug.LogWarning("OUTFIT_REJECTED " + name +
+                        " reason=invalid_humanoid_avatar_or_missing_controller_or_model");
                     return;
                 }
+
+                // A valid Humanoid Avatar alone is not enough: reject static meshes and
+                // incomplete skin bindings instead of reporting a false successful outfit import.
+                SkinnedMeshRenderer[] skins = model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                if (skins == null || skins.Length == 0)
+                {
+                    Debug.LogWarning("OUTFIT_REJECTED " + name + " reason=no_skinned_mesh_renderer");
+                    return;
+                }
+
+                int validSkinCount = 0;
+                foreach (SkinnedMeshRenderer skin in skins)
+                {
+                    if (skin == null || skin.sharedMesh == null || skin.rootBone == null ||
+                        skin.bones == null || skin.bones.Length == 0)
+                        continue;
+
+                    bool allBonesPresent = true;
+                    foreach (Transform bone in skin.bones)
+                    {
+                        if (bone == null) { allBonesPresent = false; break; }
+                    }
+                    if (allBonesPresent) validSkinCount++;
+                }
+
+                if (validSkinCount == 0)
+                {
+                    Debug.LogWarning("OUTFIT_REJECTED " + name +
+                        " reason=missing_mesh_or_root_bone_or_bone_bindings");
+                    return;
+                }
+
                 GameObject instance = UnityEngine.Object.Instantiate(model);
                 instance.name = name;
                 Animator animator = instance.GetComponent<Animator>();
                 if (animator == null) animator = instance.AddComponent<Animator>();
                 animator.avatar = avatar;
                 animator.runtimeAnimatorController = controller;
+                if (animator.avatar == null || !animator.avatar.isValid || !animator.avatar.isHuman)
+                {
+                    UnityEngine.Object.DestroyImmediate(instance);
+                    Debug.LogWarning("OUTFIT_REJECTED " + name + " reason=invalid_prefab_animator_avatar");
+                    return;
+                }
+
                 PrefabUtility.SaveAsPrefabAsset(instance, ResourcesRoot + "/" + name + ".prefab");
                 UnityEngine.Object.DestroyImmediate(instance);
-                Debug.Log("OUTFIT_OK " + name);
+                Debug.Log("OUTFIT_OK " + name + " skinnedMeshes=" + validSkinCount +
+                    " avatar=" + avatar.name);
             }
             catch (Exception e) { Debug.LogWarning("Outfit failed " + name + ": " + e.Message); }
         }
