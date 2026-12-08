@@ -85,7 +85,6 @@ namespace WarZone
         void BuildNature()
         {
             var rnd=new System.Random(2412);
-            var trunk=Gfx.Mat(new Color(.25f,.16f,.09f),.08f);
             var leafA=Gfx.Mat(new Color(.13f,.29f,.13f),.04f);
             var leafB=Gfx.Mat(new Color(.20f,.36f,.16f),.04f);
             var rockMat=Gfx.Mat(new Color(.34f,.35f,.33f),.06f);
