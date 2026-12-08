@@ -500,13 +500,16 @@ namespace WarZone
 
             // التحكم بالارتفاع على الحافة اليسرى؛ الضغط المستمر يرفع/يخفض
             // المسيّرة بسلاسة مع تثبيت الارتفاع عند ترك الزر.
-            float liftX = w * .015f;
-            float liftY = h * .43f;
+            // Place altitude controls in the upper-left safe strip, above the
+            // movement joystick hit zone. This prevents a single touch from
+            // activating both altitude and movement at once.
+            float liftW = Mathf.Clamp(w * .15f, 100f, 150f);
+            float liftH = Mathf.Clamp(bh * .82f, 42f, 62f);
+            float liftX = 16f;
+            float liftY = h * .12f;
             float liftGap = Mathf.Max(8f, h * .012f);
-            if (GUI.RepeatButton(new Rect(liftX, liftY, bw, bh), "ارتفاع +", buttonStyle))
-                liftInput = 1f;
-            if (GUI.RepeatButton(new Rect(liftX, liftY + bh + liftGap, bw, bh), "ارتفاع -", buttonStyle))
-                liftInput = -1f;
+            GUI.Box(new Rect(liftX, liftY, liftW, liftH), "ارتفاع +", buttonStyle);
+            GUI.Box(new Rect(liftX, liftY + liftH + liftGap, liftW, liftH), "ارتفاع -", buttonStyle);
         }
 
         void Detonate()
