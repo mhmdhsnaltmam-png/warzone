@@ -275,6 +275,7 @@ namespace WarZone
                 if (realModelName == "PlayerSoldier") ApplyRealOutfitTint();
                 CacheRealModelAndOutfitRenderers();
                 SetVisible(visible);
+                LogOutfitApplied();
                 return;
             }
 
@@ -285,6 +286,40 @@ namespace WarZone
                 BuildMummy(new Color(.72f, .48f, .18f), new Color(.96f, .73f, .36f));
 
             rends = GetComponentsInChildren<Renderer>();
+            SetVisible(visible);
+            LogOutfitApplied();
+        }
+
+        // Emit one concise runtime record per outfit selection so device logs can
+        // confirm which rig and renderers were actually accepted by the game.
+        void LogOutfitApplied()
+        {
+            int enabledRenderers = 0;
+            int skinnedRenderers = 0;
+            if (rends != null)
+                for (int i = 0; i < rends.Length; i++)
+                {
+                    Renderer renderer = rends[i];
+                    if (renderer == null || !renderer.enabled) continue;
+                    enabledRenderers++;
+                    if (renderer is SkinnedMeshRenderer) skinnedRenderers++;
+                }
+
+            int firstPersonArms = firstPersonArmsRenderers != null
+                ? firstPersonArmsRenderers.Length
+                : (fallbackFirstPersonArmRenderers != null ? fallbackFirstPersonArmRenderers.Length : 0);
+            int proceduralParts = outfitParts.Count +
+                (currentOutfit == 4 ? tacticalParts.Count : 0);
+
+            Debug.Log("[SoldierModel] OUTFIT_APPLIED id=" + currentOutfit +
+                " model=" + realModelName +
+                " enabledRenderers=" + enabledRenderers +
+                " skinned=" + skinnedRenderers +
+                " firstPersonArms=" + firstPersonArms +
+                " proceduralParts=" + proceduralParts);
+
+            if (enabledRenderers == 0)
+                Debug.LogError("[SoldierModel] OUTFIT_HAS_NO_ENABLED_RENDERERS id=" + currentOutfit);
         }
 
         // Include procedural outfit details in the same visibility pass as the imported body.
