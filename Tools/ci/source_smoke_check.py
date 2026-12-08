@@ -175,6 +175,8 @@ checks = {
         "HumanBodyBones.RightHand", "RightHandWeaponAnchor",
         'block.SetColor("_BaseColor", tint)',
         "CacheFirstPersonArms", "FirstPersonArmsMesh_", "r.enabled = !v",
+        "CacheFallbackFirstPersonArms", "fallbackFirstPersonArmRenderers",
+        "useFallbackArms = !v",
     ],
     "Assets/Scripts/Core/UavFlight.cs": [
         "class UavFlight", "missileAmmo = 80", "bombAmmo = 60",
