@@ -197,10 +197,73 @@ namespace WarZone.EditorTools
             animator.runtimeAnimatorController = controller;
             if (animator.avatar == null || !animator.avatar.isValid || !animator.avatar.isHuman)
                 throw new InvalidOperationException("Prefab Animator has no valid Humanoid Avatar: " + rigPath);
+            LogCharacterDiagnostics(key, instance, animator, clips);
             PrefabUtility.SaveAsPrefabAsset(instance, prefabPath);
             UnityEngine.Object.DestroyImmediate(instance);
 
             Debug.Log("PHASE1_CHARACTER_OK " + key + " avatar=" + avatar.name + " clips=" + clips.Count + " prefab=" + prefabPath);
+        }
+
+        // Emit concrete mesh/bone/clip evidence for the next visual-rig integration pass.
+        static void LogCharacterDiagnostics(string key, GameObject instance, Animator animator,
+            List<AnimationClip> clips)
+        {
+            SkinnedMeshRenderer[] skins = instance.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            Debug.Log("PHASE1_DIAG " + key + " avatarValid=" +
+                (animator != null && animator.avatar != null && animator.avatar.isValid) +
+                " avatarHuman=" + (animator != null && animator.avatar != null && animator.avatar.isHuman) +
+                " skinnedMeshes=" + skins.Length);
+
+            for (int i = 0; i < skins.Length; i++)
+            {
+                SkinnedMeshRenderer skin = skins[i];
+                if (skin == null) continue;
+                Mesh mesh = skin.sharedMesh;
+                Debug.Log("PHASE1_MESH " + key + " renderer=" + skin.name +
+                    " mesh=" + (mesh != null ? mesh.name : "NULL") +
+                    " vertices=" + (mesh != null ? mesh.vertexCount : 0) +
+                    " subMeshes=" + (mesh != null ? mesh.subMeshCount : 0) +
+                    " materials=" + (skin.sharedMaterials != null ? skin.sharedMaterials.Length : 0) +
+                    " bones=" + (skin.bones != null ? skin.bones.Length : 0) +
+                    " rootBone=" + (skin.rootBone != null ? RelativePath(instance.transform, skin.rootBone) : "NULL") +
+                    " bounds=" + skin.localBounds);
+
+                if (skin.bones == null) continue;
+                for (int b = 0; b < skin.bones.Length; b++)
+                    if (skin.bones[b] != null)
+                        Debug.Log("PHASE1_SKIN_BONE " + key + " index=" + b +
+                            " path=" + RelativePath(instance.transform, skin.bones[b]));
+            }
+
+            if (animator != null && animator.avatar != null && animator.avatar.isHuman)
+            {
+                for (int i = 0; i < (int)HumanBodyBones.LastBone; i++)
+                {
+                    HumanBodyBones bone = (HumanBodyBones)i;
+                    Transform t = animator.GetBoneTransform(bone);
+                    if (t != null)
+                        Debug.Log("PHASE1_HUMAN_BONE " + key + " bone=" + bone +
+                            " path=" + RelativePath(instance.transform, t));
+                }
+            }
+
+            for (int i = 0; i < clips.Count; i++)
+                if (clips[i] != null)
+                    Debug.Log("PHASE1_CLIP " + key + " name=" + clips[i].name +
+                        " length=" + clips[i].length.ToString("F2"));
+        }
+
+        static string RelativePath(Transform root, Transform item)
+        {
+            if (root == null || item == null) return "NULL";
+            string path = item.name;
+            Transform parent = item.parent;
+            while (parent != null && parent != root)
+            {
+                path = parent.name + "/" + path;
+                parent = parent.parent;
+            }
+            return path;
         }
 
         static void ConfigureHumanoid(string path, Avatar avatar, bool animationOnly)
