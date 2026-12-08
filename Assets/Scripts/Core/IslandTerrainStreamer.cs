@@ -190,7 +190,7 @@ namespace WarZone
                     float wz = originZ + (z + .5f) * step;
                     float radius = new Vector2(wx / HalfWorld, wz / HalfWorld).magnitude;
                     float h = HeightAt(wx, wz);
-                    List<int> target = radius > .91f && radius < 1.035f
+                    List<int> target = radius > .965f && radius < 1.035f
                         ? sandTriangles : h > 42f ? rockTriangles : grassTriangles;
                     target.Add(a); target.Add(b); target.Add(a + 1);
                     target.Add(a + 1); target.Add(b); target.Add(b + 1);
