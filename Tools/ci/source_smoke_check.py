@@ -30,6 +30,7 @@ checks = {
     ],
     "Assets/Editor/Phase1AssetImporter.cs": [
         "OUTFIT_REJECTED", "no_skinned_mesh_renderer",
+        "AddFirstPersonArms", "ArmWeight", "FIRST_PERSON_ARMS_OK", "importer.isReadable",
         "missing_mesh_or_root_bone_or_bone_bindings",
         "validSkinCount", "OUTFIT_OK",
     ],
@@ -171,6 +172,7 @@ checks = {
         "void RefreshWeaponAnchor()", "WeaponAnchor = null;",
         "HumanBodyBones.RightHand", "RightHandWeaponAnchor",
         'block.SetColor("_BaseColor", tint)',
+        "CacheFirstPersonArms", "FirstPersonArmsMesh_", "r.enabled = !v",
     ],
     "Assets/Scripts/Core/UavFlight.cs": [
         "class UavFlight", "missileAmmo = 80", "bombAmmo = 60",
