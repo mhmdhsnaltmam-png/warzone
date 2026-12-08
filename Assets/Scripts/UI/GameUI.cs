@@ -17,7 +17,11 @@ namespace WarZone
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
         Image vignette; Image[] slotImgs; Text[] slotTxt;
         RectTransform radarRoot; RectTransform radarPlayer; RectTransform radarNorth; RectTransform[] radarEnemyDots = new RectTransform[24];
+        GameObject islandMapPanel; RectTransform islandMapFrame; RectTransform islandMapPlayer;
+        RectTransform[] islandMapEnemyDots = new RectTransform[24];
         const float RadarRange = 180f;
+        const float CurrentMapHalfExtent = 225f;
+        const float CurrentMapPixels = 620f;
         Image sprintImg, crouchImg, proneImg, aimImg, fpsImgAuto, fpsImg30, fpsImg60; Image[] qImgs, outfitImgs; Button upgradeButton; Text upgradeLabel;
         RectTransform[] cross = new RectTransform[4]; GameObject crossRoot, hitMarker, pausePanel, deadPanel;
         Image[] hitBars; float hitT, dmgT, lastHp = 100f; Color hitCol;
@@ -42,7 +46,7 @@ namespace WarZone
             cs.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; cs.referenceResolution = new Vector2(1920, 1080); cs.matchWidthOrHeight = .5f;
             go.AddComponent<GraphicRaycaster>(); cv = go.transform;
 
-            BuildControls(); BuildHud(); BuildPause(); BuildDead();
+            BuildControls(); BuildHud(); BuildIslandMap(); BuildPause(); BuildDead();
             ws.Changed += RefreshWeapon; ws.HitMarker += OnHit; hp.Changed += OnHealth; hp.Died += OnDied;
             ApplySettings(); RefreshWeapon(); OnHealth(hp);
         }
@@ -289,6 +293,11 @@ namespace WarZone
 
             statsTxt = Txt(Rt("Stats", safe, TL, TL, new Vector2(240, -126), new Vector2(380, 34)), "", 22, new Color(1, 1, 1, .9f));
             BuildRadar(TL);
+            Image mapButtonImage;
+            var mapButton = PBtnAt(safe, "الخريطة", TL, new Vector2(105, -475),
+                new Vector2(150, 48), () => SetIslandMap(true), out mapButtonImage);
+            mapButtonImage.color = new Color(.08f, .3f, .43f, .96f);
+            flightHide.Add(mapButton.gameObject);
             ammoTxt = Txt(Rt("Ammo", safe, BC, BC, new Vector2(0, 95), new Vector2(400, 90)), "", 70, Color.white);
             nameTxt = Txt(Rt("WName", safe, BC, BC, new Vector2(0, 165), new Vector2(400, 50)), "", 32, new Color(1, 1, 1, .8f));
             msgTxt = Txt(Rt("Msg", safe, C, C, new Vector2(0, -130), new Vector2(500, 60)), "جارٍ إعادة التلقيم...", 36, accent);
@@ -352,6 +361,118 @@ namespace WarZone
             north.raycastTarget = false;
             radarNorth = north.rectTransform;
             radarRoot.SetAsLastSibling();
+        }
+
+
+        // ---------- خريطة ميدانية للمنطقة الحالية ----------
+        // خريطة تخطيطية لساحة الاختبار الحالية 450×450م، وليست خريطة الجزيرة النهائية.
+        void BuildIslandMap()
+        {
+            islandMapPanel = Stretch("IslandMapOverlay", cv).gameObject;
+            Img(islandMapPanel.GetComponent<RectTransform>(), new Color(.005f, .018f, .03f, .94f), null, true);
+            var panel = Rt("MapWindow", islandMapPanel.transform, new Vector2(.5f, .5f),
+                new Vector2(.5f, .5f), Vector2.zero, new Vector2(790, 860));
+            Img(panel, new Color(.025f, .075f, .105f, .99f), icePanel, false);
+            Txt(Rt("MapTitle", panel, new Vector2(.5f, 1f), new Vector2(.5f, 1f),
+                new Vector2(0, -52), new Vector2(560, 58)), "الخريطة الميدانية", 38, accent);
+            Image closeImage;
+            PBtnAt(panel, "إغلاق", new Vector2(1f, 1f), new Vector2(-88, -52),
+                new Vector2(132, 48), () => SetIslandMap(false), out closeImage);
+
+            islandMapFrame = Rt("IslandMapSurface", panel, new Vector2(.5f, .5f),
+                new Vector2(.5f, .5f), new Vector2(0, -5), new Vector2(CurrentMapPixels, CurrentMapPixels));
+            Img(islandMapFrame, new Color(.12f, .19f, .16f, 1f), null, false);
+
+            for (int i = 1; i < 4; i++)
+            {
+                float p = -CurrentMapPixels * .5f + CurrentMapPixels * i / 4f;
+                var h = Rt("GridH" + i, islandMapFrame, new Vector2(.5f, .5f),
+                    new Vector2(.5f, .5f), new Vector2(0, p), new Vector2(CurrentMapPixels, 1));
+                Img(h, new Color(.65f, .8f, .68f, .16f));
+                var v = Rt("GridV" + i, islandMapFrame, new Vector2(.5f, .5f),
+                    new Vector2(.5f, .5f), new Vector2(p, 0), new Vector2(1, CurrentMapPixels));
+                Img(v, new Color(.65f, .8f, .68f, .16f));
+            }
+
+            float roadWidth = 12f / (CurrentMapHalfExtent * 2f) * CurrentMapPixels;
+            foreach (float road in new[] { -150f, -30f, 30f, 150f })
+            {
+                float p = road / CurrentMapHalfExtent * (CurrentMapPixels * .5f);
+                var vertical = Rt("RoadZ", islandMapFrame, new Vector2(.5f, .5f),
+                    new Vector2(.5f, .5f), new Vector2(p, 0), new Vector2(roadWidth, CurrentMapPixels));
+                Img(vertical, new Color(.18f, .2f, .19f, 1f));
+                var horizontal = Rt("RoadX", islandMapFrame, new Vector2(.5f, .5f),
+                    new Vector2(.5f, .5f), new Vector2(0, p), new Vector2(CurrentMapPixels, roadWidth));
+                Img(horizontal, new Color(.18f, .2f, .19f, 1f));
+            }
+
+            AddMapDistrict("المصنع", 90f, 112f);
+            AddMapDistrict("المصنع", -90f, -112f);
+            AddMapDistrict("الميناء التجريبي", 120f, -120f);
+            AddMapDistrict("مضمار", -120f, 120f);
+            AddMapDistrict("الكراج", 188f, 0f);
+            AddMapDistrict("الكراج", -188f, 0f);
+
+            islandMapPlayer = CreateMapDot("MapPlayerMarker", new Color(.2f, 1f, .72f, 1f), 18f);
+            for (int i = 0; i < islandMapEnemyDots.Length; i++)
+                islandMapEnemyDots[i] = CreateMapDot("MapEnemy" + i, new Color(1f, .22f, .16f, 1f), 11f);
+
+            Txt(Rt("MapLegend", panel, new Vector2(.5f, 0f), new Vector2(.5f, 0f),
+                new Vector2(0, 48), new Vector2(680, 38)),
+                "● موقعك   ● طرق   | تظهر نقاط الأعداء القريبة فقط", 19, Color.white);
+            islandMapPanel.SetActive(false);
+        }
+
+        void AddMapDistrict(string label, float worldX, float worldZ)
+        {
+            Vector2 p = WorldToMap(worldX, worldZ);
+            var rt = Rt("District_" + label, islandMapFrame, new Vector2(.5f, .5f),
+                new Vector2(.5f, .5f), p, new Vector2(130, 28));
+            Txt(rt, label, 16, new Color(1f, .86f, .55f, .95f));
+        }
+
+        RectTransform CreateMapDot(string label, Color color, float size)
+        {
+            var rt = Rt(label, islandMapFrame, new Vector2(.5f, .5f),
+                new Vector2(.5f, .5f), Vector2.zero, new Vector2(size, size));
+            Img(rt, color, circle, false);
+            return rt;
+        }
+
+        Vector2 WorldToMap(float x, float z)
+        {
+            float scale = CurrentMapPixels * .5f / CurrentMapHalfExtent;
+            return new Vector2(x * scale, z * scale);
+        }
+
+        void SetIslandMap(bool open)
+        {
+            if (islandMapPanel == null) return;
+            islandMapPanel.SetActive(open);
+            if (open) UpdateIslandMap();
+        }
+
+        void UpdateIslandMap()
+        {
+            if (islandMapFrame == null || pc == null) return;
+            Vector3 player = pc.transform.position;
+            islandMapPlayer.anchoredPosition = WorldToMap(player.x, player.z);
+            islandMapPlayer.localRotation = Quaternion.Euler(0f, 0f, -pc.transform.eulerAngles.y);
+
+            int shown = 0;
+            var enemies = EnemyAI.All;
+            for (int i = 0; i < enemies.Count && shown < islandMapEnemyDots.Length; i++)
+            {
+                EnemyAI enemy = enemies[i];
+                if (enemy == null || enemy.IsDead) continue;
+                Vector3 pos = enemy.transform.position;
+                if ((pos - player).sqrMagnitude > RadarRange * RadarRange) continue;
+                islandMapEnemyDots[shown].anchoredPosition = WorldToMap(pos.x, pos.z);
+                islandMapEnemyDots[shown].gameObject.SetActive(true);
+                shown++;
+            }
+            for (int i = shown; i < islandMapEnemyDots.Length; i++)
+                islandMapEnemyDots[i].gameObject.SetActive(false);
         }
 
         void UpdateRadar()
@@ -526,6 +647,7 @@ namespace WarZone
         void Update()
         {
             float dt = Time.unscaledDeltaTime;
+            if (islandMapPanel != null && islandMapPanel.activeSelf) UpdateIslandMap();
             float g = 12f + ws.ComputeSpread() * 10f;
             cross[0].anchoredPosition = new Vector2(0, g + 9); cross[1].anchoredPosition = new Vector2(0, -g - 9);
             cross[2].anchoredPosition = new Vector2(-g - 9, 0); cross[3].anchoredPosition = new Vector2(g + 9, 0);
@@ -533,7 +655,7 @@ namespace WarZone
             SetT(statsTxt, "الأعداء " + EnemyAI.AliveCount + "    القتلى " + EnemyAI.Kills + "    الموجة " + EnemyDirector.Wave);
             if (radarRoot != null)
             {
-                bool showMap = !flight;
+                bool showMap = !flight && (islandMapPanel == null || !islandMapPanel.activeSelf);
                 if (radarRoot.gameObject.activeSelf != showMap) radarRoot.gameObject.SetActive(showMap);
                 if (showMap) UpdateRadar();
             }
@@ -557,7 +679,7 @@ namespace WarZone
             if (Input.GetKeyDown(KeyCode.R)) ws.Reload();
             if (Input.GetKeyDown(KeyCode.Q)) ws.ToggleAim();
             if (Input.GetKeyDown(KeyCode.V)) rig.ToggleView();
-            if (Input.GetKeyDown(KeyCode.Escape)) SetPause(!pausePanel.activeSelf);
+            if (Input.GetKeyDown(KeyCode.Escape)) { if (islandMapPanel != null && islandMapPanel.activeSelf) SetIslandMap(false); else SetPause(!pausePanel.activeSelf); }
             for (int i = 0; i < ws.slots.Length; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) ws.Select(i);
 #endif
