@@ -173,9 +173,11 @@ namespace WarZone
             motorAudio.loop = true;
             motorAudio.volume = .85f;
             motorAudio.pitch = 1f;
-            motorAudio.spatialBlend = 0f;
-            motorAudio.dopplerLevel = 0f;
-            motorAudio.priority = 0;
+            motorAudio.spatialBlend = .55f;
+            motorAudio.dopplerLevel = .08f;
+            motorAudio.minDistance = 1.5f;
+            motorAudio.maxDistance = 55f;
+            motorAudio.priority = 64;
             motorAudio.ignoreListenerPause = true;
 
             if (motorAudio.clip != null)
