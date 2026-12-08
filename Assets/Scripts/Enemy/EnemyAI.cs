@@ -43,7 +43,7 @@ namespace WarZone
         Quaternion realEnemyBaseRotation;
         Vector3 realEnemyBasePosition;
 
-        float sight, fov, reaction, spread, damage, interval, walk, run, coverBias;
+        float sight, fov, fovDot, reaction, spread, damage, interval, walk, run, coverBias;
         float nextSee, perceptionInterval, seenSince = -1f, lastSeen = -99f, nextFire, reloadEnd, stateEnter, stateUntil;
         float strafeUntil, animT, retreatUntil, coverCooldown;
         float animationClock;
@@ -66,6 +66,8 @@ namespace WarZone
                 case EnemySkill.Veteran: hp = 130f; sight = 85f; fov = 130f; reaction = .35f; spread = 2f; damage = 10f; interval = .28f; walk = 3.2f; run = 5.4f; coverBias = .8f; break;
                 default:                 hp = 100f; sight = 65f; fov = 110f; reaction = .7f;  spread = 4f; damage = 8f;  interval = .38f; walk = 2.8f; run = 4.7f; coverBias = .5f; break;
             }
+            // Cache the horizontal field-of-view cosine once; perception runs for every enemy.
+            fovDot = Mathf.Cos(fov * .5f * Mathf.Deg2Rad);
             health = gameObject.AddComponent<Health>();
             health.Init(hp, 0f);
             observedHealth = health.health;
@@ -223,7 +225,11 @@ namespace WarZone
                 Vector3 to = chest - eye; float d = to.magnitude;
                 float stealth = pc.stance == Stance.Prone ? .5f : pc.stance == Stance.Crouch ? .7f : 1f;
                 bool engaged = state == EnemyState.Combat || state == EnemyState.Chase || state == EnemyState.Cover;
-                bool inFov = engaged || d < 7f || Vector3.Angle(transform.forward, new Vector3(to.x, 0, to.z)) < fov * .5f;
+                Vector3 flatTo = new Vector3(to.x, 0f, to.z);
+                float flatLengthSq = flatTo.sqrMagnitude;
+                // Dot threshold avoids Vector3.Angle's normalization + acos in each perception pass.
+                bool inFov = engaged || d < 7f ||
+                    (flatLengthSq > .0001f && Vector3.Dot(transform.forward, flatTo) > fovDot * Mathf.Sqrt(flatLengthSq));
                 if (d < sight * stealth && inFov && d > .1f)
                 {
                     if (Physics.Raycast(eye, to / d, out RaycastHit hit, d + .5f, SightMask, QueryTriggerInteraction.Ignore))
