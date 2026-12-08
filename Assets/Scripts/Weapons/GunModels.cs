@@ -200,12 +200,17 @@ namespace WarZone
             inst.transform.localPosition = -scale * (mn2 + mx2) * .5f;
             pivot.localPosition = new Vector3(0, .045f - scale * size2.y * .5f, (s.bodyLen + s.barrelLen - s.stockLen) * .5f);
 
-            foreach (var r in inst.GetComponentsInChildren<MeshRenderer>())
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
             {
+                if (r == null) continue;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 if (real) continue; // نماذج GLB تحتفظ بخاماتها الأصلية
+                Mesh sourceMesh = null;
                 var mf = r.GetComponent<MeshFilter>();
-                int n = mf != null && mf.sharedMesh != null ? Mathf.Max(1, mf.sharedMesh.subMeshCount) : 1;
+                if (mf != null) sourceMesh = mf.sharedMesh;
+                var smr = r as SkinnedMeshRenderer;
+                if (smr != null) sourceMesh = smr.sharedMesh;
+                int n = sourceMesh != null ? Mathf.Max(1, sourceMesh.subMeshCount) : 1;
                 {
                     Color[] icePalette = s.id == "m4_ice"
                         ? new Color[] {
