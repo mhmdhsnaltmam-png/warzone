@@ -57,7 +57,7 @@ checks = {
     ],
     "Assets/Scripts/Weapons/GunModels.cs": [
         "class GunModels", "Renderer[] renderers = inst.GetComponentsInChildren<Renderer>(true)",
-        "inst.transform.InverseTransformPoint(corner)", "Skinned renderer bounds",
+        "inst.transform.InverseTransformPoint(corner)", "skinned renderers rather than MeshFilters.",
     ],
     "Assets/Scripts/UI/GameUI.cs": [
         "class GameUI", "BuildControls()", "BuildHud()", "BuildPause()",
