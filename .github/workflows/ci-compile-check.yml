@@ -17,9 +17,9 @@ jobs:
       - name: Free disk space
         run: |
           df -h /
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift /usr/local/share/powershell /usr/local/julia* /opt/microsoft /opt/az 2>/dev/null || true
-          sudo docker image prune --all --force > /dev/null 2>&1 || true
-          sudo apt-get clean
+          timeout 90s sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift /usr/local/share/powershell /usr/local/julia* /opt/microsoft /opt/az 2>/dev/null || true
+          # Docker cleanup is optional and can stall hosted runners; avoid blocking Unity setup.
+          timeout 45s sudo apt-get clean 2>/dev/null || true
           df -h /
       - uses: actions/checkout@v4
         with:
