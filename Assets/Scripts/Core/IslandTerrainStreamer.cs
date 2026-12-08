@@ -1,0 +1,223 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace WarZone
+{
+    /// Lightweight 4 km island foundation. Only the 3x3 cells around the player
+    /// are resident; district pads keep the existing central combat arena level.
+    public sealed class IslandTerrainStreamer : MonoBehaviour
+    {
+        const int CellsPerAxis = 8;
+        const int Segments = 24;
+        const float CellSize = 500f;
+        const float HalfWorld = 2000f;
+        const int LoadRadius = 1;
+        const float RefreshInterval = .35f;
+
+        sealed class Chunk
+        {
+            public GameObject gameObject;
+            public Mesh mesh;
+        }
+
+        readonly Dictionary<Vector2Int, Chunk> loaded = new Dictionary<Vector2Int, Chunk>();
+        readonly HashSet<Vector2Int> wanted = new HashSet<Vector2Int>();
+        Transform player;
+        Material terrainMaterial;
+        Material waterMaterial;
+        int lastX = int.MinValue;
+        int lastZ = int.MinValue;
+        float refreshAt;
+
+        void Start()
+        {
+            player = GameObject.Find("Player")?.transform;
+            BuildMaterials();
+            BuildWater();
+            RefreshChunks(true);
+        }
+
+        void Update()
+        {
+            if (player == null)
+            {
+                var found = GameObject.Find("Player");
+                if (found == null) return;
+                player = found.transform;
+            }
+
+            if (Time.unscaledTime < refreshAt) return;
+            refreshAt = Time.unscaledTime + RefreshInterval;
+            int cx = WorldToCell(player.position.x);
+            int cz = WorldToCell(player.position.z);
+            if (cx != lastX || cz != lastZ) RefreshChunks(false);
+        }
+
+        int WorldToCell(float value)
+        {
+            return Mathf.Clamp(Mathf.FloorToInt((value + HalfWorld) / CellSize), 0, CellsPerAxis - 1);
+        }
+
+        void BuildMaterials()
+        {
+            terrainMaterial = Gfx.NewMat(new Color(.82f, .9f, .74f), .08f);
+            if (terrainMaterial == null) terrainMaterial = Gfx.Mat(new Color(.35f, .43f, .25f), .05f);
+            Texture2D ground = Resources.Load<Texture2D>("Tex/ground");
+            if (terrainMaterial != null && ground != null)
+            {
+                terrainMaterial.mainTexture = ground;
+                terrainMaterial.mainTextureScale = new Vector2(42f, 42f);
+                terrainMaterial.enableInstancing = true;
+            }
+
+            waterMaterial = Gfx.Mat(new Color(.035f, .20f, .30f), .82f);
+        }
+
+        void BuildWater()
+        {
+            var water = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            water.name = "Island_Ocean";
+            water.transform.SetParent(transform, false);
+            water.transform.position = new Vector3(0f, -3.2f, 0f);
+            water.transform.localScale = new Vector3(520f, 1f, 520f);
+            var collider = water.GetComponent<Collider>();
+            if (collider != null) Destroy(collider);
+            var renderer = water.GetComponent<Renderer>();
+            if (renderer != null && waterMaterial != null)
+            {
+                renderer.sharedMaterial = waterMaterial;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+            }
+        }
+
+        void RefreshChunks(bool force)
+        {
+            if (player == null) return;
+            int cx = WorldToCell(player.position.x);
+            int cz = WorldToCell(player.position.z);
+            if (!force && cx == lastX && cz == lastZ) return;
+            lastX = cx;
+            lastZ = cz;
+
+            wanted.Clear();
+            for (int z = Mathf.Max(0, cz - LoadRadius); z <= Mathf.Min(CellsPerAxis - 1, cz + LoadRadius); z++)
+                for (int x = Mathf.Max(0, cx - LoadRadius); x <= Mathf.Min(CellsPerAxis - 1, cx + LoadRadius); x++)
+                    wanted.Add(new Vector2Int(x, z));
+
+            var remove = new List<Vector2Int>();
+            foreach (var pair in loaded)
+                if (!wanted.Contains(pair.Key)) remove.Add(pair.Key);
+
+            for (int i = 0; i < remove.Count; i++)
+            {
+                Chunk chunk = loaded[remove[i]];
+                if (chunk.gameObject != null) Destroy(chunk.gameObject);
+                if (chunk.mesh != null) Destroy(chunk.mesh);
+                loaded.Remove(remove[i]);
+            }
+
+            foreach (var cell in wanted)
+                if (!loaded.ContainsKey(cell))
+                    loaded.Add(cell, BuildChunk(cell.x, cell.y));
+        }
+
+        Chunk BuildChunk(int cellX, int cellZ)
+        {
+            float originX = -HalfWorld + cellX * CellSize;
+            float originZ = -HalfWorld + cellZ * CellSize;
+            int side = Segments + 1;
+            var vertices = new Vector3[side * side];
+            var uv = new Vector2[vertices.Length];
+            var triangles = new int[Segments * Segments * 6];
+            float step = CellSize / Segments;
+
+            for (int z = 0; z <= Segments; z++)
+            {
+                for (int x = 0; x <= Segments; x++)
+                {
+                    int index = z * side + x;
+                    float wx = originX + x * step;
+                    float wz = originZ + z * step;
+                    vertices[index] = new Vector3(x * step, HeightAt(wx, wz), z * step);
+                    uv[index] = new Vector2(x / (float)Segments, z / (float)Segments);
+                }
+            }
+
+            int t = 0;
+            for (int z = 0; z < Segments; z++)
+                for (int x = 0; x < Segments; x++)
+                {
+                    int a = z * side + x;
+                    int b = a + side;
+                    triangles[t++] = a; triangles[t++] = b; triangles[t++] = a + 1;
+                    triangles[t++] = a + 1; triangles[t++] = b; triangles[t++] = b + 1;
+                }
+
+            var mesh = new Mesh { name = "IslandTerrain_" + cellX + "_" + cellZ };
+            mesh.vertices = vertices;
+            mesh.uv = uv;
+            mesh.triangles = triangles;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+
+            var go = new GameObject("IslandCell_" + cellX + "_" + cellZ);
+            go.transform.SetParent(transform, false);
+            go.transform.position = new Vector3(originX, 0f, originZ);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = terrainMaterial;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = true;
+            go.AddComponent<MeshCollider>().sharedMesh = mesh;
+
+            return new Chunk { gameObject = go, mesh = mesh };
+        }
+
+        static float HeightAt(float x, float z)
+        {
+            float nx = x / HalfWorld;
+            float nz = z / HalfWorld;
+            float radius = Mathf.Sqrt(nx * nx + nz * nz);
+
+            float broadNoise = Mathf.PerlinNoise((x + 3100f) * .0011f, (z + 1700f) * .0011f);
+            float detailNoise = Mathf.PerlinNoise((x - 900f) * .0032f, (z + 2400f) * .0032f);
+            float rolling = 4f + broadNoise * 13f + detailNoise * 3.5f;
+
+            float ridgeX = x / 520f;
+            float ridgeZ = (z - 1510f) / 360f;
+            float mountainRidge = Mathf.Exp(-(ridgeX * ridgeX) - (ridgeZ * ridgeZ)) * 105f;
+            float inlandBlend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.12f, .82f, radius));
+            float height = (rolling + mountainRidge) * inlandBlend;
+
+            // Broad, navigable level pads for the planned major districts.
+            height = Flatten(height, x, z, 0f, 0f, 430f, 0f);              // Central city
+            height = Flatten(height, x, z, -1250f, 900f, 330f, 8f);        // Airport
+            height = Flatten(height, x, z, 1450f, -1050f, 300f, 1.5f);     // Harbor
+            height = Flatten(height, x, z, -1450f, -1150f, 330f, 6f);      // Military base
+            height = Flatten(height, x, z, 1050f, 1050f, 270f, 4f);        // East village
+            height = Flatten(height, x, z, -950f, -250f, 245f, 3f);        // West village
+
+            float land = 1f - Mathf.SmoothStep(.91f, 1.045f, radius);
+            return Mathf.Lerp(-14f, height, land);
+        }
+
+        static float Flatten(float height, float x, float z, float centerX, float centerZ, float radius, float level)
+        {
+            float distance = Vector2.Distance(new Vector2(x, z), new Vector2(centerX, centerZ));
+            float weight = 1f - Mathf.SmoothStep(radius * .72f, radius, distance);
+            return Mathf.Lerp(height, level, weight);
+        }
+
+        void OnDestroy()
+        {
+            foreach (var pair in loaded)
+            {
+                if (pair.Value.gameObject != null) Destroy(pair.Value.gameObject);
+                if (pair.Value.mesh != null) Destroy(pair.Value.mesh);
+            }
+            loaded.Clear();
+        }
+    }
+}
