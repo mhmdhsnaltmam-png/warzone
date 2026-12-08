@@ -303,14 +303,35 @@ namespace WarZone
             if (real != null) return real;
             var root = new GameObject(s.nameEn).transform;
             var metal = new Color(.1f, .1f, .11f);
-            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, 0, s.bodyLen / 2), new Vector3(.05f, .085f, s.bodyLen), s.color, false, .5f, .6f);
-            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .012f, s.bodyLen + s.barrelLen / 2), new Vector3(.022f, .022f, s.barrelLen), metal, false, .6f, .8f);
-            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, -.085f, .06f), new Vector3(.035f, .1f, .04f), metal);
-            if (s.magH > 0) Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, -.06f - s.magH / 2f, s.bodyLen * .55f), new Vector3(.032f, s.magH, .055f), metal);
-            if (s.stockLen > 0) Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, -.01f, -s.stockLen / 2f), new Vector3(.04f, .09f, s.stockLen), s.color);
-            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .052f, s.bodyLen * .15f), new Vector3(.012f, .02f, .012f), metal);
-            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .052f, s.bodyLen + s.barrelLen - .03f), new Vector3(.008f, .022f, .008f), metal);
-            if (s.scope) Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .08f, s.bodyLen * .5f), new Vector3(.045f, .045f, .24f), metal, false, .7f, .8f);
+            // Receiver, ventilated handguard and barrel shroud.
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, 0, s.bodyLen / 2), new Vector3(.058f, .09f, s.bodyLen), s.color, false, .5f, .6f);
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .012f, s.bodyLen + s.barrelLen / 2), new Vector3(.024f, .026f, s.barrelLen), metal, false, .6f, .8f);
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, -.085f, .06f), new Vector3(.038f, .105f, .055f), metal);
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, -.12f, s.bodyLen * .3f), new Vector3(.045f, .12f, .09f), metal);
+            if (s.magH > 0)
+            {
+                Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, -.06f - s.magH / 2f, s.bodyLen * .55f), new Vector3(.04f, s.magH, .065f), metal);
+                Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, -.065f - s.magH, s.bodyLen * .55f), new Vector3(.042f, .018f, .07f), s.color);
+            }
+            if (s.stockLen > 0)
+            {
+                Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, -.01f, -s.stockLen / 2f), new Vector3(.046f, .095f, s.stockLen), s.color);
+                Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, -.012f, -s.stockLen * .78f), new Vector3(.052f, .11f, .035f), metal);
+            }
+            // Top Picatinny rail, front/rear sights and side accessory rails.
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .052f, s.bodyLen * .5f), new Vector3(.026f, .012f, s.bodyLen * .9f), metal);
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .07f, s.bodyLen * .15f), new Vector3(.012f, .035f, .018f), metal);
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .07f, s.bodyLen + s.barrelLen - .025f), new Vector3(.009f, .04f, .012f), metal);
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(.034f, .005f, s.bodyLen * .58f), new Vector3(.012f, .026f, s.bodyLen * .58f), metal);
+            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(-.034f, .005f, s.bodyLen * .58f), new Vector3(.012f, .026f, s.bodyLen * .58f), metal);
+            // Optic body with distinct front and rear glass for scoped weapons.
+            if (s.scope)
+            {
+                Gfx.Prim(PrimitiveType.Cylinder, root, new Vector3(0, .105f, s.bodyLen * .5f), new Vector3(.052f, .13f, .052f), metal, false, .82f, .7f).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                Gfx.Prim(PrimitiveType.Cylinder, root, new Vector3(0, .105f, s.bodyLen * .5f - .075f), new Vector3(.061f, .018f, .061f), s.color, false, .3f, .2f).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                Gfx.Prim(PrimitiveType.Cylinder, root, new Vector3(0, .105f, s.bodyLen * .5f + .075f), new Vector3(.061f, .018f, .061f), metal, false, .82f, .7f).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .078f, s.bodyLen * .5f), new Vector3(.025f, .04f, .035f), metal);
+            }
             var m = new GameObject("Muzzle").transform; m.SetParent(root, false);
             m.localPosition = new Vector3(0, .012f, s.bodyLen + s.barrelLen + .02f);
             muzzle = m;
