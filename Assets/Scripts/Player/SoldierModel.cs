@@ -479,16 +479,21 @@ namespace WarZone
             visible = v;
             // If the imported character has no extracted arm mesh, show only the
             // procedural forearms in first-person instead of leaving the player weapon floating.
-            if (usingRealModel && fallbackFirstPersonArmRenderers != null)
+            if (fallbackFirstPersonArmRenderers != null)
             {
+                // The procedural character is also the only visible body when the
+                // imported Humanoid prefab is unavailable. Keep its arms visible
+                // in first-person in that fallback path as well.
                 bool useFallbackArms = !v &&
-                    (firstPersonArmsRenderers == null || firstPersonArmsRenderers.Length == 0);
+                    (!usingRealModel || firstPersonArmsRenderers == null ||
+                     firstPersonArmsRenderers.Length == 0);
                 for (int i = 0; i < fallbackFirstPersonArmRenderers.Length; i++)
                     if (fallbackFirstPersonArmRenderers[i] != null)
                     {
                         fallbackFirstPersonArmRenderers[i].enabled = useFallbackArms;
                         fallbackFirstPersonArmRenderers[i].shadowCastingMode =
                             UnityEngine.Rendering.ShadowCastingMode.Off;
+                        fallbackFirstPersonArmRenderers[i].receiveShadows = false;
                     }
             }
             if (rends == null) return;
@@ -501,8 +506,12 @@ namespace WarZone
                 if (firstPersonArmsRenderers != null)
                     for (int a = 0; a < firstPersonArmsRenderers.Length; a++)
                         if (r == firstPersonArmsRenderers[a]) { isFirstPersonArm = true; break; }
+                bool isFallbackFirstPersonArm = false;
+                if (fallbackFirstPersonArmRenderers != null)
+                    for (int a = 0; a < fallbackFirstPersonArmRenderers.Length; a++)
+                        if (r == fallbackFirstPersonArmRenderers[a]) { isFallbackFirstPersonArm = true; break; }
 
-                if (isFirstPersonArm)
+                if (isFirstPersonArm || isFallbackFirstPersonArm)
                 {
                     r.enabled = !v;
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
