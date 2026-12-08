@@ -45,7 +45,7 @@ namespace WarZone
         Transform pt, body, legL, legR, muzzle;
         Transform realEnemyRoot;
         Animator realEnemyAnimator;
-        bool hasFireTrigger, hasHitTrigger;
+        bool hasFireTrigger, hasHitTrigger, hasDeadTrigger;
         float observedHealth;
         Quaternion realEnemyBaseRotation;
         Vector3 realEnemyBasePosition;
@@ -136,6 +136,7 @@ namespace WarZone
                         if (parameter.type != AnimatorControllerParameterType.Trigger) continue;
                         if (parameter.name == "Fire") hasFireTrigger = true;
                         else if (parameter.name == "Hit") hasHitTrigger = true;
+                        else if (parameter.name == "Dead") hasDeadTrigger = true;
                     }
                 }
                 realEnemyBaseRotation = realEnemyRoot.localRotation;
@@ -495,6 +496,18 @@ namespace WarZone
         IEnumerator DieRoutine()
         {
             Gfx.SetLayer(gameObject, 2);   // لا يحجب الرصاص بعد الموت
+
+            // Use the imported full-body defeat animation when its dedicated state exists.
+            // The controller holds the Dead state at its final frame; the procedural fall
+            // remains the safe fallback for characters without a valid rig/controller.
+            if (realEnemyAnimator != null && realEnemyAnimator.isActiveAndEnabled && hasDeadTrigger)
+            {
+                PlayEnemyTrigger("Dead", true);
+                yield return new WaitForSeconds(12f);
+                Destroy(gameObject);
+                yield break;
+            }
+
             Quaternion from = body.localRotation;
             int k = Random.Range(0, 3);
             Quaternion to = k == 0 ? Quaternion.Euler(-90, 0, 0) : k == 1 ? Quaternion.Euler(90, 0, 0) : Quaternion.Euler(0, 0, 90);
