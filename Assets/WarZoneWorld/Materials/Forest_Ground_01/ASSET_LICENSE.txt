@@ -1,0 +1,4 @@
+Poly Haven — forrest_ground_01
+Source: https://polyhaven.com/a/forrest_ground_01
+License: CC0 (public domain dedication), recorded in the upstream curated asset library LICENSES.md.
+Imported maps: 1K diffuse, roughness, normal (OpenGL), packed AO/roughness/metallic.

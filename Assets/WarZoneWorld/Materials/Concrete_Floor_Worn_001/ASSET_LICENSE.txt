@@ -1,0 +1,4 @@
+Poly Haven — concrete_floor_worn_001
+Source: https://polyhaven.com/a/concrete_floor_worn_001
+License: CC0 (public domain dedication), recorded in the upstream curated asset library LICENSES.md.
+Imported maps: 1K diffuse, roughness, normal (OpenGL), packed AO/roughness/metallic.
