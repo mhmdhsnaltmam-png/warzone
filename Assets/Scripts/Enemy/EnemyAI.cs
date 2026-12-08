@@ -37,6 +37,8 @@ namespace WarZone
         Transform pt, body, legL, legR, muzzle;
         Transform realEnemyRoot;
         Animator realEnemyAnimator;
+        bool hasFireTrigger, hasHitTrigger;
+        float observedHealth;
         Quaternion realEnemyBaseRotation;
         Vector3 realEnemyBasePosition;
 
@@ -60,6 +62,7 @@ namespace WarZone
             }
             health = gameObject.AddComponent<Health>();
             health.Init(hp, 0f);
+            observedHealth = health.health;
             BuildModel();
             Gfx.SetLayer(gameObject, EnemyLayer);
             health.Changed += OnChanged;
@@ -112,6 +115,15 @@ namespace WarZone
             if (realEnemy != null)
             {
                 realEnemyRoot = realEnemy.transform;
+                if (realEnemyAnimator != null)
+                {
+                    foreach (AnimatorControllerParameter parameter in realEnemyAnimator.parameters)
+                    {
+                        if (parameter.type != AnimatorControllerParameterType.Trigger) continue;
+                        if (parameter.name == "Fire") hasFireTrigger = true;
+                        else if (parameter.name == "Hit") hasHitTrigger = true;
+                    }
+                }
                 realEnemyBaseRotation = realEnemyRoot.localRotation;
                 realEnemyBasePosition = realEnemyRoot.localPosition;
                 for (int i = 0; i < fallbackRenderers.Length; i++)
@@ -313,6 +325,12 @@ namespace WarZone
             if (now - seenSince >= reaction && now >= nextFire) Shoot(d);
         }
 
+        void PlayEnemyTrigger(string trigger, bool available)
+        {
+            if (realEnemyAnimator != null && realEnemyAnimator.isActiveAndEnabled && available)
+                realEnemyAnimator.SetTrigger(trigger);
+        }
+
         void StartReload(float now) { reloading = true; reloadEnd = now + 2.2f; Sfx.Play("mag_out", transform.position, .5f); }
 
         bool FindCover()
@@ -341,6 +359,7 @@ namespace WarZone
 
         void Shoot(float d)
         {
+            PlayEnemyTrigger("Fire", hasFireTrigger);
             mag--; nextFire = Time.time + interval * Random.Range(.9f, 1.5f);
             Vector3 o = muzzle.position;
             Vector3 tgt = pt.position + Vector3.up * (pc.EyeHeight * .6f);
@@ -367,6 +386,9 @@ namespace WarZone
         // ---------------- أحداث الصحة ----------------
         void OnChanged(Health h)
         {
+            if (h.health < observedHealth)
+                PlayEnemyTrigger("Hit", hasHitTrigger);
+            observedHealth = h.health;
             if (h.IsDead || state == EnemyState.Dead) return;
             float now = Time.time;
             if (state == EnemyState.Patrol || state == EnemyState.Investigate || state == EnemyState.Search)
