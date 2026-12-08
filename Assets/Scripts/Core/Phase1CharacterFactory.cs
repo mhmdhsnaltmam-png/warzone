@@ -31,6 +31,48 @@ namespace WarZone
                 return null;
             }
 
+            SkinnedMeshRenderer[] skinned = instance.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            if (skinned == null || skinned.Length == 0)
+            {
+                Debug.LogError("[CharacterFactory] Rejecting non-skinned character prefab: " + resourceName);
+                Object.Destroy(instance);
+                animator = null;
+                return null;
+            }
+
+            bool validSkin = false;
+            for (int i = 0; i < skinned.Length; i++)
+            {
+                SkinnedMeshRenderer skin = skinned[i];
+                if (skin == null || skin.sharedMesh == null || skin.rootBone == null ||
+                    skin.bones == null || skin.bones.Length == 0)
+                    continue;
+
+                bool bonesValid = true;
+                for (int b = 0; b < skin.bones.Length; b++)
+                {
+                    if (skin.bones[b] == null) { bonesValid = false; break; }
+                }
+                if (bonesValid) { validSkin = true; break; }
+            }
+
+            if (!validSkin)
+            {
+                Debug.LogError("[CharacterFactory] Rejecting character with invalid skin bone bindings: " + resourceName);
+                Object.Destroy(instance);
+                animator = null;
+                return null;
+            }
+
+            if (animator == null || animator.avatar == null || !animator.avatar.isValid ||
+                !animator.avatar.isHuman || animator.runtimeAnimatorController == null)
+            {
+                Debug.LogError("[CharacterFactory] Rejecting character without a valid Humanoid Animator Controller: " + resourceName);
+                Object.Destroy(instance);
+                animator = null;
+                return null;
+            }
+
             // Measure bounds in the character root's local space. Renderer.bounds is a
             // world-space AABB and can become stale/incorrect while the new instance is
             // being scaled under a rotated or moving parent.
