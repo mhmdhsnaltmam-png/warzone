@@ -344,7 +344,7 @@ namespace WarZone
         // ---------- HUD ----------
         void BuildHud()
         {
-            Vector2 TL = new Vector2(0, 1), BC = new Vector2(.5f, 0), C = new Vector2(.5f, .5f);
+            Vector2 TL = new Vector2(0, 1), TR = new Vector2(1, 1), BC = new Vector2(.5f, 0), C = new Vector2(.5f, .5f);
             healthFill = Bar("Health", TL, new Vector2(240, -50), new Color(.85f, .15f, .15f, .9f), out healthTxt);
             armorFill = Bar("Armor", TL, new Vector2(240, -88), new Color(.2f, .55f, .95f, .9f), out armorTxt);
 
