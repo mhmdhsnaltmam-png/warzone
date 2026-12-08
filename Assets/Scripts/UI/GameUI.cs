@@ -238,22 +238,27 @@ namespace WarZone
             CBtn(safe, "إعدادات", TR, new Vector2(-70, -70), 90, 20, out tmp).onDown = () => SetPause(true);
             CBtn(safe, "المنظور", TR, new Vector2(-175, -70), 90, 20, out tmp).onDown = () => rig.ToggleView();
 
-            // خانات الأسلحة
+            // خانات الأسلحة: عمود رأسي على الحافة اليمنى، بعيداً عن مركز الرؤية.
             slotImgs = new Image[ws.slots.Length]; slotTxt = new Text[ws.slots.Length];
             for (int i = 0; i < ws.slots.Length; i++)
             {
                 int k = i;
-                var rt = Rt("Slot" + i, safe, TC, TC, new Vector2((i - (ws.slots.Length - 1) / 2f) * 94, -42), new Vector2(90, 50));
-                slotImgs[i] = Img(rt, Color.white, icePanel, true); slotImgs[i].type = Image.Type.Sliced; StyleIce(slotImgs[i]); flightHide.Add(rt.gameObject);
+                var rt = Rt("Slot" + i, safe, TR, TR,
+                    new Vector2(-78, -190 - i * 58), new Vector2(142, 48));
+                BuildButtonDepth(rt, 142, 48, false);
+                slotImgs[i] = Img(rt, Color.white, icePanel, true);
+                slotImgs[i].type = Image.Type.Sliced; StyleIce(slotImgs[i]);
+                flightHide.Add(rt.gameObject);
                 rt.gameObject.AddComponent<TouchButton>().onDown = () => ws.Select(k);
                 slotTxt[i] = Txt(Stretch("T", rt), ws.slots[i].s.nameAr, 15, Color.white);
             }
 
+            // الترقية في أعلى اليسار أسفل معلومات الصحة، وليس وسط الشاشة.
             Image upgradeImage;
-            upgradeButton = PBtn(safe, "ترقية السلاح", new Vector2(0, -112),
-                new Vector2(260, 58), UpgradeSelected, out upgradeImage);
-            upgradeLabel = Txt(Rt("UpgradeLevel", safe, TC, TC,
-                new Vector2(0, -153), new Vector2(300, 30)), "", 20, accent);
+            upgradeButton = PBtn(safe, "ترقية السلاح", new Vector2(270, -190),
+                new Vector2(238, 54), UpgradeSelected, out upgradeImage);
+            upgradeLabel = Txt(Rt("UpgradeLevel", safe, TL, TL,
+                new Vector2(270, -226), new Vector2(260, 26)), "", 19, accent);
             flightHide.Add(upgradeButton.gameObject);
             flightHide.Add(upgradeLabel.gameObject);
         }
