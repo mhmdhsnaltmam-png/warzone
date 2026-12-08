@@ -197,6 +197,15 @@ namespace WarZone
 
         public static void Muzzle(Transform muzzle)
         {
+            // Mobile devices use one short flash only: avoid extra smoke systems
+            // and a transient point light for every shot in automatic fire.
+            if (Application.isMobilePlatform)
+            {
+                Burst(muzzle.position, muzzle.forward, new Color(1f, .9f, .5f),
+                    new Color(1f, .5f, .1f), 6, 6f, .14f, .07f, 0, 18, false);
+                return;
+            }
+
             Burst(muzzle.position, muzzle.forward, new Color(1f, .9f, .5f), new Color(1f, .5f, .1f), 6, 6f, .14f, .07f, 0, 18, false);
             Burst(muzzle.position, muzzle.forward, new Color(.75f, .75f, .75f, .5f), new Color(.5f, .5f, .5f, .3f), 2, 1.2f, .25f, .7f, -.05f, 20, true);
             var go = new GameObject("MuzzleLight");
@@ -208,6 +217,15 @@ namespace WarZone
 
         public static void Impact(Vector3 pos, Vector3 normal, bool flesh)
         {
+            if (Application.isMobilePlatform)
+            {
+                if (flesh)
+                    Burst(pos, normal, new Color(.7f, .05f, .05f), new Color(.4f, 0, 0), 6, 3f, .08f, .3f, 1.5f, 40, false);
+                else
+                    Burst(pos, normal, new Color(1f, .85f, .4f), new Color(1f, .6f, .2f), 5, 4f, .05f, .22f, 2f, 35, false);
+                return;
+            }
+
             if (flesh)
                 Burst(pos, normal, new Color(.7f, .05f, .05f), new Color(.4f, 0, 0), 8, 3f, .08f, .4f, 1.5f, 40, false);
             else
@@ -219,6 +237,17 @@ namespace WarZone
 
         public static void Explosion(Vector3 pos, float radius)
         {
+            if (Application.isMobilePlatform)
+            {
+                // Two bursts retain a fireball and smoke while avoiding a third
+                // particle object and a transient dynamic point light on mobile.
+                Burst(pos, Vector3.up, new Color(1f, .8f, .3f), new Color(1f, .35f, .05f),
+                    12, radius * 1.5f, 1.4f, .45f, 0, 180, true, true);
+                Burst(pos, Vector3.up, new Color(.25f, .25f, .25f, .8f), new Color(.1f, .1f, .1f, .6f),
+                    6, radius * .6f, 2.2f, 1.4f, -.06f, 180, true, true);
+                return;
+            }
+
             Burst(pos, Vector3.up, new Color(1f, .8f, .3f), new Color(1f, .35f, .05f), 40, radius * 1.5f, 1.4f, .6f, 0, 180, true, true);
             Burst(pos, Vector3.up, new Color(.25f, .25f, .25f, .8f), new Color(.1f, .1f, .1f, .6f), 25, radius * .6f, 2.8f, 3f, -.06f, 180, true, true);
             Burst(pos, Vector3.up, new Color(1f, .8f, .4f), new Color(1f, .4f, .1f), 30, radius * 2.2f, .12f, 1.2f, 1.2f, 180, false, true);
