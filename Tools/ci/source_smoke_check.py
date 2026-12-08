@@ -9,6 +9,14 @@ checks = {
         "Source smoke checks",
         "Build",
     ],
+    ".github/workflows/ci-compile-check.yml": [
+        "WAR ZONE CI Compile Check",
+        "workflow_dispatch",
+        "Unity editor compile and asset import (no APK)",
+        "-batchmode -nographics -quit",
+        "unity-compile.log",
+        "RageAgainstThePixel/unity-setup@v1",
+    ],
     "Assets/WarZoneOutfits/ASSET_SOURCES.md": [
         "100Avatars R1", "CC0 1.0", "WhiteMummyOutfit_Humanoid.fbx",
         "No verified redistributable Pharaoh FBX",
