@@ -258,11 +258,22 @@ namespace WarZone
                                         currentOutfit == 2 ? "WhiteMummyOutfit" :
                                         currentOutfit == 3 ? "YellowMummyOutfit" :
                                         currentOutfit == 4 ? "TacticalOutfit" : "PlayerSoldier";
-                // إذا لم يتوفر ملف الزي الحقيقي، ارجع إلى جندي اللاعب بدلاً من إبقاء زي سابق.
-                if (!SwapRealModel(requestedModel))
-                    SwapRealModel("PlayerSoldier");
+                // إذا لم يتوفر ملف الزي الحقيقي، ارجع إلى جندي اللاعب وأضف
+                // تفاصيل إجرائية للفرعوني والمومياء بدلاً من الاكتفاء بتغيير اللون.
+                bool requestedModelLoaded = SwapRealModel(requestedModel);
+                if (!requestedModelLoaded && SwapRealModel("PlayerSoldier"))
+                {
+                    if (currentOutfit == 1) BuildPharaoh();
+                    else if (currentOutfit == 2)
+                        BuildMummy(new Color(.88f, .86f, .76f), new Color(.99f, .96f, .87f));
+                    else if (currentOutfit == 3)
+                        BuildMummy(new Color(.72f, .48f, .18f), new Color(.96f, .73f, .36f));
+                    else if (currentOutfit == 4)
+                        for (int i = 0; i < tacticalParts.Count; i++)
+                            if (tacticalParts[i] != null) tacticalParts[i].SetActive(true);
+                }
                 if (realModelName == "PlayerSoldier") ApplyRealOutfitTint();
-                rends = realModelRenderers;
+                CacheRealModelAndOutfitRenderers();
                 SetVisible(visible);
                 return;
             }
@@ -274,6 +285,25 @@ namespace WarZone
                 BuildMummy(new Color(.72f, .48f, .18f), new Color(.96f, .73f, .36f));
 
             rends = GetComponentsInChildren<Renderer>();
+        }
+
+        // Include procedural outfit details in the same visibility pass as the imported body.
+        // This keeps fallback costume pieces visible in third-person and hidden in first-person.
+        void CacheRealModelAndOutfitRenderers()
+        {
+            var all = new System.Collections.Generic.List<Renderer>();
+            if (realModelRenderers != null) all.AddRange(realModelRenderers);
+            for (int i = 0; i < outfitParts.Count; i++)
+                if (outfitParts[i] != null)
+                    all.AddRange(outfitParts[i].GetComponentsInChildren<Renderer>(true));
+            if (currentOutfit == 4)
+                for (int i = 0; i < tacticalParts.Count; i++)
+                    if (tacticalParts[i] != null)
+                    {
+                        Renderer renderer = tacticalParts[i].GetComponent<Renderer>();
+                        if (renderer != null) all.Add(renderer);
+                    }
+            rends = all.ToArray();
         }
 
         // يبدّل الجسم كاملاً بزي له عظام؛ إذا لم يوجد يبقى النموذج الحالي.
