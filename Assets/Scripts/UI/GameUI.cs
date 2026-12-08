@@ -22,7 +22,7 @@ namespace WarZone
         GameObject islandMapPanel; RectTransform islandMapFrame; RectTransform islandMapPlayer;
         RectTransform[] islandMapEnemyDots = new RectTransform[24];
         const float RadarRange = 180f;
-        const float CurrentMapHalfExtent = 225f;
+        const float CurrentMapHalfExtent = 2000f;
         const float CurrentMapPixels = 620f;
         Image sprintImg, crouchImg, proneImg, aimImg, fpsImgAuto, fpsImg30, fpsImg60; Image[] qImgs, outfitImgs; Button upgradeButton; Text upgradeLabel;
         RectTransform[] cross = new RectTransform[4]; GameObject crossRoot, hitMarker, pausePanel, deadPanel;
@@ -561,8 +561,8 @@ namespace WarZone
             for (int i = shown; i < miniMapEnemyDots.Length; i++) miniMapEnemyDots[i].gameObject.SetActive(false);
         }
 
-        // ---------- خريطة ميدانية للمنطقة الحالية ----------
-        // خريطة تخطيطية لساحة الاختبار الحالية 450×450م، وليست خريطة الجزيرة النهائية.
+        // ---------- خريطة الجزيرة التكتيكية ----------
+        // خريطة تخطيطية بمقياس الجزيرة 4×4 كم، مع تكبير/تحريك باللمس.
         void BuildIslandMap()
         {
             islandMapPanel = Stretch("IslandMapOverlay", cv).gameObject;
@@ -571,7 +571,7 @@ namespace WarZone
                 new Vector2(.5f, .5f), Vector2.zero, new Vector2(790, 860));
             Img(panel, new Color(.025f, .075f, .105f, .99f), icePanel, false);
             Txt(Rt("MapTitle", panel, new Vector2(.5f, 1f), new Vector2(.5f, 1f),
-                new Vector2(0, -52), new Vector2(560, 58)), "خريطة ساحة الاختبار", 38, accent);
+                new Vector2(0, -52), new Vector2(560, 58)), "خريطة الجزيرة 4×4 كم", 38, accent);
             Image closeImage;
             PBtnAt(panel, "إغلاق", new Vector2(1f, 1f), new Vector2(-88, -52),
                 new Vector2(132, 48), () => SetIslandMap(false), out closeImage);
@@ -592,17 +592,48 @@ namespace WarZone
                 Img(v, new Color(.65f, .8f, .68f, .16f));
             }
 
-            float roadWidth = 12f / (CurrentMapHalfExtent * 2f) * CurrentMapPixels;
+            float mapScale = CurrentMapPixels * .5f / CurrentMapHalfExtent;
+            float roadWidth = 12f * mapScale;
+            float citySpan = 450f * mapScale;
             foreach (float road in GameBootstrap.RoadCoords)
             {
-                float p = road / CurrentMapHalfExtent * (CurrentMapPixels * .5f);
-                var vertical = Rt("RoadZ", islandMapFrame, new Vector2(.5f, .5f),
-                    new Vector2(.5f, .5f), new Vector2(p, 0), new Vector2(roadWidth, CurrentMapPixels));
-                Img(vertical, new Color(.18f, .2f, .19f, 1f));
-                var horizontal = Rt("RoadX", islandMapFrame, new Vector2(.5f, .5f),
-                    new Vector2(.5f, .5f), new Vector2(0, p), new Vector2(CurrentMapPixels, roadWidth));
-                Img(horizontal, new Color(.18f, .2f, .19f, 1f));
+                float p = road * mapScale;
+                var vertical = Rt("CityRoadZ", islandMapFrame, new Vector2(.5f, .5f),
+                    new Vector2(.5f, .5f), new Vector2(p, 0), new Vector2(roadWidth, citySpan));
+                Img(vertical, new Color(.18f, .2f, .19f, 1f)).raycastTarget = false;
+                var horizontal = Rt("CityRoadX", islandMapFrame, new Vector2(.5f, .5f),
+                    new Vector2(.5f, .5f), new Vector2(0, p), new Vector2(citySpan, roadWidth));
+                Img(horizontal, new Color(.18f, .2f, .19f, 1f)).raycastTarget = false;
             }
+
+            Vector2[] districts =
+            {
+                new Vector2(-1250f,900f), new Vector2(1450f,-1050f),
+                new Vector2(-1450f,-1150f), new Vector2(1050f,1050f),
+                new Vector2(-950f,-250f)
+            };
+            for(int i=0;i<districts.Length;i++)
+            {
+                Vector2 mid=new Vector2(districts[i].x,0f);
+                AddMapRoad(Vector2.zero,mid,roadWidth*1.35f);
+                AddMapRoad(mid,districts[i],roadWidth*1.35f);
+            }
+            Vector2[] islandRing =
+            {
+                new Vector2(-1500,-1500),new Vector2(0,-1750),
+                new Vector2(1500,-1500),new Vector2(1750,0),
+                new Vector2(1500,1500),new Vector2(0,1750),
+                new Vector2(-1500,1500),new Vector2(-1750,0)
+            };
+            for(int i=0;i<islandRing.Length;i++)
+                AddMapRoad(islandRing[i],islandRing[(i+1)%islandRing.Length],roadWidth);
+
+            AddMapDistrict("المدينة",0f,0f);
+            AddMapDistrict("المطار",-1250f,900f);
+            AddMapDistrict("الميناء",1450f,-1050f);
+            AddMapDistrict("القاعدة العسكرية",-1450f,-1150f);
+            AddMapDistrict("القرية الشرقية",1050f,1050f);
+            AddMapDistrict("القرية الغربية",-950f,-250f);
 
             if (HasWorldLandmark(0)) AddMapDistrict("المصنع", 90f, 112f);
             if (HasWorldLandmark(1)) AddMapDistrict("المصنع", -90f, -112f);
@@ -618,8 +649,26 @@ namespace WarZone
 
             Txt(Rt("MapLegend", panel, new Vector2(.5f, 0f), new Vector2(.5f, 0f),
                 new Vector2(0, 48), new Vector2(680, 38)),
-                "نموذج تجريبي 450×450م | موقعك والطرق والجهات المكشوفة", 19, Color.white);
+                "خريطة تخطيطية للجزيرة | موقعك والأعداء المكشوفون والطرق", 19, Color.white);
             islandMapPanel.SetActive(false);
+        }
+
+        void AddMapRoad(Vector2 a,Vector2 b,float width)
+        {
+            Vector2 delta=b-a;
+            float length=delta.magnitude;
+            if(length<1f) return;
+            Vector2 mid=(a+b)*.5f;
+            float angle=Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg;
+            var rt=Rt("IslandRoad",islandMapFrame,new Vector2(.5f,.5f),
+                new Vector2(.5f,.5f),WorldToMap(mid.x,mid.y),new Vector2(width,length*mapScaleForRoad()));
+            rt.localRotation=Quaternion.Euler(0f,0f,angle-90f);
+            Img(rt,new Color(.18f,.2f,.19f,1f)).raycastTarget=false;
+        }
+
+        float mapScaleForRoad()
+        {
+            return CurrentMapPixels*.5f/CurrentMapHalfExtent;
         }
 
         void AddMapDistrict(string label, float worldX, float worldZ)
