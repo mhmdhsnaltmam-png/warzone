@@ -67,10 +67,18 @@ namespace WarZone
 
             // The sea has no swimming controller yet; recover safely instead of letting
             // the player fall forever beyond the streamed island boundary.
-            var controller = player.GetComponent<CharacterController>();
-            if (controller != null) controller.enabled = false;
-            player.position = new Vector3(0f, 1.2f, -10f);
-            if (controller != null) controller.enabled = true;
+            var playerController = player.GetComponent<PlayerController>();
+            if (playerController != null)
+            {
+                playerController.Teleport(new Vector3(0f, 1.2f, -10f));
+            }
+            else
+            {
+                var controller = player.GetComponent<CharacterController>();
+                if (controller != null) controller.enabled = false;
+                player.position = new Vector3(0f, 1.2f, -10f);
+                if (controller != null) controller.enabled = true;
+            }
             lastX = int.MinValue;
             lastZ = int.MinValue;
             Debug.LogWarning("[Island] Player recovered to the central safe spawn.");
