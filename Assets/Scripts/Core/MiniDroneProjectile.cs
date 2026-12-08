@@ -197,8 +197,9 @@ namespace WarZone
 
             float step = speed * dt;
 
-            // تجنب الاصطدامات دون تفجير تلقائي.
-            // SphereCast صغير يراعي عرض هيكل الدرون بدل شعاع رفيع من المركز فقط.
+            // SphereCast يغطي عرض الهيكل. عند وجود عائق نتحرك فقط للمسافة الآمنة
+            // ثم ننزلق بمحاذاة السطح بدلاً من متابعة خطوة كاملة داخل الجدار.
+            float allowedStep = step;
             if (Physics.SphereCast(
                 transform.position,
                 .22f,
@@ -211,16 +212,24 @@ namespace WarZone
                 if (!hit.collider.transform.IsChildOf(transform) &&
                     hit.collider.GetComponentInParent<PlayerController>() == null)
                 {
-                    transform.position += hit.normal * .35f;
-                    yaw += 12f;
+                    allowedStep = Mathf.Min(step, Mathf.Max(0f, hit.distance - .24f));
+                    Vector3 slide = Vector3.ProjectOnPlane(forward, hit.normal);
+                    if (slide.sqrMagnitude > .001f)
+                    {
+                        forward = slide.normalized;
+                        allowedStep *= .65f;
+                    }
+                    else
+                    {
+                        allowedStep = 0f;
+                    }
+                    transform.position += hit.normal * .025f;
                     Fx.Impact(hit.point, hit.normal, false);
-                    Sfx.Play("hit", hit.point, .5f, .8f, .8f);
-                    forward = Quaternion.Euler(-pitch, yaw, 0f) *
-                              Vector3.forward;
+                    Sfx.Play("hit", hit.point, .35f, .8f, .8f);
                 }
             }
 
-            Vector3 next = transform.position + forward * step;
+            Vector3 next = transform.position + forward * allowedStep;
 
             next.x = Mathf.Clamp(next.x, -215f, 215f);
             next.z = Mathf.Clamp(next.z, -215f, 215f);
