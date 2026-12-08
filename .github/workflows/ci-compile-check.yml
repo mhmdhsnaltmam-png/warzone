@@ -1,0 +1,77 @@
+name: WAR ZONE CI Compile Check
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: warzone-compile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile-check:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 100
+    steps:
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift /usr/local/share/powershell /usr/local/julia* /opt/microsoft /opt/az 2>/dev/null || true
+          sudo docker image prune --all --force > /dev/null 2>&1 || true
+          sudo apt-get clean
+          df -h /
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Verify Unity project version
+        run: |
+          grep -q 'm_EditorVersion: 2022.3.62f1' ProjectSettings/ProjectVersion.txt
+          test -f Packages/manifest.json
+          test -d Assets/Scripts
+      - name: Source smoke checks
+        run: python3 Tools/ci/source_smoke_check.py
+      - name: Install Unity Hub 3.19.5
+        run: |
+          wget -qO - https://hub.unity3d.com/linux/keys/public | gpg --dearmor | sudo tee /usr/share/keyrings/Unity_Technologies_ApS.gpg > /dev/null
+          sudo sh -c 'echo "deb [signed-by=/usr/share/keyrings/Unity_Technologies_ApS.gpg] https://hub.unity3d.com/linux/repos/deb stable main" > /etc/apt/sources.list.d/unityhub.list'
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          sudo apt-get install -y --allow-downgrades unityhub=3.19.5
+          test -f /opt/unityhub/resources/app.asar
+          printf 'Package: unityhub\nPin: version 3.19.5\nPin-Priority: 1001\n' | sudo tee /etc/apt/preferences.d/unityhub
+          cat <<'EOS' | sudo tee /usr/bin/unity-hub > /dev/null
+          #!/bin/bash
+          xvfb-run --auto-servernum /opt/unityhub/unityhub --no-sandbox "$@" 2>&1 | grep --line-buffered -v -e "ERROR:dbus" -e "Unable to revert mtime" -e "install-state" -e '^$'
+          exit ${PIPESTATUS[0]}
+          EOS
+          sudo chmod +x /usr/bin/unity-hub
+          unity-hub --headless help | head -5
+      - uses: RageAgainstThePixel/unity-setup@v1
+        with:
+          unity-version: 2022.3.62f1
+          build-targets: Android
+      - uses: RageAgainstThePixel/activate-unity-license@v2
+        with:
+          license: personal
+          username: ${{ secrets.UNITY_EMAIL }}
+          password: ${{ secrets.UNITY_PASSWORD }}
+      - name: Unity editor compile and asset import (no APK)
+        timeout-minutes: 70
+        run: |
+          set +e
+          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -logFile "$PWD/unity-compile.log"
+          CODE=$?
+          set -e
+          echo "Unity editor exit code: $CODE"
+          if grep -nE 'error CS[0-9]+|Compilation failed|Scripts have compiler errors|Fatal Error' unity-compile.log; then
+            exit 1
+          fi
+          if [ "$CODE" -ne 0 ]; then
+            tail -n 100 unity-compile.log
+            exit "$CODE"
+          fi
+      - name: Upload compile log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-compile-log
+          path: unity-compile.log
+          if-no-files-found: ignore
