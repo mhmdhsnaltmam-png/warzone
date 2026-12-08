@@ -26,7 +26,7 @@ Status: source-level layout record; Unity/device verification is still pending.
 
 - Keep the tactical radar and the full-map entry on the upper-left edge.
 - The current map overlay is only a schematic for the 450m test arena.
-- The final island map must use the same world coordinates as terrain, roads, named districts, landmarks, safe-zone state and player position. Enemy markers must only show legitimately revealed contacts.
+- The final island map must use the same world coordinates as terrain, roads, named districts, landmarks, safe-zone state and player position. Enemy markers must only show contacts that currently have line of sight to the player or were exposed by the large-UAV scan timer. The current radar and test-map now filter through the same reveal state.
 - Drag and pinch zoom are implemented for the current overlay, but final island cartography and safe-zone integration remain outstanding.
 
 ## Performance and validation checklist
