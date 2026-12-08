@@ -16,6 +16,8 @@ namespace WarZone
 
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
         Image vignette; Image[] slotImgs; Text[] slotTxt;
+        RectTransform radarRoot; RectTransform[] radarEnemyDots = new RectTransform[24];
+        EnemyAI[] radarEnemies = new EnemyAI[0]; float nextRadarRefresh; const float RadarRange = 180f;
         Image sprintImg, crouchImg, proneImg, aimImg, fpsImgAuto, fpsImg30, fpsImg60; Image[] qImgs, outfitImgs; Button upgradeButton; Text upgradeLabel;
         RectTransform[] cross = new RectTransform[4]; GameObject crossRoot, hitMarker, pausePanel, deadPanel;
         Image[] hitBars; float hitT, dmgT, lastHp = 100f; Color hitCol;
@@ -286,6 +288,7 @@ namespace WarZone
             armorFill = Bar("Armor", TL, new Vector2(240, -88), new Color(.2f, .55f, .95f, .9f), out armorTxt);
 
             statsTxt = Txt(Rt("Stats", safe, TL, TL, new Vector2(240, -126), new Vector2(380, 34)), "", 22, new Color(1, 1, 1, .9f));
+            BuildRadar(TL);
             ammoTxt = Txt(Rt("Ammo", safe, BC, BC, new Vector2(0, 95), new Vector2(400, 90)), "", 70, Color.white);
             nameTxt = Txt(Rt("WName", safe, BC, BC, new Vector2(0, 165), new Vector2(400, 50)), "", 32, new Color(1, 1, 1, .8f));
             msgTxt = Txt(Rt("Msg", safe, C, C, new Vector2(0, -130), new Vector2(500, 60)), "جارٍ إعادة التلقيم...", 36, accent);
@@ -305,6 +308,82 @@ namespace WarZone
             }
             hitMarker.SetActive(false);
             vignette = Img(Stretch("Vignette", cv), new Color(.8f, 0, 0, 0));
+        }
+
+        // ---------- خريطة تكتيكية مصغرة ----------
+        void BuildRadar(Vector2 topLeft)
+        {
+            // خريطة دائرية على الحافة العلوية اليسرى؛ لا تغطي التصويب أو أزرار اللعب.
+            radarRoot = Rt("TacticalMap", safe, topLeft, topLeft,
+                new Vector2(105, -365), new Vector2(176, 176));
+            var rim = Img(radarRoot, new Color(.05f, .48f, .72f, .95f), ring, false);
+            rim.raycastTarget = false;
+
+            var disc = Rt("MapDisc", radarRoot, new Vector2(.5f, .5f),
+                new Vector2(.5f, .5f), Vector2.zero, new Vector2(160, 160));
+            var mapImage = Img(disc, new Color(.025f, .075f, .105f, .94f), circle, false);
+            var mask = disc.gameObject.AddComponent<Mask>();
+            mask.showMaskGraphic = true;
+
+            var gridH = Rt("MapGridH", disc, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                Vector2.zero, new Vector2(150, 1));
+            Img(gridH, new Color(.2f, .55f, .68f, .28f), null, false);
+            var gridV = Rt("MapGridV", disc, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                Vector2.zero, new Vector2(1, 150));
+            Img(gridV, new Color(.2f, .55f, .68f, .28f), null, false);
+
+            var player = Rt("MapPlayer", disc, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                Vector2.zero, new Vector2(13, 18));
+            player.localRotation = Quaternion.identity;
+            Img(player, new Color(.25f, 1f, .78f, 1f), null, false);
+
+            for (int i = 0; i < radarEnemyDots.Length; i++)
+            {
+                var dot = Rt("EnemyDot" + i, disc, new Vector2(.5f, .5f),
+                    new Vector2(.5f, .5f), Vector2.zero, new Vector2(7, 7));
+                Img(dot, new Color(1f, .2f, .16f, .95f), circle, false);
+                radarEnemyDots[i] = dot;
+                dot.gameObject.SetActive(false);
+            }
+
+            var north = Txt(Rt("MapNorth", radarRoot, new Vector2(.5f, 1f),
+                new Vector2(.5f, 1f), new Vector2(0, -3), new Vector2(32, 22)),
+                "N", 14, new Color(.55f, .9f, 1f, .95f));
+            north.raycastTarget = false;
+            radarRoot.SetAsLastSibling();
+        }
+
+        void UpdateRadar()
+        {
+            if (radarRoot == null || pc == null) return;
+            if (Time.unscaledTime >= nextRadarRefresh)
+            {
+                nextRadarRefresh = Time.unscaledTime + .35f;
+                radarEnemies = FindObjectsOfType<EnemyAI>();
+            }
+
+            Vector3 origin = pc.transform.position;
+            float heading = pc.transform.eulerAngles.y;
+            Quaternion mapRotation = Quaternion.Euler(0f, -heading, 0f);
+            int shown = 0;
+            for (int i = 0; i < radarEnemies.Length && shown < radarEnemyDots.Length; i++)
+            {
+                EnemyAI enemy = radarEnemies[i];
+                if (enemy == null) continue;
+                Health enemyHealth = enemy.GetComponent<Health>();
+                if (enemyHealth != null && enemyHealth.health <= 0f) continue;
+
+                Vector3 relative = enemy.transform.position - origin;
+                relative = mapRotation * relative;
+                Vector2 point = new Vector2(relative.x, relative.z) * (68f / RadarRange);
+                if (point.sqrMagnitude > 68f * 68f) continue;
+
+                radarEnemyDots[shown].anchoredPosition = point;
+                radarEnemyDots[shown].gameObject.SetActive(true);
+                shown++;
+            }
+            for (int i = shown; i < radarEnemyDots.Length; i++)
+                radarEnemyDots[i].gameObject.SetActive(false);
         }
 
         RectTransform Bar(string n, Vector2 anchor, Vector2 pos, Color col, out Text txt)
@@ -456,6 +535,9 @@ namespace WarZone
             cross[2].anchoredPosition = new Vector2(-g - 9, 0); cross[3].anchoredPosition = new Vector2(g + 9, 0);
             crossRoot.SetActive(!flight && !(ws.Aiming && ws.Current != null && ws.Current.s.scope));
             SetT(statsTxt, "الأعداء " + EnemyAI.AliveCount + "    القتلى " + EnemyAI.Kills + "    الموجة " + EnemyDirector.Wave);
+            if (!flight) UpdateRadar(); else if (radarRoot != null) radarRoot.gameObject.SetActive(false);
+            if (flight && radarRoot != null) radarRoot.gameObject.SetActive(false);
+            else if (radarRoot != null && !radarRoot.gameObject.activeSelf) radarRoot.gameObject.SetActive(true);
 
             if (hitT > 0f) { hitT -= dt; if (hitT <= 0f) hitMarker.SetActive(false); }
             if (dmgT > 0f) dmgT = Mathf.MoveTowards(dmgT, 0f, dt * 1.5f);
