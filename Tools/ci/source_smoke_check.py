@@ -93,6 +93,7 @@ checks = {
     "Assets/Scripts/Core/GameBootstrap.cs": [
         "class GameBootstrap", "AddComponent<AdaptiveGraphics>()",
         "BuildWorld(root)", "BuildPlayer(root)", "EnemyDirector",
+        "IslandTerrainStreamer.SampleHeight(spawnX, spawnZ)",
     ],
     "Assets/Scripts/Core/GlbLoader.cs": [
         "class GlbLoader", "Decorative GLB props (trees, distant landmarks, track pieces)",
@@ -157,6 +158,8 @@ checks = {
         "PlayEnemyTrigger(\"Fire\", hasFireTrigger)", "PlayEnemyTrigger(\"Hit\", hasHitTrigger)",
         "class EnemyDirector", "SpawnWave",
         "FindEncounterPoint", "IsEncounterPointClear", "minDistance = 26f", "maxDistance = 42f",
+        "StartCoroutine(StartInitialWave())", "IEnumerator StartInitialWave()", "initialized",
+        "IslandTerrainStreamer.SampleHeight(candidate.x, candidate.z)",
         "No clear spawn point found; skipped enemy",
         "لا نُخفي نموذج العدو الإجرائي لصالح GLB ثابت",
         "fallbackRenderers",
