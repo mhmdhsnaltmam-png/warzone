@@ -230,7 +230,8 @@ namespace WarZone
             }
         }
 
-        static readonly float[] RoadCoords = { -150f, -30f, 30f, 150f };
+        // Shared by world generation and both tactical maps to prevent coordinate drift.
+        public static readonly float[] RoadCoords = { -150f, -30f, 30f, 150f };
 
         static bool OnRoad(float x, float z, float margin)
         {
