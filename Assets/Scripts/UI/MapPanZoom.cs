@@ -33,6 +33,7 @@ namespace WarZone
             if (rect == null) return;
             float scale = rootCanvas != null ? Mathf.Max(.01f, rootCanvas.scaleFactor) : 1f;
             rect.anchoredPosition += eventData.delta / scale;
+            ClampPan();
         }
 
         public void OnScroll(PointerEventData eventData)
@@ -63,12 +64,22 @@ namespace WarZone
             lastPinchDistance = distance;
         }
 
+        void ClampPan()
+        {
+            if (rect == null) return;
+            float extraX = Mathf.Max(0f, rect.rect.width * (rect.localScale.x - 1f) * .5f) + 90f;
+            float extraY = Mathf.Max(0f, rect.rect.height * (rect.localScale.y - 1f) * .5f) + 90f;
+            Vector2 p = rect.anchoredPosition;
+            rect.anchoredPosition = new Vector2(Mathf.Clamp(p.x, -extraX, extraX), Mathf.Clamp(p.y, -extraY, extraY));
+        }
+
         void Zoom(float factor)
         {
             if (rect == null || factor <= 0f) return;
             float current = rect.localScale.x;
             float next = Mathf.Clamp(current * factor, minScale, maxScale);
             rect.localScale = Vector3.one * next;
+            ClampPan();
         }
     }
 }
