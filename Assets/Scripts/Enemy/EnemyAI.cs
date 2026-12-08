@@ -581,6 +581,7 @@ namespace WarZone
     {
         Transform root; PlayerController pc; Health playerHp;
         int baseCount, wave = 1; float emptyAt = -1f;
+        bool initialized;
 
         public static int ConfiguredCount => Mathf.Clamp(PlayerPrefs.GetInt("enemies", 10), 1, 40);
         public static int Wave = 1;
@@ -590,12 +591,28 @@ namespace WarZone
             root = r; pc = p; playerHp = hp;
             EnemyAI.All.Clear(); EnemyAI.Kills = 0;
             baseCount = ConfiguredCount; Wave = 1;
+            initialized = false;
+        }
+
+        IEnumerator StartInitialWave()
+        {
+            // GameBootstrap creates the director before IslandDistrictBuilder.Start has
+            // finished creating buildings. Wait one frame so spawn clearance checks see
+            // the completed district colliders and do not place enemies inside buildings.
+            yield return null;
+            if (pc == null || playerHp == null) yield break;
             SpawnWave(baseCount);
+            initialized = true;
+        }
+
+        void Start()
+        {
+            StartCoroutine(StartInitialWave());
         }
 
         void Update()
         {
-            if (pc == null) return;
+            if (!initialized || pc == null) return;
             if (EnemyAI.AliveCount == 0)
             {
                 if (emptyAt < 0f) emptyAt = Time.time;
@@ -623,7 +640,7 @@ namespace WarZone
                 Vector3 candidate = center + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * distance;
                 candidate.x = Mathf.Clamp(candidate.x, -215f, 215f);
                 candidate.z = Mathf.Clamp(candidate.z, -215f, 215f);
-                candidate.y = 0f;
+                candidate.y = IslandTerrainStreamer.SampleHeight(candidate.x, candidate.z);
 
                 if (!IsEncounterPointClear(candidate, center, taken, worldMask, crowdRadiusSqr))
                     continue;
@@ -643,7 +660,7 @@ namespace WarZone
                     Vector3 candidate = center + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * distance;
                     candidate.x = Mathf.Clamp(candidate.x, -215f, 215f);
                     candidate.z = Mathf.Clamp(candidate.z, -215f, 215f);
-                    candidate.y = 0f;
+                    candidate.y = IslandTerrainStreamer.SampleHeight(candidate.x, candidate.z);
 
                     if (!IsEncounterPointClear(candidate, center, taken, worldMask, crowdRadiusSqr))
                         continue;
@@ -690,7 +707,11 @@ namespace WarZone
                 var go = new GameObject("Enemy");
                 go.transform.SetParent(root);
                 go.transform.position = p;
-                go.transform.rotation = Quaternion.Euler(0, Random.value * 360f, 0);
+                Vector3 toPlayer = pc.transform.position - p;
+                toPlayer.y = 0f;
+                go.transform.rotation = toPlayer.sqrMagnitude > .01f
+                    ? Quaternion.LookRotation(toPlayer)
+                    : Quaternion.identity;
                 go.AddComponent<EnemyAI>().Setup(skill, pc, playerHp);
             }
         }
