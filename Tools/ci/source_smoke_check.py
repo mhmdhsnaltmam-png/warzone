@@ -10,6 +10,10 @@ checks = {
         "ApplyProfile", "SetUserQuality", "SetTargetFps",
         "resolutionScalingFixedDPIFactor", "fpsAverage",
     ],
+    "Assets/Scripts/Core/Phase1CharacterFactory.cs": [
+        "class Phase1CharacterFactory", "Resources.Load<GameObject>(\"WarZonePhase1/\" + resourceName)",
+        "skin.updateWhenOffscreen = false", "AnimatorCullingMode.CullUpdateTransforms",
+    ],
     "Assets/Scripts/Core/GameBootstrap.cs": [
         "class GameBootstrap", "AddComponent<AdaptiveGraphics>()",
         "BuildWorld(root)", "BuildPlayer(root)", "EnemyDirector",
@@ -25,6 +29,7 @@ checks = {
     "Assets/Scripts/Enemy/EnemyAI.cs": [
         "enum EnemySkill", "enum EnemyState", "NotifyGunshot",
         "DoCombat", "FindCover", "DieRoutine", "class EnemyDirector", "SpawnWave",
+        "FindEncounterPoint", "minDistance = 26f", "maxDistance = 42f",
         "GlbLoader.Spawn", '"Enemy_Soldier2"', "fallbackRenderers",
         "realEnemyRoot", "realEnemyBaseRotation",
     ],
