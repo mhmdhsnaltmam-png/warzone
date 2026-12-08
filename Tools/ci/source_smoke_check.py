@@ -85,12 +85,12 @@ checks = {
         "class GameUI", "BuildControls()", "BuildHud()", "BuildPause()",
         "BuildDead()", "SetFlight(bool f)",
     ],
-    "Assets/Scripts/Enemy/EnemyAI.cs": [
     "Assets/Scripts/Player/PlayerController.cs": [
         "class PlayerController", "void Update()",
         "if (inp.sqrMagnitude < .0144f) inp = Vector2.zero",
         "Squared dead-zone check avoids a square root on every movement frame",
     ],
+    "Assets/Scripts/Enemy/EnemyAI.cs": [
         "enum EnemySkill",
         "fovDot = Mathf.Cos(fov * .5f * Mathf.Deg2Rad)", "Vector3.Dot(transform.forward, flatTo)", "flatLengthSq > .0001f",
         "float distSq = toP.sqrMagnitude", "float invDist = 1f / Mathf.Sqrt(distSq)",
