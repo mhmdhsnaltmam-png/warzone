@@ -34,6 +34,13 @@ checks = {
         "ApplyProfile", "SetUserQuality", "SetTargetFps",
         "resolutionScalingFixedDPIFactor", "fpsAverage",
     ],
+    "Assets/Scripts/FX/Fx.cs": [
+        "class Fx", "public static void Burst", "public static void Muzzle",
+        "public static void Impact", "public static void Explosion",
+        "Mobile devices use one short flash only",
+        "Two bursts retain a fireball and smoke",
+        "dynamic point light on mobile",
+    ],
     "Assets/Scripts/Player/CameraRig.cs": [
         "class CameraRig", "Physics.SphereCast(",
         "The desired third-person position was already sphere-cast above.",
