@@ -107,11 +107,8 @@ namespace WarZone
             GameObject realEnemy = Phase1CharacterFactory.Attach(
                 "EnemySoldier", body, 1.8f, out realEnemyAnimator
             );
-            if (realEnemy == null)
-                realEnemy = GlbLoader.Spawn(
-                    "Enemy_Soldier2", 1.8f, body, transform.position,
-                    transform.eulerAngles.y, false, true
-                );
+            // لا نُخفي نموذج العدو الإجرائي لصالح GLB ثابت بلا هيكل عظمي.
+            // لا نستبدله إلا بعد نجاح استيراد Humanoid مع SkinnedMeshRenderer صالح.
             if (realEnemy != null)
             {
                 realEnemyRoot = realEnemy.transform;
