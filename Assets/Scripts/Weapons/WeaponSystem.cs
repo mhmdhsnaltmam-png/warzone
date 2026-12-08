@@ -21,12 +21,14 @@ namespace WarZone
         const int IgnoreMask = ~(1 << 2);
         PlayerController player; CameraRig rig; SoldierModel soldier; Transform holder, modelRoot;
         bool fireHeld; float pendingUntil, nextFire, bloom, kick, reloadT, switchAnim;
+        Transform handAnchor;
         Vector3 fpsOffset = new Vector3(.22f, -.22f, .45f);
 
         public void Init(PlayerController p, CameraRig r)
         {
             player = p; rig = r;
             soldier = p != null ? p.GetComponentInChildren<SoldierModel>(true) : null;
+            handAnchor = soldier != null ? soldier.WeaponAnchor : null;
             holder = new GameObject("WeaponHolder").transform;
             modelRoot = new GameObject("Model").transform; modelRoot.SetParent(holder, false);
             var all = WeaponStats.CreateAll();
@@ -290,7 +292,10 @@ namespace WarZone
             else
             {
                 Quaternion r = Quaternion.Euler(rig.pitch, rig.yaw, 0);
-                holder.SetPositionAndRotation(player.transform.position + Vector3.up * (player.EyeHeight - .3f) + r * new Vector3(.3f, 0, .4f), r);
+                if (handAnchor != null)
+                    holder.SetPositionAndRotation(handAnchor.position, player.transform.rotation);
+                else
+                    holder.SetPositionAndRotation(player.transform.position + Vector3.up * (player.EyeHeight - .3f) + r * new Vector3(.3f, 0, .4f), r);
             }
             float rl = Reloading ? Mathf.Sin(reloadT * Mathf.PI) : 0f;
             modelRoot.localPosition = new Vector3(0, -rl * .12f - switchAnim * .25f, -kick * .05f);
