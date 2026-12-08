@@ -447,13 +447,13 @@ namespace WarZone
                 face.filterMode = FilterMode.Bilinear;
                 face.wrapMode = TextureWrapMode.Clamp;
                 for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++)
+                for (int px = 0; px < n; px++)
                 {
-                    bool edge = x < 2 || y < 2 || x >= n - 2 || y >= n - 2;
+                    bool edge = px < 2 || y < 2 || px >= n - 2 || y >= n - 2;
                     Color pixel = edge
                         ? (y >= n - 2 ? new Color(.35f, .85f, 1f, 1f) : new Color(.02f, .1f, .18f, 1f))
                         : new Color(.025f, .09f, .15f, .98f);
-                    face.SetPixel(x, y, pixel);
+                    face.SetPixel(px, y, pixel);
                 }
                 face.Apply(false, true);
                 buttonStyle = new GUIStyle(GUI.skin.button)

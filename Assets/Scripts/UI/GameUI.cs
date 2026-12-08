@@ -274,7 +274,7 @@ namespace WarZone
             var joy = zone.gameObject.AddComponent<TouchJoystick>(); joy.zone = zone; joy.baseRt = b; joy.handle = h;
             pc.joystick = joy;
 
-            Vector2 BR = new Vector2(1, 0), BL = new Vector2(0, 0), TC = new Vector2(.5f, 1), TR = new Vector2(1, 1);
+            Vector2 BR = new Vector2(1, 0), BL = new Vector2(0, 0), TC = new Vector2(.5f, 1), TR = new Vector2(1, 1), TL = new Vector2(0, 1);
             Image tmp;
             // يمين: النار كبير في الزاوية، وحوله الأزرار الثانوية بتناسق (قوس)
             var fire = CBtn(safe, "نار", BR, new Vector2(-200, 200), 200, 42, out tmp);
