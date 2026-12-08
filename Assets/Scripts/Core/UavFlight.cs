@@ -453,10 +453,44 @@ namespace WarZone
             cam.rotation = Quaternion.Slerp(cam.rotation, Quaternion.LookRotation(look), 1f - Mathf.Exp(-8f * Time.deltaTime));
         }
 
+        static Texture2D uavButtonFace;
+        static Texture2D BuildUavButtonFace()
+        {
+            if (uavButtonFace != null) return uavButtonFace;
+            const int n = 32;
+            uavButtonFace = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            uavButtonFace.name = "UAV_Button_Beveled";
+            uavButtonFace.filterMode = FilterMode.Bilinear;
+            uavButtonFace.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                bool edge = x < 2 || y < 2 || x >= n - 2 || y >= n - 2;
+                float shade = .72f + .28f * (y / (float)(n - 1));
+                Color col = edge
+                    ? (y >= n - 2 ? new Color(.42f, .82f, 1f, 1f) : new Color(.025f, .12f, .2f, 1f))
+                    : new Color(.025f * shade, .105f * shade, .17f * shade, .98f);
+                uavButtonFace.SetPixel(x, y, col);
+            }
+            uavButtonFace.Apply(false, true);
+            return uavButtonFace;
+        }
+
         void MakeStyles()
         {
             if (sBtn != null) return;
-            sBtn = new GUIStyle(GUI.skin.button) { fontSize = Mathf.Max(11, Screen.height / 55), fontStyle = FontStyle.Bold };
+            Texture2D face = BuildUavButtonFace();
+            sBtn = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = Mathf.Max(11, Screen.height / 55),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { background = face, textColor = Color.white },
+                hover = { background = face, textColor = Color.white },
+                active = { background = face, textColor = new Color(.35f, .9f, 1f) },
+                border = new RectOffset(5, 5, 5, 5),
+                padding = new RectOffset(5, 5, 3, 3)
+            };
             sBtnBig = new GUIStyle(sBtn) { fontSize = Mathf.Max(13, Screen.height / 45) };
             sHud = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(12, Screen.height / 50), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             sTag = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(10, Screen.height / 62), fontStyle = FontStyle.Bold };
