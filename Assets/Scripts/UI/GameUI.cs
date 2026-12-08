@@ -491,7 +491,7 @@ namespace WarZone
             for (int i = 0; i < enemies.Count && shown < radarEnemyDots.Length; i++)
             {
                 EnemyAI enemy = enemies[i];
-                if (enemy == null || enemy.IsDead) continue;
+                if (enemy == null || enemy.IsDead || !enemy.IsRevealedToPlayer) continue;
 
                 Vector3 relative = enemy.transform.position - origin;
                 relative = mapRotation * relative;
