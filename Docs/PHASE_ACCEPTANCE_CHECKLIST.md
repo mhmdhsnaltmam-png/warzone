@@ -37,7 +37,8 @@ Status values: **DONE** requires evidence; **PARTIAL** means inspected or implem
 - A compile-only GitHub Actions workflow was added at `.github/workflows/ci-compile-check.yml`. It runs Unity batch import/compilation and does not call `BuildPlayer` or create an APK.
 - The Phase 1 character source ZIP release is 83,780,670 bytes with SHA-256 `05c0df622717da82e4f772d04a9242d1869dfb6c2d6b65bfe300e40589a49ae6`; its GitHub release notes explicitly say license verification is pending. It is therefore not downloaded by the compile-only workflow or approved for final redistribution yet.
 - `Assets/WarZoneOutfits/ASSET_SOURCES.md` records that the Tactical and Yellow Mummy models inherit license terms from that pack, while Pharaoh is not yet verified. The possible White Mummy source is declared CC0 by its registry, but its exact file hash is not pinned; it remains excluded from CI.
-- No Unity compile CI run, Android build, on-device test, FPS measurement, or runtime-log validation has been claimed by this checklist.
+- Unity compile-only CI passed on `feature/polish-models`: run `48071023149` (job `147493578110`, 9m41s). The Unity 2022.3.62f1 batch import/compile step completed successfully; this did not build an APK or verify runtime visuals, gameplay, device performance, or asset redistribution rights.
+- No Android build, on-device test, FPS measurement, or runtime-log validation has been claimed by this checklist.
 
 ## Storage policy
 
