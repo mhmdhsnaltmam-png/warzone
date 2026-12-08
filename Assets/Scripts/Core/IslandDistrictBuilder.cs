@@ -17,6 +17,12 @@ namespace WarZone
             public Color wall;
         }
 
+        readonly System.Collections.Generic.List<Renderer> streamedRenderers = new System.Collections.Generic.List<Renderer>();
+        readonly System.Collections.Generic.List<(GameObject root, Vector2 center, float radius)> districtRoots =
+            new System.Collections.Generic.List<(GameObject, Vector2, float)>();
+        Transform player;
+        float nextCull;
+
         static readonly District[] Districts =
         {
             new District { name="CentralCity", center=new Vector2(0,0), buildings=34, radius=430, wall=new Color(.62f,.65f,.68f) },
@@ -29,9 +35,47 @@ namespace WarZone
 
         void Start()
         {
+            player = GameObject.Find("Player")?.transform;
             BuildRoadNetwork();
             BuildNature();
             for (int i = 0; i < Districts.Length; i++) BuildDistrict(Districts[i], i);
+            UpdateStreaming();
+        }
+
+        void Update()
+        {
+            if (player == null)
+            {
+                var found = GameObject.Find("Player");
+                if (found == null) return;
+                player = found.transform;
+            }
+            if (Time.unscaledTime < nextCull) return;
+            nextCull = Time.unscaledTime + .5f;
+            UpdateStreaming();
+        }
+
+        void UpdateStreaming()
+        {
+            if (player == null) return;
+            Vector3 p = player.position;
+            const float renderDistance = 900f;
+            float renderSqr = renderDistance * renderDistance;
+            for (int i = 0; i < streamedRenderers.Count; i++)
+            {
+                Renderer r = streamedRenderers[i];
+                if (r == null) continue;
+                bool visible = (r.bounds.center - p).sqrMagnitude <= renderSqr;
+                if (r.enabled != visible) r.enabled = visible;
+            }
+            for (int i = 0; i < districtRoots.Count; i++)
+            {
+                var d = districtRoots[i];
+                if (d.root == null) continue;
+                float range = d.radius + 760f;
+                bool active = (new Vector2(p.x,p.z) - d.center).sqrMagnitude <= range * range;
+                if (d.root.activeSelf != active) d.root.SetActive(active);
+            }
         }
 
         void BuildRoadNetwork()
@@ -71,13 +115,15 @@ namespace WarZone
                 var slab=Gfx.Prim(PrimitiveType.Cube,transform,new Vector3(p.x,y,p.y),
                     new Vector3(width,.2f,pieceLength+.65f),new Color(.11f,.12f,.13f),false,.1f);
                 slab.transform.rotation=Quaternion.Euler(0,yaw,0);
-                var sr=slab.GetComponent<Renderer>(); if(sr!=null && road!=null) sr.sharedMaterial=road;
+                var sr=slab.GetComponent<Renderer>();
+                if(sr!=null) { if(road!=null) sr.sharedMaterial=road; streamedRenderers.Add(sr); }
                 if(i%2==0)
                 {
                     var dash=Gfx.Prim(PrimitiveType.Cube,transform,new Vector3(p.x,y+.115f,p.y),
                         new Vector3(.2f,.035f,Mathf.Min(7f,pieceLength*.42f)),new Color(.82f,.75f,.48f),false);
                     dash.transform.rotation=Quaternion.Euler(0,yaw,0);
-                    var dr=dash.GetComponent<Renderer>(); if(dr!=null && marking!=null) dr.sharedMaterial=marking;
+                    var dr=dash.GetComponent<Renderer>();
+                    if(dr!=null) { if(marking!=null) dr.sharedMaterial=marking; streamedRenderers.Add(dr); }
                 }
             }
         }
@@ -102,8 +148,13 @@ namespace WarZone
                 if(nearDistrict) continue;
                 float size=2.4f+(float)rnd.NextDouble()*2.2f;
                 string treeName=placed%3==0?"tree_small":"tree_large";
-                if(KitModels.Spawn("Buildings",treeName,size*2.2f,transform,new Vector3(x,y,z),
-                    (float)rnd.NextDouble()*360f,false)==null)
+                GameObject treeModel=KitModels.Spawn("Buildings",treeName,size*2.2f,transform,new Vector3(x,y,z),
+                    (float)rnd.NextDouble()*360f,false);
+                if(treeModel!=null)
+                {
+                    streamedRenderers.AddRange(treeModel.GetComponentsInChildren<Renderer>(true));
+                }
+                else
                 {
                     var tree=new GameObject("IslandTree").transform;
                     tree.SetParent(transform,false);
@@ -113,6 +164,7 @@ namespace WarZone
                     var crown=Gfx.Prim(PrimitiveType.Sphere,tree,new Vector3(0,size*1.55f,0),
                         new Vector3(size*1.05f,size*1.35f,size*1.05f),placed%2==0?new Color(.13f,.29f,.13f):new Color(.20f,.36f,.16f),false);
                     crown.GetComponent<Renderer>().sharedMaterial=placed%2==0?leafA:leafB;
+                    streamedRenderers.AddRange(tree.GetComponentsInChildren<Renderer>(true));
                 }
                 placed++;
             }
@@ -127,6 +179,7 @@ namespace WarZone
                 var rock=Gfx.Prim(PrimitiveType.Sphere,transform,new Vector3(x,y+s*.22f,z),
                     new Vector3(s*1.4f,s*.65f,s),new Color(.34f,.35f,.33f),false);
                 rock.GetComponent<Renderer>().sharedMaterial=rockMat;
+                streamedRenderers.Add(rock.GetComponent<Renderer>());
             }
         }
 
@@ -136,6 +189,7 @@ namespace WarZone
             var root=new GameObject(district.name).transform;
             root.SetParent(transform,false);
             root.position=new Vector3(district.center.x,0,district.center.y);
+            districtRoots.Add((root.gameObject,district.center,district.radius));
             var houseNames=new string[21]; for(int h=0;h<houseNames.Length;h++) houseNames[h]="house_type"+(h+1).ToString("00");
             for(int i=0;i<district.buildings;i++)
             {
