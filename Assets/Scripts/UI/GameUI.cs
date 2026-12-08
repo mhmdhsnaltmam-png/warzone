@@ -182,6 +182,7 @@ namespace WarZone
             BuildButtonDepth(rt, size.x, size.y, false);
             img = Img(rt, Color.white, icePanel, true); img.type = Image.Type.Sliced; StyleIce(img);
             var b = rt.gameObject.AddComponent<Button>(); b.targetGraphic = img; b.transition = Selectable.Transition.None; b.onClick.AddListener(() => act());
+            rt.gameObject.AddComponent<DepthButtonFeedback>();
             Txt(Stretch("EmbossedLabel", rt), label, 34, Color.white);
             return b;
         }
@@ -197,6 +198,7 @@ namespace WarZone
             b.targetGraphic = img;
             b.transition = Selectable.Transition.None;
             b.onClick.AddListener(() => act());
+            rt.gameObject.AddComponent<DepthButtonFeedback>();
             Txt(Stretch("EmbossedLabel", rt), label, 30, Color.white);
             return b;
         }
