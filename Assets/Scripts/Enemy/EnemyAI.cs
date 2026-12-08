@@ -224,17 +224,23 @@ namespace WarZone
             {
                 Vector3 eye = transform.position + Vector3.up * 1.6f;
                 Vector3 chest = pt.position + Vector3.up * (pc.EyeHeight * .6f);
-                Vector3 to = chest - eye; float d = to.magnitude;
+                Vector3 to = chest - eye;
+                float distanceSq = to.sqrMagnitude;
                 float stealth = pc.stance == Stance.Prone ? .5f : pc.stance == Stance.Crouch ? .7f : 1f;
-                bool engaged = state == EnemyState.Combat || state == EnemyState.Chase || state == EnemyState.Cover;
-                Vector3 flatTo = new Vector3(to.x, 0f, to.z);
-                float flatLengthSq = flatTo.sqrMagnitude;
-                // Dot threshold avoids Vector3.Angle's normalization + acos in each perception pass.
-                bool inFov = engaged || d < 7f ||
-                    (flatLengthSq > .0001f && Vector3.Dot(transform.forward, flatTo) > fovDot * Mathf.Sqrt(flatLengthSq));
-                if (d < sight * stealth && inFov && d > .1f)
+                float maxSight = sight * stealth;
+
+                // Reject out-of-range targets before calculating a square root or doing FOV work.
+                if (distanceSq < maxSight * maxSight && distanceSq > .01f)
                 {
-                    if (Physics.Raycast(eye, to / d, out RaycastHit hit, d + .5f, SightMask, QueryTriggerInteraction.Ignore))
+                    float d = Mathf.Sqrt(distanceSq);
+                    bool engaged = state == EnemyState.Combat || state == EnemyState.Chase || state == EnemyState.Cover;
+                    Vector3 flatTo = new Vector3(to.x, 0f, to.z);
+                    float flatLengthSq = flatTo.sqrMagnitude;
+                    // Dot threshold avoids Vector3.Angle's normalization + acos in each perception pass.
+                    bool inFov = engaged || d < 7f ||
+                        (flatLengthSq > .0001f && Vector3.Dot(transform.forward, flatTo) > fovDot * Mathf.Sqrt(flatLengthSq));
+
+                    if (inFov && Physics.Raycast(eye, to / d, out RaycastHit hit, d + .5f, SightMask, QueryTriggerInteraction.Ignore))
                     {
                         Transform hitTransform = hit.collider != null ? hit.collider.transform : null;
                         // The player root is cached in Setup; avoid a component-hierarchy lookup on every sight ray.
