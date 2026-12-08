@@ -230,6 +230,26 @@ namespace WarZone
                 ? forward.normalized
                 : transform.forward;
 
+            // احتفظ بالقفل الحالي ما دام الهدف حياً وضمن مخروط التوجيه وخط الرؤية.
+            // هذا يتجنب المرور على قائمة الأعداء كاملة في كل تحديث أثناء ثبات القفل.
+            if (lockedTarget != null && !lockedTarget.IsDead)
+            {
+                Vector3 lockedPoint = lockedTarget.transform.position + Vector3.up;
+                Vector3 lockedDelta = lockedPoint - origin;
+                float lockedSqrDistance = lockedDelta.sqrMagnitude;
+                if (lockedSqrDistance > .01f &&
+                    lockedSqrDistance <= 260f * 260f &&
+                    Vector3.Dot(aimForward, lockedDelta.normalized) >= .90f)
+                {
+                    float lockedDistance = Mathf.Sqrt(lockedSqrDistance);
+                    if (Physics.Raycast(origin, lockedDelta / lockedDistance,
+                        out var lockedHit, lockedDistance,
+                        ~(1 << 2), QueryTriggerInteraction.Ignore) &&
+                        lockedHit.collider.GetComponentInParent<EnemyAI>() == lockedTarget)
+                        return lockedTarget;
+                }
+            }
+
             foreach (var e in EnemyAI.All)
             {
                 if (e == null || e.IsDead) continue;
