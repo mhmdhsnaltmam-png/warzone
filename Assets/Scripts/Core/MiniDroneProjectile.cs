@@ -16,6 +16,7 @@ namespace WarZone
         AudioSource motorAudio;
 
         float yaw;
+        float yawRate;
         float pitch;
         float roll;
         float speed = 12f;
@@ -171,7 +172,10 @@ namespace WarZone
                 : Vector2.zero;
 
             // نفس أسلوب قيادة الطائرة الكبيرة.
-            yaw += j.x * 30f * dt;
+            // تسارع دوران المراوح تدريجي لتكون استجابة الدرون أنعم وأكثر واقعية.
+            float targetYawRate = j.x * 30f;
+            yawRate = Mathf.MoveTowards(yawRate, targetYawRate, 110f * dt);
+            yaw += yawRate * dt;
 
             float targetPitch =
                 Mathf.Clamp(j.y * 28f, -28f, 28f);
