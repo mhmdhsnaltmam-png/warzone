@@ -16,7 +16,7 @@ namespace WarZone
 
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
         Image vignette; Image[] slotImgs; Text[] slotTxt;
-        RectTransform radarRoot; RectTransform[] radarEnemyDots = new RectTransform[24];
+        RectTransform radarRoot; RectTransform radarPlayer; RectTransform[] radarEnemyDots = new RectTransform[24];
         EnemyAI[] radarEnemies = new EnemyAI[0]; float nextRadarRefresh; const float RadarRange = 180f;
         Image sprintImg, crouchImg, proneImg, aimImg, fpsImgAuto, fpsImg30, fpsImg60; Image[] qImgs, outfitImgs; Button upgradeButton; Text upgradeLabel;
         RectTransform[] cross = new RectTransform[4]; GameObject crossRoot, hitMarker, pausePanel, deadPanel;
@@ -332,10 +332,10 @@ namespace WarZone
                 Vector2.zero, new Vector2(1, 150));
             Img(gridV, new Color(.2f, .55f, .68f, .28f), null, false);
 
-            var player = Rt("MapPlayer", disc, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                Vector2.zero, new Vector2(13, 18));
-            player.localRotation = Quaternion.identity;
-            Img(player, new Color(.25f, 1f, .78f, 1f), null, false);
+            radarPlayer = Rt("MapPlayer", disc, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                Vector2.zero, new Vector2(12, 12));
+            radarPlayer.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            Img(radarPlayer, new Color(.25f, 1f, .78f, 1f), null, false);
 
             for (int i = 0; i < radarEnemyDots.Length; i++)
             {
@@ -364,6 +364,9 @@ namespace WarZone
 
             Vector3 origin = pc.transform.position;
             float heading = pc.transform.eulerAngles.y;
+            // تبقى حركة اللاعب للأعلى بينما يدور مؤشر الشمال مع اتجاه الخريطة.
+            Transform northMarker = radarRoot.Find("MapNorth");
+            if (northMarker != null) northMarker.localRotation = Quaternion.Euler(0f, 0f, heading);
             Quaternion mapRotation = Quaternion.Euler(0f, -heading, 0f);
             int shown = 0;
             for (int i = 0; i < radarEnemies.Length && shown < radarEnemyDots.Length; i++)
