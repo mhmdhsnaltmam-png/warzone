@@ -8,7 +8,7 @@ namespace WarZone
         public bool Flying;
         PlayerController pc; CameraRig rig; WeaponSystem ws; TouchJoystick joy;
         Transform visual; Vector3 visualBasePos; float yawOffset;
-        float yaw, pitch, roll, speed = 12f, curSpeed = 12f, hp = 150f, nextGun, nextMissile, hitFlash;
+        float yaw, pitch, roll, yawRate, speed = 12f, curSpeed = 12f, hp = 150f, nextGun, nextMissile, hitFlash;
         float gunHeld; Health playerHealth;
         float nextTargetRefresh;
         float nextHudEnemyCount;
@@ -112,7 +112,7 @@ namespace WarZone
             var gui = Object.FindFirstObjectByType<GameUI>(); if (gui != null) gui.SetFlight(true);
             if (rig.body != null) rig.body.SetVisible(false);
             rig.enabled = false;
-            yaw = transform.eulerAngles.y; pitch = 6f; roll = 0f; hp = 150f; curSpeed = speed;
+            yaw = transform.eulerAngles.y; pitch = 6f; roll = 0f; yawRate = 0f; hp = 150f; curSpeed = speed;
             transform.position += Vector3.up * 3f;
             if (cols != null) foreach (var c in cols) c.enabled = false;
         }
@@ -149,7 +149,10 @@ namespace WarZone
             Vector2 j = joy != null ? joy.Value : Vector2.zero;
             float dt = Time.deltaTime;
             // تحكم ناعم: العصا تُنعَّم ولا تدور بحدّة
-            yaw += j.x * 30f * dt;
+            // تسارع دوران تدريجي يعطي إحساس وزن الطائرة ويخفف تغير الاتجاه الحاد.
+            float targetYawRate = j.x * 30f;
+            yawRate = Mathf.MoveTowards(yawRate, targetYawRate, 100f * dt);
+            yaw += yawRate * dt;
             float targetPitch = Mathf.Clamp(j.y * 28f, -28f, 28f);
             pitch = Mathf.MoveTowards(pitch, targetPitch, 35f * dt);
             roll = Mathf.MoveTowards(roll, -j.x * 25f, 50f * dt);
