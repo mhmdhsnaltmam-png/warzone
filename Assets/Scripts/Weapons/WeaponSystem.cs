@@ -201,8 +201,14 @@ namespace WarZone
                 float invDist = 1f / Mathf.Sqrt(distSq);
                 float aimDot = Vector3.Dot(forward, to) * invDist;
                 if (aimDot <= bestDot) continue;
-                if (Physics.Linecast(origin, chest, out RaycastHit h, IgnoreMask, QueryTriggerInteraction.Ignore)
-                    && h.collider.GetComponentInParent<EnemyAI>() != e) continue;
+                if (Physics.Linecast(origin, chest, out RaycastHit h, IgnoreMask, QueryTriggerInteraction.Ignore))
+                {
+                    Transform hitTransform = h.collider != null ? h.collider.transform : null;
+                    // The enemy transform is already known; avoid a component-hierarchy lookup
+                    // for every candidate during touch aim-assist scans.
+                    if (hitTransform != e.transform &&
+                        (hitTransform == null || !hitTransform.IsChildOf(e.transform))) continue;
+                }
                 bestDot = aimDot;
                 best = to * invDist;
             }
