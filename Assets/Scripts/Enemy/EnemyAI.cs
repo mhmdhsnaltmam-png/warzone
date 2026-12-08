@@ -406,9 +406,20 @@ namespace WarZone
                 if (Physics.CheckSphere(c + Vector3.up * .8f, .4f, WorldMask, QueryTriggerInteraction.Ignore)) continue;
                 Vector3 from = c + Vector3.up * 1.2f;
                 Vector3 dir = chest - from;
-                if (!Physics.Raycast(from, dir.normalized, dir.magnitude, WorldMask, QueryTriggerInteraction.Ignore)) continue;
+                float dirSq = dir.sqrMagnitude;
+                if (dirSq < .0001f) continue;
+                float dirInv = 1f / Mathf.Sqrt(dirSq);
+                if (!Physics.Raycast(from, dir * dirInv, dirSq * dirInv,
+                    WorldMask, QueryTriggerInteraction.Ignore)) continue;
+
                 Vector3 md = c + Vector3.up * .8f - me;
-                if (Physics.Raycast(me, md.normalized, md.magnitude, WorldMask, QueryTriggerInteraction.Ignore)) continue;
+                float mdSq = md.sqrMagnitude;
+                if (mdSq > .0001f)
+                {
+                    float mdInv = 1f / Mathf.Sqrt(mdSq);
+                    if (Physics.Raycast(me, md * mdInv, mdSq * mdInv,
+                        WorldMask, QueryTriggerInteraction.Ignore)) continue;
+                }
                 if (r < bestD) { bestD = r; best = c; }
             }
             if (bestD > 1e8f) return false;
