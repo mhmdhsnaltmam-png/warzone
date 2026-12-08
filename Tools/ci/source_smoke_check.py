@@ -48,6 +48,12 @@ checks = {
         "ShrinkCurve = AnimationCurve.Linear",
         "e.SetBursts(SingleBurst)",
         "col.color = LifetimeGradient",
+        "const int VoiceCount = 16",
+        "static void EnsureVoicePool()",
+        "static AudioSource AcquireVoice()",
+        "Object.DontDestroyOnLoad(voiceRoot)",
+        "var a = AcquireVoice()",
+        "voiceStartedAt[index] = Time.unscaledTime",
     ],
     "Assets/Scripts/Player/CameraRig.cs": [
         "class CameraRig", "Physics.SphereCast(",
