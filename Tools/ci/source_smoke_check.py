@@ -53,6 +53,11 @@ checks = {
         "class GlbLoader", "Decorative GLB props (trees, distant landmarks, track pieces)",
         "if (!collider)", "ShadowCastingMode.Off", "receiveShadows = false",
     ],
+    "Assets/Scripts/Core/ShowcaseProps.cs": [
+        "class ProximityProp", "if (d < near * near)",
+        "Reuse the parsed instance when the player returns",
+        "inst.SetActive(true)", "Keep the instance cached but inactive", "inst.SetActive(false)",
+    ],
     "Assets/Scripts/Weapons/WeaponSystem.cs": [
         "class WeaponSystem", "UpgradeCurrent", "ReloadRoutine", "soldier.PlayFireAnimation()",
         "Top Picatinny rail", "Optic body with distinct front and rear glass",
