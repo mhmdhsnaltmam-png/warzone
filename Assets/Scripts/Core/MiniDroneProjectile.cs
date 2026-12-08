@@ -500,11 +500,12 @@ namespace WarZone
 
             // التحكم بالارتفاع على الحافة اليسرى؛ الضغط المستمر يرفع/يخفض
             // المسيّرة بسلاسة مع تثبيت الارتفاع عند ترك الزر.
-            float liftX = W * .015f;
-            float liftY = H * .43f;
+            float liftX = w * .015f;
+            float liftY = h * .43f;
+            float liftGap = Mathf.Max(8f, h * .012f);
             if (GUI.RepeatButton(new Rect(liftX, liftY, bw, bh), "ارتفاع +", buttonStyle))
                 liftInput = 1f;
-            if (GUI.RepeatButton(new Rect(liftX, liftY + bh + gap, bw, bh), "ارتفاع -", buttonStyle))
+            if (GUI.RepeatButton(new Rect(liftX, liftY + bh + liftGap, bw, bh), "ارتفاع -", buttonStyle))
                 liftInput = -1f;
         }
 
