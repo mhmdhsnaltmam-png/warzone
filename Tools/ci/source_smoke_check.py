@@ -19,7 +19,7 @@ checks = {
         "BuildWorld(root)", "BuildPlayer(root)", "EnemyDirector",
     ],
     "Assets/Scripts/Weapons/WeaponSystem.cs": [
-        "class WeaponSystem", "UpgradeCurrent", "ReloadRoutine",
+        "class WeaponSystem", "UpgradeCurrent", "ReloadRoutine", "soldier.PlayFireAnimation()",
         "FindAssist", 'hit.collider.name == "Head"', "EnemyAI.All",
     ],
     "Assets/Scripts/UI/GameUI.cs": [
@@ -37,7 +37,7 @@ checks = {
         "realEnemyRoot", "realEnemyBaseRotation",
     ],
     "Assets/Scripts/Player/SoldierModel.cs": [
-        "class SoldierModel", "BuildTacticalGear", "BuildPharaoh",
+        "class SoldierModel", "BuildTacticalGear", "BuildPharaoh", "PlayFireAnimation", "CacheRealAnimatorTriggers",
         "BuildMummy", "SetOutfit", "GlbLoader.Spawn",
         '"Enemy_Soldier"', "fallbackRenderers",
         "usingRealModel", "realModelRenderers", "ApplyRealOutfitTint",
