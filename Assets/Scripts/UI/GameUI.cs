@@ -17,6 +17,7 @@ namespace WarZone
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
         Image vignette; Image[] slotImgs; Text[] slotTxt;
         RectTransform radarRoot; RectTransform radarPlayer; RectTransform radarNorth; RectTransform[] radarEnemyDots = new RectTransform[24];
+        Text compassTxt; RectTransform miniMapRoot; RectTransform miniMapPlayer; RectTransform[] miniMapEnemyDots = new RectTransform[12];
         GameObject islandMapPanel; RectTransform islandMapFrame; RectTransform islandMapPlayer;
         RectTransform[] islandMapEnemyDots = new RectTransform[24];
         const float RadarRange = 180f;
@@ -312,8 +313,8 @@ namespace WarZone
             CBtn(safe, "انحناء", BR, new Vector2(-85, 72), 96, 23, out crouchImg).onDown = () => pc.ToggleCrouch();
             CBtn(safe, "انبطاح", BR, new Vector2(-205, 72), 96, 23, out proneImg).onDown = () => pc.ToggleProne();
             // أعلى اليمين
-            CBtn(safe, "إعدادات", TR, new Vector2(-70, -70), 90, 20, out tmp).onDown = () => SetPause(true);
-            CBtn(safe, "المنظور", TR, new Vector2(-175, -70), 90, 20, out tmp).onDown = () => rig.ToggleView();
+            CBtn(safe, "إعدادات", TR, new Vector2(-270, -70), 82, 19, out tmp).onDown = () => SetPause(true);
+            CBtn(safe, "المنظور", TR, new Vector2(-365, -70), 82, 19, out tmp).onDown = () => rig.ToggleView();
 
             // خانات الأسلحة: عمود رأسي على الحافة اليمنى، بعيداً عن مركز الرؤية.
             slotImgs = new Image[ws.slots.Length]; slotTxt = new Text[ws.slots.Length];
@@ -349,6 +350,8 @@ namespace WarZone
 
             statsTxt = Txt(Rt("Stats", safe, TL, TL, new Vector2(240, -126), new Vector2(380, 34)), "", 22, new Color(1, 1, 1, .9f));
             BuildRadar(TL);
+            compassTxt = Txt(Rt("Compass", safe, new Vector2(.5f, 1f), new Vector2(.5f, 1f), new Vector2(0, -28), new Vector2(640, 48)), "NW   330     N     15     NE     60     E", 24, Color.white);
+            BuildMiniMap();
             Image mapButtonImage;
             var mapButton = PBtnAt(safe, "الخريطة", TR, new Vector2(-92, -145),
                 new Vector2(142, 48), () => SetIslandMap(true), out mapButtonImage);
@@ -422,6 +425,51 @@ namespace WarZone
             radarRoot.SetAsLastSibling();
         }
 
+
+        void BuildMiniMap()
+        {
+            miniMapRoot = Rt("MiniMap", safe, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-122f, -125f), new Vector2(220f, 174f));
+            Img(miniMapRoot, new Color(.025f, .075f, .09f, .96f), icePanel);
+            var inset = Rt("MapInset", miniMapRoot, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-12f, -12f));
+            Img(inset, new Color(.12f, .19f, .14f, .98f), null);
+            for (int i = 1; i < 5; i++)
+            {
+                float p = -88f + i * 35.2f;
+                var h = Rt("MiniRoadH" + i, inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, p), new Vector2(190, 4));
+                Img(h, new Color(.48f, .48f, .39f, .55f));
+                var v = Rt("MiniRoadV" + i, inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(p, 0), new Vector2(4, 150));
+                Img(v, new Color(.48f, .48f, .39f, .55f));
+            }
+            miniMapPlayer = Rt("MiniMapPlayer", inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(16, 16));
+            Img(miniMapPlayer, new Color(1f, .82f, .08f, 1f), null);
+            for (int i = 0; i < miniMapEnemyDots.Length; i++)
+            {
+                var dot = Rt("MiniEnemy" + i, inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(7, 7));
+                Img(dot, new Color(1f, .22f, .16f, 1f), circle);
+                miniMapEnemyDots[i] = dot; dot.gameObject.SetActive(false);
+            }
+            Txt(Rt("MiniMapLabel", miniMapRoot, new Vector2(.5f, 1f), new Vector2(.5f, 1f), new Vector2(0, -8), new Vector2(190, 24)), "الخريطة المصغرة", 15, Color.white);
+        }
+
+        void UpdateMiniMap()
+        {
+            if (miniMapRoot == null || pc == null || flight) return;
+            Vector3 origin = pc.transform.position;
+            float heading = pc.transform.eulerAngles.y;
+            miniMapPlayer.localRotation = Quaternion.Euler(0, 0, -heading);
+            int shown = 0;
+            var enemies = EnemyAI.All;
+            for (int i = 0; i < enemies.Count && shown < miniMapEnemyDots.Length; i++)
+            {
+                EnemyAI enemy = enemies[i];
+                if (enemy == null || enemy.IsDead || !enemy.IsRevealedToPlayer) continue;
+                Vector3 rel = Quaternion.Euler(0, -heading, 0) * (enemy.transform.position - origin);
+                if (rel.sqrMagnitude > 225f * 225f) continue;
+                miniMapEnemyDots[shown].anchoredPosition = new Vector2(rel.x, rel.z) * (68f / 225f);
+                miniMapEnemyDots[shown].gameObject.SetActive(true); shown++;
+            }
+            for (int i = shown; i < miniMapEnemyDots.Length; i++) miniMapEnemyDots[i].gameObject.SetActive(false);
+        }
 
         // ---------- خريطة ميدانية للمنطقة الحالية ----------
         // خريطة تخطيطية لساحة الاختبار الحالية 450×450م، وليست خريطة الجزيرة النهائية.
@@ -713,6 +761,14 @@ namespace WarZone
             cross[2].anchoredPosition = new Vector2(-g - 9, 0); cross[3].anchoredPosition = new Vector2(g + 9, 0);
             crossRoot.SetActive(!flight && !(ws.Aiming && ws.Current != null && ws.Current.s.scope));
             SetT(statsTxt, "الأعداء " + EnemyAI.AliveCount + "    القتلى " + EnemyAI.Kills + "    الموجة " + EnemyDirector.Wave);
+            if (compassTxt != null && pc != null)
+            {
+                float heading = pc.transform.eulerAngles.y;
+                string[] dirs = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+                int d = Mathf.RoundToInt(heading / 45f) % 8;
+                compassTxt.text = ArabicText.Fix(dirs[(d + 6) % 8] + "    " + Mathf.RoundToInt(heading) + "°       " + dirs[d] + "       " + dirs[(d + 2) % 8]);
+            }
+            UpdateMiniMap();
             if (radarRoot != null)
             {
                 bool showMap = !flight && (islandMapPanel == null || !islandMapPanel.activeSelf);
