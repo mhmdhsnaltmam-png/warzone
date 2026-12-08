@@ -45,7 +45,9 @@ namespace WarZone
                 r.enabled = true;
                 r.forceRenderingOff = false;
                 SkinnedMeshRenderer skin = r as SkinnedMeshRenderer;
-                if (skin != null) skin.updateWhenOffscreen = true;
+                // Let Unity cull skinning when characters are outside every camera view.
+                // Forcing off-screen skin updates wastes CPU on mobile, especially with many enemies.
+                if (skin != null) skin.updateWhenOffscreen = false;
 
                 Bounds local = r.localBounds;
                 Vector3 c = local.center;
@@ -81,7 +83,7 @@ namespace WarZone
             {
                 animator.enabled = true;
                 animator.applyRootMotion = false;
-                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
             }
 
             Debug.Log("[CharacterFactory] Attached " + resourceName +
