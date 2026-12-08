@@ -11,7 +11,9 @@ namespace WarZone
         public SoldierModel body;
         public Camera cam;
 
-        public bool firstPerson = true;
+        // PUBG-style default: keep the third-person soldier visible on spawn.
+        // The existing view toggle still allows switching to first-person.
+        public bool firstPerson = false;
         public float yaw, pitch, baseFov = 70f;
         public bool aiming;
 
