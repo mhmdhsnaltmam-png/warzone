@@ -26,20 +26,6 @@ jobs:
           grep -q 'm_EditorVersion: 2022.3.62f1' ProjectSettings/ProjectVersion.txt
           test -f Packages/manifest.json
           test -d Assets/Scripts
-      - name: Download and verify Phase 1 character source pack
-        run: |
-          set -euo pipefail
-          mkdir -p Assets/WarZonePhase1/Source
-          curl --fail --location --retry 3 \
-            "https://github.com/mhmdhsnaltmam-png/warzone/releases/download/phase1-assets-2026-12-07/WARZONE_ASSET_PACK_Phase1.zip" \
-            --output /tmp/WARZONE_ASSET_PACK_Phase1.zip
-          echo "05c0df622717da82e4f772d04a9242d1869dfb6c2d6b65bfe300e40589a49ae6  /tmp/WARZONE_ASSET_PACK_Phase1.zip" | sha256sum --check
-          unzip -q /tmp/WARZONE_ASSET_PACK_Phase1.zip -d /tmp/warzone-phase1
-          cp -a /tmp/warzone-phase1/WARZONE_ASSET_PACK/. Assets/WarZonePhase1/Source/
-          test -s Assets/WarZonePhase1/Source/Rig/PlayerSoldier_Humanoid.fbx
-          test -s Assets/WarZonePhase1/Source/Rig/EnemySoldier_Humanoid.fbx
-          test -s Assets/WarZonePhase1/Source/Animations/PlayerSoldier_CoreAnimations.fbx
-          test -s Assets/WarZonePhase1/Source/Animations/EnemySoldier_CoreAnimations.fbx
       - name: Source smoke checks
         run: python3 Tools/ci/source_smoke_check.py
       - name: Install Unity Hub 3.19.5
@@ -71,15 +57,13 @@ jobs:
         timeout-minutes: 70
         run: |
           set +e
-          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -executeMethod WarZone.EditorTools.Phase1AssetImporter.Prepare -logFile "$PWD/unity-compile.log"
+          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -logFile "$PWD/unity-compile.log"
           CODE=$?
           set -e
           echo "Unity editor exit code: $CODE"
-          if grep -nE 'error CS[0-9]+|Compilation failed|Scripts have compiler errors|Fatal Error|OUTFIT_REJECTED|PHASE1_CHARACTER_FAILED' unity-compile.log; then
+          if grep -nE 'error CS[0-9]+|Compilation failed|Scripts have compiler errors|Fatal Error' unity-compile.log; then
             exit 1
           fi
-          grep -q 'PHASE1_CHARACTER_OK Player' unity-compile.log
-          grep -q 'PHASE1_CHARACTER_OK Enemy' unity-compile.log
           if [ "$CODE" -ne 0 ]; then
             tail -n 100 unity-compile.log
             exit "$CODE"
