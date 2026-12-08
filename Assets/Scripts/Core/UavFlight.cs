@@ -324,6 +324,11 @@ namespace WarZone
 
         public class Missile : MonoBehaviour
         {
+            // مخزن مشترك لتجنب إنشاء مصفوفة Colliders عند كل انفجار.
+            // HashSet لكل صاروخ يمنع تكرار ضرر الهدف ذي عدة Colliders.
+            static readonly Collider[] overlapBuffer = new Collider[128];
+            readonly System.Collections.Generic.HashSet<Health> damagedHealth =
+                new System.Collections.Generic.HashSet<Health>();
             Vector3 dir; float speed, radius, damage, life = 7f; GameObject src; Health ignoreHp;
             EnemyAI target; float turnRate = 130f;
 
@@ -366,18 +371,46 @@ namespace WarZone
                 if (life <= 0f || transform.position.y < -1f) Boom(transform.position);
             }
 
+            Vector3 endPoint;
+
+            void ApplyDamage(Collider c)
+            {
+                if (c == null) return;
+                var health = c.GetComponentInParent<Health>();
+                if (health == null || health == ignoreHp ||
+                    !damagedHealth.Add(health)) return;
+
+                float dist = Vector3.Distance(endPoint, c.bounds.ClosestPoint(endPoint));
+                health.Damage(damage * (1f - Mathf.Clamp01(dist / radius)), src);
+            }
+
             void Boom(Vector3 end)
             {
+                endPoint = end;
                 Fx.Explosion(end, radius);
                 Sfx.Play("explosion", end, 1f, 1f, .9f);
-                var seen = new System.Collections.Generic.HashSet<Health>();
-                foreach (var c in Physics.OverlapSphere(end, radius))
+                damagedHealth.Clear();
+                int count = Physics.OverlapSphereNonAlloc(
+                    end, radius, overlapBuffer, ~0,
+                    QueryTriggerInteraction.Collide);
+
+                // عند امتلاء المخزن نستخدم المسار الكامل حتى لا نفقد أهدافاً
+                // في منطقة شديدة الازدحام؛ الحالة المعتادة بلا تخصيص GC.
+                if (count >= overlapBuffer.Length)
                 {
-                    var t = c.GetComponentInParent<Health>();
-                    if (t == null || t == ignoreHp || !seen.Add(t)) continue;
-                    float dist = Vector3.Distance(end, c.bounds.ClosestPoint(end));
-                    t.Damage(damage * (1f - Mathf.Clamp01(dist / radius)), src);
+                    foreach (var c in Physics.OverlapSphere(
+                        end, radius, ~0, QueryTriggerInteraction.Collide))
+                    {
+                        ApplyDamage(c);
+                    }
                 }
+                else
+                {
+                    for (int i = 0; i < count; i++)
+                        ApplyDamage(overlapBuffer[i]);
+                }
+
+                damagedHealth.Clear();
                 Destroy(gameObject);
             }
         }
