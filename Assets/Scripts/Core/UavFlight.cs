@@ -11,6 +11,8 @@ namespace WarZone
         float yaw, pitch, roll, speed = 12f, curSpeed = 12f, hp = 150f, nextGun, nextMissile, hitFlash;
         float gunHeld; Health playerHealth;
         float nextTargetRefresh;
+        float nextHudEnemyCount;
+        int cachedNearbyEnemies;
         int missileAmmo = 80;
         int bombAmmo = 60;
         EnemyAI lockedTarget;
@@ -384,7 +386,15 @@ namespace WarZone
             }
 
             // لوحة جهاز التحكم (أعلى الوسط)
-            int near = 0; foreach (var e in EnemyAI.All) if (e != null && !e.IsDead && (e.transform.position - transform.position).sqrMagnitude < 140f * 140f) near++;
+            if (Time.time >= nextHudEnemyCount)
+            {
+                nextHudEnemyCount = Time.time + .5f;
+                int count = 0;
+                foreach (var e in EnemyAI.All)
+                    if (e != null && !e.IsDead && (e.transform.position - transform.position).sqrMagnitude < 140f * 140f) count++;
+                cachedNearbyEnemies = count;
+            }
+            int near = cachedNearbyEnemies;
             var panel = new Rect(W * .5f - W * .21f, H * .015f, W * .42f, H * .075f);
             GUI.Box(panel, GUIContent.none);
             sHud.normal.textColor = Time.time < hitFlash ? Color.red : new Color(.6f, 1f, .6f);
