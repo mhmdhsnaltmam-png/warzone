@@ -10,6 +10,7 @@ namespace WarZone
         Transform visual; Vector3 visualBasePos; float yawOffset;
         float yaw, pitch, roll, speed = 12f, curSpeed = 12f, hp = 150f, nextGun, nextMissile, hitFlash;
         float gunHeld; Health playerHealth;
+        float nextTargetRefresh;
         int missileAmmo = 80;
         int bombAmmo = 60;
         EnemyAI lockedTarget;
@@ -169,7 +170,12 @@ namespace WarZone
             np.y = Mathf.Clamp(np.y, 4f, 150f);
             transform.position = np;
             if (pc != null) pc.transform.position = np;
-            lockedTarget = FindMissileTarget(CurFwd());
+            // تحديث قفل الهدف بمعدل ثابت بدلاً من فحص كل عدو وإطلاق Raycast كل إطار.
+            if (Time.time >= nextTargetRefresh)
+            {
+                nextTargetRefresh = Time.time + .12f;
+                lockedTarget = FindMissileTarget(CurFwd());
+            }
 
             if (gunHeld > Time.time - .2f && Time.time >= nextGun) { nextGun = Time.time + .09f; FireGun(fwd); }
         }
