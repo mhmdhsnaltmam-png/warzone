@@ -6,7 +6,7 @@ Rule: no Unity/Android build or Actions build workflow until development is comp
 
 ## Current tracked binary game assets
 
-The current Git tree contains 17 files matching common 3D model, texture, audio and animation extensions. Their combined size is **15,957,398 bytes (about 15.22 MiB)**. Four CC0 Poly Haven Asphalt 02 PBR maps were imported in this continuation.
+The current Git tree contains 37 files matching common 3D model, texture, audio and animation extensions. Their combined size is **26,060,991 bytes (about 24.85 MiB)**. Four CC0 Poly Haven Asphalt 02 maps plus four maps each for forest ground, coastal sand/rocks, worn concrete, aerial rocks and rusty metal were imported.
 
 | Asset | Bytes | Purpose |
 |---|---:|---|
@@ -27,6 +27,26 @@ The current Git tree contains 17 files matching common 3D model, texture, audio 
 | `Assets/WarZoneWorld/Materials/Asphalt_02/asphalt_02_rough_1k.jpg` | 544,032 | CC0 road roughness map (Poly Haven) |
 | `Assets/WarZoneWorld/Materials/Asphalt_02/asphalt_02_nor_gl_1k.jpg` | 1,240,122 | CC0 road normal map, OpenGL orientation (Poly Haven) |
 | `Assets/WarZoneWorld/Materials/Asphalt_02/asphalt_02_arm_1k.jpg` | 296,770 | CC0 packed AO/roughness/metallic map (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Forest_Ground_01/forrest_ground_01_diff_1k.jpg` | 833,711 | CC0 Forest ground diffuse (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Forest_Ground_01/forrest_ground_01_rough_1k.jpg` | 257,165 | CC0 Forest ground roughness (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Forest_Ground_01/forrest_ground_01_nor_gl_1k.jpg` | 1,428,763 | CC0 Forest ground normal (OpenGL) (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Forest_Ground_01/forrest_ground_01_arm_1k.jpg` | 296,969 | CC0 Forest ground packed ARM (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Coast_Sand_Rocks_02/coast_sand_rocks_02_diff_1k.jpg` | 839,184 | CC0 Coastal sand/rocks diffuse (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Coast_Sand_Rocks_02/coast_sand_rocks_02_rough_1k.jpg` | 627,223 | CC0 Coastal sand/rocks roughness (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Coast_Sand_Rocks_02/coast_sand_rocks_02_nor_gl_1k.jpg` | 1,265,458 | CC0 Coastal sand/rocks normal (OpenGL) (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Coast_Sand_Rocks_02/coast_sand_rocks_02_arm_1k.jpg` | 867,333 | CC0 Coastal sand/rocks packed ARM (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Concrete_Floor_Worn_001/concrete_floor_worn_001_diff_1k.jpg` | 118,806 | CC0 Worn concrete diffuse (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Concrete_Floor_Worn_001/concrete_floor_worn_001_rough_1k.jpg` | 181,942 | CC0 Worn concrete roughness (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Concrete_Floor_Worn_001/concrete_floor_worn_001_nor_gl_1k.jpg` | 110,906 | CC0 Worn concrete normal (OpenGL) (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Concrete_Floor_Worn_001/concrete_floor_worn_001_arm_1k.jpg` | 152,919 | CC0 Worn concrete packed ARM (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Aerial_Rocks_02/aerial_rocks_02_diff_1k.jpg` | 785,923 | CC0 Aerial rocks diffuse (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Aerial_Rocks_02/aerial_rocks_02_rough_1k.jpg` | 381,745 | CC0 Aerial rocks roughness (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Aerial_Rocks_02/aerial_rocks_02_nor_gl_1k.jpg` | 1,177,932 | CC0 Aerial rocks normal (OpenGL) (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Aerial_Rocks_02/aerial_rocks_02_arm_1k.jpg` | 211,113 | CC0 Aerial rocks packed ARM (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Green_Metal_Rust/green_metal_rust_diff_1k.jpg` | 212,088 | CC0 Rusty metal diffuse (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Green_Metal_Rust/green_metal_rust_rough_1k.jpg` | 124,360 | CC0 Rusty metal roughness (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Green_Metal_Rust/green_metal_rust_nor_gl_1k.jpg` | 121,379 | CC0 Rusty metal normal (OpenGL) (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Green_Metal_Rust/green_metal_rust_arm_1k.jpg` | 108,674 | CC0 Rusty metal packed ARM (Poly Haven) |
 
 This extension-based inventory is not a complete Unity project-size report. Procedural meshes, source scripts and non-matching file types are not counted as binary assets here. Re-run the inventory after every asset import.
 
@@ -51,7 +71,7 @@ Do not count duplicate copies, empty files, padding, arbitrary archives, cache f
 
 ## Current verified progress
 
-- Tracked repository tree at this audit: 220 files, 227,755,616 bytes (about 217.06 MiB / 0.212 GiB total tracked repository content).
-- Counted binary game assets above: about 15.22 MiB.
+- Tracked repository tree at this audit: 245 files, 237,861,889 bytes (about 226.82 MiB / 0.221 GiB total tracked repository content).
+- Counted binary game assets above: about 24.85 MiB.
 - Required threshold: 3 GiB of useful, real game assets.
 - No build has been run. No Unity compilation or target-device profiling has been performed.
