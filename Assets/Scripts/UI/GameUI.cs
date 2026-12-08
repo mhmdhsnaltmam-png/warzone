@@ -613,17 +613,24 @@ namespace WarZone
 
             islandMapFrame = Rt("IslandMapSurface", panel, new Vector2(.5f, .5f),
                 new Vector2(.5f, .5f), new Vector2(0, -5), new Vector2(CurrentMapPixels, CurrentMapPixels));
-            Img(islandMapFrame, new Color(.12f, .19f, .16f, 1f), null, true);
+            Img(islandMapFrame, new Color(.035f,.16f,.24f,1f), null, true);
             islandMapFrame.gameObject.AddComponent<MapPanZoom>();
+
+            var islandShore=Rt("IslandShoreline",islandMapFrame,new Vector2(.5f,.5f),
+                new Vector2(.5f,.5f),Vector2.zero,new Vector2(CurrentMapPixels*.99f,CurrentMapPixels*.99f));
+            Img(islandShore,new Color(.72f,.63f,.43f,.95f),ring,false);
+            var islandLand=Rt("IslandLandShape",islandMapFrame,new Vector2(.5f,.5f),
+                new Vector2(.5f,.5f),Vector2.zero,new Vector2(CurrentMapPixels*.95f,CurrentMapPixels*.95f));
+            Img(islandLand,new Color(.27f,.37f,.25f,1f),circle,false);
 
             for (int i = 1; i < 4; i++)
             {
                 float p = -CurrentMapPixels * .5f + CurrentMapPixels * i / 4f;
                 var h = Rt("GridH" + i, islandMapFrame, new Vector2(.5f, .5f),
-                    new Vector2(.5f, .5f), new Vector2(0, p), new Vector2(CurrentMapPixels, 1));
+                    new Vector2(.5f, .5f), new Vector2(0, p), new Vector2(CurrentMapPixels*.92f, 1));
                 Img(h, new Color(.65f, .8f, .68f, .16f));
                 var v = Rt("GridV" + i, islandMapFrame, new Vector2(.5f, .5f),
-                    new Vector2(.5f, .5f), new Vector2(p, 0), new Vector2(1, CurrentMapPixels));
+                    new Vector2(.5f, .5f), new Vector2(p, 0), new Vector2(1, CurrentMapPixels*.92f));
                 Img(v, new Color(.65f, .8f, .68f, .16f));
             }
 
