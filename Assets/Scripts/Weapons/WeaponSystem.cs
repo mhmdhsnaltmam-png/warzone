@@ -307,7 +307,14 @@ namespace WarZone
                 handAnchor = soldier != null ? soldier.WeaponAnchor : null;
                 Quaternion r = Quaternion.Euler(rig.pitch, rig.yaw, 0);
                 if (handAnchor != null)
-                    holder.SetPositionAndRotation(handAnchor.position, player.transform.rotation);
+                {
+                    // Align the weapon grip with the palm instead of placing its origin inside the hand.
+                    float gripZ = Mathf.Clamp(Current.s.bodyLen * .3f, .05f, .16f);
+                    Vector3 gripOffset = new Vector3(0f, .12f, -gripZ);
+                    Vector3 weaponPosition = handAnchor.position +
+                        player.transform.rotation * gripOffset;
+                    holder.SetPositionAndRotation(weaponPosition, player.transform.rotation);
+                }
                 else
                     holder.SetPositionAndRotation(player.transform.position + Vector3.up * (player.EyeHeight - .3f) + r * new Vector3(.3f, 0, .4f), r);
             }
