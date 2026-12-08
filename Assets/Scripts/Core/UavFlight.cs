@@ -507,7 +507,13 @@ namespace WarZone
             if (!Flying)
             {
                 if ((pc.transform.position - transform.position).sqrMagnitude < 14f * 14f)
-                    if (GUI.Button(new Rect(W * .5f - bw, H * .56f, bw * 2f, bh), "Ride UAV", sBtnBig)) Enter();
+                {
+                    // زر الركوب على الحافة اليمنى السفلية؛ يترك مركز الرؤية خالياً.
+                    float enterW = Mathf.Clamp(W * .18f, 150f, 230f);
+                    float enterH = Mathf.Clamp(H * .085f, 48f, 76f);
+                    if (GUI.Button(new Rect(W - enterW - 18f, H - enterH - 22f,
+                        enterW, enterH), "RIDE UAV", sBtnBig)) Enter();
+                }
                 return;
             }
 
