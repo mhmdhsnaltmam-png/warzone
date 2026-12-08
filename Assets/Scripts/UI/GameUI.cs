@@ -468,6 +468,22 @@ namespace WarZone
         }
 
 
+        bool HasWorldLandmark(int index)
+        {
+            if (!KitModels.Available("Buildings", "house_type01")) return false;
+            switch (index)
+            {
+                case 0:
+                case 1: return GlbLoader.Available("Bld_Factory");
+                case 2: return GlbLoader.Available("Building_HK");
+                case 3: return GlbLoader.Available("Prop_Track");
+                case 4:
+                case 5: return GlbLoader.Available("Bld_Garage");
+                case 6: return GlbLoader.Available("Bld_Street");
+                default: return false;
+            }
+        }
+
         void BuildMiniMap()
         {
             miniMapRoot = Rt("MiniMap", safe, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-122f, -125f), new Vector2(220f, 174f));
@@ -506,13 +522,7 @@ namespace WarZone
                     new Vector2(landmarkWorld[i].x * (68f / 225f), landmarkWorld[i].z * (68f / 225f)),
                     new Vector2(9f, 9f));
                 Img(mark, new Color(.95f, .72f, .28f, .95f), circle);
-                bool cityAssets = KitModels.Available("Buildings", "house_type01");
-                bool landmarkExists = cityAssets && (i < 2 ? GlbLoader.Available("Bld_Factory")
-                    : i == 2 ? GlbLoader.Available("Building_HK")
-                    : i == 3 ? GlbLoader.Available("Prop_Track")
-                    : i < 6 ? GlbLoader.Available("Bld_Garage")
-                    : GlbLoader.Available("Bld_Street"));
-                mark.gameObject.SetActive(landmarkExists);
+                mark.gameObject.SetActive(HasWorldLandmark(i));
                 miniMapLandmarks[i] = mark;
             }
             miniMapPlayer = Rt("MiniMapPlayer", inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(16, 16));
@@ -594,12 +604,13 @@ namespace WarZone
                 Img(horizontal, new Color(.18f, .2f, .19f, 1f));
             }
 
-            AddMapDistrict("المصنع", 90f, 112f);
-            AddMapDistrict("المصنع", -90f, -112f);
-            AddMapDistrict("مبنى HK", 120f, -120f);
-            AddMapDistrict("مضمار", -120f, 120f);
-            AddMapDistrict("الكراج", 188f, 0f);
-            AddMapDistrict("الكراج", -188f, 0f);
+            if (HasWorldLandmark(0)) AddMapDistrict("المصنع", 90f, 112f);
+            if (HasWorldLandmark(1)) AddMapDistrict("المصنع", -90f, -112f);
+            if (HasWorldLandmark(2)) AddMapDistrict("مبنى HK", 120f, -120f);
+            if (HasWorldLandmark(3)) AddMapDistrict("مضمار", -120f, 120f);
+            if (HasWorldLandmark(4)) AddMapDistrict("الكراج", 188f, 0f);
+            if (HasWorldLandmark(5)) AddMapDistrict("الكراج", -188f, 0f);
+            if (HasWorldLandmark(6)) AddMapDistrict("الشارع المهجور", 0f, -190f);
 
             islandMapPlayer = CreateMapDot("MapPlayerMarker", new Color(.2f, 1f, .72f, 1f), 18f);
             for (int i = 0; i < islandMapEnemyDots.Length; i++)
