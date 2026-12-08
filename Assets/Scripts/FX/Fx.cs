@@ -175,7 +175,13 @@ namespace WarZone
             line.positionCount = 2;
             line.startWidth = .025f;
             line.endWidth = .01f;
-            line.sharedMaterial = Mat;
+            var material = Mat;
+            if (material == null)
+            {
+                Object.Destroy(go);
+                return null;
+            }
+            line.sharedMaterial = material;
             line.startColor = new Color(1f, .9f, .5f, .9f);
             line.endColor = new Color(1f, .9f, .5f, 0f);
             line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -345,6 +351,7 @@ namespace WarZone
 
             var line = tracers[chosen];
             if (line == null) line = CreateTracer(chosen);
+            if (line == null) return;
             line.SetPosition(0, a);
             line.SetPosition(1, b);
             tracerExpiry[chosen] = now + .04f;
@@ -442,7 +449,6 @@ namespace WarZone
                 default: return Click(id, 1000f, .05f);
             }
         }
-
 
         static AudioClip LargeUavMotor(string name)
         {
