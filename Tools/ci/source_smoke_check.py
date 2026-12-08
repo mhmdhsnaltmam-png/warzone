@@ -14,6 +14,11 @@ checks = {
         "100Avatars R1", "CC0 1.0", "WhiteMummyOutfit_Humanoid.fbx",
         "No verified redistributable Pharaoh FBX",
     ],
+    "Assets/Editor/Phase1AssetImporter.cs": [
+        "OUTFIT_REJECTED", "no_skinned_mesh_renderer",
+        "missing_mesh_or_root_bone_or_bone_bindings",
+        "validSkinCount", "OUTFIT_OK",
+    ],
     "Assets/Scripts/Core/AdaptiveGraphics.cs": [
         "class AdaptiveGraphics", "DetectHardwareCeiling", "RecommendedFps",
         "ApplyProfile", "SetUserQuality", "SetTargetFps",
