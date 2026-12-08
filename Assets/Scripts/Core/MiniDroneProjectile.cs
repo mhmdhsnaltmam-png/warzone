@@ -33,6 +33,10 @@ namespace WarZone
         GUIStyle buttonStyle;
         GUIStyle targetStyle;
 
+        // مخزن ثابت لتفادي إنشاء مصفوفة Colliders عند كل تفجير.
+        static readonly Collider[] blastBuffer = new Collider[128];
+        readonly HashSet<Health> damagedHealth = new HashSet<Health>();
+
         public static MiniDroneProjectile Create(
             Vector3 position,
             float initialYaw,
@@ -462,37 +466,55 @@ namespace WarZone
             Fx.Explosion(point, radius);
             Sfx.Play("explosion", point, 1.2f, .9f, .35f);
 
-            var damaged = new HashSet<Health>();
+            damagedHealth.Clear();
+            int hitCount = Physics.OverlapSphereNonAlloc(
+                point, radius, blastBuffer, ~0,
+                QueryTriggerInteraction.Collide
+            );
 
-            foreach (Collider col in Physics.OverlapSphere(point, radius))
+            // المسار المعتاد بلا تخصيص GC؛ نحتفظ بمسار احتياطي إذا امتلأ المخزن.
+            if (hitCount >= blastBuffer.Length)
             {
-                EnemyAI enemy = col.GetComponentInParent<EnemyAI>();
-                Health hp = col.GetComponentInParent<Health>();
-
-                if (enemy == null ||
-                    hp == null ||
-                    hp == sourceHealth ||
-                    hp.IsDead ||
-                    !damaged.Add(hp))
-                    continue;
-
-                float distance =
-                    Vector3.Distance(point, col.ClosestPoint(point));
-
-                float normalizedDistance =
-                    Mathf.Clamp01(distance / radius);
-
-                // ضرر كافٍ للقضاء على جميع فئات الأعداء الحالية داخل النطاق.
-                float amount =
-                    Mathf.Lerp(maxDamage, minDamage, normalizedDistance);
-
-                hp.Damage(
-                    amount,
-                    player != null ? player.gameObject : null
-                );
+                foreach (Collider col in Physics.OverlapSphere(
+                    point, radius, ~0, QueryTriggerInteraction.Collide))
+                    ApplyBlastDamage(col, point, radius, maxDamage, minDamage);
+            }
+            else
+            {
+                for (int i = 0; i < hitCount; i++)
+                    ApplyBlastDamage(blastBuffer[i], point, radius, maxDamage, minDamage);
             }
 
+            damagedHealth.Clear();
+
             ExitFlight();
+        }
+
+        void ApplyBlastDamage(
+            Collider col, Vector3 point, float radius,
+            float maxDamage, float minDamage)
+        {
+            if (col == null) return;
+
+            EnemyAI enemy = col.GetComponentInParent<EnemyAI>();
+            Health hp = col.GetComponentInParent<Health>();
+
+            if (enemy == null || hp == null || hp == sourceHealth ||
+                hp.IsDead || !damagedHealth.Add(hp))
+                return;
+
+            float distance = Vector3.Distance(
+                point, col.ClosestPoint(point));
+            float normalizedDistance = Mathf.Clamp01(distance / radius);
+
+            // ضرر متدرج حسب المسافة، مع إصابة كل عدو مرة واحدة فقط.
+            float amount = Mathf.Lerp(
+                maxDamage, minDamage, normalizedDistance);
+
+            hp.Damage(
+                amount,
+                player != null ? player.gameObject : null
+            );
         }
 
         void ExitFlight()
