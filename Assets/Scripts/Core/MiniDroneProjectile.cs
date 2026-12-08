@@ -26,6 +26,7 @@ namespace WarZone
 
         bool targetInSight;
         float targetDistance;
+        float nextTargetCheck;
 
         GUIStyle buttonStyle;
         GUIStyle targetStyle;
@@ -220,8 +221,12 @@ namespace WarZone
 
             transform.position = next;
 
-            // كشف العدو الموجود أمام مقدمة المسيّرة.
-            UpdateTargetIndicator(forward);
+            // فحص خط الرؤية 10 مرات/ثانية بدلاً من كل إطار لتخفيف Raycasts.
+            if (Time.time >= nextTargetCheck)
+            {
+                nextTargetCheck = Time.time + .1f;
+                UpdateTargetIndicator(forward);
+            }
 
             // إبقاء موقع اللاعب متزامناً مع المسيّرة مثل الطائرة الكبيرة.
             if (player != null)
