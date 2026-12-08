@@ -30,12 +30,27 @@ namespace WarZone
                 player = pc.transform;
             }
             float d = (player.position - transform.position).sqrMagnitude;
-            if (inst == null && d < near * near)
+            if (d < near * near)
             {
-                inst = GlbLoader.Spawn(res, size, transform, transform.position, transform.eulerAngles.y + yaw, collider, useHeight, enterable, enterable);
-                if (inst == null) enabled = false;   // ملف غير موجود
+                if (inst == null)
+                {
+                    inst = GlbLoader.Spawn(res, size, transform, transform.position, transform.eulerAngles.y + yaw, collider, useHeight, enterable, enterable);
+                    if (inst == null) enabled = false;   // ملف غير موجود
+                }
+                else if (!inst.activeSelf)
+                {
+                    // Reuse the parsed instance when the player returns; avoid repeated
+                    // Instantiate/Destroy spikes while traversing the same area.
+                    inst.transform.position = transform.position;
+                    inst.transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y + yaw, 0f);
+                    inst.SetActive(true);
+                }
             }
-            else if (inst != null && d > (near + 40f) * (near + 40f)) { Destroy(inst); inst = null; }
+            else if (inst != null && d > (near + 40f) * (near + 40f) && inst.activeSelf)
+            {
+                // Keep the instance cached but inactive to reduce mobile loading stutter.
+                inst.SetActive(false);
+            }
         }
     }
 
