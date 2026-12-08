@@ -12,6 +12,7 @@ namespace WarZone
         float gunHeld; Health playerHealth;
         float nextTargetRefresh;
         float nextHudEnemyCount;
+        float nextEngineAudioUpdate;
         int cachedNearbyEnemies;
         int missileAmmo = 80;
         int bombAmmo = 60;
@@ -64,8 +65,12 @@ namespace WarZone
 
         void UpdateEngineAudio()
         {
-            if (engineAudio == null || !engineAudio.isPlaying) return;
+            if (engineAudio == null || !engineAudio.isPlaying ||
+                Time.time < nextEngineAudioUpdate) return;
 
+            // AudioSource لا يحتاج إعادة ضبط خصائصه كل إطار؛ 12.5Hz
+            // يحافظ على تغير صوت المحرك مع تخفيف عمل CPU على الهاتف.
+            nextEngineAudioUpdate = Time.time + .08f;
             float load = Mathf.InverseLerp(0f, speed * 1.5f, curSpeed);
             engineAudio.pitch = Mathf.Lerp(0.82f, 1.18f, load);
             engineAudio.volume = Mathf.Lerp(0.48f, 0.82f, load);
@@ -333,7 +338,10 @@ namespace WarZone
                 }
                 else target = null;
 
-                if (Physics.Raycast(transform.position, dir, out var h, step + .3f, ~(1 << 2), QueryTriggerInteraction.Ignore)
+                // فحص حجمي صغير يطابق عرض جسم الصاروخ ويقلل احتمال اختراق
+                // الأجسام عند السرعات العالية دون إضافة أكثر من استعلام واحد للإطار.
+                if (Physics.SphereCast(transform.position, .11f, dir, out var h,
+                    step + .3f, ~(1 << 2), QueryTriggerInteraction.Ignore)
                     && h.collider.GetComponentInParent<PlayerController>() == null)
                 { Boom(h.point); return; }
                 transform.position += dir * step;
