@@ -174,10 +174,11 @@ namespace WarZone
                 case "مسيّرة": role = new Color(.02f, .42f, .48f, 1f); break;
                 case "تصويب": role = new Color(.08f, .42f, .28f, 1f); break;
                 case "تلقيم": role = new Color(.28f, .32f, .38f, 1f); break;
-                case "جري": role = new Color(.12f, .42f, .22f, 1f); break;
+                case "جري": role = new Color(.72f, .48f, .08f, 1f); break;
                 case "انحناء": role = new Color(.46f, .36f, .10f, 1f); break;
                 case "انبطاح": role = new Color(.42f, .22f, .12f, 1f); break;
                 case "إعدادات": role = new Color(.25f, .29f, .38f, 1f); break;
+                case "الخريطة": role = new Color(.08f, .34f, .48f, 1f); break;
                 case "المنظور": role = new Color(.30f, .20f, .48f, 1f); break;
             }
 
@@ -196,6 +197,24 @@ namespace WarZone
             }
         }
 
+        string ButtonIcon(string label)
+        {
+            switch (label)
+            {
+                case "نار": return "✦";
+                case "تصويب": return "⊕";
+                case "قفز": return "↟";
+                case "مسيّرة": return "⌘";
+                case "جري": return "➤";
+                case "انحناء": return "▼";
+                case "انبطاح": return "▬";
+                case "تلقيم": return "↻";
+                case "إعدادات": return "⚙";
+                case "المنظور": return "◉";
+                default: return "◆";
+            }
+        }
+
         TouchButton CBtn(Transform parent, string label, Vector2 anchor, Vector2 pos, float size, int fs, out Image img)
         {
             var rt = Rt(label, parent, anchor, anchor, pos, new Vector2(size, size));
@@ -204,7 +223,8 @@ namespace WarZone
             img = Img(rt, dark, circle, true); StyleIce(img);
             Img(Stretch("OuterRim", rt), new Color(.25f, .82f, 1f, .95f), ring);
             var tb = rt.gameObject.AddComponent<TouchButton>();
-            Txt(Stretch("EmbossedLabel", rt), label, fs, Color.white);
+            Txt(Rt("Icon", rt, new Vector2(.5f, .62f), new Vector2(.5f, .62f), new Vector2(0, 7f), new Vector2(size * .72f, size * .58f)), ButtonIcon(label), Mathf.Max(24, fs * 2), Color.white);
+            Txt(Rt("EmbossedLabel", rt, new Vector2(.5f, 0f), new Vector2(.5f, 0f), new Vector2(0, size * .13f), new Vector2(size * .9f, size * .27f)), label, fs, Color.white);
             flightHide.Add(rt.gameObject);
             return tb;
         }
@@ -288,8 +308,8 @@ namespace WarZone
             CBtn(safe, "تلقيم", BR, new Vector2(-440, 190), 110, 26, out tmp).onDown = () => ws.Reload();
             // يسار: فوق العصا بمحاذاة واحدة
             CBtn(safe, "جري", BL, new Vector2(95, 470), 100, 26, out sprintImg).onDown = () => pc.ToggleSprint();
-            CBtn(safe, "انحناء", BL, new Vector2(215, 470), 100, 24, out crouchImg).onDown = () => pc.ToggleCrouch();
-            CBtn(safe, "انبطاح", BL, new Vector2(335, 470), 100, 24, out proneImg).onDown = () => pc.ToggleProne();
+            CBtn(safe, "انحناء", BR, new Vector2(-85, 72), 96, 23, out crouchImg).onDown = () => pc.ToggleCrouch();
+            CBtn(safe, "انبطاح", BR, new Vector2(-205, 72), 96, 23, out proneImg).onDown = () => pc.ToggleProne();
             // أعلى اليمين
             CBtn(safe, "إعدادات", TR, new Vector2(-70, -70), 90, 20, out tmp).onDown = () => SetPause(true);
             CBtn(safe, "المنظور", TR, new Vector2(-175, -70), 90, 20, out tmp).onDown = () => rig.ToggleView();
@@ -329,12 +349,15 @@ namespace WarZone
             statsTxt = Txt(Rt("Stats", safe, TL, TL, new Vector2(240, -126), new Vector2(380, 34)), "", 22, new Color(1, 1, 1, .9f));
             BuildRadar(TL);
             Image mapButtonImage;
-            var mapButton = PBtnAt(safe, "الخريطة", TL, new Vector2(105, -510),
-                new Vector2(180, 68), () => SetIslandMap(true), out mapButtonImage);
+            var mapButton = PBtnAt(safe, "الخريطة", TR, new Vector2(-92, -145),
+                new Vector2(142, 48), () => SetIslandMap(true), out mapButtonImage);
             mapButtonImage.color = new Color(.08f, .3f, .43f, .96f);
             flightHide.Add(mapButton.gameObject);
-            ammoTxt = Txt(Rt("Ammo", safe, BC, BC, new Vector2(0, 95), new Vector2(400, 90)), "", 70, Color.white);
-            nameTxt = Txt(Rt("WName", safe, BC, BC, new Vector2(0, 165), new Vector2(400, 50)), "", 32, new Color(1, 1, 1, .8f));
+            var weaponPanel = Rt("WeaponGlassPanel", safe, BC, BC, new Vector2(0, 74), new Vector2(560, 112));
+            BuildButtonDepth(weaponPanel, 560, 112, false);
+            Img(Stretch("WeaponPanelTint", weaponPanel), new Color(.015f, .055f, .09f, .76f), icePanel);
+            ammoTxt = Txt(Rt("Ammo", safe, BC, BC, new Vector2(0, 82), new Vector2(400, 76)), "", 62, Color.white);
+            nameTxt = Txt(Rt("WName", safe, BC, BC, new Vector2(0, 145), new Vector2(400, 38)), "", 27, new Color(1, 1, 1, .88f));
             msgTxt = Txt(Rt("Msg", safe, C, C, new Vector2(0, -130), new Vector2(500, 60)), "جارٍ إعادة التلقيم...", 36, accent);
             msgTxt.enabled = false;
 
