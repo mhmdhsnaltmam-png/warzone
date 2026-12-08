@@ -27,7 +27,8 @@ namespace WarZone
         Image sprintImg, crouchImg, proneImg, aimImg, fpsImgAuto, fpsImg30, fpsImg60; Image[] qImgs, outfitImgs; Button upgradeButton; Text upgradeLabel;
         RectTransform[] cross = new RectTransform[4]; GameObject crossRoot, hitMarker, pausePanel, deadPanel;
         Image[] hitBars; float hitT, dmgT, lastHp = 100f; Color hitCol;
-        readonly Vector3 spawn = new Vector3(0, .05f, -10f);
+        Vector3 SpawnPosition => new Vector3(
+            0f, IslandTerrainStreamer.SampleHeight(0f, -10f) + .05f, -10f);
 
         public void Init(PlayerController p, CameraRig r, WeaponSystem w, Health h)
         {
@@ -886,7 +887,7 @@ namespace WarZone
         void Respawn()
         {
             deadPanel.SetActive(false); pc.enabled = true; ws.enabled = true;
-            hp.Init(100f, 50f); ws.ResetAmmo(); if (miniDrones != null) miniDrones.ResetCharges(); pc.Teleport(spawn); rig.yaw = 0; rig.pitch = 0;
+            hp.Init(100f, 50f); ws.ResetAmmo(); if (miniDrones != null) miniDrones.ResetCharges(); pc.Teleport(SpawnPosition); rig.yaw = 0; rig.pitch = 0;
         }
 
         // ---------- أحداث ----------
