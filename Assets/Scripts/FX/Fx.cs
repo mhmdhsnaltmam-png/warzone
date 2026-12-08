@@ -164,24 +164,25 @@ namespace WarZone
             tracerRoot.AddComponent<TracerPoolDriver>();
             tracers = new LineRenderer[TracerPoolSize];
             tracerExpiry = new float[TracerPoolSize];
-            Material material = Mat;
-            for (int i = 0; i < TracerPoolSize; i++)
-            {
-                var go = new GameObject("Tracer " + i);
-                go.transform.SetParent(tracerRoot.transform, false);
-                var line = go.AddComponent<LineRenderer>();
-                line.useWorldSpace = true;
-                line.positionCount = 2;
-                line.startWidth = .025f;
-                line.endWidth = .01f;
-                line.sharedMaterial = material;
-                line.startColor = new Color(1f, .9f, .5f, .9f);
-                line.endColor = new Color(1f, .9f, .5f, 0f);
-                line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                line.receiveShadows = false;
-                line.enabled = false;
-                tracers[i] = line;
-            }
+        }
+
+        static LineRenderer CreateTracer(int index)
+        {
+            var go = new GameObject("Tracer " + index);
+            go.transform.SetParent(tracerRoot.transform, false);
+            var line = go.AddComponent<LineRenderer>();
+            line.useWorldSpace = true;
+            line.positionCount = 2;
+            line.startWidth = .025f;
+            line.endWidth = .01f;
+            line.sharedMaterial = Mat;
+            line.startColor = new Color(1f, .9f, .5f, .9f);
+            line.endColor = new Color(1f, .9f, .5f, 0f);
+            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            line.receiveShadows = false;
+            line.enabled = false;
+            tracers[index] = line;
+            return line;
         }
 
         static void UpdateTracers(float now)
@@ -343,6 +344,7 @@ namespace WarZone
             if (chosen < 0) chosen = nextTracer;
 
             var line = tracers[chosen];
+            if (line == null) line = CreateTracer(chosen);
             line.SetPosition(0, a);
             line.SetPosition(1, b);
             tracerExpiry[chosen] = now + .04f;
