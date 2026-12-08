@@ -205,9 +205,14 @@ namespace WarZone
 
         EnemyAI FindMissileTarget(Vector3 forward)
         {
+            // اختر أقرب عدو داخل مخروط التوجيه أولاً، ثم نفّذ Raycast واحداً
+            // للتحقق من خط الرؤية بدلاً من Raycast متكرر لكل مرشح.
             EnemyAI best = null;
             float bestDistance = 260f * 260f;
             Vector3 origin = Nose(forward);
+            Vector3 aimForward = forward.sqrMagnitude > .001f
+                ? forward.normalized
+                : transform.forward;
 
             foreach (var e in EnemyAI.All)
             {
@@ -218,21 +223,28 @@ namespace WarZone
                 float sqrDistance = toTarget.sqrMagnitude;
                 if (sqrDistance > bestDistance || sqrDistance < .01f) continue;
 
-                float dot = Vector3.Dot(forward.normalized, toTarget.normalized);
+                float invDistance = 1f / Mathf.Sqrt(sqrDistance);
+                float dot = Vector3.Dot(aimForward, toTarget * invDistance);
                 if (dot < .90f) continue;
-
-                if (!Physics.Raycast(origin, toTarget.normalized, out var hit,
-                    Mathf.Sqrt(sqrDistance), ~(1 << 2), QueryTriggerInteraction.Ignore))
-                    continue;
-
-                EnemyAI hitEnemy = hit.collider.GetComponentInParent<EnemyAI>();
-                if (hitEnemy != e) continue;
 
                 best = e;
                 bestDistance = sqrDistance;
             }
 
-            return best;
+            if (best == null) return null;
+
+            Vector3 bestPoint = best.transform.position + Vector3.up;
+            Vector3 bestDelta = bestPoint - origin;
+            float distance = Mathf.Sqrt(bestDistance);
+            Vector3 direction = bestDelta / Mathf.Max(.001f, distance);
+
+            if (!Physics.Raycast(origin, direction, out var hit,
+                distance, ~(1 << 2), QueryTriggerInteraction.Ignore))
+                return null;
+
+            return hit.collider.GetComponentInParent<EnemyAI>() == best
+                ? best
+                : null;
         }
 
         void LaunchMissile()
