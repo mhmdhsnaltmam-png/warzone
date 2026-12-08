@@ -4,52 +4,54 @@ Updated: 2026-12-09
 
 ## Active branch
 - Repository: `mhmdhsnaltmam-png/warzone`
-- Base: `feature/polish-models` (branch ref used directly when creating this execution branch)
+- Base branch: `feature/polish-models`
 - Execution branch: `feature/master-execution-2026-12-09b`
-- `main` is not modified.
-- The earlier exploratory branch `feature/master-execution-2026-12-09` was created from an unrelated recent commit and is not the active execution branch. Do not continue work on it.
+- Base commit recorded by GitHub compare: `0fe271b6bfb34ec142afa6adf5b4837a3f5d548c`
+- `main` is unchanged.
+- Earlier exploratory branch `feature/master-execution-2026-12-09` was created from a different recent commit; it is not the active branch.
 
 ## Project baseline
 - Unity: 2022.3.62f1
-- Render pipeline: URP
+- Render pipeline: URP 14.0.6
 - Main scene: Assets/Scenes/Main.unity
-- Android package: Project history states com.warzone.lastsurvivor; PlayerSettings asset must be checked for the serialized identifier before release.
+- Android package: com.warzone.lastsurvivor
 - Minimum Android SDK: 24
-- Workflows: .github/workflows/build-android.yml and .github/workflows/ci-compile-check.yml
+- Android target architectures: ARM64 (serialized AndroidTargetArchitectures: 2)
+- Build workflows: .github/workflows/build-android.yml and .github/workflows/ci-compile-check.yml
 
 ## Protected scope
-Do not edit these files or change their behavior:
+Do not edit or change behavior:
 - Assets/Resources/Real/Prop_UAV.bytes
-- Assets/Scripts/Core/MiniDroneProjectile.cs
-- Assets/Scripts/Core/MiniDroneSystem.cs
+- Assets/Scripts/Core/MiniDroneProjectile.cs (+ .meta)
+- Assets/Scripts/Core/MiniDroneSystem.cs (+ .meta)
 - Assets/Scripts/Core/UavFlight.cs
-Also protect related UAV/drone prefabs, assets, controls, quantities, damage values, radii, modes and integrations.
+Also protect every related UAV/drone prefab, asset, control, quantity, damage value, radius, mode and integration.
 
-## Verified source observations
-- GameBootstrap creates the player at (0, 0.05, -10), then builds SoldierModel, CameraRig, WeaponSystem, GameUI and EnemyDirector.
-- CameraRig defaults to third-person.
-- EnemyAI declares Patrol/Investigate/Chase/Combat/Cover/Retreat/Search/Dead, has perception/combat code and a procedural fallback.
-- EnemyDirector includes FindEncounterPoint/IsEncounterPointClear and configurable 1–40 enemies.
-- IslandTerrainStreamer uses an 8x8 grid of 500 m cells, with a 3x3 resident neighborhood.
-- AdaptiveGraphics has four quality tiers and 30/45/60 FPS selection logic.
-- Android build workflow stages Phase 1 character assets and runs Unity batch mode to create an APK.
-- Compile workflow imports/compiles in Unity but explicitly does not build an APK.
+## Work completed in this execution branch
+1. Added COMPLETE_AUDIT.md, SYSTEMS_STATUS.md, TEST_REPORT.md, ASSET_LICENSES.md and RELEASE_NOTES.md.
+2. Updated GameBootstrap player spawn to use IslandTerrainStreamer.SampleHeight at the spawn X/Z, with a diagnostic log.
+3. Deferred initial enemy wave spawning by one frame so IslandDistrictBuilder.Start has time to create district buildings/colliders before encounter clearance checks.
+4. Enemy encounter candidates now use the terrain height sampler.
+5. Spawned enemies now face the player.
+6. Extended source smoke checks to assert terrain-aware player/enemy spawn behavior.
+7. Added Tools/ci/protected_scope_check.py with pinned Git blob hashes for protected UAV/drone files and path checks.
+8. Added protected-scope verification to both CI and Android build workflows.
+9. CI compile workflow now runs on feature development branches, including this execution branch.
+10. GitHub compare reports this branch ahead of feature/polish-models, behind by 0 commits; the changed-file list contains no protected UAV/drone paths.
 
-## Current verified limitations
-- Source inspection is not runtime gameplay validation.
-- No APK build has yet been verified for this execution branch.
-- No Android installation/launch test has been performed.
-- A 4 km terrain foundation does not prove six fully populated districts.
-- Enemy classes do not prove correct visual rendering, ground placement, combat behavior or mobile performance.
-- Complete battle royale flow, inventory, drivable vehicles and multiplayer are not evidenced as complete.
-- Outfit and third-party asset redistribution rights require review before commercial release.
+## Verification limits
+- Source edits and repository diff have been inspected.
+- No Unity compile/import result has yet been confirmed for this execution head.
+- No Android APK has yet been built/verified for this execution head.
+- No install/launch or visual gameplay test has been performed.
+- Do not treat source smoke markers as proof of runtime correctness.
 
-## Execution log
-### 2026-12-09 — Baseline and safety
-- Created this branch directly from `feature/polish-models`.
-- No changes to `main`.
-- Documentation baseline added; no gameplay code or protected UAV/drone files changed.
-- Next: verify protected-file blob hashes, inspect terrain sampling and Android build settings, then make a scoped gameplay correction and run CI.
+## Next tasks
+- Confirm CI compile/import on this branch.
+- Review logs and repair any compile/import/source-check failures.
+- Inspect scene, terrain and district collision/spawn behavior in runtime when possible.
+- Continue with player rig/arms, enemy animation/combat, weapons, HUD and mode/inventory integration.
+- Build APK only after the branch passes the relevant checks; verify artifact and runtime separately.
 
 ## Release gate
-Do not label a build final until the APK workflow succeeds for the exact release commit, the APK artifact is verified, and runtime checks are reported separately.
+A final APK requires a successful Android build for the exact release commit, verified artifact size/hash, and an honest test report. Runtime install/launch is a separate acceptance test.
