@@ -16,10 +16,7 @@ jobs:
     steps:
       - name: Free disk space
         run: |
-          df -h /
-          timeout 90s sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift /usr/local/share/powershell /usr/local/julia* /opt/microsoft /opt/az 2>/dev/null || true
-          # Docker cleanup is optional and can stall hosted runners; avoid blocking Unity setup.
-          timeout 45s sudo apt-get clean 2>/dev/null || true
+          # Do not mutate the hosted runner image; Unity setup manages its own disk requirements.
           df -h /
       - uses: actions/checkout@v4
         with:
