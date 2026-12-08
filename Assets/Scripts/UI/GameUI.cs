@@ -53,21 +53,43 @@ namespace WarZone
         }
 
         // ---------- أدوات بناء ----------
+        // Load the supplied HUD artwork when it has been imported under Resources.
+        // The procedural fallback keeps the existing HUD fully usable without the pack.
+        Sprite LoadPackSprite(string resourceName, Vector4 border = default)
+        {
+            Sprite sprite = Resources.Load<Sprite>("WARZONE_HUD/" + resourceName);
+            if (sprite != null) return sprite;
+
+            Texture2D texture = Resources.Load<Texture2D>("WARZONE_HUD/" + resourceName);
+            if (texture == null) return null;
+
+            return Sprite.Create(texture,
+                new Rect(0, 0, texture.width, texture.height),
+                new Vector2(.5f, .5f), 100f, 0,
+                SpriteMeshType.FullRect, border);
+        }
+
         Sprite MakeCircle()
         {
+            Sprite supplied = LoadPackSprite("HUD_CircleButton");
+            if (supplied != null) return supplied;
+
             const int n = 128;
             var t = new Texture2D(n, n, TextureFormat.RGBA32, false);
             for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
-                {
-                    float d = Vector2.Distance(new Vector2(x, y), new Vector2(n / 2f, n / 2f));
-                    t.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(n / 2f - d)));
-                }
+            {
+                float d = Vector2.Distance(new Vector2(x, y), new Vector2(n / 2f, n / 2f));
+                t.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(n / 2f - d)));
+            }
             t.Apply();
             return Sprite.Create(t, new Rect(0, 0, n, n), new Vector2(.5f, .5f));
         }
 
         Sprite MakeIcePanel()
         {
+            Sprite supplied = LoadPackSprite("HUD_GlassPanel", new Vector4(24, 24, 24, 24));
+            if (supplied != null) return supplied;
+
             const int n = 128;
             var t = new Texture2D(n, n, TextureFormat.RGBA32, false);
             t.filterMode = FilterMode.Bilinear;
@@ -101,16 +123,19 @@ namespace WarZone
             shadow.effectDistance = new Vector2(3f, -4f);
         }
 
-    Sprite MakeRing()
+        Sprite MakeRing()
         {
+            Sprite supplied = LoadPackSprite("HUD_JoystickRing");
+            if (supplied != null) return supplied;
+
             const int n = 128;
             var t = new Texture2D(n, n, TextureFormat.RGBA32, false);
             for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
-                {
-                    float d = Vector2.Distance(new Vector2(x, y), new Vector2(n / 2f, n / 2f));
-                    float outer = Mathf.Clamp01(n / 2f - d), inner = Mathf.Clamp01(d - (n / 2f - 5f));
-                    t.SetPixel(x, y, new Color(1, 1, 1, Mathf.Min(outer, inner)));
-                }
+            {
+                float d = Vector2.Distance(new Vector2(x, y), new Vector2(n / 2f, n / 2f));
+                float outer = Mathf.Clamp01(n / 2f - d), inner = Mathf.Clamp01(d - (n / 2f - 5f));
+                t.SetPixel(x, y, new Color(1, 1, 1, Mathf.Min(outer, inner)));
+            }
             t.Apply();
             return Sprite.Create(t, new Rect(0, 0, n, n), new Vector2(.5f, .5f));
         }
