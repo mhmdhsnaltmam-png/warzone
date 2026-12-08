@@ -1,6 +1,6 @@
 # Approved candidate asset sources — 2026-12-08
 
-This is a research shortlist, **not an import record**. Nothing listed below has been copied into WAR ZONE yet. Before importing any pack, verify the upstream file list, exact per-pack license evidence, Unity compatibility, scale, materials, polygon counts, LODs, colliders and Android memory cost.
+This document records both a research shortlist and import status. The Poly Haven Asphalt 02 1K PBR texture set has now been copied into WAR ZONE; the other listed packs remain candidates only. Before importing any pack, verify the upstream file list, exact per-pack license evidence, Unity compatibility, scale, materials, polygon counts, LODs, colliders and Android memory cost.
 
 ## Curated 3D source library
 
@@ -22,7 +22,7 @@ This is a research shortlist, **not an import record**. Nothing listed below has
 | Nature | Kenney Nature Kit | CC0 — https://kenney.nl/assets/nature-kit | 7,813,612 | Trees, rocks and foliage; use instancing/LOD |
 | Nature | Quaternius 150+ LowPoly Nature Models | CC0 — https://quaternius.itch.io/150-lowpoly-nature-models | 6,558,135 | Stylized trees/plants/rocks |
 | Coast | Poly Haven Coast Sand Rocks 02 | CC0 — https://polyhaven.com/a/coast_sand_rocks_02 | 3,617,432 | PBR coastal ground material |
-| Ground | Poly Haven Asphalt 02 | CC0 — https://polyhaven.com/a/asphalt_02 | 2,829,749 | PBR road surface; select mobile texture resolution |
+| Ground | Poly Haven Asphalt 02 | CC0 — https://polyhaven.com/a/asphalt_02 | 2,812,631 imported bytes | 1K diffuse/roughness/normal/ARM maps imported; editor importer configures linear data maps and compression |
 | Ground | Poly Haven Forest Ground 01 | CC0 — https://polyhaven.com/a/forrest_ground_01 | 2,839,410 | PBR forest terrain surface |
 | Vehicles | Kenney Car Kit | CC0 — https://kenney.nl/assets/car-kit | 5,936,362 | Stylized vehicles; handling and scale must be rebuilt |
 | Boats | Kenney Watercraft Kit | CC0 — https://kenney.nl/assets/watercraft-kit | 2,194,150 | Watercraft prototype assets |
@@ -38,6 +38,7 @@ This is a research shortlist, **not an import record**. Nothing listed below has
 
 ## Current status
 
-- Research shortlist created; no binary assets imported from these sources yet.
-- Current project inventory remains 13 binary asset files totaling 13,144,767 bytes (about 12.54 MiB).
+- Research shortlist created; Poly Haven Asphalt 02 PBR textures imported (four 1K maps, 2,812,631 bytes) with a license record and Unity Editor texture-import settings.
+- All other candidate packs remain unimported and do not count toward the project inventory.
+- Current project inventory is 17 binary asset files totaling 15,957,398 bytes (about 15.22 MiB).
 - The 3 GiB target is not met. No Unity/Android build or Actions build workflow may be started before the user's gate is satisfied.
