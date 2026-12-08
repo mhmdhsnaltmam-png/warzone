@@ -13,7 +13,7 @@ Status values: **DONE** requires evidence; **PARTIAL** means inspected or implem
 | 2 | Visible enemies, scale/ground/layers, rigged animation, hitboxes, death and combat | NOT DONE |
 | 3 | Eight weapons, per-model transforms/grips/muzzles, firing/reload/hit effects, ammo/progression regression | NOT DONE |
 | 4 | Red dot, holo, 2x/4x/8x scopes, ADS and suppressor | NOT DONE |
-| 5 | Icon-only mobile HUD, clear aim center, safe areas, no overlap, movable/resizable controls, no DEV button | NOT DONE |
+| 5 | Reference-inspired metallic mobile HUD, clear aim center, safe areas, no overlap, movable/resizable controls, no DEV button | PARTIAL |
 | 6 | Island terrain/coast/sea, districts, roads/bridges, enterable buildings/interiors, cover/loot | NOT DONE |
 | 7 | Plane/parachute, safe-zone circle, minimap/full map, markers/objectives | NOT DONE |
 | 8 | Small and large UAV flight/camera/payload/collision/audio/HUD regression | NOT DONE |
@@ -52,6 +52,7 @@ Status values: **DONE** requires evidence; **PARTIAL** means inspected or implem
 - The generated Enemy Animator Controller artifact was inspected: it contains all seven distinct action parameters/states, and the `Armature|defeat_02` state has no outgoing transition. The Player and Enemy prefabs still pass the importer's valid Humanoid/SkinnedMesh checks; both outfit prefabs still pass.
 - Run `48085238934` completed all compile/import and artifact-upload steps successfully with no C# compiler errors. The same four generic rig-import warnings remain on the animation FBXs, and the two existing CS0108 member-hiding warnings remain. These are tracked, not treated as runtime animation proof.
 - The enemy death animation change is compile/import validated only; actual in-game playback, pose quality, and device behavior remain unverified until runtime testing.
+- HUD reference pass committed on `feature/polish-models` through `GameUI.cs`: layered metallic/cyan controls, gold sprint ring, icon glyphs, right-side weapon/menu stack, glass weapon/ammo panel, top compass, tactical minimap with revealed-enemy markers, and preserved callbacks for fire/aim/reload/drone/jump/sprint/crouch/prone/view/map/weapon selection. Source delimiter scan passed. This is PARTIAL only: Unity CI for the latest HUD commits has not yet been observed, the glyphs are font-dependent rather than final custom sprite artwork, no drag/resize editor is implemented, and no Android screenshot/touch/performance test has been run.
 - No Android build, on-device test, FPS measurement, or runtime-log validation has been claimed by this checklist.
 
 ## Storage policy
