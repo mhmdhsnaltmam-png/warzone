@@ -1,0 +1,46 @@
+# WAR ZONE phase acceptance checklist
+
+Branch: `feature/polish-models`  
+Baseline: `006ed54ec6961b411f0e2579f1cea5cbbef28c5d`  
+Policy: never modify `main`, force-push, or delete branches. UAV/drone source is protected from changes until its dedicated phase. The final APK is deferred until all development and verification gates pass. The 3 GiB limit is a ceiling, not a target.
+
+Status values: **DONE** requires evidence; **PARTIAL** means inspected or implemented but not fully verified; **NOT DONE** means no acceptance evidence.
+
+| Phase | Acceptance scope | Status |
+|---|---|---|
+| 0 | Repository baseline, inventory, compile-only CI, source checks, asset/license audit | PARTIAL |
+| 1 | Visible third-person player, valid rig/Avatar, first-person arms, hand-locked weapon, animation | NOT DONE |
+| 2 | Visible enemies, scale/ground/layers, rigged animation, hitboxes, death and combat | NOT DONE |
+| 3 | Eight weapons, per-model transforms/grips/muzzles, firing/reload/hit effects, ammo/progression regression | NOT DONE |
+| 4 | Red dot, holo, 2x/4x/8x scopes, ADS and suppressor | NOT DONE |
+| 5 | Icon-only mobile HUD, clear aim center, safe areas, no overlap, movable/resizable controls, no DEV button | NOT DONE |
+| 6 | Island terrain/coast/sea, districts, roads/bridges, enterable buildings/interiors, cover/loot | NOT DONE |
+| 7 | Plane/parachute, safe-zone circle, minimap/full map, markers/objectives | NOT DONE |
+| 8 | Small and large UAV flight/camera/payload/collision/audio/HUD regression | NOT DONE |
+| 9 | Drivable vehicles and supported boat/aircraft classes | NOT DONE |
+| 10 | Bot perception, patrol/investigate/chase/cover/flank/retreat/search/death | NOT DONE |
+| 11 | URP lighting, PBR materials, sky, vegetation, VFX and environment polish | NOT DONE |
+| 12 | LOD, culling, pooling, ASTC, streaming, quality presets, loading, FPS/memory overlay, GC/performance profiling | NOT DONE |
+| 13 | Integration, Unity logs, missing-reference scan, gameplay/device/performance verification | NOT DONE |
+| 14 | Final Android ARM64 APK and release verification | BLOCKED |
+
+## Evidence recorded
+
+- The branch was compared with baseline `006ed54`; GitHub compare reported `identical` before the first new workflow commit.
+- Unity version file reports `2022.3.62f1`.
+- Existing project has one runtime-created gameplay scene flow: `GameBootstrap` creates the world, player, weapon system, UI and `EnemyDirector`.
+- Existing `CameraRig` defaults to first-person and calls `SoldierModel.SetVisible(false)`; the body renderers are set to `ShadowsOnly`. This explains why the body is intentionally hidden in the screenshots' default view.
+- Existing `WeaponSystem.LateUpdate` places the first-person weapon at a camera-relative offset; there is no dedicated first-person arm rig in that path. This is the confirmed source of the disconnected/floating presentation.
+- `EnemyAI.BuildModel` creates fallback character geometry, then hides it only if `Phase1CharacterFactory.Attach` accepts a skinned mesh and a valid Humanoid Avatar/controller. Runtime visibility still requires Unity import/runtime verification.
+- `GameBootstrap.BuildWorld` currently builds a 450m x 450m plane and limited placed structures/props. It is not yet the requested complete island.
+- `BuildKitCars` creates static display cars; a drivable vehicle controller was not found in the inspected source.
+- A compile-only GitHub Actions workflow was added at `.github/workflows/ci-compile-check.yml`. It runs Unity batch import/compilation and does not call `BuildPlayer` or create an APK.
+- No Unity compile CI run, Android build, on-device test, FPS measurement, or runtime-log validation has been claimed by this checklist.
+
+## Storage policy
+
+- Keep source code and small text metadata in Git.
+- Use Git LFS for suitable large binary assets when repository quota and client support are available.
+- For individual files that exceed GitHub's normal 100 MB Git limit, use Git LFS or versioned GitHub Release assets; pin immutable versions and verify SHA-256 before importing.
+- Record each asset's source, exact license, hash, size, format, import settings, and runtime use before acceptance.
+- Never increase the install size with filler content.
