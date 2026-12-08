@@ -32,6 +32,13 @@ namespace WarZone
         public EnemySkill skill;
         public EnemyState state = EnemyState.Patrol;
         public bool IsDead { get { return state == EnemyState.Dead || (health != null && health.IsDead); } }
+        float revealedUntil;
+        public bool IsRevealedToPlayer => canSee || Time.time < revealedUntil;
+
+        public void RevealFor(float seconds)
+        {
+            revealedUntil = Mathf.Max(revealedUntil, Time.time + Mathf.Max(0f, seconds));
+        }
 
         Health health, playerHp;
         PlayerController pc;
