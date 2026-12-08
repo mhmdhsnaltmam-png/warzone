@@ -492,20 +492,42 @@ namespace WarZone
             Img(inset, new Color(.12f, .19f, .14f, .98f), null);
             inset.gameObject.AddComponent<RectMask2D>();
 
-            // World-space road layer: it moves and rotates beneath the fixed player marker.
-            // Coordinates match GameBootstrap.RoadCoords on the current 450m test field.
+            // World-space island map layer: it moves and rotates beneath the fixed player marker.
             miniMapWorld = Rt("MiniMapWorld", inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                Vector2.zero, new Vector2(900f, 900f));
+                Vector2.zero, new Vector2(1600f, 1600f));
             float roadScale = 68f / 225f;
+            float citySpan=450f*roadScale;
             foreach (float road in GameBootstrap.RoadCoords)
             {
                 float p = road * roadScale;
                 var vertical = Rt("MiniRoadZ", miniMapWorld, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                    new Vector2(p, 0), new Vector2(12f * roadScale, 900f));
-                Img(vertical, new Color(.48f, .48f, .39f, .68f));
+                    new Vector2(p, 0), new Vector2(12f * roadScale, citySpan));
+                Img(vertical, new Color(.48f, .48f, .39f, .68f)).raycastTarget=false;
                 var horizontal = Rt("MiniRoadX", miniMapWorld, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                    new Vector2(0, p), new Vector2(900f, 12f * roadScale));
-                Img(horizontal, new Color(.48f, .48f, .39f, .68f));
+                    new Vector2(0, p), new Vector2(citySpan, 12f * roadScale));
+                Img(horizontal, new Color(.48f, .48f, .39f, .68f)).raycastTarget=false;
+            }
+            Vector2[] districtCenters={new Vector2(-1250,900),new Vector2(1450,-1050),
+                new Vector2(-1450,-1150),new Vector2(1050,1050),new Vector2(-950,-250)};
+            for(int i=0;i<districtCenters.Length;i++)
+            {
+                Vector2 mid=new Vector2(districtCenters[i].x,0f);
+                AddMiniMapRoad(miniMapWorld,Vector2.zero,mid,5f,roadScale);
+                AddMiniMapRoad(miniMapWorld,mid,districtCenters[i],5f,roadScale);
+            }
+            Vector2[] ring={new Vector2(-1500,-1500),new Vector2(0,-1750),new Vector2(1500,-1500),
+                new Vector2(1750,0),new Vector2(1500,1500),new Vector2(0,1750),
+                new Vector2(-1500,1500),new Vector2(-1750,0)};
+            for(int i=0;i<ring.Length;i++)
+                AddMiniMapRoad(miniMapWorld,ring[i],ring[(i+1)%ring.Length],4f,roadScale);
+
+            Vector2[] districtMarkers={Vector2.zero,new Vector2(-1250,900),new Vector2(1450,-1050),
+                new Vector2(-1450,-1150),new Vector2(1050,1050),new Vector2(-950,-250)};
+            for(int i=0;i<districtMarkers.Length;i++)
+            {
+                var marker=Rt("MiniMapDistrict"+i,miniMapWorld,new Vector2(.5f,.5f),new Vector2(.5f,.5f),
+                    districtMarkers[i]*roadScale,new Vector2(12,12));
+                Img(marker,new Color(.98f,.78f,.32f,.95f),circle,false);
             }
             // Fixed POI markers share the same world coordinates as the large test-field map.
             Vector3[] landmarkWorld =
@@ -534,6 +556,19 @@ namespace WarZone
                 miniMapEnemyDots[i] = dot; dot.gameObject.SetActive(false);
             }
             Txt(Rt("MiniMapLabel", miniMapRoot, new Vector2(.5f, 1f), new Vector2(.5f, 1f), new Vector2(0, -8), new Vector2(190, 24)), "الخريطة المصغرة", 15, Color.white);
+        }
+
+        void AddMiniMapRoad(RectTransform parent,Vector2 a,Vector2 b,float width,float scale)
+        {
+            Vector2 delta=b-a;
+            float length=delta.magnitude;
+            if(length<1f) return;
+            Vector2 mid=(a+b)*.5f;
+            float angle=Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg;
+            var road=Rt("MiniIslandRoad",parent,new Vector2(.5f,.5f),new Vector2(.5f,.5f),
+                mid*scale,new Vector2(width,length*scale));
+            road.localRotation=Quaternion.Euler(0f,0f,angle-90f);
+            Img(road,new Color(.48f,.48f,.39f,.68f)).raycastTarget=false;
         }
 
         void UpdateMiniMap()
