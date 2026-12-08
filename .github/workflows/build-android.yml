@@ -34,6 +34,15 @@ jobs:
           test -s Assets/WarZonePhase1/Source/Rig/EnemySoldier_Humanoid.fbx
           test -s Assets/WarZonePhase1/Source/Animations/PlayerSoldier_CoreAnimations.fbx
           test -s Assets/WarZonePhase1/Source/Animations/EnemySoldier_CoreAnimations.fbx
+      - name: Download CC0 mummy character FBX
+        run: |
+          set -euo pipefail
+          mkdir -p Assets/WarZoneOutfits
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://arweave.net/Re1HKoY5wNgmPC6L1--3PCsqWEZqMPFVpQ1stPqN4B4" \
+            --output Assets/WarZoneOutfits/WhiteMummyOutfit_Humanoid.fbx
+          test -s Assets/WarZoneOutfits/WhiteMummyOutfit_Humanoid.fbx
+          test "$(stat -c%s Assets/WarZoneOutfits/WhiteMummyOutfit_Humanoid.fbx)" -gt 100000
       - name: Source smoke checks
         run: |
           set -o pipefail
