@@ -13,6 +13,10 @@ checks = {
     "Assets/WarZoneOutfits/ASSET_SOURCES.md": [
         "100Avatars R1", "CC0 1.0", "WhiteMummyOutfit_Humanoid.fbx",
         "No verified redistributable Pharaoh FBX",
+        "Quaternius Universal Animation Library",
+        "KayKit Adventurers Character Pack 1.0",
+        "Military RTS Character candidates",
+        "Poly Haven",
     ],
     "Assets/Editor/Phase1AssetImporter.cs": [
         "OUTFIT_REJECTED", "no_skinned_mesh_renderer",
