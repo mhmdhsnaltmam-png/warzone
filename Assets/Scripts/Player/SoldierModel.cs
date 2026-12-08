@@ -8,6 +8,7 @@ namespace WarZone
         PlayerController pc;
 
         Transform root, legL, legR, armL, armR;
+        public Transform WeaponAnchor { get; private set; }
         Renderer[] rends;
         Renderer[] realModelRenderers;
         Transform realModelRoot;
@@ -91,6 +92,12 @@ namespace WarZone
 
             armL.localRotation = armLBase;
             armR.localRotation = armRBase;
+
+            // نقطة إمساك السلاح عند اليد اليمنى للنموذج الإجرائي.
+            WeaponAnchor = new GameObject("RightHandWeaponAnchor").transform;
+            WeaponAnchor.SetParent(armR, false);
+            WeaponAnchor.localPosition = new Vector3(0f, -.48f, .08f);
+            WeaponAnchor.localRotation = Quaternion.identity;
 
             // ابنِ البديل أولاً ليبقى جاهزاً إذا تعذر تحميل النموذج الحقيقي.
             BuildTacticalGear();
