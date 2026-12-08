@@ -36,6 +36,8 @@ checks = {
     ],
     "Assets/Scripts/Core/Phase1CharacterFactory.cs": [
         "Rejecting non-skinned character prefab",
+        "skin.sharedMesh.vertexCount <= 0", "skin.sharedMesh.subMeshCount <= 0",
+        "bool hasMaterial = false", "if (!hasMaterial) continue;",
         "invalid skin bone bindings",
         "valid Humanoid Animator Controller",
         "AnimatorCullingMode.CullUpdateTransforms",
