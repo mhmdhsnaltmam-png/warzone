@@ -10,7 +10,7 @@ Status: source-level layout record; Unity/device verification is still pending.
 - **Right lower edge:** primary fire button; jump, mini-drone, aim and reload sit in a compact arc above/left of fire.
 - **Right upper edge:** settings and view toggle.
 - **Right edge vertical rail:** weapon slots.
-- **Upper-left edge:** health/armor, tactical radar, field-map entry and weapon-upgrade control.
+- **Upper-left edge:** health/armor and tactical radar; the field-map entry sits directly below the radar with a larger touch target, while weapon-upgrade remains below the status area.
 - **Screen center:** reserved for crosshair, hit feedback and aiming only. No persistent gameplay action button is intentionally anchored here.
 - **Pause/death/map overlays:** may use centered menu actions while the overlay is open; these are not combat HUD controls.
 
