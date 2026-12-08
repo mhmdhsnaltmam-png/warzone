@@ -30,6 +30,7 @@ Status values: **DONE** requires evidence; **PARTIAL** means inspected or implem
 - Unity version file reports `2022.3.62f1`.
 - Existing project has one runtime-created gameplay scene flow: `GameBootstrap` creates the world, player, weapon system, UI and `EnemyDirector`.
 - Existing `CameraRig` defaults to first-person and calls `SoldierModel.SetVisible(false)`; the body renderers are set to `ShadowsOnly`. This explains why the body is intentionally hidden in the screenshots' default view.
+- After the successful diagnostic run, the branch changed the default camera to third-person (`firstPerson = false`) so the real player body is visible immediately on spawn; the existing view-toggle path is retained. This source change still needs the new CI compile result and runtime verification on device.
 - Existing `WeaponSystem.LateUpdate` places the first-person weapon at a camera-relative offset; there is no dedicated first-person arm rig in that path. This is the confirmed source of the disconnected/floating presentation.
 - `EnemyAI.BuildModel` creates fallback character geometry, then hides it only if `Phase1CharacterFactory.Attach` accepts a skinned mesh and a valid Humanoid Avatar/controller. Runtime visibility still requires Unity import/runtime verification.
 - `GameBootstrap.BuildWorld` currently builds a 450m x 450m plane and limited placed structures/props. It is not yet the requested complete island.
