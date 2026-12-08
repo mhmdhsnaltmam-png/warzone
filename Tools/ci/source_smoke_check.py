@@ -179,6 +179,8 @@ checks = {
         "CacheFirstPersonArms", "FirstPersonArmsMesh_", "r.enabled = !v",
         "CacheFallbackFirstPersonArms", "fallbackFirstPersonArmRenderers",
         "useFallbackArms = !v",
+        "void LogOutfitApplied()", "OUTFIT_APPLIED id=", "enabledRenderers=",
+        "firstPersonArms=", "proceduralParts=", "OUTFIT_HAS_NO_ENABLED_RENDERERS",
     ],
     "Assets/Scripts/Core/UavFlight.cs": [
         "class UavFlight", "missileAmmo = 80", "bombAmmo = 60",
