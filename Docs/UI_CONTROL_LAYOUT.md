@@ -18,8 +18,8 @@ Status: source-level layout record; Unity/device verification is still pending.
 
 - Unity HUD buttons built by `CBtn`, `PBtn` and `PBtnAt` use layered shadow, rim, face and highlight graphics.
 - `DepthButtonFeedback` gives pointer-down scale and face movement feedback.
-- Large-UAV and mini-drone legacy GUI controls use cached beveled GUI textures.
-- These are **3D-like layered UI buttons**, not separate 3D mesh objects. A future true mesh-button pass needs purpose-built meshes/icons and touch hit-area validation; do not report that pass complete yet.
+- Large-UAV and mini-drone legacy GUI controls use cached beveled GUI textures. Mini-drone altitude controls occupy the upper-left strip above the movement-joystick hit area; the four UAV weapon/action controls remain in a lower-right 2×2 group.
+- Combat actions use role-based face/rim tints so fire, jump, drone, aim, reload, stances, settings and view are visually distinguishable. These are **3D-like layered UI buttons**, not separate 3D mesh objects. A future true mesh-button pass needs purpose-built meshes/icons and touch hit-area validation; do not report that pass complete yet.
 - Preserve every existing action and label/function: fire, jump, mini-drone, aim, reload, sprint, crouch, prone, settings, view, weapon selection, upgrade, map, UAV exit/camera/turn/gun/missile/bomb/scan, and mini-drone exit/camera/detonate/altitude.
 
 ## Map requirements
