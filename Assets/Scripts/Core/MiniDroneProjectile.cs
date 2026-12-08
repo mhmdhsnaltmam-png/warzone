@@ -193,8 +193,10 @@ namespace WarZone
             float step = speed * dt;
 
             // تجنب الاصطدامات دون تفجير تلقائي.
-            if (Physics.Raycast(
+            // SphereCast صغير يراعي عرض هيكل الدرون بدل شعاع رفيع من المركز فقط.
+            if (Physics.SphereCast(
                 transform.position,
+                .22f,
                 forward,
                 out var hit,
                 step + .8f,
