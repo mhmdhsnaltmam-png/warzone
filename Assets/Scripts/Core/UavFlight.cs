@@ -338,7 +338,11 @@ namespace WarZone
             nextScan = Time.time + 25f; scanUntil = Time.time + 20f; flashUntil = Time.time + .25f;
             scanned.Clear();
             foreach (var e in EnemyAI.All)
-                if (e != null && !e.IsDead && (e.transform.position - transform.position).sqrMagnitude < 1000f * 1000f) scanned.Add(e);
+                if (e != null && !e.IsDead && (e.transform.position - transform.position).sqrMagnitude < 1000f * 1000f)
+                {
+                    e.RevealFor(20f);
+                    scanned.Add(e);
+                }
             Sfx.Play2D("bolt", .8f, .7f);
         }
 
