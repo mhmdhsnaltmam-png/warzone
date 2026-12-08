@@ -9,7 +9,7 @@ Status values: **DONE** requires evidence; **PARTIAL** means inspected or implem
 | Phase | Acceptance scope | Status |
 |---|---|---|
 | 0 | Repository baseline, inventory, compile-only CI, source checks, asset/license audit | PARTIAL |
-| 1 | Visible third-person player, valid rig/Avatar, first-person arms, hand-locked weapon, animation | NOT DONE |
+| 1 | Visible third-person player, valid rig/Avatar, first-person arms, hand-locked weapon, animation | PARTIAL |
 | 2 | Visible enemies, scale/ground/layers, rigged animation, hitboxes, death and combat | NOT DONE |
 | 3 | Eight weapons, per-model transforms/grips/muzzles, firing/reload/hit effects, ammo/progression regression | NOT DONE |
 | 4 | Red dot, holo, 2x/4x/8x scopes, ADS and suppressor | NOT DONE |
@@ -35,9 +35,10 @@ Status values: **DONE** requires evidence; **PARTIAL** means inspected or implem
 - `GameBootstrap.BuildWorld` currently builds a 450m x 450m plane and limited placed structures/props. It is not yet the requested complete island.
 - `BuildKitCars` creates static display cars; a drivable vehicle controller was not found in the inspected source.
 - A compile-only GitHub Actions workflow was added at `.github/workflows/ci-compile-check.yml`. It runs Unity batch import/compilation and does not call `BuildPlayer` or create an APK.
-- The Phase 1 character source ZIP release is 83,780,670 bytes with SHA-256 `05c0df622717da82e4f772d04a9242d1869dfb6c2d6b65bfe300e40589a49ae6`; its GitHub release notes explicitly say license verification is pending. It is therefore not downloaded by the compile-only workflow or approved for final redistribution yet.
+- The Phase 1 character source ZIP release is 83,780,670 bytes with SHA-256 `05c0df622717da82e4f772d04a9242d1869dfb6c2d6b65bfe300e40589a49ae6`; its GitHub release notes explicitly say license verification is pending. The user authorized integrating it for personal, non-commercial use. CI now downloads it by pinned SHA into a temporary working tree, imports it, and validates generated prefabs; the archive and generated binary assets are not committed to this public repository. This does not grant redistribution rights.
 - `Assets/WarZoneOutfits/ASSET_SOURCES.md` records that the Tactical and Yellow Mummy models inherit license terms from that pack, while Pharaoh is not yet verified. The possible White Mummy source is declared CC0 by its registry, but its exact file hash is not pinned; it remains excluded from CI.
 - Unity compile-only CI passed on `feature/polish-models`: run `48071023149` (job `147493578110`, 9m41s). The Unity 2022.3.62f1 batch import/compile step completed successfully; this did not build an APK or verify runtime visuals, gameplay, device performance, or asset redistribution rights.
+- Phase 1 integration pipeline has now been wired into compile-only CI: download the pinned asset release, verify SHA-256, stage FBX rigs/animations under `Assets/WarZonePhase1/Source`, execute `Phase1AssetImporter.Prepare`, and require player/enemy prefabs plus Animator Controllers as outputs. The next CI run must prove this pipeline succeeds before the asset integration can be accepted.
 - No Android build, on-device test, FPS measurement, or runtime-log validation has been claimed by this checklist.
 
 ## Storage policy
