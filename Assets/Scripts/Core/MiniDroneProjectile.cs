@@ -23,6 +23,7 @@ namespace WarZone
         float currentSpeed;
         float verticalSpeed;
         float liftInput;
+        float liftInputUntil;
 
         bool fpv;
         bool finished;
@@ -265,6 +266,7 @@ namespace WarZone
 
             next.x = Mathf.Clamp(next.x, -215f, 215f);
             next.z = Mathf.Clamp(next.z, -215f, 215f);
+            if (Time.unscaledTime > liftInputUntil) liftInput = 0f;
             verticalSpeed = Mathf.MoveTowards(verticalSpeed, liftInput * 5f, 12f * dt);
             next.y = Mathf.Clamp(next.y + verticalSpeed * dt, 3f, 120f);
             if ((next.y <= 3.01f && verticalSpeed < 0f) || (next.y >= 119.99f && verticalSpeed > 0f)) verticalSpeed = 0f;
@@ -468,7 +470,6 @@ namespace WarZone
 
             float w = Screen.width;
             float h = Screen.height;
-            liftInput = 0f;
             float bw = Mathf.Clamp(w * .19f, 120f, 190f);
             float bh = Mathf.Clamp(h * .075f, 48f, 75f);
             float x = w - bw - 20f;
@@ -509,9 +510,15 @@ namespace WarZone
             float liftY = h * .12f;
             float liftGap = Mathf.Max(8f, h * .012f);
             if (GUI.RepeatButton(new Rect(liftX, liftY, liftW, liftH), "ارتفاع +", buttonStyle))
+            {
                 liftInput = 1f;
+                liftInputUntil = Time.unscaledTime + .12f;
+            }
             if (GUI.RepeatButton(new Rect(liftX, liftY + liftH + liftGap, liftW, liftH), "ارتفاع -", buttonStyle))
+            {
                 liftInput = -1f;
+                liftInputUntil = Time.unscaledTime + .12f;
+            }
         }
 
         void Detonate()
