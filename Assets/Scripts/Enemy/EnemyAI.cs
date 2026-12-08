@@ -10,6 +10,7 @@ namespace WarZone
     /// عدو بذكاء اصطناعي: تجوّل، رؤية وسمع، مطاردة، إطلاق نار حقيقي، احتماء، تراجع، بحث، موت.
     public class EnemyAI : MonoBehaviour
     {
+        static readonly int MoveSpeedHash = Animator.StringToHash("MoveSpeed");
         public const int EnemyLayer = 8;
         const int WorldMask = ~((1 << EnemyLayer) | (1 << 2));
         const int SightMask = ~(1 << EnemyLayer);
@@ -471,7 +472,7 @@ namespace WarZone
         {
             float sp = moving ? 1f : 0f;
             if (realEnemyAnimator != null)
-                realEnemyAnimator.SetFloat("MoveSpeed",
+                realEnemyAnimator.SetFloat(MoveSpeedHash,
                     sp * (state == EnemyState.Chase || state == EnemyState.Retreat || state == EnemyState.Investigate ? 1f : .55f),
                     .12f, dt);
             animT += dt * (state == EnemyState.Chase || state == EnemyState.Retreat || state == EnemyState.Investigate ? 10f : 6f) * sp;
