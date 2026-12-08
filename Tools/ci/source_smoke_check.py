@@ -46,6 +46,7 @@ checks = {
     ],
     "Assets/Scripts/Weapons/WeaponSystem.cs": [
         "class WeaponSystem", "UpgradeCurrent", "ReloadRoutine", "soldier.PlayFireAnimation()",
+        "Top Picatinny rail", "Optic body with distinct front and rear glass",
         "FindAssist", 'hit.collider.name == "Head"', "EnemyAI.All",
     ],
     "Assets/Scripts/UI/GameUI.cs": [
@@ -65,7 +66,8 @@ checks = {
     ],
     "Assets/Scripts/Player/SoldierModel.cs": [
         "class SoldierModel", "BuildTacticalGear", "BuildPharaoh", "PlayFireAnimation", "CacheRealAnimatorTriggers",
-        "BuildMummy", "SetOutfit",
+        "BuildMummy", "BuildPharaoh", "Layered linen wraps cover the front, flanks and back",
+        "Nem​es royal headdress", "SetOutfit",
         "لا نستبدل البديل الإجرائي بمجسم GLB ثابت",
         "fallbackRenderers",
         "usingRealModel", "realModelRenderers", "ApplyRealOutfitTint",
