@@ -30,6 +30,7 @@ namespace WarZone
         void Start()
         {
             BuildRoadNetwork();
+            BuildNature();
             for (int i = 0; i < Districts.Length; i++) BuildDistrict(Districts[i], i);
         }
 
@@ -77,6 +78,50 @@ namespace WarZone
                     new Vector3(.22f,.035f,Mathf.Min(8f,length/dashes*.45f)),new Color(.82f,.75f,.48f),false);
                 dash.transform.rotation=Quaternion.Euler(0,yaw,0);
                 var dr=dash.GetComponent<Renderer>(); if(dr!=null && marking!=null) dr.sharedMaterial=marking;
+            }
+        }
+
+        void BuildNature()
+        {
+            var rnd=new System.Random(2412);
+            var trunk=Gfx.Mat(new Color(.25f,.16f,.09f),.08f);
+            var leafA=Gfx.Mat(new Color(.13f,.29f,.13f),.04f);
+            var leafB=Gfx.Mat(new Color(.20f,.36f,.16f),.04f);
+            var rockMat=Gfx.Mat(new Color(.34f,.35f,.33f),.06f);
+            int placed=0, attempts=0;
+            while(placed<52 && attempts<500)
+            {
+                attempts++;
+                float x=(float)(rnd.NextDouble()*3500.0-1750.0);
+                float z=(float)(rnd.NextDouble()*3500.0-1750.0);
+                float y=IslandTerrainStreamer.SampleHeight(x,z);
+                if(y<1.2f || y>42f || (Mathf.Abs(x)<270f && Mathf.Abs(z)<270f)) continue;
+                bool nearDistrict=false;
+                for(int i=0;i<Districts.Length;i++)
+                    if(Vector2.Distance(new Vector2(x,z),Districts[i].center)<Districts[i].radius*.68f){nearDistrict=true;break;}
+                if(nearDistrict) continue;
+                float size=2.4f+(float)rnd.NextDouble()*2.2f;
+                var tree=new GameObject("IslandTree").transform;
+                tree.SetParent(transform,false);
+                tree.position=new Vector3(x,y,z);
+                Gfx.Prim(PrimitiveType.Cylinder,tree,new Vector3(0,size*.62f,0),
+                    new Vector3(.22f,size*.62f,.22f),new Color(.25f,.16f,.09f),false);
+                var crown=Gfx.Prim(PrimitiveType.Sphere,tree,new Vector3(0,size*1.55f,0),
+                    new Vector3(size*1.05f,size*1.35f,size*1.05f),placed%2==0?new Color(.13f,.29f,.13f):new Color(.20f,.36f,.16f),false);
+                crown.GetComponent<Renderer>().sharedMaterial=placed%2==0?leafA:leafB;
+                placed++;
+            }
+
+            for(int i=0;i<28;i++)
+            {
+                float x=(float)(rnd.NextDouble()*3300.0-1650.0);
+                float z=(float)(rnd.NextDouble()*3300.0-1650.0);
+                float y=IslandTerrainStreamer.SampleHeight(x,z);
+                if(y<.8f || y>35f) continue;
+                float s=1.2f+(float)rnd.NextDouble()*3.5f;
+                var rock=Gfx.Prim(PrimitiveType.Sphere,transform,new Vector3(x,y+s*.22f,z),
+                    new Vector3(s*1.4f,s*.65f,s),new Color(.34f,.35f,.33f),false);
+                rock.GetComponent<Renderer>().sharedMaterial=rockMat;
             }
         }
 
