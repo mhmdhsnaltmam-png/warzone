@@ -55,6 +55,10 @@ checks = {
         "Vector3 gripOffset = new Vector3(0f, .12f, -gripZ)",
         "holder.SetPositionAndRotation(weaponPosition, player.transform.rotation)",
     ],
+    "Assets/Scripts/Weapons/GunModels.cs": [
+        "class GunModels", "Renderer[] renderers = inst.GetComponentsInChildren<Renderer>(true)",
+        "inst.transform.InverseTransformPoint(corner)", "Skinned renderer bounds",
+    ],
     "Assets/Scripts/UI/GameUI.cs": [
         "class GameUI", "BuildControls()", "BuildHud()", "BuildPause()",
         "BuildDead()", "SetFlight(bool f)",
