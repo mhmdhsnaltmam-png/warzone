@@ -271,38 +271,72 @@ namespace WarZone
             Color gold = new Color(.88f, .58f, .12f);
             Color bright = new Color(1f, .78f, .3f);
             Color blue = new Color(.035f, .2f, .42f);
+            Color deepBlue = new Color(.018f, .075f, .18f);
+            Color turquoise = new Color(.08f, .62f, .68f);
 
+            // Nemes royal headdress: crown, striped side flaps and rear cloth.
             OutfitPart(PrimitiveType.Sphere, root, new Vector3(0, 1.72f, 0),
                 new Vector3(.31f, .22f, .31f), gold);
-            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.57f, -.19f),
-                new Vector3(.3f, .32f, .07f), blue, new Vector3(-8f, 0, 0));
-            OutfitPart(PrimitiveType.Cube, root, new Vector3(-.2f, 1.48f, -.015f),
-                new Vector3(.12f, .4f, .18f), blue, new Vector3(0, 0, -8f));
-            OutfitPart(PrimitiveType.Cube, root, new Vector3(.2f, 1.48f, -.015f),
-                new Vector3(.12f, .4f, .18f), blue, new Vector3(0, 0, 8f));
-            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.63f, .24f),
-                new Vector3(.19f, .035f, .025f), bright);
+            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.79f, -.025f),
+                new Vector3(.43f, .16f, .32f), deepBlue, new Vector3(-5f, 0, 0));
+            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.58f, -.19f),
+                new Vector3(.34f, .35f, .09f), blue, new Vector3(-8f, 0, 0));
+            OutfitPart(PrimitiveType.Cube, root, new Vector3(-.225f, 1.48f, -.015f),
+                new Vector3(.15f, .43f, .2f), blue, new Vector3(0, 0, -10f));
+            OutfitPart(PrimitiveType.Cube, root, new Vector3(.225f, 1.48f, -.015f),
+                new Vector3(.15f, .43f, .2f), blue, new Vector3(0, 0, 10f));
+            for (int i = -1; i <= 1; i++)
+            {
+                OutfitPart(PrimitiveType.Cube, root, new Vector3(i * .105f, 1.48f, .092f),
+                    new Vector3(.035f, .36f, .018f), i == 0 ? bright : turquoise,
+                    new Vector3(0, 0, i * 3f));
+            }
+            // Cobra uraeus and brow ornament.
+            OutfitPart(PrimitiveType.Sphere, root, new Vector3(0, 1.89f, .12f),
+                new Vector3(.075f, .12f, .055f), bright);
+            OutfitPart(PrimitiveType.Cylinder, root, new Vector3(0, 1.96f, .12f),
+                new Vector3(.045f, .08f, .045f), turquoise);
+            OutfitPart(PrimitiveType.Sphere, root, new Vector3(0, 1.64f, .247f),
+                new Vector3(.2f, .045f, .025f), bright);
 
-            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.43f, .17f),
-                new Vector3(.48f, .13f, .055f), gold);
-            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.25f, .18f),
-                new Vector3(.43f, .28f, .05f), bright);
-            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.04f, .15f),
+            // Broad ceremonial collar with layered gold / lapis bands.
+            for (int i = 0; i < 5; i++)
+            {
+                float y = 1.49f - i * .055f;
+                OutfitPart(PrimitiveType.Cube, root, new Vector3(0, y, .19f - i * .008f),
+                    new Vector3(.43f - i * .035f, .045f, .055f),
+                    i % 2 == 0 ? gold : blue, new Vector3(0, 0, i % 2 == 0 ? 2f : -2f));
+            }
+            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.19f, .205f),
+                new Vector3(.39f, .23f, .045f), bright);
+            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.19f, .235f),
+                new Vector3(.19f, .17f, .025f), deepBlue);
+            OutfitPart(PrimitiveType.Sphere, root, new Vector3(0, 1.18f, .258f),
+                new Vector3(.075f, .09f, .025f), turquoise);
+            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.02f, .15f),
                 new Vector3(.48f, .075f, .06f), gold);
-            OutfitPart(PrimitiveType.Sphere, root, new Vector3(0, 1.25f, .215f),
-                new Vector3(.12f, .14f, .035f), blue);
 
+            // Gold bracers, shoulder plates and royal belt.
             foreach (var arm in new[] { armL, armR })
             {
-                OutfitPart(PrimitiveType.Cube, arm, new Vector3(0, -.08f, 0),
-                    new Vector3(.155f, .11f, .15f), gold);
-                OutfitPart(PrimitiveType.Cube, arm, new Vector3(0, -.38f, 0),
-                    new Vector3(.145f, .07f, .14f), bright);
+                OutfitPart(PrimitiveType.Sphere, arm, new Vector3(0, -.07f, 0),
+                    new Vector3(.19f, .14f, .18f), gold);
+                OutfitPart(PrimitiveType.Cube, arm, new Vector3(0, -.36f, 0),
+                    new Vector3(.15f, .09f, .15f), bright);
+                OutfitPart(PrimitiveType.Cube, arm, new Vector3(0, -.18f, .015f),
+                    new Vector3(.145f, .035f, .15f), turquoise);
             }
-
+            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, .96f, .17f),
+                new Vector3(.49f, .09f, .065f), bright);
+            OutfitPart(PrimitiveType.Sphere, root, new Vector3(0, .96f, .21f),
+                new Vector3(.11f, .09f, .035f), blue);
             foreach (var leg in new[] { legL, legR })
+            {
                 OutfitPart(PrimitiveType.Cube, leg, new Vector3(0, -.12f, 0),
                     new Vector3(.2f, .09f, .21f), gold);
+                OutfitPart(PrimitiveType.Cube, leg, new Vector3(0, -.48f, .015f),
+                    new Vector3(.21f, .075f, .22f), blue);
+            }
         }
 
         void BuildMummy(Color bandage, Color highlight)
