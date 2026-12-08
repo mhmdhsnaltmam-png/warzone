@@ -10,6 +10,7 @@ namespace WarZone
     {
         PlayerController pc; CameraRig rig; WeaponSystem ws; Health hp; MiniDroneSystem miniDrones; Text miniDroneLabel;
         Font font; Sprite circle, ring, icePanel; Transform cv; RectTransform safe;
+        Rect appliedSafeArea; Vector2Int appliedScreenSize;
         readonly System.Collections.Generic.List<GameObject> flightHide = new System.Collections.Generic.List<GameObject>();
         bool flight; Text statsTxt;
         readonly Color accent = new Color(.12f, .72f, 1f), dark = new Color(.015f, .055f, .09f, .82f), light = new Color(.12f, .5f, .72f, .3f);
@@ -307,10 +308,7 @@ namespace WarZone
             look.gameObject.AddComponent<TouchButton>().onDrag = d => rig.AddLook(d);
 
             safe = Stretch("Safe", cv);
-            Rect sa = Screen.safeArea;
-            safe.anchorMin = new Vector2(sa.xMin / Screen.width, sa.yMin / Screen.height);
-            safe.anchorMax = new Vector2(sa.xMax / Screen.width, sa.yMax / Screen.height);
-            safe.offsetMin = safe.offsetMax = Vector2.zero;
+            ApplySafeArea();
 
             // عصا الحركة
             var zone = Rt("JoyZone", safe, Vector2.zero, new Vector2(.45f, .7f), Vector2.zero, Vector2.zero);
@@ -366,6 +364,21 @@ namespace WarZone
                 new Vector2(270, -226), new Vector2(260, 26)), "", 19, accent);
             flightHide.Add(upgradeButton.gameObject);
             flightHide.Add(upgradeLabel.gameObject);
+        }
+
+        // Re-apply safe-area anchors when resolution, orientation, or system insets change.
+        void ApplySafeArea()
+        {
+            if (safe == null || Screen.width <= 0 || Screen.height <= 0) return;
+            Rect area = Screen.safeArea;
+            Vector2Int size = new Vector2Int(Screen.width, Screen.height);
+            if (area == appliedSafeArea && size == appliedScreenSize) return;
+
+            appliedSafeArea = area;
+            appliedScreenSize = size;
+            safe.anchorMin = new Vector2(area.xMin / size.x, area.yMin / size.y);
+            safe.anchorMax = new Vector2(area.xMax / size.x, area.yMax / size.y);
+            safe.offsetMin = safe.offsetMax = Vector2.zero;
         }
 
         // ---------- HUD ----------
@@ -785,6 +798,7 @@ namespace WarZone
 
         void Update()
         {
+            ApplySafeArea();
             float dt = Time.unscaledDeltaTime;
             if (islandMapPanel != null && islandMapPanel.activeSelf) UpdateIslandMap();
             float g = 12f + ws.ComputeSpread() * 10f;
