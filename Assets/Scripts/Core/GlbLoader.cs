@@ -132,24 +132,45 @@ namespace WarZone
         }
 
         // ---------- بناء ----------
-        static Texture2D LoadTexture(Ctx c, int texIndex)
+        static Texture2D LoadTexture(Ctx c, int texIndex, bool linear = false)
         {
             var tex = O(A(c.root["textures"])[texIndex]);
             if (!Has(tex, "source")) return null;
             var img = O(A(c.root["images"])[I(tex, "source")]);
-            if (!Has(img, "bufferView")) return null;   // uri خارجي غير مدعوم
+            if (!Has(img, "bufferView")) return null;
             var bv = O(A(c.root["bufferViews"])[I(img, "bufferView")]);
             int off = I(bv, "byteOffset"), len = I(bv, "byteLength");
             var bytes = new byte[len]; Buffer.BlockCopy(c.bin, off, bytes, 0, len);
-            var t = new Texture2D(2, 2, TextureFormat.RGBA32, true);
-            if (!t.LoadImage(bytes)) return null;
+            var t = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear);
+            if (!t.LoadImage(bytes)) { UnityEngine.Object.Destroy(t); return null; }
             t.wrapMode = TextureWrapMode.Repeat;
             return t;
         }
 
+        // glTF ORM stores roughness in G and metallic in B. Unity's
+        // MetallicGlossMap expects metallic in R and smoothness in A.
+        static Texture2D ConvertMetallicRoughness(Texture2D orm)
+        {
+            if (orm == null) return null;
+            var src = orm.GetPixels();
+            var dst = new Color[src.Length];
+            for (int i = 0; i < src.Length; i++)
+            {
+                float metallic = src[i].b;
+                float smoothness = 1f - src[i].g;
+                dst[i] = new Color(metallic, metallic, metallic, smoothness);
+            }
+            var result = new Texture2D(orm.width, orm.height, TextureFormat.RGBA32, true, true);
+            result.SetPixels(dst);
+            result.Apply(true, true);
+            return result;
+        }
+
         static Material MakeMaterial(Ctx c, int index)
         {
-            Color col = Color.white; Texture2D tex = null;
+            Color col = Color.white;
+            Texture2D baseColor = null, normal = null, orm = null;
+            float metallic = 1f, roughness = 1f;
             if (index >= 0 && Has(c.root, "materials"))
             {
                 var m = O(A(c.root["materials"])[index]);
@@ -158,15 +179,41 @@ namespace WarZone
                 {
                     if (Has(pbr, "baseColorFactor"))
                     {
-                        var f = A(pbr["baseColorFactor"]); col = new Color(Fl(f[0]), Fl(f[1]), Fl(f[2]), 1f);
+                        var f = A(pbr["baseColorFactor"]);
+                        col = new Color(Fl(f[0]), Fl(f[1]), Fl(f[2]), 1f);
                     }
+                    if (Has(pbr, "metallicFactor")) metallic = Fl(pbr["metallicFactor"]);
+                    if (Has(pbr, "roughnessFactor")) roughness = Fl(pbr["roughnessFactor"]);
                     if (Has(pbr, "baseColorTexture"))
-                        tex = LoadTexture(c, I(O(pbr["baseColorTexture"]), "index"));
+                        baseColor = LoadTexture(c, I(O(pbr["baseColorTexture"]), "index"));
+                    if (Has(pbr, "metallicRoughnessTexture"))
+                        orm = LoadTexture(c, I(O(pbr["metallicRoughnessTexture"]), "index"), true);
+                }
+                if (Has(m, "normalTexture"))
+                    normal = LoadTexture(c, I(O(m["normalTexture"]), "index"), true);
+            }
+
+            col = col.gamma;
+            var mat = Gfx.NewMat(col, 1f - Mathf.Clamp01(roughness), Mathf.Clamp01(metallic));
+            if (mat == null) return null;
+            if (baseColor != null) mat.mainTexture = baseColor;
+
+            if (normal != null && mat.HasProperty("_BumpMap"))
+            {
+                mat.SetTexture("_BumpMap", normal);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1f);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+
+            if (orm != null && mat.HasProperty("_MetallicGlossMap"))
+            {
+                Texture2D metallicGloss = ConvertMetallicRoughness(orm);
+                if (metallicGloss != null)
+                {
+                    mat.SetTexture("_MetallicGlossMap", metallicGloss);
+                    mat.EnableKeyword("_METALLICGLOSSMAP");
                 }
             }
-            col = col.gamma;   // glTF يخزن اللون خطياً، والخامة تحتاجه كقيمة عرض
-            var mat = Gfx.NewMat(col, .35f);
-            if (mat != null && tex != null) mat.mainTexture = tex;
             return mat;
         }
 
