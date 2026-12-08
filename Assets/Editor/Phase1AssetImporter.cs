@@ -164,10 +164,14 @@ namespace WarZone.EditorTools
             {
                 if (clip == idle || clip == walk || clip == run) continue;
                 string n = clip.name.ToLowerInvariant();
+                // Keep action triggers unambiguous: one semantic action per clip family.
                 string trigger = n.Contains("fire") || n.Contains("shoot") ? "Fire" :
-                                 n.Contains("jump") || n.Contains("dive") ? "Jump" :
-                                 n.Contains("hurt") || n.Contains("hit") ? "Hit" :
-                                 n.Contains("defeat") || n.Contains("death") || n.Contains("fall") ? "Dead" : null;
+                                 n.Contains("dive") ? "Dive" :
+                                 n.Contains("jump") ? "Jump" :
+                                 n.Contains("hurt") ? "Hurt" :
+                                 n.Contains("hit") ? "Hit" :
+                                 n.Contains("defeat") || n.Contains("death") ? "Dead" :
+                                 n.Contains("fall") ? "Fall" : null;
                 if (trigger == null) continue;
                 if (!HasParameter(controller, trigger))
                     controller.AddParameter(trigger, AnimatorControllerParameterType.Trigger);
@@ -177,10 +181,14 @@ namespace WarZone.EditorTools
                 enter.hasExitTime = false;
                 enter.duration = .08f;
                 enter.AddCondition(AnimatorConditionMode.If, 0f, trigger);
-                AnimatorStateTransition exit = action.AddTransition(locomotionState);
-                exit.hasExitTime = true;
-                exit.exitTime = .92f;
-                exit.duration = .12f;
+                // A death state must hold its final pose instead of blending back to locomotion.
+                if (trigger != "Dead")
+                {
+                    AnimatorStateTransition exit = action.AddTransition(locomotionState);
+                    exit.hasExitTime = true;
+                    exit.exitTime = .92f;
+                    exit.duration = .12f;
+                }
             }
 
             string prefabPath = ResourcesRoot + "/" + key + "Soldier.prefab";
