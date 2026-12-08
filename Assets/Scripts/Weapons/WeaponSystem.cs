@@ -179,19 +179,28 @@ namespace WarZone
         /// مساعدة تصويب خفيفة على شاشات اللمس: تسحب الطلقة نحو أقرب عدو مرئي قريب من المؤشر
         Vector3? FindAssist(Transform ct, float range, float maxAngle)
         {
-            Vector3? best = null; float bestAng = maxAngle;
+            Vector3? best = null;
+            float bestDot = Mathf.Cos(maxAngle * Mathf.Deg2Rad);
+            float rangeSq = range * range;
+            Vector3 origin = ct.position;
+            Vector3 forward = ct.forward;
             for (int i = 0; i < EnemyAI.All.Count; i++)
             {
                 var e = EnemyAI.All[i];
                 if (e == null || e.IsDead) continue;
                 Vector3 chest = e.transform.position + Vector3.up * 1.25f;
-                Vector3 to = chest - ct.position; float d = to.magnitude;
-                if (d > range || d < 1f) continue;
-                float ang = Vector3.Angle(ct.forward, to);
-                if (ang >= bestAng) continue;
-                if (Physics.Linecast(ct.position, chest, out RaycastHit h, IgnoreMask, QueryTriggerInteraction.Ignore)
+                Vector3 to = chest - origin;
+                float distSq = to.sqrMagnitude;
+                if (distSq > rangeSq || distSq < 1f) continue;
+
+                // Compare cosine values instead of Vector3.Angle (which performs acos).
+                float invDist = 1f / Mathf.Sqrt(distSq);
+                float aimDot = Vector3.Dot(forward, to) * invDist;
+                if (aimDot <= bestDot) continue;
+                if (Physics.Linecast(origin, chest, out RaycastHit h, IgnoreMask, QueryTriggerInteraction.Ignore)
                     && h.collider.GetComponentInParent<EnemyAI>() != e) continue;
-                bestAng = ang; best = to / d;
+                bestDot = aimDot;
+                best = to * invDist;
             }
             return best;
         }
