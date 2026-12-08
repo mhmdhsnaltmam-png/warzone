@@ -21,6 +21,8 @@ namespace WarZone
         float roll;
         float speed = 12f;
         float currentSpeed;
+        float verticalSpeed;
+        float liftInput;
 
         bool fpv;
         bool finished;
@@ -263,7 +265,9 @@ namespace WarZone
 
             next.x = Mathf.Clamp(next.x, -215f, 215f);
             next.z = Mathf.Clamp(next.z, -215f, 215f);
-            next.y = Mathf.Clamp(next.y, 3f, 120f);
+            verticalSpeed = Mathf.MoveTowards(verticalSpeed, liftInput * 5f, 12f * dt);
+            next.y = Mathf.Clamp(next.y + verticalSpeed * dt, 3f, 120f);
+            if ((next.y <= 3.01f && verticalSpeed < 0f) || (next.y >= 119.99f && verticalSpeed > 0f)) verticalSpeed = 0f;
 
             transform.position = next;
 
@@ -464,6 +468,7 @@ namespace WarZone
 
             float w = Screen.width;
             float h = Screen.height;
+            liftInput = 0f;
             float bw = Mathf.Clamp(w * .19f, 120f, 190f);
             float bh = Mathf.Clamp(h * .075f, 48f, 75f);
             float x = w - bw - 20f;
@@ -492,6 +497,15 @@ namespace WarZone
             {
                 Detonate();
             }
+
+            // التحكم بالارتفاع على الحافة اليسرى؛ الضغط المستمر يرفع/يخفض
+            // المسيّرة بسلاسة مع تثبيت الارتفاع عند ترك الزر.
+            float liftX = W * .015f;
+            float liftY = H * .43f;
+            if (GUI.RepeatButton(new Rect(liftX, liftY, bw, bh), "ارتفاع +", buttonStyle))
+                liftInput = 1f;
+            if (GUI.RepeatButton(new Rect(liftX, liftY + bh + gap, bw, bh), "ارتفاع -", buttonStyle))
+                liftInput = -1f;
         }
 
         void Detonate()
