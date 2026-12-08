@@ -322,7 +322,7 @@ namespace WarZone
             {
                 int k = i;
                 var rt = Rt("Slot" + i, safe, TR, TR,
-                    new Vector2(-78, -190 - i * 58), new Vector2(142, 48));
+                    new Vector2(-78, -320 - i * 58), new Vector2(142, 48));
                 BuildButtonDepth(rt, 142, 48, false);
                 slotImgs[i] = Img(rt, Color.white, icePanel, true);
                 slotImgs[i].type = Image.Type.Sliced; StyleIce(slotImgs[i]);
@@ -353,7 +353,7 @@ namespace WarZone
             compassTxt = Txt(Rt("Compass", safe, new Vector2(.5f, 1f), new Vector2(.5f, 1f), new Vector2(0, -28), new Vector2(640, 48)), "NW   330     N     15     NE     60     E", 24, Color.white);
             BuildMiniMap();
             Image mapButtonImage;
-            var mapButton = PBtnAt(safe, "الخريطة", TR, new Vector2(-92, -145),
+            var mapButton = PBtnAt(safe, "الخريطة", TR, new Vector2(-92, -245),
                 new Vector2(142, 48), () => SetIslandMap(true), out mapButtonImage);
             mapButtonImage.color = new Color(.08f, .3f, .43f, .96f);
             flightHide.Add(mapButton.gameObject);
