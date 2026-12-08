@@ -174,7 +174,7 @@ namespace WarZone
                 line.positionCount = 2;
                 line.startWidth = .025f;
                 line.endWidth = .01f;
-                line.material = material;
+                line.sharedMaterial = material;
                 line.startColor = new Color(1f, .9f, .5f, .9f);
                 line.endColor = new Color(1f, .9f, .5f, 0f);
                 line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
