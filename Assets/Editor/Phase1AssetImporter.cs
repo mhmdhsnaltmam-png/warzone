@@ -92,6 +92,7 @@ namespace WarZone.EditorTools
                     return;
                 }
 
+                AddFirstPersonArms(instance, avatar, name);
                 PrefabUtility.SaveAsPrefabAsset(instance, ResourcesRoot + "/" + name + ".prefab");
                 UnityEngine.Object.DestroyImmediate(instance);
                 Debug.Log("OUTFIT_OK " + name + " skinnedMeshes=" + validSkinCount +
@@ -206,6 +207,7 @@ namespace WarZone.EditorTools
             if (animator.avatar == null || !animator.avatar.isValid || !animator.avatar.isHuman)
                 throw new InvalidOperationException("Prefab Animator has no valid Humanoid Avatar: " + rigPath);
             LogCharacterDiagnostics(key, instance, animator, clips);
+            AddFirstPersonArms(instance, avatar, key + "Soldier");
             PrefabUtility.SaveAsPrefabAsset(instance, prefabPath);
             UnityEngine.Object.DestroyImmediate(instance);
 
@@ -274,6 +276,137 @@ namespace WarZone.EditorTools
             return path;
         }
 
+
+        // Build a dedicated skinned first-person arm mesh from the imported Humanoid skin.
+        // The source body remains intact for third-person; this mesh is enabled only in FPS.
+        static void AddFirstPersonArms(GameObject instance, Avatar avatar, string assetPrefix)
+        {
+            SkinnedMeshRenderer[] sourceSkins = instance.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            if (sourceSkins == null || sourceSkins.Length == 0) return;
+
+            var armBoneSet = new HashSet<Transform>();
+            HumanBodyBones[] armBones =
+            {
+                HumanBodyBones.LeftShoulder, HumanBodyBones.LeftUpperArm,
+                HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand,
+                HumanBodyBones.RightShoulder, HumanBodyBones.RightUpperArm,
+                HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand
+            };
+            Animator animator = instance.GetComponent<Animator>();
+            if (animator == null) animator = instance.GetComponentInChildren<Animator>(true);
+            if (animator == null) return;
+            animator.avatar = avatar;
+            for (int i = 0; i < armBones.Length; i++)
+            {
+                Transform bone = animator.GetBoneTransform(armBones[i]);
+                if (bone != null) armBoneSet.Add(bone);
+            }
+
+            if (armBoneSet.Count < 4)
+            {
+                Debug.LogWarning("FIRST_PERSON_ARMS_SKIPPED reason=incomplete_humanoid_arm_bones");
+                return;
+            }
+
+            int created = 0;
+            for (int s = 0; s < sourceSkins.Length; s++)
+            {
+                SkinnedMeshRenderer source = sourceSkins[s];
+                Mesh src = source != null ? source.sharedMesh : null;
+                if (src == null || !src.isReadable || source.bones == null) continue;
+                BoneWeight[] weights = src.boneWeights;
+                if (weights == null || weights.Length != src.vertexCount) continue;
+
+                var armIndices = new HashSet<int>();
+                for (int b = 0; b < source.bones.Length; b++)
+                    if (source.bones[b] != null && armBoneSet.Contains(source.bones[b]))
+                        armIndices.Add(b);
+                if (armIndices.Count == 0) continue;
+
+                var armMesh = new Mesh();
+                armMesh.name = assetPrefix + "_FirstPersonArms_" + s;
+                armMesh.vertices = src.vertices;
+                if (src.normals != null && src.normals.Length == src.vertexCount) armMesh.normals = src.normals;
+                if (src.tangents != null && src.tangents.Length == src.vertexCount) armMesh.tangents = src.tangents;
+                if (src.uv != null && src.uv.Length == src.vertexCount) armMesh.uv = src.uv;
+                if (src.uv2 != null && src.uv2.Length == src.vertexCount) armMesh.uv2 = src.uv2;
+                if (src.colors != null && src.colors.Length == src.vertexCount) armMesh.colors = src.colors;
+                armMesh.bindposes = src.bindposes;
+                armMesh.boneWeights = weights;
+                armMesh.subMeshCount = src.subMeshCount;
+
+                int keptTriangles = 0;
+                for (int sub = 0; sub < src.subMeshCount; sub++)
+                {
+                    if (src.GetTopology(sub) != MeshTopology.Triangles)
+                    {
+                        armMesh.SetIndices(new int[0], MeshTopology.Triangles, sub, false);
+                        continue;
+                    }
+                    int[] triangles = src.GetIndices(sub);
+                    var selected = new List<int>(triangles.Length / 2);
+                    for (int t = 0; t + 2 < triangles.Length; t += 3)
+                    {
+                        float influence = ArmWeight(weights[triangles[t]], armIndices) +
+                                          ArmWeight(weights[triangles[t + 1]], armIndices) +
+                                          ArmWeight(weights[triangles[t + 2]], armIndices);
+                        // A small shoulder blend is retained to avoid a hard seam at the sleeve.
+                        if (influence >= .72f)
+                        {
+                            selected.Add(triangles[t]);
+                            selected.Add(triangles[t + 1]);
+                            selected.Add(triangles[t + 2]);
+                        }
+                    }
+                    keptTriangles += selected.Count / 3;
+                    armMesh.SetIndices(selected.ToArray(), MeshTopology.Triangles, sub, false);
+                }
+
+                if (keptTriangles == 0)
+                {
+                    UnityEngine.Object.DestroyImmediate(armMesh);
+                    continue;
+                }
+
+                string meshPath = ResourcesRoot + "/" + armMesh.name + ".asset";
+                Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+                if (existing != null) AssetDatabase.DeleteAsset(meshPath);
+                AssetDatabase.CreateAsset(armMesh, meshPath);
+
+                GameObject armObject = new GameObject("FirstPersonArmsMesh_" + created);
+                armObject.transform.SetParent(source.transform.parent, false);
+                armObject.transform.localPosition = source.transform.localPosition;
+                armObject.transform.localRotation = source.transform.localRotation;
+                armObject.transform.localScale = source.transform.localScale;
+                SkinnedMeshRenderer arms = armObject.AddComponent<SkinnedMeshRenderer>();
+                arms.sharedMesh = armMesh;
+                arms.bones = source.bones;
+                arms.rootBone = source.rootBone;
+                arms.sharedMaterials = source.sharedMaterials;
+                arms.quality = source.quality;
+                arms.updateWhenOffscreen = true;
+                arms.localBounds = source.localBounds;
+                arms.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                arms.receiveShadows = false;
+                arms.enabled = false;
+                created++;
+            }
+            if (created > 0)
+                Debug.Log("FIRST_PERSON_ARMS_OK model=" + assetPrefix + " renderers=" + created);
+            else
+                Debug.LogWarning("FIRST_PERSON_ARMS_SKIPPED model=" + assetPrefix + " reason=no_arm_triangles_selected");
+        }
+
+        static float ArmWeight(BoneWeight w, HashSet<int> indices)
+        {
+            float value = 0f;
+            if (indices.Contains(w.boneIndex0)) value += w.weight0;
+            if (indices.Contains(w.boneIndex1)) value += w.weight1;
+            if (indices.Contains(w.boneIndex2)) value += w.weight2;
+            if (indices.Contains(w.boneIndex3)) value += w.weight3;
+            return value;
+        }
+
         static void ConfigureHumanoid(string path, Avatar avatar, bool animationOnly)
         {
             var importer = AssetImporter.GetAtPath(path) as ModelImporter;
@@ -302,6 +435,11 @@ namespace WarZone.EditorTools
             else if (importer.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel)
             {
                 importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                changed = true;
+            }
+            if (!animationOnly && !importer.isReadable)
+            {
+                importer.isReadable = true;
                 changed = true;
             }
             if (!importer.importAnimation)
