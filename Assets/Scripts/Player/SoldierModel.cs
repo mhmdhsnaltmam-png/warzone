@@ -13,6 +13,7 @@ namespace WarZone
         Renderer[] rends;
         Renderer[] realModelRenderers;
         SkinnedMeshRenderer[] firstPersonArmsRenderers;
+        Renderer[] fallbackFirstPersonArmRenderers;
         Transform realModelRoot;
         Animator realAnimator;
         bool hasFireTrigger;
@@ -103,6 +104,7 @@ namespace WarZone
 
             // ابنِ البديل أولاً ليبقى جاهزاً إذا تعذر تحميل النموذج الحقيقي.
             BuildTacticalGear();
+            CacheFallbackFirstPersonArms();
             Renderer[] fallbackRenderers = root.GetComponentsInChildren<Renderer>();
             GameObject realSoldier = Phase1CharacterFactory.Attach(
                 "PlayerSoldier", root, 1.8f, out realAnimator
@@ -124,6 +126,14 @@ namespace WarZone
                         fallbackRenderers[i].enabled = false;
             }
             SetOutfit(PlayerPrefs.GetInt("soldier_outfit", 0));
+        }
+
+        void CacheFallbackFirstPersonArms()
+        {
+            var found = new System.Collections.Generic.List<Renderer>();
+            if (armL != null) found.AddRange(armL.GetComponentsInChildren<Renderer>(true));
+            if (armR != null) found.AddRange(armR.GetComponentsInChildren<Renderer>(true));
+            fallbackFirstPersonArmRenderers = found.ToArray();
         }
 
         void CacheFirstPersonArms()
@@ -467,6 +477,20 @@ namespace WarZone
         public void SetVisible(bool v)
         {
             visible = v;
+            // If the imported character has no extracted arm mesh, show only the
+            // procedural forearms in first-person instead of leaving the player weapon floating.
+            if (usingRealModel && fallbackFirstPersonArmRenderers != null)
+            {
+                bool useFallbackArms = !v &&
+                    (firstPersonArmsRenderers == null || firstPersonArmsRenderers.Length == 0);
+                for (int i = 0; i < fallbackFirstPersonArmRenderers.Length; i++)
+                    if (fallbackFirstPersonArmRenderers[i] != null)
+                    {
+                        fallbackFirstPersonArmRenderers[i].enabled = useFallbackArms;
+                        fallbackFirstPersonArmRenderers[i].shadowCastingMode =
+                            UnityEngine.Rendering.ShadowCastingMode.Off;
+                    }
+            }
             if (rends == null) return;
 
             for (int i = 0; i < rends.Length; i++)
