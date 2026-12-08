@@ -51,6 +51,9 @@ checks = {
         "index < slots.Length ? slots[index] : null", "if (slots == null) return;",
         "c == null || c.s == null || c.muzzle == null",
         "holder == null || modelRoot == null",
+        "float gripZ = Mathf.Clamp(Current.s.bodyLen * .3f, .05f, .16f)",
+        "Vector3 gripOffset = new Vector3(0f, .12f, -gripZ)",
+        "holder.SetPositionAndRotation(weaponPosition, player.transform.rotation)",
     ],
     "Assets/Scripts/UI/GameUI.cs": [
         "class GameUI", "BuildControls()", "BuildHud()", "BuildPause()",
