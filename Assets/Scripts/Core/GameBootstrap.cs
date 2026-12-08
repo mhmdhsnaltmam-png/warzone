@@ -51,7 +51,12 @@ namespace WarZone
 
             var pgo = new GameObject("Player");
             pgo.transform.SetParent(root);
-            pgo.transform.position = new Vector3(0, .05f, -10f);
+            float spawnX = 0f;
+            float spawnZ = -10f;
+            float spawnY = IslandTerrainStreamer.SampleHeight(spawnX, spawnZ) + .05f;
+            pgo.transform.position = new Vector3(spawnX, spawnY, spawnZ);
+            Debug.Log("[Spawn] Player spawn=" + pgo.transform.position +
+                " sampledGround=" + (spawnY - .05f));
             var pc = pgo.AddComponent<PlayerController>();
             var hp = pgo.AddComponent<Health>(); hp.Init(100f, 50f);
 
