@@ -47,11 +47,30 @@ namespace WarZone
                 player = found.transform;
             }
 
+            RecoverPlayerIfFallen();
+
             if (Time.unscaledTime < refreshAt) return;
             refreshAt = Time.unscaledTime + RefreshInterval;
             int cx = WorldToCell(player.position.x);
             int cz = WorldToCell(player.position.z);
             if (cx != lastX || cz != lastZ) RefreshChunks(false);
+        }
+
+        void RecoverPlayerIfFallen()
+        {
+            if (player == null) return;
+            Vector3 p = player.position;
+            if (p.y > -12f && Mathf.Abs(p.x) < 2050f && Mathf.Abs(p.z) < 2050f) return;
+
+            // The sea has no swimming controller yet; recover safely instead of letting
+            // the player fall forever beyond the streamed island boundary.
+            var controller = player.GetComponent<CharacterController>();
+            if (controller != null) controller.enabled = false;
+            player.position = new Vector3(0f, 1.2f, -10f);
+            if (controller != null) controller.enabled = true;
+            lastX = int.MinValue;
+            lastZ = int.MinValue;
+            Debug.LogWarning("[Island] Player recovered to the central safe spawn.");
         }
 
         int WorldToCell(float value)
