@@ -19,6 +19,7 @@ namespace WarZone
         {
             public GameObject gameObject;
             public Mesh mesh;
+            public Mesh colliderMesh;
         }
 
         readonly Dictionary<Vector2Int, Chunk> loaded = new Dictionary<Vector2Int, Chunk>();
@@ -156,6 +157,7 @@ namespace WarZone
             var grassTriangles = new List<int>(Segments * Segments * 6);
             var sandTriangles = new List<int>(Segments * Segments * 2);
             var rockTriangles = new List<int>(Segments * Segments * 2);
+            var allTriangles = new List<int>(Segments * Segments * 6);
             float step = CellSize / Segments;
 
             for (int z = 0; z <= Segments; z++)
@@ -183,6 +185,8 @@ namespace WarZone
                         ? sandTriangles : h > 42f ? rockTriangles : grassTriangles;
                     target.Add(a); target.Add(b); target.Add(a + 1);
                     target.Add(a + 1); target.Add(b); target.Add(b + 1);
+                    allTriangles.Add(a); allTriangles.Add(b); allTriangles.Add(a + 1);
+                    allTriangles.Add(a + 1); allTriangles.Add(b); allTriangles.Add(b + 1);
                 }
 
             var mesh = new Mesh { name = "IslandTerrain_" + cellX + "_" + cellZ };
@@ -195,6 +199,12 @@ namespace WarZone
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
 
+            // Keep a single-submesh collision mesh so every biome remains solid.
+            var colliderMesh = new Mesh { name = mesh.name + "_Collider" };
+            colliderMesh.vertices = vertices;
+            colliderMesh.triangles = allTriangles.ToArray();
+            colliderMesh.RecalculateBounds();
+
             var go = new GameObject("IslandCell_" + cellX + "_" + cellZ);
             go.transform.SetParent(transform, false);
             go.transform.position = new Vector3(originX, 0f, originZ);
@@ -203,9 +213,9 @@ namespace WarZone
             renderer.sharedMaterials = new[] { terrainMaterial, sandMaterial, rockMaterial };
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = true;
-            go.AddComponent<MeshCollider>().sharedMesh = mesh;
+            go.AddComponent<MeshCollider>().sharedMesh = colliderMesh;
 
-            return new Chunk { gameObject = go, mesh = mesh };
+            return new Chunk { gameObject = go, mesh = mesh, colliderMesh = colliderMesh };
         }
 
         public static float SampleHeight(float x, float z) { return HeightAt(x, z); }
@@ -251,6 +261,7 @@ namespace WarZone
             {
                 if (pair.Value.gameObject != null) Destroy(pair.Value.gameObject);
                 if (pair.Value.mesh != null) Destroy(pair.Value.mesh);
+                if (pair.Value.colliderMesh != null) Destroy(pair.Value.colliderMesh);
             }
             loaded.Clear();
         }
