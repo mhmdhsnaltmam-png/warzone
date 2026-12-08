@@ -12,6 +12,7 @@ namespace WarZone
         Renderer[] realModelRenderers;
         Transform realModelRoot;
         Animator realAnimator;
+        bool hasFireTrigger;
         Quaternion realModelBaseRotation;
         Vector3 realModelBasePosition;
         bool usingRealModel;
@@ -105,6 +106,7 @@ namespace WarZone
             if (realSoldier != null)
             {
                 usingRealModel = true;
+                CacheRealAnimatorTriggers();
                 realModelRoot = realSoldier.transform;
                 realModelBaseRotation = realModelRoot.localRotation;
                 realModelBasePosition = realModelRoot.localPosition;
@@ -228,6 +230,7 @@ namespace WarZone
             }
             realModelName = name;
             realAnimator = animator;
+            CacheRealAnimatorTriggers();
             realModelRoot = next.transform;
             realModelBaseRotation = realModelRoot.localRotation;
             realModelBasePosition = realModelRoot.localPosition;
@@ -342,6 +345,21 @@ namespace WarZone
             t.SetParent(root, false);
             t.localPosition = lp;
             return t;
+        }
+
+        void CacheRealAnimatorTriggers()
+        {
+            hasFireTrigger = false;
+            if (realAnimator == null) return;
+            foreach (AnimatorControllerParameter parameter in realAnimator.parameters)
+                if (parameter.type == AnimatorControllerParameterType.Trigger && parameter.name == "Fire")
+                    hasFireTrigger = true;
+        }
+
+        public void PlayFireAnimation()
+        {
+            if (realAnimator != null && realAnimator.isActiveAndEnabled && hasFireTrigger)
+                realAnimator.SetTrigger("Fire");
         }
 
         public void SetVisible(bool v)
