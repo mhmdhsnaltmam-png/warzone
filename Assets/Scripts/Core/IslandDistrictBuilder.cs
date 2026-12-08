@@ -65,14 +65,14 @@ namespace WarZone
             {
                 Renderer r = streamedRenderers[i];
                 if (r == null) continue;
-                bool visible = (r.bounds.center - p).sqrMagnitude <= renderSqr;
+                bool visible = (r.transform.position - p).sqrMagnitude <= renderSqr;
                 if (r.enabled != visible) r.enabled = visible;
             }
             for (int i = 0; i < streamedColliders.Count; i++)
             {
                 Collider col = streamedColliders[i];
                 if (col == null) continue;
-                bool active = (col.bounds.center - p).sqrMagnitude <= renderSqr;
+                bool active = (col.transform.position - p).sqrMagnitude <= renderSqr;
                 if (col.enabled != active) col.enabled = active;
             }
         }
