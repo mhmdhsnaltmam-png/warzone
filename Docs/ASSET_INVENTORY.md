@@ -71,7 +71,7 @@ Do not count duplicate copies, empty files, padding, arbitrary archives, cache f
 
 ## Current verified progress
 
-- Tracked repository tree at this audit: 245 files, 237,866,419 bytes (about 226.85 MiB / 0.221 GiB total tracked repository content).
+- Tracked repository tree at this audit: 245 files, 237,868,524 bytes (about 226.85 MiB / 0.221 GiB total tracked repository content).
 - Counted binary game assets above: about 24.85 MiB.
 - Required threshold: 3 GiB of useful, real game assets.
 - No build has been run. No Unity compilation or target-device profiling has been performed.
