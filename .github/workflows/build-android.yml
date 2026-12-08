@@ -1,10 +1,6 @@
 name: Build Android APK
 on:
   workflow_dispatch: {}
-  push:
-    branches:
-      - development/soldier-visual-pass
-      - feature/polish-models
 
 # لا تشغّل عدة نسخ Unity متزامنة لنفس الفرع؛ الأحدث فقط يكمل.
 concurrency:
