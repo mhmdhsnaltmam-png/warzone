@@ -336,6 +336,16 @@ namespace WarZone
 
             var rs = inst.GetComponentsInChildren<Renderer>();
             if (rs.Length == 0) { UnityEngine.Object.Destroy(root); return null; }
+            // Decorative GLB props (trees, distant landmarks, track pieces) do not
+            // need realtime shadow maps. Keep their materials and visibility intact,
+            // but remove shadow caster/receiver work when no gameplay collider is requested.
+            if (!collider)
+                for (int i = 0; i < rs.Length; i++)
+                {
+                    if (rs[i] == null) continue;
+                    rs[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    rs[i].receiveShadows = false;
+                }
             var keep = new System.Collections.Generic.List<Renderer>(rs);
             if (trim && rs.Length > 3)
             {
