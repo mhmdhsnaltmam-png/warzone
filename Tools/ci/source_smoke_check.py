@@ -158,6 +158,8 @@ checks = {
         "No clear spawn point found; skipped enemy",
         "لا نُخفي نموذج العدو الإجرائي لصالح GLB ثابت",
         "fallbackRenderers",
+        "realEnemyHasValidHumanoidSkin", "avatar.isValid && realEnemyAnimator.avatar.isHuman",
+        "ENEMY_REAL_MODEL_OK", "ENEMY_REAL_MODEL_REJECTED; keeping visible procedural fallback",
         "realEnemyRoot", "realEnemyBaseRotation",
     ],
     "Assets/Scripts/Player/SoldierModel.cs": [
