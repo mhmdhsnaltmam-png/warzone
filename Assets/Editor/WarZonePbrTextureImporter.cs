@@ -5,15 +5,15 @@ using UnityEngine;
 
 namespace WarZone.EditorTools
 {
-    /// Applies mobile-conscious import settings to the imported Asphalt 02 PBR set.
+    /// Applies mobile-conscious import settings to the imported Poly Haven PBR sets.
     /// Diffuse is sRGB; normal, roughness and packed ARM maps are linear data.
     public sealed class WarZonePbrTextureImporter : AssetPostprocessor
     {
-        const string AsphaltFolder = "Assets/WarZoneWorld/Materials/Asphalt_02/";
+        const string PbrMaterialsRoot = "Assets/WarZoneWorld/Materials/";
 
         void OnPreprocessTexture()
         {
-            if (!assetPath.StartsWith(AsphaltFolder, StringComparison.Ordinal))
+            if (!assetPath.StartsWith(PbrMaterialsRoot, StringComparison.Ordinal))
                 return;
 
             var importer = (TextureImporter)assetImporter;
