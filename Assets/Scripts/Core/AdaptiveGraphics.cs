@@ -62,7 +62,9 @@ namespace WarZone
             int cpu = SystemInfo.processorCount;
             int gpu = SystemInfo.graphicsMemorySize;
 
-            bool strong = ram >= 6000 && cpu >= 8 && (gpu >= 1024 || gpu == 0);
+            // Do not treat an unknown GPU-memory report (0 MB) as proof
+            // of a flagship GPU. Unknown devices stay in the balanced tier.
+            bool strong = ram >= 6000 && cpu >= 8 && gpu >= 1024;
             if (strong) return 3;
 
             bool balanced = ram >= 4000 && cpu >= 6 && (gpu >= 512 || gpu == 0);
