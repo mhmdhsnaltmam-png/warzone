@@ -296,7 +296,63 @@ namespace WarZone
     public static class Sfx
     {
         const int SR = 44100;
+        const int VoiceCount = 16;
         static readonly Dictionary<string, AudioClip> cache = new Dictionary<string, AudioClip>();
+        static AudioSource[] voices;
+        static float[] voiceStartedAt;
+        static int nextVoice;
+        static GameObject voiceRoot;
+
+        // A small reusable pool avoids creating and destroying GameObjects/AudioSources
+        // for every gunshot, reload click, and impact sound.
+        static void EnsureVoicePool()
+        {
+            if (voices != null) return;
+            voiceRoot = new GameObject("WAR ZONE SFX Pool");
+            Object.DontDestroyOnLoad(voiceRoot);
+            voices = new AudioSource[VoiceCount];
+            voiceStartedAt = new float[VoiceCount];
+            for (int i = 0; i < VoiceCount; i++)
+            {
+                var voiceObject = new GameObject("SFX Voice " + i);
+                voiceObject.transform.SetParent(voiceRoot.transform, false);
+                var source = voiceObject.AddComponent<AudioSource>();
+                source.playOnAwake = false;
+                source.spatialBlend = .8f;
+                source.minDistance = 3f;
+                source.maxDistance = 150f;
+                source.dopplerLevel = 0f;
+                voices[i] = source;
+            }
+        }
+
+        static AudioSource AcquireVoice()
+        {
+            EnsureVoicePool();
+            for (int offset = 0; offset < VoiceCount; offset++)
+            {
+                int index = (nextVoice + offset) % VoiceCount;
+                if (!voices[index].isPlaying)
+                {
+                    nextVoice = (index + 1) % VoiceCount;
+                    return voices[index];
+                }
+            }
+
+            // If all voices are occupied, recycle the oldest one rather than allocate.
+            int oldest = 0;
+            float oldestTime = voiceStartedAt[0];
+            for (int i = 1; i < VoiceCount; i++)
+            {
+                if (voiceStartedAt[i] < oldestTime)
+                {
+                    oldest = i;
+                    oldestTime = voiceStartedAt[i];
+                }
+            }
+            nextVoice = (oldest + 1) % VoiceCount;
+            return voices[oldest];
+        }
 
         public static AudioClip Get(string id)
         {
@@ -427,13 +483,17 @@ namespace WarZone
 
         public static void Play(string id, Vector3 pos, float vol = 1f, float pitch = 1f, float spatial = .8f)
         {
-            var go = new GameObject("SFX");
-            go.transform.position = pos;
-            var a = go.AddComponent<AudioSource>();
-            a.clip = Get(id); a.volume = vol; a.pitch = pitch; a.spatialBlend = spatial;
-            a.minDistance = 3f; a.maxDistance = 150f;
+            var clip = Get(id);
+            if (clip == null) return;
+            var a = AcquireVoice();
+            a.transform.position = pos;
+            a.clip = clip;
+            a.volume = vol;
+            a.pitch = pitch;
+            a.spatialBlend = spatial;
             a.Play();
-            Object.Destroy(go, a.clip.length / Mathf.Max(.1f, pitch) + .1f);
+            int index = System.Array.IndexOf(voices, a);
+            if (index >= 0) voiceStartedAt[index] = Time.unscaledTime;
         }
 
         public static void Play2D(string id, float vol = 1f, float pitch = 1f) => Play(id, Vector3.zero, vol, pitch, 0f);
