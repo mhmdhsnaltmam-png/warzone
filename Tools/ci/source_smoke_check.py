@@ -71,7 +71,8 @@ checks = {
         "BuildDead()", "SetFlight(bool f)",
     ],
     "Assets/Scripts/Enemy/EnemyAI.cs": [
-        "enum EnemySkill", "enum EnemyState", "NotifyGunshot",
+        "enum EnemySkill",
+        "MoveSpeedHash = Animator.StringToHash(\"MoveSpeed\")", "SetFloat(MoveSpeedHash", "enum EnemyState", "NotifyGunshot",
         "DoCombat", "FindCover", "DieRoutine", "PlayEnemyTrigger", "hasFireTrigger", "hasHitTrigger",
         "perceptionInterval", "Random.Range(.18f, .26f)",
         "nextSee = now + perceptionInterval",
@@ -91,7 +92,8 @@ checks = {
         "realEnemyRoot", "realEnemyBaseRotation",
     ],
     "Assets/Scripts/Player/SoldierModel.cs": [
-        "class SoldierModel", "BuildTacticalGear", "BuildPharaoh", "PlayFireAnimation", "CacheRealAnimatorTriggers",
+        "class SoldierModel",
+        "MoveSpeedHash = Animator.StringToHash(\"MoveSpeed\")", "SetFloat(MoveSpeedHash", "BuildTacticalGear", "BuildPharaoh", "PlayFireAnimation", "CacheRealAnimatorTriggers",
         "BuildMummy", "BuildPharaoh", "Layered linen wraps cover the front, flanks and back",
         "Nemes royal headdress", "SetOutfit",
         "لا نستبدل البديل الإجرائي بمجسم GLB ثابت",
