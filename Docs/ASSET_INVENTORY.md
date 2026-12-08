@@ -2,7 +2,7 @@
 
 Branch: `feature/polish-models`
 Last inventory: 2026-12-08
-Rule: no Unity/Android build or Actions build workflow until development is complete and at least 3 GiB of useful, real assets are verified.
+Rule (latest user instruction, 2026-12-08): 3 GiB is a maximum content budget, NOT a target. Never add filler assets. Do not start the final Android APK build until all major development and verification gates are complete. A separate compile-only CI workflow is permitted between phases.
 
 ## Current tracked binary game assets
 
