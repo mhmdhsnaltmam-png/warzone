@@ -463,43 +463,70 @@ namespace WarZone
             else emptyAt = -1f;
         }
 
-        Vector3 FindEncounterPoint(Vector3 center, List<Vector3> taken)
+        bool FindEncounterPoint(Vector3 center, List<Vector3> taken, out Vector3 point)
         {
             const float minDistance = 26f;
             const float maxDistance = 42f;
+            const float crowdRadiusSqr = 8f * 8f;
             int worldMask = ~((1 << EnemyAI.EnemyLayer) | (1 << 2));
 
+            // First pass: randomized positions keep encounters from appearing in a ring.
             for (int attempt = 0; attempt < 80; attempt++)
             {
                 float angle = Random.Range(0f, 360f);
                 float distance = Random.Range(minDistance, maxDistance);
-                Vector3 p = center + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * distance;
-                p.x = Mathf.Clamp(p.x, -215f, 215f);
-                p.z = Mathf.Clamp(p.z, -215f, 215f);
-                p.y = 0f;
+                Vector3 candidate = center + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * distance;
+                candidate.x = Mathf.Clamp(candidate.x, -215f, 215f);
+                candidate.z = Mathf.Clamp(candidate.z, -215f, 215f);
+                candidate.y = 0f;
 
-                if ((p - center).sqrMagnitude < 22f * 22f) continue;
-                if (Physics.CheckSphere(p + Vector3.up * .9f, .65f, worldMask, QueryTriggerInteraction.Ignore))
+                if (!IsEncounterPointClear(candidate, center, taken, worldMask, crowdRadiusSqr))
                     continue;
 
-                bool crowded = false;
-                for (int j = 0; j < taken.Count; j++)
-                {
-                    if ((taken[j] - p).sqrMagnitude < 8f * 8f)
-                    {
-                        crowded = true;
-                        break;
-                    }
-                }
-                if (!crowded) return p;
+                point = candidate;
+                return true;
             }
 
-            // Fallback remains close enough for the encounter to be visible.
-            Vector3 fallback = center + Vector3.forward * 32f;
-            fallback.x = Mathf.Clamp(fallback.x, -215f, 215f);
-            fallback.z = Mathf.Clamp(fallback.z, -215f, 215f);
-            fallback.y = 0f;
-            return fallback;
+            // Second pass: deterministic alternatives. Never force-spawn inside a wall
+            // just because random sampling failed (for example, in a dense building block).
+            for (int ring = 0; ring < 3; ring++)
+            {
+                float distance = minDistance + ring * 8f;
+                for (int slice = 0; slice < 16; slice++)
+                {
+                    float angle = slice * 22.5f + ring * 11.25f;
+                    Vector3 candidate = center + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * distance;
+                    candidate.x = Mathf.Clamp(candidate.x, -215f, 215f);
+                    candidate.z = Mathf.Clamp(candidate.z, -215f, 215f);
+                    candidate.y = 0f;
+
+                    if (!IsEncounterPointClear(candidate, center, taken, worldMask, crowdRadiusSqr))
+                        continue;
+
+                    point = candidate;
+                    return true;
+                }
+            }
+
+            point = Vector3.zero;
+            return false;
+        }
+
+        static bool IsEncounterPointClear(Vector3 candidate, Vector3 center,
+            List<Vector3> taken, int worldMask, float crowdRadiusSqr)
+        {
+            if ((candidate - center).sqrMagnitude < 22f * 22f)
+                return false;
+
+            if (Physics.CheckSphere(candidate + Vector3.up * .9f, .65f,
+                worldMask, QueryTriggerInteraction.Ignore))
+                return false;
+
+            for (int i = 0; i < taken.Count; i++)
+                if ((taken[i] - candidate).sqrMagnitude < crowdRadiusSqr)
+                    return false;
+
+            return true;
         }
 
         void SpawnWave(int n)
@@ -507,8 +534,11 @@ namespace WarZone
             var taken = new List<Vector3>();
             for (int i = 0; i < n; i++)
             {
-                Vector3 p = FindEncounterPoint(pc.transform.position, taken);
-                if ((p - pc.transform.position).sqrMagnitude < 22f * 22f) continue;
+                if (!FindEncounterPoint(pc.transform.position, taken, out Vector3 p))
+                {
+                    Debug.LogWarning("[EnemyDirector] No clear spawn point found; skipped enemy " + i);
+                    continue;
+                }
                 taken.Add(p);
                 float r = Random.value;
                 var skill = r < .5f ? EnemySkill.Rookie : r < .85f ? EnemySkill.Regular : EnemySkill.Veteran;
