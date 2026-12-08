@@ -25,7 +25,7 @@ Proposed world footprint: 4km × 4km, split into 500m streaming cells. Keep the 
 - Keep the combat crosshair and all interactive controls out of the screen center.
 - Retain the compact edge-anchored tactical radar for nearby contacts.
 - Add a separate full-screen island map opened from a dedicated edge button; the map itself must not cover or move combat controls permanently.
-- The full map must share the same world-coordinate system as the terrain and show roads, named districts, landmarks, player heading, teammates when supported, enemy pings only when legitimately revealed, and the active safe-zone circle.
+- The full map must share the same world-coordinate system as the terrain and show roads, named districts, landmarks, player heading, teammates when supported, enemy pings only when legitimately revealed (enemy has line of sight to the player, or a UAV scan has revealed the enemy for its timed duration), and the active safe-zone circle.
 - Provide zoom and pan with touch gestures, plus a clear close/back control.
 - Safe-zone state must be driven by gameplay data, not a decorative map-only circle.
 - Use a static low-resolution overview texture plus vector/mesh overlays for dynamic markers; avoid a full-resolution animated map texture.
