@@ -112,25 +112,8 @@ namespace WarZone
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Exponential;
             RenderSettings.fogDensity = .004f; RenderSettings.fogColor = new Color(.78f, .72f, .62f);
 
-            var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            ground.name = "Ground"; ground.transform.SetParent(root);
-            ground.transform.localScale = new Vector3(45, 1, 45);
-            var gTex = Resources.Load<Texture2D>("Tex/ground");
-            if (gTex != null)
-            {
-                var gm = Gfx.NewMat(Color.white, .05f);
-                gm.mainTexture = gTex; gm.mainTextureScale = new Vector2(110f, 110f);
-                ground.GetComponent<Renderer>().sharedMaterial = gm;
-            }
-            else ground.GetComponent<Renderer>().sharedMaterial = Gfx.Mat(new Color(.62f, .52f, .36f), .05f);
-
-            // حدود الخريطة
-            for (int i = 0; i < 4; i++)
-            {
-                bool x = i < 2; float s = (i % 2 == 0 ? 1 : -1) * 227f;
-                Gfx.Prim(PrimitiveType.Cube, root, x ? new Vector3(s, 4, 0) : new Vector3(0, 4, s),
-                    x ? new Vector3(4, 8, 460) : new Vector3(460, 8, 4), new Color(.3f, .3f, .32f), true);
-            }
+            // Stream a 4 km island foundation around the player instead of the old 450 m boxed test floor.
+            root.gameObject.AddComponent<IslandTerrainStreamer>();
 
             // طرق
             var road = new Color(.1f, .1f, .11f);
