@@ -18,6 +18,8 @@ namespace WarZone
 
         string status = "";
         float statusUntil;
+        GUIStyle statusStyle;
+        int statusStyleFontSize;
 
         void Awake()
         {
@@ -194,17 +196,23 @@ namespace WarZone
 
             int size = Mathf.Clamp(Screen.height / 38, 18, 30);
 
-            GUIStyle style = new GUIStyle(GUI.skin.label);
-            style.fontSize = size;
-            style.alignment = TextAnchor.MiddleCenter;
-            style.fontStyle = FontStyle.Bold;
-            style.normal.textColor = Color.white;
+            // لا تنشئ GUIStyle جديداً في كل OnGUI؛ إعادة الاستخدام تمنع
+            // ضغطاً غير ضروري على GC أثناء قيادة المسيّرة على الهاتف.
+            if (statusStyle == null || statusStyleFontSize != size)
+            {
+                statusStyle = new GUIStyle(GUI.skin.label);
+                statusStyle.fontSize = size;
+                statusStyle.alignment = TextAnchor.MiddleCenter;
+                statusStyle.fontStyle = FontStyle.Bold;
+                statusStyle.normal.textColor = Color.white;
+                statusStyleFontSize = size;
+            }
 
             GUI.Label(
                 new Rect(Screen.width * .2f, Screen.height * .12f,
                 Screen.width * .6f, 55f),
                 status,
-                style
+                statusStyle
             );
         }
     }
