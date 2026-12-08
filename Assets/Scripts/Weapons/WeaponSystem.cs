@@ -291,14 +291,14 @@ namespace WarZone
             Fx.Explosion(pos, s.blast);
             Sfx.Play("explosion", pos, 1f, 1f, .9f);
             explosionSeen.Clear();
-            int count = Physics.OverlapSphereNonAlloc(pos, s.blast, explosionHits, IgnoreMask,
-                QueryTriggerInteraction.Collide);
+            int count = Physics.OverlapSphereNonAlloc(pos, s.blast, explosionHits, ~0,
+                QueryTriggerInteraction.UseGlobal);
             for (int i = 0; i < count; i++)
                 ApplyExplosionDamage(explosionHits[i], pos, s, ref anyHit, ref kill);
 
             // Preserve correctness in unusually dense scenes instead of silently truncating at buffer capacity.
             if (count == explosionHits.Length)
-                foreach (var col in Physics.OverlapSphere(pos, s.blast, IgnoreMask, QueryTriggerInteraction.Collide))
+                foreach (var col in Physics.OverlapSphere(pos, s.blast, ~0, QueryTriggerInteraction.UseGlobal))
                     ApplyExplosionDamage(col, pos, s, ref anyHit, ref kill);
         }
 
