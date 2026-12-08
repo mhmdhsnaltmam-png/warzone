@@ -164,10 +164,43 @@ namespace WarZone
             Img(shineRt, new Color(.55f, .9f, 1f, .48f), circular ? circle : null);
         }
 
+        void StyleButtonRole(RectTransform rt, string label)
+        {
+            Color role = new Color(.08f, .24f, .34f, 1f);
+            switch (label)
+            {
+                case "نار": role = new Color(.08f, .32f, .62f, 1f); break;
+                case "قفز": role = new Color(.58f, .34f, .08f, 1f); break;
+                case "مسيّرة": role = new Color(.02f, .42f, .48f, 1f); break;
+                case "تصويب": role = new Color(.08f, .42f, .28f, 1f); break;
+                case "تلقيم": role = new Color(.28f, .32f, .38f, 1f); break;
+                case "جري": role = new Color(.12f, .42f, .22f, 1f); break;
+                case "انحناء": role = new Color(.46f, .36f, .10f, 1f); break;
+                case "انبطاح": role = new Color(.42f, .22f, .12f, 1f); break;
+                case "إعدادات": role = new Color(.25f, .29f, .38f, 1f); break;
+                case "المنظور": role = new Color(.30f, .20f, .48f, 1f); break;
+            }
+
+            var face = rt.Find("Face");
+            if (face != null)
+            {
+                var faceImage = face.GetComponent<Image>();
+                if (faceImage != null) faceImage.color = role;
+            }
+
+            var rim = rt.Find("MetalRim");
+            if (rim != null)
+            {
+                var rimImage = rim.GetComponent<Image>();
+                if (rimImage != null) rimImage.color = Color.Lerp(role, Color.white, .32f);
+            }
+        }
+
         TouchButton CBtn(Transform parent, string label, Vector2 anchor, Vector2 pos, float size, int fs, out Image img)
         {
             var rt = Rt(label, parent, anchor, anchor, pos, new Vector2(size, size));
             BuildButtonDepth(rt, size, size, true);
+            StyleButtonRole(rt, label);
             img = Img(rt, dark, circle, true); StyleIce(img);
             Img(Stretch("OuterRim", rt), new Color(.25f, .82f, 1f, .95f), ring);
             var tb = rt.gameObject.AddComponent<TouchButton>();
