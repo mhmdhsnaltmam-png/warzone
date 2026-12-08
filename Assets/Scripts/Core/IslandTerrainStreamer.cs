@@ -139,6 +139,7 @@ namespace WarZone
                 Chunk chunk = loaded[remove[i]];
                 if (chunk.gameObject != null) Destroy(chunk.gameObject);
                 if (chunk.mesh != null) Destroy(chunk.mesh);
+                if (chunk.colliderMesh != null) Destroy(chunk.colliderMesh);
                 loaded.Remove(remove[i]);
             }
 
