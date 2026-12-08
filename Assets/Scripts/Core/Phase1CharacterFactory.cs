@@ -44,9 +44,18 @@ namespace WarZone
             for (int i = 0; i < skinned.Length; i++)
             {
                 SkinnedMeshRenderer skin = skinned[i];
-                if (skin == null || skin.sharedMesh == null || skin.rootBone == null ||
-                    skin.bones == null || skin.bones.Length == 0)
+                if (skin == null || skin.sharedMesh == null ||
+                    skin.sharedMesh.vertexCount <= 0 || skin.sharedMesh.subMeshCount <= 0 ||
+                    skin.rootBone == null || skin.bones == null || skin.bones.Length == 0)
                     continue;
+
+                // A skinned mesh without any assigned material is not a visible character.
+                Material[] skinMaterials = skin.sharedMaterials;
+                bool hasMaterial = false;
+                if (skinMaterials != null)
+                    for (int m = 0; m < skinMaterials.Length; m++)
+                        if (skinMaterials[m] != null) { hasMaterial = true; break; }
+                if (!hasMaterial) continue;
 
                 bool bonesValid = true;
                 for (int b = 0; b < skin.bones.Length; b++)
