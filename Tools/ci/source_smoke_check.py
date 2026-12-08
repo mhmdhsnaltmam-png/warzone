@@ -49,6 +49,10 @@ checks = {
         "class GameBootstrap", "AddComponent<AdaptiveGraphics>()",
         "BuildWorld(root)", "BuildPlayer(root)", "EnemyDirector",
     ],
+    "Assets/Scripts/Core/GlbLoader.cs": [
+        "class GlbLoader", "Decorative GLB props (trees, distant landmarks, track pieces)",
+        "if (!collider)", "ShadowCastingMode.Off", "receiveShadows = false",
+    ],
     "Assets/Scripts/Weapons/WeaponSystem.cs": [
         "class WeaponSystem", "UpgradeCurrent", "ReloadRoutine", "soldier.PlayFireAnimation()",
         "Top Picatinny rail", "Optic body with distinct front and rear glass",
