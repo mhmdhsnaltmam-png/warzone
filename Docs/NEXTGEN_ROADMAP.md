@@ -87,5 +87,5 @@ The repository audit found a runtime-bootstrap Unity project, primitive player/e
 
 - Full island map production specification added at `Docs/ISLAND_MAP_SPEC.md`. This is a design/acceptance document, not a claim that the full island map has been built.
 
-- Current follow-up: added an edge-anchored map button and a separate schematic map overlay for the existing 450m test arena. It shows the existing road grid, a few known test-scene landmarks, the player and nearby enemy contacts. It is explicitly NOT the final island map; zoom/pan, real district cartography, coast/terrain, and safe-zone integration remain outstanding.
+- Current follow-up: added an edge-anchored map button and a separate schematic map overlay for the existing 450m test arena. It shows the existing road grid, a few known test-scene landmarks, the player and nearby enemy contacts, and supports touch-drag pan plus pinch zoom. It is explicitly NOT the final island map; zoom/pan, real district cartography, coast/terrain, and safe-zone integration remain outstanding.
 - Mini-drone follow-up: added dual-blade rotor visuals and joystick-proportional forward/reverse throttle so the quadcopter hovers when the movement stick is released. This source change has not been Unity-compiled or device-tested.
