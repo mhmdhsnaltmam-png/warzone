@@ -481,7 +481,7 @@ namespace WarZone
             miniMapWorld = Rt("MiniMapWorld", inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
                 Vector2.zero, new Vector2(900f, 900f));
             float roadScale = 68f / 225f;
-            foreach (float road in new[] { -150f, -30f, 30f, 150f })
+            foreach (float road in GameBootstrap.RoadCoords)
             {
                 float p = road * roadScale;
                 var vertical = Rt("MiniRoadZ", miniMapWorld, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
@@ -583,7 +583,7 @@ namespace WarZone
             }
 
             float roadWidth = 12f / (CurrentMapHalfExtent * 2f) * CurrentMapPixels;
-            foreach (float road in new[] { -150f, -30f, 30f, 150f })
+            foreach (float road in GameBootstrap.RoadCoords)
             {
                 float p = road / CurrentMapHalfExtent * (CurrentMapPixels * .5f);
                 var vertical = Rt("RoadZ", islandMapFrame, new Vector2(.5f, .5f),
