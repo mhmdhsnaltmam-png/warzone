@@ -413,11 +413,32 @@ namespace WarZone
 
             if (buttonStyle == null)
             {
-                buttonStyle = new GUIStyle(GUI.skin.button);
-                buttonStyle.fontSize = Mathf.Clamp(
-                    Screen.height / 45, 16, 28
-                );
-                buttonStyle.fontStyle = FontStyle.Bold;
+                const int n = 24;
+                var face = new Texture2D(n, n, TextureFormat.RGBA32, false);
+                face.name = "MiniDrone_Button_Beveled";
+                face.filterMode = FilterMode.Bilinear;
+                face.wrapMode = TextureWrapMode.Clamp;
+                for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    bool edge = x < 2 || y < 2 || x >= n - 2 || y >= n - 2;
+                    Color pixel = edge
+                        ? (y >= n - 2 ? new Color(.35f, .85f, 1f, 1f) : new Color(.02f, .1f, .18f, 1f))
+                        : new Color(.025f, .09f, .15f, .98f);
+                    face.SetPixel(x, y, pixel);
+                }
+                face.Apply(false, true);
+                buttonStyle = new GUIStyle(GUI.skin.button)
+                {
+                    fontSize = Mathf.Clamp(Screen.height / 45, 16, 28),
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter,
+                    normal = { background = face, textColor = Color.white },
+                    hover = { background = face, textColor = Color.white },
+                    active = { background = face, textColor = new Color(.35f, .9f, 1f) },
+                    border = new RectOffset(4, 4, 4, 4),
+                    padding = new RectOffset(5, 5, 3, 3)
+                };
             }
 
             DrawTargetIndicator();
