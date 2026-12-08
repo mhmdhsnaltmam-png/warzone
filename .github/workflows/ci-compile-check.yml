@@ -86,6 +86,8 @@ jobs:
           test -s Assets/Resources/WarZonePhase1/EnemySoldier.prefab
           test -s Assets/Resources/WarZonePhase1/PlayerSoldier.controller
           test -s Assets/Resources/WarZonePhase1/EnemySoldier.controller
+          grep -q "FIRST_PERSON_ARMS_OK model=PlayerSoldier" unity-compile.log
+          find Assets/Resources/WarZonePhase1 -maxdepth 1 -name "PlayerSoldier_FirstPersonArms_*.asset" -print -quit | grep -q .
       - name: Upload prepared character prefabs
         if: success()
         uses: actions/upload-artifact@v4
@@ -94,6 +96,7 @@ jobs:
           path: |
             Assets/Resources/WarZonePhase1/*.prefab
             Assets/Resources/WarZonePhase1/*.controller
+            Assets/Resources/WarZonePhase1/*FirstPersonArms*.asset
           if-no-files-found: error
       - name: Upload compile log
         if: always()
