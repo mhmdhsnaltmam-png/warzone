@@ -21,12 +21,26 @@ namespace WarZone
             if (baseRt != null) idle = baseRt.anchoredPosition;
         }
 
-        void OnDisable()
+        void ResetInput()
         {
             Value = Vector2.zero;
             pointerId = int.MinValue;
             if (handle != null) handle.anchoredPosition = Vector2.zero;
             if (baseRt != null) baseRt.anchoredPosition = idle;
+        }
+
+        void OnDisable() => ResetInput();
+
+        // A focus/pause transition can prevent Unity from delivering PointerUp.
+        // Always return the movement stick to neutral to avoid stuck movement.
+        void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus) ResetInput();
+        }
+
+        void OnApplicationPause(bool paused)
+        {
+            if (paused) ResetInput();
         }
 
         public void OnPointerDown(PointerEventData eventData)
