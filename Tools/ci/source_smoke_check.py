@@ -58,6 +58,8 @@ checks = {
     "Assets/Scripts/Weapons/GunModels.cs": [
         "class GunModels", "Renderer[] renderers = inst.GetComponentsInChildren<Renderer>(true)",
         "inst.transform.InverseTransformPoint(corner)", "skinned renderers rather than MeshFilters.",
+        "GetComponentsInChildren<Renderer>(true)", "var smr = r as SkinnedMeshRenderer",
+        "if (smr != null) sourceMesh = smr.sharedMesh",
     ],
     "Assets/Scripts/UI/GameUI.cs": [
         "class GameUI", "BuildControls()", "BuildHud()", "BuildPause()",
