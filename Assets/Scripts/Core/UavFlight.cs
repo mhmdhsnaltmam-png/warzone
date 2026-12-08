@@ -52,12 +52,12 @@ namespace WarZone
             engineAudio.clip = Sfx.Get("uav_large_motor");
             engineAudio.loop = true;
             engineAudio.playOnAwake = false;
-            engineAudio.spatialBlend = 0.15f;
+            engineAudio.spatialBlend = 0.65f;
             engineAudio.volume = 0.65f;
             engineAudio.pitch = 0.9f;
-            engineAudio.dopplerLevel = 0.2f;
-            engineAudio.minDistance = 8f;
-            engineAudio.maxDistance = 120f;
+            engineAudio.dopplerLevel = 0.3f;
+            engineAudio.minDistance = 10f;
+            engineAudio.maxDistance = 180f;
             engineAudio.ignoreListenerPause = true;
 
             if (!engineAudio.isPlaying)
