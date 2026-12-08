@@ -325,6 +325,8 @@ namespace WarZone
             Image tmp;
             // يمين: النار كبير في الزاوية، وحوله الأزرار الثانوية بتناسق (قوس)
             var fire = CBtn(safe, "نار", BR, new Vector2(-200, 200), 200, 42, out tmp);
+            Sprite largeFireSprite = LoadPackSprite("HUD_LargeCircle");
+            if (largeFireSprite != null) tmp.sprite = largeFireSprite;
             tmp.color = new Color(.12f, .72f, 1f, .9f);
             fire.onDown = () => ws.PressFire(true); fire.onUp = () => ws.PressFire(false); fire.onDrag = d => rig.AddLook(d);
             CBtn(safe, "قفز", BR, new Vector2(-95, 440), 110, 28, out tmp).onDown = () => pc.Jump();
@@ -384,7 +386,9 @@ namespace WarZone
             flightHide.Add(mapButton.gameObject);
             var weaponPanel = Rt("WeaponGlassPanel", safe, BC, BC, new Vector2(0, 74), new Vector2(560, 112));
             BuildButtonDepth(weaponPanel, 560, 112, false);
-            Img(Stretch("WeaponPanelTint", weaponPanel), new Color(.015f, .055f, .09f, .76f), icePanel);
+            Sprite weaponPanelSprite = LoadPackSprite("HUD_WeaponPanel", new Vector4(24, 24, 24, 24));
+            Image weaponPanelImage = Img(Stretch("WeaponPanelTint", weaponPanel), new Color(.015f, .055f, .09f, .76f), weaponPanelSprite != null ? weaponPanelSprite : icePanel);
+            if (weaponPanelSprite != null) weaponPanelImage.type = Image.Type.Sliced;
             ammoTxt = Txt(Rt("Ammo", safe, BC, BC, new Vector2(0, 82), new Vector2(400, 76)), "", 62, Color.white);
             nameTxt = Txt(Rt("WName", safe, BC, BC, new Vector2(0, 145), new Vector2(400, 38)), "", 27, new Color(1, 1, 1, .88f));
             msgTxt = Txt(Rt("Msg", safe, C, C, new Vector2(0, -130), new Vector2(500, 60)), "جارٍ إعادة التلقيم...", 36, accent);
@@ -639,7 +643,9 @@ namespace WarZone
         RectTransform Bar(string n, Vector2 anchor, Vector2 pos, Color col, out Text txt)
         {
             var bg = Rt(n, safe, anchor, anchor, pos, new Vector2(380, 28)); Img(bg, dark);
-            var fill = Stretch("Fill", bg); Img(fill, col);
+            var fill = Stretch("Fill", bg);
+            Sprite barSprite = LoadPackSprite(n == "Health" ? "HUD_HealthBar" : "HUD_ArmorBar");
+            Img(fill, col, barSprite);
             txt = Txt(Stretch("T", bg), "", 22, Color.white);
             return fill;
         }
