@@ -5,6 +5,15 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 checks = {
+    ".github/workflows/build-android.yml": [
+        "Download CC0 mummy character FBX",
+        "https://arweave.net/Re1HKoY5wNgmPC6L1--3PCsqWEZqMPFVpQ1stPqN4B4",
+        "WhiteMummyOutfit_Humanoid.fbx",
+    ],
+    "Assets/WarZoneOutfits/ASSET_SOURCES.md": [
+        "100Avatars R1", "CC0 1.0", "WhiteMummyOutfit_Humanoid.fbx",
+        "No verified redistributable Pharaoh FBX",
+    ],
     "Assets/Scripts/Core/AdaptiveGraphics.cs": [
         "class AdaptiveGraphics", "DetectHardwareCeiling", "RecommendedFps",
         "ApplyProfile", "SetUserQuality", "SetTargetFps",
