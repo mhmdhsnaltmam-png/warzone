@@ -74,6 +74,9 @@ checks = {
         "float gripZ = Mathf.Clamp(Current.s.bodyLen * .3f, .05f, .16f)",
         "Vector3 gripOffset = new Vector3(0f, .12f, -gripZ)",
         "holder.SetPositionAndRotation(weaponPosition, player.transform.rotation)",
+        "readonly Collider[] explosionHits = new Collider[128]",
+        "explosionSeen.Clear()", "Physics.OverlapSphereNonAlloc",
+        "ApplyExplosionDamage", "Preserve correctness in unusually dense scenes",
     ],
     "Assets/Scripts/Weapons/GunModels.cs": [
         "class GunModels", "Renderer[] renderers = inst.GetComponentsInChildren<Renderer>(true)",
