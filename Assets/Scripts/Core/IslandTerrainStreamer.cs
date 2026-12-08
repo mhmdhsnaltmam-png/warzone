@@ -25,6 +25,8 @@ namespace WarZone
         readonly HashSet<Vector2Int> wanted = new HashSet<Vector2Int>();
         Transform player;
         Material terrainMaterial;
+        Material sandMaterial;
+        Material rockMaterial;
         Material waterMaterial;
         int lastX = int.MinValue;
         int lastZ = int.MinValue;
@@ -90,6 +92,8 @@ namespace WarZone
                 terrainMaterial.enableInstancing = true;
             }
 
+            sandMaterial = Gfx.Mat(new Color(.72f,.63f,.44f),.08f);
+            rockMaterial = Gfx.Mat(new Color(.34f,.36f,.37f),.06f);
             waterMaterial = Gfx.Mat(new Color(.035f, .20f, .30f), .82f);
         }
 
@@ -149,7 +153,9 @@ namespace WarZone
             int side = Segments + 1;
             var vertices = new Vector3[side * side];
             var uv = new Vector2[vertices.Length];
-            var triangles = new int[Segments * Segments * 6];
+            var grassTriangles = new List<int>(Segments * Segments * 6);
+            var sandTriangles = new List<int>(Segments * Segments * 2);
+            var rockTriangles = new List<int>(Segments * Segments * 2);
             float step = CellSize / Segments;
 
             for (int z = 0; z <= Segments; z++)
@@ -164,20 +170,28 @@ namespace WarZone
                 }
             }
 
-            int t = 0;
             for (int z = 0; z < Segments; z++)
                 for (int x = 0; x < Segments; x++)
                 {
                     int a = z * side + x;
                     int b = a + side;
-                    triangles[t++] = a; triangles[t++] = b; triangles[t++] = a + 1;
-                    triangles[t++] = a + 1; triangles[t++] = b; triangles[t++] = b + 1;
+                    float wx = originX + (x + .5f) * step;
+                    float wz = originZ + (z + .5f) * step;
+                    float radius = new Vector2(wx / HalfWorld, wz / HalfWorld).magnitude;
+                    float h = HeightAt(wx, wz);
+                    List<int> target = radius > .91f && radius < 1.035f
+                        ? sandTriangles : h > 42f ? rockTriangles : grassTriangles;
+                    target.Add(a); target.Add(b); target.Add(a + 1);
+                    target.Add(a + 1); target.Add(b); target.Add(b + 1);
                 }
 
             var mesh = new Mesh { name = "IslandTerrain_" + cellX + "_" + cellZ };
             mesh.vertices = vertices;
             mesh.uv = uv;
-            mesh.triangles = triangles;
+            mesh.subMeshCount = 3;
+            mesh.SetTriangles(grassTriangles, 0, false);
+            mesh.SetTriangles(sandTriangles, 1, false);
+            mesh.SetTriangles(rockTriangles, 2, false);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
 
@@ -186,7 +200,7 @@ namespace WarZone
             go.transform.position = new Vector3(originX, 0f, originZ);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = go.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = terrainMaterial;
+            renderer.sharedMaterials = new[] { terrainMaterial, sandMaterial, rockMaterial };
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = true;
             go.AddComponent<MeshCollider>().sharedMesh = mesh;
