@@ -89,3 +89,9 @@ The repository audit found a runtime-bootstrap Unity project, primitive player/e
 
 - Current follow-up: added an edge-anchored map button and a separate schematic map overlay for the existing 450m test arena. It shows the existing road grid, a few known test-scene landmarks, the player and nearby enemy contacts, and supports touch-drag pan plus pinch zoom. It is explicitly NOT the final island map; zoom/pan, real district cartography, coast/terrain, and safe-zone integration remain outstanding.
 - Mini-drone follow-up: added dual-blade rotor visuals and joystick-proportional forward/reverse throttle so the quadcopter hovers when the movement stick is released, plus edge-mounted rise/lower controls with smooth altitude hold. This source change has not been Unity-compiled or device-tested.
+
+## Additional source review — 2026-12-08
+
+- Follow-up source correction: fixed undeclared screen-size/gap references in the mini-drone altitude-control layout. This was found by source inspection; Unity compilation is still pending.
+- Tactical contact fairness: enemies appear on the radar/test-map only while they have line of sight to the player or while the large-UAV scan's 20-second reveal is active. The large-UAV scan now sets that timed reveal state. This preserves the scan feature while avoiding permanent wall-penetrating map pings.
+- Added `Docs/UI_CONTROL_LAYOUT.md` to record the edge-based control layout and accurately distinguish layered 3D-like UI buttons from true 3D mesh buttons. True mesh button replacement and aspect-ratio/device validation remain outstanding.
