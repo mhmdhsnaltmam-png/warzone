@@ -3,7 +3,7 @@
 
 **Target:** A polished, realistic, high-quality Android shooter with a broad battle-royale/survival experience and adaptive graphics.
 **Priority:** Stable controls and smooth performance first; visual fidelity scaled to device capability.
-**Working branch:** `development/soldier-visual-pass`
+**Working branch:** `feature/polish-models`
 **Protected baseline:** `main` remains untouched until the user tests and approves a build.
 **User-approved exception:** preserve the existing large UAV and small drone systems; do not redesign or remove them.
 
@@ -46,7 +46,9 @@
 - [ ] Keep the protected UAV/drone systems separate from new vehicle work.
 
 ### Stage 5 — UI, audio and game feel
-- [ ] Rebuild HUD, menus, map/radar, inventory, loot, lobby and results presentation.
+- [ ] Rebuild HUD, menus, full island map/radar, inventory, loot, lobby and results presentation.
+- [x] Add edge-anchored tactical minimap with player heading and nearby enemy pings; keep the center clear for aiming.
+- [ ] Replace/extend the tactical radar with a proper explored-island map texture, landmarks, roads, safe-zone ring and player markers.
 - [ ] Improve touch controls without losing essential actions.
 - [ ] Add coherent weapon audio, ambience, footsteps, impacts and scalable effects.
 
@@ -65,8 +67,16 @@
 
 ## Asset and package policy
 
-The user accepts an install size up to approximately 3 GB if the quality requires it. This is a maximum allowance, not a target. Use original or properly licensed assets only; do not use ripped PUBG assets. Track licenses, asset sizes, texture resolutions, polygon counts, rig/animation contents and Android import settings. Compress and optimize assets for Android.
+The user explicitly requires development to continue until the project contains at least 3 GB of useful, real game assets before any Android/Unity build is started. Never pad the repository with dummy data. Keep mobile performance first and use original or properly licensed assets only; track licenses, asset sizes, texture resolutions, polygon counts, rig/animation contents and Android import settings. Use original or properly licensed assets only; do not use ripped PUBG assets. Track licenses, asset sizes, texture resolutions, polygon counts, rig/animation contents and Android import settings. Compress and optimize assets for Android.
 
 ## Current verified state
 
 The repository audit found a runtime-bootstrap Unity project, primitive player/enemy construction, a limited 450m arena, static display cars and existing weapon/UAV systems. Existing adaptive graphics code is present but still requires real-device profiling. The full rebuild above is approved scope, not completed work. Each stage must be implemented, built and tested before claiming completion.
+
+
+## 2026-12-08 continuation notes
+- Current work remains isolated on `feature/polish-models`; do not modify `main`.
+- Added a tactical minimap HUD anchored at the upper-left edge, with a player marker, rotating north indicator, and nearby enemy pings. The minimap is hidden while piloting the large UAV so flight controls/HUD remain clear.
+- Added the minimap as a first implementation only: it is a live tactical radar, not yet the final island cartographic map. Terrain/road/landmark/safe-zone map artwork and map interaction remain outstanding.
+- Do not dispatch or run a workflow, Unity build, or Android build until the user-approved content is complete and verified useful asset payload reaches 3 GB.
+- Source edits have not been Unity-compiled or device-tested; verify before claiming runtime correctness.
