@@ -145,6 +145,53 @@ namespace WarZone
             return gradient;
         }
 
+        const int TracerPoolSize = 16;
+        static LineRenderer[] tracers;
+        static float[] tracerExpiry;
+        static int nextTracer;
+        static GameObject tracerRoot;
+
+        sealed class TracerPoolDriver : MonoBehaviour
+        {
+            void Update() { UpdateTracers(Time.unscaledTime); }
+        }
+
+        static void EnsureTracerPool()
+        {
+            if (tracers != null) return;
+            tracerRoot = new GameObject("WAR ZONE Tracer Pool");
+            Object.DontDestroyOnLoad(tracerRoot);
+            tracerRoot.AddComponent<TracerPoolDriver>();
+            tracers = new LineRenderer[TracerPoolSize];
+            tracerExpiry = new float[TracerPoolSize];
+            Material material = Mat;
+            for (int i = 0; i < TracerPoolSize; i++)
+            {
+                var go = new GameObject("Tracer " + i);
+                go.transform.SetParent(tracerRoot.transform, false);
+                var line = go.AddComponent<LineRenderer>();
+                line.useWorldSpace = true;
+                line.positionCount = 2;
+                line.startWidth = .025f;
+                line.endWidth = .01f;
+                line.material = material;
+                line.startColor = new Color(1f, .9f, .5f, .9f);
+                line.endColor = new Color(1f, .9f, .5f, 0f);
+                line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                line.receiveShadows = false;
+                line.enabled = false;
+                tracers[i] = line;
+            }
+        }
+
+        static void UpdateTracers(float now)
+        {
+            if (tracers == null) return;
+            for (int i = 0; i < tracers.Length; i++)
+                if (tracers[i] != null && tracers[i].enabled && now >= tracerExpiry[i])
+                    tracers[i].enabled = false;
+        }
+
         static Material _mat;
         static Material Mat
         {
@@ -281,14 +328,26 @@ namespace WarZone
 
         public static void Tracer(Vector3 a, Vector3 b)
         {
-            var go = new GameObject("Tracer");
-            var lr = go.AddComponent<LineRenderer>();
-            lr.positionCount = 2; lr.SetPosition(0, a); lr.SetPosition(1, b);
-            lr.startWidth = .025f; lr.endWidth = .01f;
-            lr.material = Mat;
-            lr.startColor = new Color(1, .9f, .5f, .9f); lr.endColor = new Color(1, .9f, .5f, 0f);
-            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            Object.Destroy(go, .04f);
+            EnsureTracerPool();
+            float now = Time.unscaledTime;
+            int chosen = -1;
+            for (int offset = 0; offset < TracerPoolSize; offset++)
+            {
+                int index = (nextTracer + offset) % TracerPoolSize;
+                if (tracers[index] == null || !tracers[index].enabled || now >= tracerExpiry[index])
+                {
+                    chosen = index;
+                    break;
+                }
+            }
+            if (chosen < 0) chosen = nextTracer;
+
+            var line = tracers[chosen];
+            line.SetPosition(0, a);
+            line.SetPosition(1, b);
+            tracerExpiry[chosen] = now + .04f;
+            line.enabled = true;
+            nextTracer = (chosen + 1) % TracerPoolSize;
         }
     }
 
