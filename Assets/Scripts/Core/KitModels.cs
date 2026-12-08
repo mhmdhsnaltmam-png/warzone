@@ -143,6 +143,9 @@ namespace WarZone
             if (verts.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.SetVertices(verts); mesh.SetUVs(0, uvs); mesh.SetTriangles(tris, 0);
             mesh.RecalculateBounds();
+            // Kit meshes are immutable after creation; release their CPU-side readable copy.
+            // Rendering and the cached bounds remain available, while runtime mesh memory is reduced.
+            mesh.UploadMeshData(true);
             meshes[key] = mesh;
             return mesh;
         }
