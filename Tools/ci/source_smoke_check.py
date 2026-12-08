@@ -45,6 +45,10 @@ checks = {
         "valid Humanoid Animator Controller", "skin.updateWhenOffscreen = false",
         "AnimatorCullingMode.CullUpdateTransforms",
     ],
+    "Assets/Scripts/Core/KitModels.cs": [
+        "class KitModels", "mesh.RecalculateBounds()",
+        "Kit meshes are immutable after creation", "mesh.UploadMeshData(true)",
+    ],
     "Assets/Scripts/Core/GameBootstrap.cs": [
         "class GameBootstrap", "AddComponent<AdaptiveGraphics>()",
         "BuildWorld(root)", "BuildPlayer(root)", "EnemyDirector",
@@ -82,11 +86,15 @@ checks = {
         "BuildDead()", "SetFlight(bool f)",
     ],
     "Assets/Scripts/Enemy/EnemyAI.cs": [
+    "Assets/Scripts/Player/PlayerController.cs": [
+        "class PlayerController", "void Update()",
+        "if (inp.sqrMagnitude < .0144f) inp = Vector2.zero",
+        "Squared dead-zone check avoids a square root on every movement frame",
+    ],
         "enum EnemySkill",
         "fovDot = Mathf.Cos(fov * .5f * Mathf.Deg2Rad)", "Vector3.Dot(transform.forward, flatTo)", "flatLengthSq > .0001f",
         "float distSq = toP.sqrMagnitude", "float invDist = 1f / Mathf.Sqrt(distSq)",
         "Vector3 toward = toP * invDist", "Reuse one normalized direction for strafe and range correction",
-        "if (inp.sqrMagnitude < .0144f) inp = Vector2.zero", "Squared dead-zone check avoids a square root on every movement frame",
         "MoveSpeedHash = Animator.StringToHash(\"MoveSpeed\")", "SetFloat(MoveSpeedHash", "enum EnemyState", "NotifyGunshot",
         "DoCombat", "FindCover", "DieRoutine", "PlayEnemyTrigger", "hasFireTrigger", "hasHitTrigger",
         "perceptionInterval", "Random.Range(.18f, .26f)",
