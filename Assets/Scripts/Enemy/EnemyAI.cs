@@ -43,7 +43,7 @@ namespace WarZone
         Vector3 realEnemyBasePosition;
 
         float sight, fov, reaction, spread, damage, interval, walk, run, coverBias;
-        float nextSee, seenSince = -1f, lastSeen = -99f, nextFire, reloadEnd, stateEnter, stateUntil;
+        float nextSee, perceptionInterval, seenSince = -1f, lastSeen = -99f, nextFire, reloadEnd, stateEnter, stateUntil;
         float strafeUntil, animT, retreatUntil, coverCooldown;
         int strafeDir = 1, avoidSign = 1, mag = 30;
         bool canSee, reloading, retreated, atCover, moving;
@@ -68,7 +68,9 @@ namespace WarZone
             health.Changed += OnChanged;
             health.Died += OnDied;
             target = RandomRoadPoint();
-            nextSee = Time.time + Random.value * .3f;
+            // Spread perception raycasts across frames instead of synchronizing every enemy.
+            perceptionInterval = Random.Range(.18f, .26f);
+            nextSee = Time.time + Random.value * perceptionInterval;
             All.Add(this);
         }
 
@@ -226,7 +228,11 @@ namespace WarZone
         {
             if (state == EnemyState.Dead || health == null || health.IsDead || pt == null) return;
             float dt = Time.deltaTime, now = Time.time;
-            if (now >= nextSee) { nextSee = now + .2f; Perceive(now); }
+            if (now >= nextSee)
+            {
+                nextSee = now + perceptionInterval;
+                Perceive(now);
+            }
             if (reloading && now >= reloadEnd) { reloading = false; mag = 30; }
 
             switch (state)
