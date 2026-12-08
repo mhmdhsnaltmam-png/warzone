@@ -61,23 +61,24 @@ namespace WarZone
             Vector2 delta=b-a;
             float length=delta.magnitude;
             if(length<1f) return;
-            Vector2 mid=(a+b)*.5f;
             float yaw=Mathf.Atan2(delta.x,delta.y)*Mathf.Rad2Deg;
-            float y=IslandTerrainStreamer.SampleHeight(mid.x,mid.y)+.12f;
-            var slab=Gfx.Prim(PrimitiveType.Cube,transform,new Vector3(mid.x,y,mid.y),
-                new Vector3(width,.18f,length),new Color(.11f,.12f,.13f),false,.1f);
-            slab.transform.rotation=Quaternion.Euler(0,yaw,0);
-            var r=slab.GetComponent<Renderer>(); if(r!=null && road!=null) r.sharedMaterial=road;
-            // Dashed center markings, sparse to keep draw calls bounded.
-            int dashes=Mathf.Clamp(Mathf.FloorToInt(length/42f),1,30);
-            for(int i=0;i<dashes;i++)
+            int pieces=Mathf.Max(1,Mathf.CeilToInt(length/34f));
+            float pieceLength=length/pieces;
+            for(int i=0;i<pieces;i++)
             {
-                Vector2 p=Vector2.Lerp(a,b,(i+.5f)/dashes);
-                float py=IslandTerrainStreamer.SampleHeight(p.x,p.y)+.23f;
-                var dash=Gfx.Prim(PrimitiveType.Cube,transform,new Vector3(p.x,py,p.y),
-                    new Vector3(.22f,.035f,Mathf.Min(8f,length/dashes*.45f)),new Color(.82f,.75f,.48f),false);
-                dash.transform.rotation=Quaternion.Euler(0,yaw,0);
-                var dr=dash.GetComponent<Renderer>(); if(dr!=null && marking!=null) dr.sharedMaterial=marking;
+                Vector2 p=Vector2.Lerp(a,b,(i+.5f)/pieces);
+                float y=IslandTerrainStreamer.SampleHeight(p.x,p.y)+.16f;
+                var slab=Gfx.Prim(PrimitiveType.Cube,transform,new Vector3(p.x,y,p.y),
+                    new Vector3(width,.2f,pieceLength+.65f),new Color(.11f,.12f,.13f),false,.1f);
+                slab.transform.rotation=Quaternion.Euler(0,yaw,0);
+                var sr=slab.GetComponent<Renderer>(); if(sr!=null && road!=null) sr.sharedMaterial=road;
+                if(i%2==0)
+                {
+                    var dash=Gfx.Prim(PrimitiveType.Cube,transform,new Vector3(p.x,y+.115f,p.y),
+                        new Vector3(.2f,.035f,Mathf.Min(7f,pieceLength*.42f)),new Color(.82f,.75f,.48f),false);
+                    dash.transform.rotation=Quaternion.Euler(0,yaw,0);
+                    var dr=dash.GetComponent<Renderer>(); if(dr!=null && marking!=null) dr.sharedMaterial=marking;
+                }
             }
         }
 
