@@ -125,15 +125,25 @@ namespace WarZone
 
         void RefreshWeaponAnchor()
         {
+            // لا تحتفظ بمرجع اليد الإجرائية بعد إخفاء النموذج البديل؛
+            // المرجع القديم قد يضع السلاح بعيداً عن الشخصية الحقيقية.
+            WeaponAnchor = null;
+
             if (usingRealModel && realAnimator != null && realAnimator.isHuman)
             {
                 Transform hand = realAnimator.GetBoneTransform(HumanBodyBones.RightHand);
-                if (hand != null) WeaponAnchor = hand;
+                if (hand != null)
+                {
+                    WeaponAnchor = hand;
+                    return;
+                }
+
+                Debug.LogWarning("[SoldierModel] Humanoid model has no RightHand bone; using safe weapon fallback.");
+                return;
             }
-            else if (armR != null)
-            {
+
+            if (armR != null)
                 WeaponAnchor = armR.Find("RightHandWeaponAnchor");
-            }
         }
 
         void TacticalPart(PrimitiveType type, Transform parent, Vector3 pos,
