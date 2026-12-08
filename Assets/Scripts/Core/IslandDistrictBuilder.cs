@@ -101,14 +101,19 @@ namespace WarZone
                     if(Vector2.Distance(new Vector2(x,z),Districts[i].center)<Districts[i].radius*.68f){nearDistrict=true;break;}
                 if(nearDistrict) continue;
                 float size=2.4f+(float)rnd.NextDouble()*2.2f;
-                var tree=new GameObject("IslandTree").transform;
-                tree.SetParent(transform,false);
-                tree.position=new Vector3(x,y,z);
-                Gfx.Prim(PrimitiveType.Cylinder,tree,new Vector3(0,size*.62f,0),
-                    new Vector3(.22f,size*.62f,.22f),new Color(.25f,.16f,.09f),false);
-                var crown=Gfx.Prim(PrimitiveType.Sphere,tree,new Vector3(0,size*1.55f,0),
-                    new Vector3(size*1.05f,size*1.35f,size*1.05f),placed%2==0?new Color(.13f,.29f,.13f):new Color(.20f,.36f,.16f),false);
-                crown.GetComponent<Renderer>().sharedMaterial=placed%2==0?leafA:leafB;
+                string treeName=placed%3==0?"tree_small":"tree_large";
+                if(KitModels.Spawn("Buildings",treeName,size*2.2f,transform,new Vector3(x,y,z),
+                    (float)rnd.NextDouble()*360f,false)==null)
+                {
+                    var tree=new GameObject("IslandTree").transform;
+                    tree.SetParent(transform,false);
+                    tree.position=new Vector3(x,y,z);
+                    Gfx.Prim(PrimitiveType.Cylinder,tree,new Vector3(0,size*.62f,0),
+                        new Vector3(.22f,size*.62f,.22f),new Color(.25f,.16f,.09f),false);
+                    var crown=Gfx.Prim(PrimitiveType.Sphere,tree,new Vector3(0,size*1.55f,0),
+                        new Vector3(size*1.05f,size*1.35f,size*1.05f),placed%2==0?new Color(.13f,.29f,.13f):new Color(.20f,.36f,.16f),false);
+                    crown.GetComponent<Renderer>().sharedMaterial=placed%2==0?leafA:leafB;
+                }
                 placed++;
             }
 
@@ -131,7 +136,7 @@ namespace WarZone
             var root=new GameObject(district.name).transform;
             root.SetParent(transform,false);
             root.position=new Vector3(district.center.x,0,district.center.y);
-            var houseNames=new[]{"house_type01","house_type02","house_type03","house_type04"};
+            var houseNames=new string[21]; for(int h=0;h<houseNames.Length;h++) houseNames[h]="house_type"+(h+1).ToString("00");
             for(int i=0;i<district.buildings;i++)
             {
                 float angle=(float)rnd.NextDouble()*Mathf.PI*2f;
@@ -150,6 +155,7 @@ namespace WarZone
                 if(!spawned) BuildFallback(root,x,y,z,size,district.wall,yaw,rnd);
             }
             BuildLandmark(root,district,seed);
+            BuildDistrictVehicles(root,district,seed);
         }
 
         void BuildFallback(Transform parent,float x,float y,float z,float size,Color wall,float yaw,System.Random rnd)
@@ -177,6 +183,25 @@ namespace WarZone
                     Gfx.Prim(PrimitiveType.Cube,building,new Vector3(0,fy,side*size*.365f),
                         new Vector3(size*.4f,1.25f,.045f),glass,false);
                 }
+            }
+        }
+
+        void BuildDistrictVehicles(Transform parent,District d,int seed)
+        {
+            string[] names;
+            if(d.name=="Airport") names=new[]{"ambulance","firetruck","van","truck"};
+            else if(d.name=="Harbor") names=new[]{"truck","delivery","van","suv"};
+            else if(d.name=="MilitaryBase") names=new[]{"suv","police","truck","van"};
+            else if(d.name=="CentralCity") names=new[]{"sedan","taxi","police"};
+            else names=new[]{"sedan","hatchback-sports"};
+            for(int i=0;i<names.Length;i++)
+            {
+                if(!KitModels.Available("Cars",names[i])) continue;
+                float x=d.center.x+(i%2==0?-28f:28f);
+                float z=d.center.y+34f+i*13f;
+                float y=IslandTerrainStreamer.SampleHeight(x,z);
+                KitModels.Spawn("Cars",names[i],names[i]=="truck"||names[i]=="firetruck"?6.5f:5f,
+                    parent,new Vector3(x,y,z),i%2==0?90f:270f,true);
             }
         }
 
