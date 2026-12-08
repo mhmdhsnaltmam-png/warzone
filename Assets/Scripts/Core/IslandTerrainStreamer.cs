@@ -175,6 +175,8 @@ namespace WarZone
             return new Chunk { gameObject = go, mesh = mesh };
         }
 
+        public static float SampleHeight(float x, float z) { return HeightAt(x, z); }
+
         static float HeightAt(float x, float z)
         {
             float nx = x / HalfWorld;
