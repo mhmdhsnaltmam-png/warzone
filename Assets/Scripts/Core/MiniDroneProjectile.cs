@@ -27,6 +27,7 @@ namespace WarZone
         bool targetInSight;
         float targetDistance;
         float nextTargetCheck;
+        float nextMotorAudioUpdate;
 
         GUIStyle buttonStyle;
         GUIStyle targetStyle;
@@ -245,9 +246,11 @@ namespace WarZone
                     );
             }
 
-            // تغيير نغمة المحرك بحسب حركة العصا.
-            if (motorAudio != null)
+            // تحديث صوت المحرك 12.5 مرة/ثانية يكفي لتتبع الحمل
+            // ويمنع إعادة ضبط خصائص AudioSource في كل إطار.
+            if (motorAudio != null && Time.time >= nextMotorAudioUpdate)
             {
+                nextMotorAudioUpdate = Time.time + .08f;
                 float load = Mathf.Clamp01(
                     Mathf.Abs(j.x) * .35f +
                     Mathf.Abs(j.y) * .65f
