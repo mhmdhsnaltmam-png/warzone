@@ -83,3 +83,6 @@ The repository audit found a runtime-bootstrap Unity project, primitive player/e
 - Source edits have not been Unity-compiled or device-tested; verify before claiming runtime correctness.
 
 - Follow-up: minimap contact updates now read `EnemyAI.All` directly and skip dead enemies; no scene-wide `FindObjectsOfType` call or recurring enemy-array allocation remains in the radar update path.
+
+
+- Full island map production specification added at `Docs/ISLAND_MAP_SPEC.md`. This is a design/acceptance document, not a claim that the full island map has been built.
