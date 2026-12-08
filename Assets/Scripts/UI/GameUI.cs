@@ -18,7 +18,7 @@ namespace WarZone
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
         Image vignette; Image[] slotImgs; Text[] slotTxt;
         RectTransform radarRoot; RectTransform radarPlayer; RectTransform radarNorth; RectTransform[] radarEnemyDots = new RectTransform[24];
-        Text compassTxt; RectTransform miniMapRoot; RectTransform miniMapWorld; RectTransform miniMapPlayer; RectTransform[] miniMapEnemyDots = new RectTransform[12];
+        Text compassTxt; RectTransform miniMapRoot; RectTransform miniMapWorld; RectTransform miniMapPlayer; RectTransform[] miniMapLandmarks = new RectTransform[7]; RectTransform[] miniMapEnemyDots = new RectTransform[12];
         GameObject islandMapPanel; RectTransform islandMapFrame; RectTransform islandMapPlayer;
         RectTransform[] islandMapEnemyDots = new RectTransform[24];
         const float RadarRange = 180f;
@@ -490,6 +490,23 @@ namespace WarZone
                 var horizontal = Rt("MiniRoadX", miniMapWorld, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
                     new Vector2(0, p), new Vector2(900f, 12f * roadScale));
                 Img(horizontal, new Color(.48f, .48f, .39f, .68f));
+            }
+            // Fixed POI markers share the same world coordinates as the large test-field map.
+            Vector3[] landmarkWorld =
+            {
+                new Vector3(90f, 0f, 112f), new Vector3(-90f, 0f, -112f),
+                new Vector3(120f, 0f, -120f), new Vector3(-120f, 0f, 120f),
+                new Vector3(188f, 0f, 0f), new Vector3(-188f, 0f, 0f),
+                new Vector3(0f, 0f, -190f)
+            };
+            for (int i = 0; i < landmarkWorld.Length; i++)
+            {
+                var mark = Rt("MiniMapPOI" + i, miniMapWorld, new Vector2(.5f, .5f),
+                    new Vector2(.5f, .5f),
+                    new Vector2(landmarkWorld[i].x * (68f / 225f), landmarkWorld[i].z * (68f / 225f)),
+                    new Vector2(9f, 9f));
+                Img(mark, new Color(.95f, .72f, .28f, .95f), circle);
+                miniMapLandmarks[i] = mark;
             }
             miniMapPlayer = Rt("MiniMapPlayer", inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(16, 16));
             Img(miniMapPlayer, new Color(1f, .82f, .08f, 1f), null);
