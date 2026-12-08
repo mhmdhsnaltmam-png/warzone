@@ -76,6 +76,7 @@ checks = {
     ],
     "Assets/Scripts/Enemy/EnemyAI.cs": [
         "enum EnemySkill",
+        "fovDot = Mathf.Cos(fov * .5f * Mathf.Deg2Rad)", "Vector3.Dot(transform.forward, flatTo)", "flatLengthSq > .0001f",
         "MoveSpeedHash = Animator.StringToHash(\"MoveSpeed\")", "SetFloat(MoveSpeedHash", "enum EnemyState", "NotifyGunshot",
         "DoCombat", "FindCover", "DieRoutine", "PlayEnemyTrigger", "hasFireTrigger", "hasHitTrigger",
         "perceptionInterval", "Random.Range(.18f, .26f)",
