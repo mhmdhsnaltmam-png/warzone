@@ -137,7 +137,7 @@ namespace WarZone
 
         void BuildLandmark(Transform parent,District d,int seed)
         {
-            float x=d.center.x, z=d.center.y, y=IslandTerrainStreamer.SampleHeight(x,z);
+            float x=0f, z=0f, y=IslandTerrainStreamer.SampleHeight(d.center.x,d.center.y);
             Color accent=d.name=="MilitaryBase"?new Color(.25f,.34f,.24f):new Color(.25f,.32f,.38f);
             if(d.name=="Airport")
             {
