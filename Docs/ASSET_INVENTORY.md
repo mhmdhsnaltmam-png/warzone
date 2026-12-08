@@ -6,7 +6,7 @@ Rule: no Unity/Android build or Actions build workflow until development is comp
 
 ## Current tracked binary game assets
 
-The current Git tree contains 13 files matching common 3D model, texture, audio and animation extensions. Their combined size is **13,144,767 bytes (about 12.54 MiB)**.
+The current Git tree contains 17 files matching common 3D model, texture, audio and animation extensions. Their combined size is **15,957,398 bytes (about 15.22 MiB)**. Four CC0 Poly Haven Asphalt 02 PBR maps were imported in this continuation.
 
 | Asset | Bytes | Purpose |
 |---|---:|---|
@@ -23,6 +23,10 @@ The current Git tree contains 13 files matching common 3D model, texture, audio 
 | `Assets/Resources/Guns/Revolver_1.fbx` | 32,700 | Weapon model |
 | `Assets/Resources/Guns/SubmachineGun_1.fbx` | 31,964 | Weapon model |
 | `Assets/Resources/Kit/cars_tex.png` | 11,634 | Vehicle-kit texture |
+| `Assets/WarZoneWorld/Materials/Asphalt_02/asphalt_02_diff_1k.jpg` | 731,707 | CC0 road diffuse/albedo map (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Asphalt_02/asphalt_02_rough_1k.jpg` | 544,032 | CC0 road roughness map (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Asphalt_02/asphalt_02_nor_gl_1k.jpg` | 1,240,122 | CC0 road normal map, OpenGL orientation (Poly Haven) |
+| `Assets/WarZoneWorld/Materials/Asphalt_02/asphalt_02_arm_1k.jpg` | 296,770 | CC0 packed AO/roughness/metallic map (Poly Haven) |
 
 This extension-based inventory is not a complete Unity project-size report. Procedural meshes, source scripts and non-matching file types are not counted as binary assets here. Re-run the inventory after every asset import.
 
@@ -47,7 +51,7 @@ Do not count duplicate copies, empty files, padding, arbitrary archives, cache f
 
 ## Current verified progress
 
-- Tracked repository tree at this audit: 213 files, 224,936,273 bytes (about 214.52 MiB / 0.209 GiB total tracked repository content).
-- Counted binary game assets above: about 12.54 MiB.
+- Tracked repository tree at this audit: 220 files, 227,755,616 bytes (about 217.06 MiB / 0.212 GiB total tracked repository content).
+- Counted binary game assets above: about 15.22 MiB.
 - Required threshold: 3 GiB of useful, real game assets.
 - No build has been run. No Unity compilation or target-device profiling has been performed.
