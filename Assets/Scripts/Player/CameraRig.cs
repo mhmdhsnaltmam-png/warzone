@@ -171,30 +171,8 @@ namespace WarZone
                 }
             }
 
-            // يمنع الكاميرا من اختراق الجدران عند الاقتراب منها.
-            if (!firstPerson)
-            {
-                Vector3 offset = desiredPosition - pivot;
-                float safeDistance = offset.magnitude;
-
-                if (safeDistance > .001f)
-                {
-                    Vector3 direction = offset / safeDistance;
-
-                    if (Physics.SphereCast(
-                        pivot,
-                        .2f,
-                        direction,
-                        out RaycastHit hit,
-                        safeDistance,
-                        IgnoreMask,
-                        QueryTriggerInteraction.Ignore))
-                    {
-                        safeDistance = Mathf.Max(.3f, hit.distance - .04f);
-                        desiredPosition = pivot + direction * safeDistance;
-                    }
-                }
-            }
+            // The desired third-person position was already sphere-cast above.
+            // Avoid repeating the same physics query every rendered frame.
 
             // تهيئة موقع الكاميرا أول مرة أو عند تغيير المنظور.
             if (!cameraReady)
@@ -208,11 +186,9 @@ namespace WarZone
             if (!firstPerson)
             {
                 Vector3 currentOffset = smoothPosition - pivot;
-                float allowedDistance = Vector3.Distance(
-                    desiredPosition, pivot
-                );
+                float allowedDistanceSq = (desiredPosition - pivot).sqrMagnitude;
 
-                if (currentOffset.magnitude > allowedDistance)
+                if (currentOffset.sqrMagnitude > allowedDistanceSq)
                     smoothPosition = desiredPosition;
             }
 
