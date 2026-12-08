@@ -29,6 +29,7 @@ namespace WarZone
         float targetDistance;
         float nextTargetCheck;
         float nextMotorAudioUpdate;
+        float nextCollisionFeedback;
 
         GUIStyle buttonStyle;
         GUIStyle targetStyle;
@@ -228,8 +229,14 @@ namespace WarZone
                         allowedStep = 0f;
                     }
                     transform.position += hit.normal * .025f;
-                    Fx.Impact(hit.point, hit.normal, false);
-                    Sfx.Play("hit", hit.point, .35f, .8f, .8f);
+
+                    // لا نعيد إنشاء مؤثرات وصوت اصطدام في كل إطار أثناء ملامسة الجدار.
+                    if (Time.time >= nextCollisionFeedback)
+                    {
+                        nextCollisionFeedback = Time.time + .18f;
+                        Fx.Impact(hit.point, hit.normal, false);
+                        Sfx.Play("hit", hit.point, .35f, .8f, .8f);
+                    }
                 }
             }
 
