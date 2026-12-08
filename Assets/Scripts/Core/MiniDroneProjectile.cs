@@ -20,6 +20,7 @@ namespace WarZone
         float pitch;
         float roll;
         float speed = 12f;
+        float currentSpeed;
 
         bool fpv;
         bool finished;
@@ -60,6 +61,7 @@ namespace WarZone
             drone.sourceHealth = sourceHealth;
             drone.owner = owner;
             drone.yaw = initialYaw;
+            drone.currentSpeed = 0f;
 
             drone.BuildVisual();
             drone.StartMotor();
@@ -132,6 +134,19 @@ namespace WarZone
                         new Color(.07f, .08f, .07f),
                         false
                     );
+                    // شفرتان متعاكستان لكل مروحة مع غطاء محور صغير؛
+                    // تفاصيل قليلة الكلفة وتظهر دوران المراوح بوضوح.
+                    var blade2 = Gfx.Prim(
+                        PrimitiveType.Cube, rotor.transform,
+                        Vector3.zero,
+                        new Vector3(.68f, .018f, .055f),
+                        new Color(.09f, .1f, .09f),
+                        false
+                    );
+                    blade2.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+                    Gfx.Prim(PrimitiveType.Sphere, rotor.transform,
+                        Vector3.zero, Vector3.one * .105f,
+                        new Color(.28f, .32f, .29f), false, .5f, .65f);
 
                     rotors[index++] = rotor.transform;
                 }
@@ -200,7 +215,11 @@ namespace WarZone
                 Quaternion.Euler(-pitch, yaw, 0f) *
                 Vector3.forward;
 
-            float step = speed * dt;
+            // المسيّرة الرباعية تحوم عند ترك العصا؛ الدفع الأمامي/الخلفي
+            // يتدرج مع العصا بدلاً من استمرارها بسرعة ثابتة دون إدخال.
+            currentSpeed = Mathf.MoveTowards(currentSpeed, j.y * speed, 18f * dt);
+            Vector3 moveDirection = currentSpeed >= 0f ? forward : -forward;
+            float step = Mathf.Abs(currentSpeed) * dt;
 
             // SphereCast يغطي عرض الهيكل. عند وجود عائق نتحرك فقط للمسافة الآمنة
             // ثم ننزلق بمحاذاة السطح بدلاً من متابعة خطوة كاملة داخل الجدار.
@@ -208,7 +227,7 @@ namespace WarZone
             if (Physics.SphereCast(
                 transform.position,
                 .22f,
-                forward,
+                moveDirection,
                 out var hit,
                 step + .8f,
                 ~(1 << 2),
@@ -218,7 +237,7 @@ namespace WarZone
                     hit.collider.GetComponentInParent<PlayerController>() == null)
                 {
                     allowedStep = Mathf.Min(step, Mathf.Max(0f, hit.distance - .24f));
-                    Vector3 slide = Vector3.ProjectOnPlane(forward, hit.normal);
+                    Vector3 slide = Vector3.ProjectOnPlane(moveDirection, hit.normal);
                     if (slide.sqrMagnitude > .001f)
                     {
                         forward = slide.normalized;
@@ -240,7 +259,7 @@ namespace WarZone
                 }
             }
 
-            Vector3 next = transform.position + forward * allowedStep;
+            Vector3 next = transform.position + moveDirection * allowedStep;
 
             next.x = Mathf.Clamp(next.x, -215f, 215f);
             next.z = Mathf.Clamp(next.z, -215f, 215f);
@@ -265,7 +284,7 @@ namespace WarZone
                 if (rotor != null)
                     rotor.Rotate(
                         Vector3.up,
-                        1800f * Time.deltaTime,
+                        (650f + Mathf.Abs(currentSpeed) * 95f + Mathf.Abs(j.x) * 350f) * Time.deltaTime,
                         Space.Self
                     );
             }
