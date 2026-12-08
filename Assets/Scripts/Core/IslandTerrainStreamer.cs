@@ -253,14 +253,14 @@ namespace WarZone
             height = Flatten(height, x, z, 1050f, 1050f, 270f, 4f);        // East village
             height = Flatten(height, x, z, -950f, -250f, 245f, 3f);        // West village
 
-            float land = 1f - Mathf.SmoothStep(.91f, 1.045f, radius);
+            float land = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.91f, 1.045f, radius));
             return Mathf.Lerp(-14f, height, land);
         }
 
         static float Flatten(float height, float x, float z, float centerX, float centerZ, float radius, float level)
         {
             float distance = Vector2.Distance(new Vector2(x, z), new Vector2(centerX, centerZ));
-            float weight = 1f - Mathf.SmoothStep(radius * .72f, radius, distance);
+            float weight = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(radius * .72f, radius, distance));
             return Mathf.Lerp(height, level, weight);
         }
 
