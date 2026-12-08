@@ -28,6 +28,7 @@ namespace WarZone
         RectTransform[] cross = new RectTransform[4]; GameObject crossRoot, hitMarker, pausePanel, deadPanel;
         Image[] hitBars; float hitT, dmgT, lastHp = 100f; Color hitCol;
         readonly Vector3 spawn = new Vector3(0, .05f, -10f);
+        static readonly Vector2 TopRightAnchor = new Vector2(1f, 1f);
 
         public void Init(PlayerController p, CameraRig r, WeaponSystem w, Health h)
         {
@@ -319,7 +320,7 @@ namespace WarZone
             var joy = zone.gameObject.AddComponent<TouchJoystick>(); joy.zone = zone; joy.baseRt = b; joy.handle = h;
             pc.joystick = joy;
 
-            Vector2 BR = new Vector2(1, 0), BL = new Vector2(0, 0), TC = new Vector2(.5f, 1), TR = new Vector2(1, 1), TL = new Vector2(0, 1);
+            Vector2 BR = new Vector2(1, 0), BL = new Vector2(0, 0), TC = new Vector2(.5f, 1), TL = new Vector2(0, 1);
             Image tmp;
             // يمين: النار كبير في الزاوية، وحوله الأزرار الثانوية بتناسق (قوس)
             var fire = CBtn(safe, "نار", BR, new Vector2(-200, 200), 200, 42, out tmp);
@@ -338,15 +339,15 @@ namespace WarZone
             CBtn(safe, "انحناء", BR, new Vector2(-85, 72), 96, 23, out crouchImg).onDown = () => pc.ToggleCrouch();
             CBtn(safe, "انبطاح", BR, new Vector2(-205, 72), 96, 23, out proneImg).onDown = () => pc.ToggleProne();
             // أعلى اليمين
-            CBtn(safe, "إعدادات", TR, new Vector2(-270, -70), 82, 19, out tmp).onDown = () => SetPause(true);
-            CBtn(safe, "المنظور", TR, new Vector2(-365, -70), 82, 19, out tmp).onDown = () => rig.ToggleView();
+            CBtn(safe, "إعدادات", TopRightAnchor, new Vector2(-270, -70), 82, 19, out tmp).onDown = () => SetPause(true);
+            CBtn(safe, "المنظور", TopRightAnchor, new Vector2(-365, -70), 82, 19, out tmp).onDown = () => rig.ToggleView();
 
             // خانات الأسلحة: عمود رأسي على الحافة اليمنى، بعيداً عن مركز الرؤية.
             slotImgs = new Image[ws.slots.Length]; slotTxt = new Text[ws.slots.Length];
             for (int i = 0; i < ws.slots.Length; i++)
             {
                 int k = i;
-                var rt = Rt("Slot" + i, safe, TR, TR,
+                var rt = Rt("Slot" + i, safe, TopRightAnchor, TopRightAnchor,
                     new Vector2(-78, -320 - i * 58), new Vector2(142, 48));
                 BuildButtonDepth(rt, 142, 48, false);
                 slotImgs[i] = Img(rt, Color.white, icePanel, true);
@@ -384,7 +385,7 @@ namespace WarZone
         // ---------- HUD ----------
         void BuildHud()
         {
-            Vector2 TL = new Vector2(0, 1), TR = new Vector2(1, 1), BC = new Vector2(.5f, 0), C = new Vector2(.5f, .5f);
+            Vector2 TL = new Vector2(0, 1), BC = new Vector2(.5f, 0), C = new Vector2(.5f, .5f);
             healthFill = Bar("Health", TL, new Vector2(240, -50), new Color(.85f, .15f, .15f, .9f), out healthTxt);
             armorFill = Bar("Armor", TL, new Vector2(240, -88), new Color(.2f, .55f, .95f, .9f), out armorTxt);
 
@@ -393,7 +394,7 @@ namespace WarZone
             compassTxt = Txt(Rt("Compass", safe, new Vector2(.5f, 1f), new Vector2(.5f, 1f), new Vector2(0, -28), new Vector2(640, 48)), "NW   330     N     15     NE     60     E", 24, Color.white);
             BuildMiniMap();
             Image mapButtonImage;
-            var mapButton = PBtnAt(safe, "الخريطة", TR, new Vector2(-92, -245),
+            var mapButton = PBtnAt(safe, "الخريطة", TopRightAnchor, new Vector2(-92, -245),
                 new Vector2(142, 48), () => SetIslandMap(true), out mapButtonImage);
             mapButtonImage.color = new Color(.08f, .3f, .43f, .96f);
             flightHide.Add(mapButton.gameObject);
