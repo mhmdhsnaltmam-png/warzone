@@ -5,6 +5,16 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 checks = {
+    "ProjectSettings/ProjectSettings.asset": [
+        "productName: WAR ZONE - LAST SURVIVOR",
+        "Android: com.warzone.lastsurvivor",
+        "AndroidMinSdkVersion: 24",
+        "AndroidTargetArchitectures: 2",
+        "defaultScreenOrientation: 3",
+    ],
+    "ProjectSettings/EditorBuildSettings.asset": [
+        "path: Assets/Scenes/Main.unity",
+    ],
     ".github/workflows/build-android.yml": [
         "Source smoke checks",
         "Build",
