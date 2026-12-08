@@ -1,0 +1,16 @@
+fileFormatVersion: 2
+guid: 0fde36b4a9b6178d14242c7f35527be6
+TextureImporter:
+  serializedVersion: 12
+  textureType: 0
+  alphaIsTransparency: 1
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+  spriteMode: 1
+  spritePixelsToUnits: 100
+  alphaSource: 1
+  isReadable: 0
+  npsIsReadable: 0
+  platformSettings: []
+  spriteSheet: {serializedVersion: 2, sprites: [], outline: []}
