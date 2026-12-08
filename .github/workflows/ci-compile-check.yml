@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/polish-models
+      - 'feature/**'
   workflow_dispatch: {}
 
 concurrency:
