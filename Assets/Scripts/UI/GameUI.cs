@@ -180,6 +180,21 @@ namespace WarZone
             return b;
         }
 
+        Button PBtnAt(Transform parent, string label, Vector2 anchor, Vector2 pos,
+            Vector2 size, Action act, out Image img)
+        {
+            var rt = Rt(label, parent, anchor, anchor, pos, size);
+            BuildButtonDepth(rt, size.x, size.y, false);
+            img = Img(rt, Color.white, icePanel, true);
+            img.type = Image.Type.Sliced; StyleIce(img);
+            var b = rt.gameObject.AddComponent<Button>();
+            b.targetGraphic = img;
+            b.transition = Selectable.Transition.None;
+            b.onClick.AddListener(() => act());
+            Txt(Stretch("EmbossedLabel", rt), label, 30, Color.white);
+            return b;
+        }
+
         void MakeSlider(Transform parent, string label, float y, float min, float max, float val, Action<float> cb)
         {
             var c = new Vector2(.5f, .5f);
@@ -255,7 +270,7 @@ namespace WarZone
 
             // الترقية في أعلى اليسار أسفل معلومات الصحة، وليس وسط الشاشة.
             Image upgradeImage;
-            upgradeButton = PBtn(safe, "ترقية السلاح", new Vector2(270, -190),
+            upgradeButton = PBtnAt(safe, "ترقية السلاح", TL, new Vector2(270, -190),
                 new Vector2(238, 54), UpgradeSelected, out upgradeImage);
             upgradeLabel = Txt(Rt("UpgradeLevel", safe, TL, TL,
                 new Vector2(270, -226), new Vector2(260, 26)), "", 19, accent);
