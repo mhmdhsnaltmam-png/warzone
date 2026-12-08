@@ -226,7 +226,11 @@ namespace WarZone
                 if (d < sight * stealth && inFov && d > .1f)
                 {
                     if (Physics.Raycast(eye, to / d, out RaycastHit hit, d + .5f, SightMask, QueryTriggerInteraction.Ignore))
-                        see = hit.collider.GetComponentInParent<PlayerController>() != null;
+                    {
+                        Transform hitTransform = hit.collider != null ? hit.collider.transform : null;
+                        // The player root is cached in Setup; avoid a component-hierarchy lookup on every sight ray.
+                        see = hitTransform == pt || (hitTransform != null && hitTransform.IsChildOf(pt));
+                    }
                 }
             }
             if (see && !canSee) seenSince = now;
