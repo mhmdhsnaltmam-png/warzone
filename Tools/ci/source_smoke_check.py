@@ -75,6 +75,7 @@ checks = {
         "DoCombat", "FindCover", "DieRoutine", "PlayEnemyTrigger", "hasFireTrigger", "hasHitTrigger",
         "perceptionInterval", "Random.Range(.18f, .26f)",
         "nextSee = now + perceptionInterval",
+        "hitTransform == pt", "hitTransform.IsChildOf(pt)",
         "Vector3 steerInput, steerHeading", "now < nextSteerProbe",
         "Vector3.Dot(steerInput, dir) > .9063f",
         "nextSteerProbe = now + Random.Range(.10f, .16f)",
