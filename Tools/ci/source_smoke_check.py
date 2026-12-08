@@ -139,6 +139,9 @@ checks = {
     "Assets/Scripts/UI/GameUI.cs": [
         "class GameUI", "BuildControls()", "BuildHud()", "BuildPause()",
         "BuildDead()", "SetFlight(bool f)",
+        "SpawnPosition => new Vector3(",
+        "IslandTerrainStreamer.SampleHeight(0f, -10f)",
+        "pc.Teleport(SpawnPosition)",
     ],
     "Assets/Scripts/Player/PlayerController.cs": [
         "class PlayerController", "void Update()",
