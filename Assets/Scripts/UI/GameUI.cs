@@ -409,7 +409,7 @@ namespace WarZone
 
             AddMapDistrict("المصنع", 90f, 112f);
             AddMapDistrict("المصنع", -90f, -112f);
-            AddMapDistrict("الميناء التجريبي", 120f, -120f);
+            AddMapDistrict("مبنى HK", 120f, -120f);
             AddMapDistrict("مضمار", -120f, 120f);
             AddMapDistrict("الكراج", 188f, 0f);
             AddMapDistrict("الكراج", -188f, 0f);
