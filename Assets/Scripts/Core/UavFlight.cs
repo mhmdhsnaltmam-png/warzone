@@ -273,7 +273,11 @@ namespace WarZone
                 return;
             }
 
-            lockedTarget = FindMissileTarget(CurFwd());
+            // استخدم قفل الهدف الذي يتم تحديثه دورياً أثناء الطيران؛
+            // لا نكرر فحص جميع الأعداء وRaycast إضافياً عند ضغط زر الإطلاق.
+            if (lockedTarget == null || lockedTarget.IsDead)
+                lockedTarget = FindMissileTarget(CurFwd());
+
             if (lockedTarget == null)
             {
                 Sfx.Play2D("bolt", .6f, .8f);
@@ -294,7 +298,10 @@ namespace WarZone
             if (bombAmmo <= 0) { Sfx.Play2D("bolt", .6f, .8f); return; }
 
             var fwd = CurFwd();
-            var target = FindMissileTarget(fwd);
+            // القنبلة تستفيد من نفس قفل الهدف الدوري لتجنب مسح إضافي للأعداء.
+            var target = lockedTarget;
+            if (target == null || target.IsDead)
+                target = FindMissileTarget(fwd);
             if (target == null) { Sfx.Play2D("bolt", .6f, .8f); return; }
 
             nextBomb = Time.time + 2.5f;
