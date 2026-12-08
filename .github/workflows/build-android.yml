@@ -20,6 +20,10 @@ jobs:
           sudo apt-get clean
           df -h /
       - uses: actions/checkout@v4
+      - name: Verify protected UAV and drone scope
+        run: |
+          git fetch origin feature/polish-models --depth=1
+          python3 Tools/ci/protected_scope_check.py origin/feature/polish-models
       - name: Download and stage Phase 1 character assets
         run: |
           set -euo pipefail
