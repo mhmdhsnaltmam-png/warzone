@@ -150,12 +150,14 @@ namespace WarZone
         /// صوت إطلاق نار: يجذب الأعداء غير المنشغلين
         public static void NotifyGunshot(Vector3 pos, float radius)
         {
+            // Calculate the hearing radius once, not once per enemy for every shot.
+            float radiusSq = radius * radius;
             for (int i = 0; i < All.Count; i++)
             {
                 var e = All[i];
                 if (e == null || e.health == null || e.health.IsDead) continue;
                 if (e.state != EnemyState.Patrol && e.state != EnemyState.Search) continue;
-                if ((e.transform.position - pos).sqrMagnitude > radius * radius) continue;
+                if ((e.transform.position - pos).sqrMagnitude > radiusSq) continue;
                 e.lastKnown = pos + new Vector3(Random.Range(-8f, 8f), 0, Random.Range(-8f, 8f));
                 e.SetState(EnemyState.Investigate);
             }
