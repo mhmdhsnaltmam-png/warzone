@@ -221,7 +221,8 @@ namespace WarZone
             BuildButtonDepth(rt, size, size, true);
             StyleButtonRole(rt, label);
             img = Img(rt, dark, circle, true); StyleIce(img);
-            Img(Stretch("OuterRim", rt), new Color(.25f, .82f, 1f, .95f), ring);
+            var outerRim = Img(Stretch("OuterRim", rt), new Color(.25f, .82f, 1f, .95f), ring);
+            if (label == "جري") outerRim.color = new Color(1f, .68f, .12f, .98f);
             var tb = rt.gameObject.AddComponent<TouchButton>();
             Txt(Rt("Icon", rt, new Vector2(.5f, .62f), new Vector2(.5f, .62f), new Vector2(0, 7f), new Vector2(size * .72f, size * .58f)), ButtonIcon(label), Mathf.Max(24, fs * 2), Color.white);
             Txt(Rt("EmbossedLabel", rt, new Vector2(.5f, 0f), new Vector2(.5f, 0f), new Vector2(0, size * .13f), new Vector2(size * .9f, size * .27f)), label, fs, Color.white);
