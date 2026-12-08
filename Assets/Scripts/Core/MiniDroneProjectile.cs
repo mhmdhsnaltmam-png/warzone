@@ -508,8 +508,10 @@ namespace WarZone
             float liftX = 16f;
             float liftY = h * .12f;
             float liftGap = Mathf.Max(8f, h * .012f);
-            GUI.Box(new Rect(liftX, liftY, liftW, liftH), "ارتفاع +", buttonStyle);
-            GUI.Box(new Rect(liftX, liftY + liftH + liftGap, liftW, liftH), "ارتفاع -", buttonStyle);
+            if (GUI.RepeatButton(new Rect(liftX, liftY, liftW, liftH), "ارتفاع +", buttonStyle))
+                liftInput = 1f;
+            if (GUI.RepeatButton(new Rect(liftX, liftY + liftH + liftGap, liftW, liftH), "ارتفاع -", buttonStyle))
+                liftInput = -1f;
         }
 
         void Detonate()
