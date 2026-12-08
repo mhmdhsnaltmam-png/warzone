@@ -18,8 +18,8 @@ namespace WarZone
         }
 
         readonly System.Collections.Generic.List<Renderer> streamedRenderers = new System.Collections.Generic.List<Renderer>();
-        readonly System.Collections.Generic.List<(GameObject root, Vector2 center, float radius)> districtRoots =
-            new System.Collections.Generic.List<(GameObject, Vector2, float)>();
+        readonly System.Collections.Generic.List<Collider> streamedColliders =
+            new System.Collections.Generic.List<Collider>();
         Transform player;
         float nextCull;
 
@@ -59,7 +59,7 @@ namespace WarZone
         {
             if (player == null) return;
             Vector3 p = player.position;
-            const float renderDistance = 900f;
+            const float renderDistance = 760f;
             float renderSqr = renderDistance * renderDistance;
             for (int i = 0; i < streamedRenderers.Count; i++)
             {
@@ -68,13 +68,12 @@ namespace WarZone
                 bool visible = (r.bounds.center - p).sqrMagnitude <= renderSqr;
                 if (r.enabled != visible) r.enabled = visible;
             }
-            for (int i = 0; i < districtRoots.Count; i++)
+            for (int i = 0; i < streamedColliders.Count; i++)
             {
-                var d = districtRoots[i];
-                if (d.root == null) continue;
-                float range = d.radius + 760f;
-                bool active = (new Vector2(p.x,p.z) - d.center).sqrMagnitude <= range * range;
-                if (d.root.activeSelf != active) d.root.SetActive(active);
+                Collider col = streamedColliders[i];
+                if (col == null) continue;
+                bool active = (col.bounds.center - p).sqrMagnitude <= renderSqr;
+                if (col.enabled != active) col.enabled = active;
             }
         }
 
@@ -189,7 +188,6 @@ namespace WarZone
             var root=new GameObject(district.name).transform;
             root.SetParent(transform,false);
             root.position=new Vector3(district.center.x,0,district.center.y);
-            districtRoots.Add((root.gameObject,district.center,district.radius));
             var houseNames=new string[21]; for(int h=0;h<houseNames.Length;h++) houseNames[h]="house_type"+(h+1).ToString("00");
             for(int i=0;i<district.buildings;i++)
             {
@@ -210,6 +208,8 @@ namespace WarZone
             }
             BuildLandmark(root,district,seed);
             BuildDistrictVehicles(root,district,seed);
+            streamedRenderers.AddRange(root.GetComponentsInChildren<Renderer>(true));
+            streamedColliders.AddRange(root.GetComponentsInChildren<Collider>(true));
         }
 
         void BuildFallback(Transform parent,float x,float y,float z,float size,Color wall,float yaw,System.Random rnd)
