@@ -291,6 +291,8 @@ namespace WarZone
             }
             else
             {
+                // حدّث مرجع اليد عند تبديل الزي/الشخصية أثناء اللعب.
+                handAnchor = soldier != null ? soldier.WeaponAnchor : null;
                 Quaternion r = Quaternion.Euler(rig.pitch, rig.yaw, 0);
                 if (handAnchor != null)
                     holder.SetPositionAndRotation(handAnchor.position, player.transform.rotation);
