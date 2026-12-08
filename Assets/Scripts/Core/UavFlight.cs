@@ -575,7 +575,8 @@ namespace WarZone
                 nextHudEnemyCount = Time.time + .5f;
                 int count = 0;
                 foreach (var e in EnemyAI.All)
-                    if (e != null && !e.IsDead && (e.transform.position - transform.position).sqrMagnitude < 140f * 140f) count++;
+                    if (e != null && !e.IsDead && e.IsRevealedToPlayer &&
+                        (e.transform.position - transform.position).sqrMagnitude < 140f * 140f) count++;
                 cachedNearbyEnemies = count;
             }
             int near = cachedNearbyEnemies;
