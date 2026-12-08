@@ -303,8 +303,9 @@ namespace WarZone
             {
                 nextMotorAudioUpdate = Time.time + .08f;
                 float load = Mathf.Clamp01(
-                    Mathf.Abs(j.x) * .35f +
-                    Mathf.Abs(j.y) * .65f
+                    Mathf.Abs(j.x) * .25f +
+                    Mathf.Abs(j.y) * .45f +
+                    Mathf.Abs(liftInput) * .30f
                 );
 
                 motorAudio.pitch = Mathf.Lerp(.9f, 1.4f, load);
