@@ -1,24 +1,27 @@
 # Test Report
 
 Date: 2026-12-09
-Source ref: feature/polish-models
-Execution ref: feature/master-execution-2026-12-09b
+Base: feature/polish-models @ 0fe271b6bfb34ec142afa6adf5b4837a3f5d548c
+Execution branch: feature/master-execution-2026-12-09b
 
 | Check | Result | Evidence / limitation |
 |---|---|---|
-| Base branch exists | PASS | Branch search returned feature/polish-models |
-| Correct execution branch | PASS | Created with base_ref=feature/polish-models |
-| Unity version | PASS | ProjectVersion.txt reports 2022.3.62f1 |
+| Base branch exists | PASS | GitHub branch search |
+| Execution branch based on correct ref | PASS | GitHub compare reports merge-base 0fe271b and behind_by=0 |
+| Unity version | PASS | ProjectVersion.txt: 2022.3.62f1 |
 | Main scene configured | PASS | EditorBuildSettings enables Assets/Scenes/Main.unity |
-| Android minimum SDK | PASS | ProjectSettings asset reports 24 |
-| Build workflows inspected | PASS | build-android.yml and ci-compile-check.yml |
-| Player/enemy/world source inspected | PASS | GameBootstrap, PlayerController, SoldierModel, CameraRig, EnemyAI, terrain streamer |
-| Unity compile/import for execution commit | NOT RUN | No workflow dispatch action exposed in the connected GitHub tools |
-| Android APK build for execution commit | NOT RUN | No workflow dispatch action exposed |
-| APK installation/launch | NOT RUN | No connected Android runtime/device |
-| Visual gameplay acceptance | NOT RUN | Runtime not available |
-| Protected-file hash audit | PENDING | Must compare UAV/drone file blob hashes and related assets to base |
-| Device performance | NOT RUN | Requires profiler/runtime on target Android device |
+| Android package / min SDK | PASS | ProjectSettings: com.warzone.lastsurvivor / 24 |
+| ARM64 | PASS | ProjectSettings AndroidTargetArchitectures: 2 |
+| Android and compile workflows | PASS | Source inspected; protected-scope guard added |
+| Player/enemy source edits | PASS STATIC INSPECTION | Terrain-based player spawn; enemy initial wave deferred; terrain-aware encounter Y |
+| Protected file diff | PASS | GitHub compare changed-file list contains no protected UAV/drone path |
+| Protected blob hashes | SOURCE BASELINE RECORDED | CI script pins exact baseline blobs; script has not been run in hosted CI yet |
+| Source smoke checks | NOT RUN | No local Unity checkout/runtime; hosted run not confirmed |
+| Unity compile/import | NOT RUN | No confirmed workflow run for current head |
+| Android APK build | NOT RUN | No confirmed workflow run for current head |
+| APK install/launch | NOT RUN | No connected Android runtime |
+| Visual gameplay acceptance | NOT RUN | Runtime unavailable |
+| Device FPS/RAM/thermals | NOT RUN | Requires profiling on target phone |
 
 ## Test interpretation
-Source inspection is not compilation. Unity compile/import is not an APK build. APK creation is not installation/launch. Never upgrade a result without fresh evidence tied to the exact tested commit.
+Source inspection is not compilation. Unity compile/import is not an APK build. APK creation is not installation/launch. Do not upgrade a result without fresh evidence tied to the exact tested commit.
