@@ -344,20 +344,35 @@ namespace WarZone
             OutfitPart(PrimitiveType.Sphere, root, new Vector3(0, 1.7f, 0),
                 new Vector3(.305f, .215f, .305f), bandage);
 
-            for (int i = 0; i < 5; i++)
+            // Layered linen wraps cover the front, flanks and back instead of a flat chest decal.
+            for (int i = 0; i < 6; i++)
             {
-                float y = 1.12f + i * .075f;
+                float y = 1.08f + i * .072f;
+                Color stripe = i % 2 == 0 ? highlight : bandage;
+                float tilt = i % 2 == 0 ? 7f : -7f;
                 OutfitPart(PrimitiveType.Cube, root, new Vector3(0, y, .178f),
-                    new Vector3(.44f, .045f, .04f),
-                    i % 2 == 0 ? highlight : bandage,
-                    new Vector3(0, 0, i % 2 == 0 ? 7f : -7f));
+                    new Vector3(.44f, .045f, .04f), stripe, new Vector3(0, 0, tilt));
+                OutfitPart(PrimitiveType.Cube, root, new Vector3(-.222f, y, 0),
+                    new Vector3(.04f, .045f, .31f), stripe, new Vector3(tilt, 0, 0));
+                OutfitPart(PrimitiveType.Cube, root, new Vector3(.222f, y, 0),
+                    new Vector3(.04f, .045f, .31f), stripe, new Vector3(-tilt, 0, 0));
+                OutfitPart(PrimitiveType.Cube, root, new Vector3(0, y, -.16f),
+                    new Vector3(.42f, .045f, .035f), stripe, new Vector3(0, 0, -tilt));
             }
 
-            for (int i = 0; i < 3; i++)
-                OutfitPart(PrimitiveType.Cube, root,
-                    new Vector3(0, 1.55f + i * .055f, .2f),
-                    new Vector3(.27f - i * .025f, .035f, .035f),
-                    i % 2 == 0 ? highlight : bandage);
+            // Wrapped skull cap and layered face bands with a visible eye opening.
+            for (int i = 0; i < 4; i++)
+            {
+                float y = 1.58f + i * .045f;
+                OutfitPart(PrimitiveType.Cube, root, new Vector3(0, y, .205f),
+                    new Vector3(.27f - i * .018f, .035f, .035f),
+                    i % 2 == 0 ? highlight : bandage,
+                    new Vector3(0, 0, i % 2 == 0 ? 5f : -5f));
+            }
+            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.66f, .238f),
+                new Vector3(.205f, .035f, .018f), new Color(.025f, .035f, .04f));
+            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.74f, -.02f),
+                new Vector3(.31f, .09f, .27f), bandage);
 
             foreach (var arm in new[] { armL, armR })
                 for (int i = 0; i < 5; i++)
