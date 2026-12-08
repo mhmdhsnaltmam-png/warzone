@@ -67,7 +67,7 @@ checks = {
     "Assets/Scripts/Player/SoldierModel.cs": [
         "class SoldierModel", "BuildTacticalGear", "BuildPharaoh", "PlayFireAnimation", "CacheRealAnimatorTriggers",
         "BuildMummy", "BuildPharaoh", "Layered linen wraps cover the front, flanks and back",
-        "Nem​es royal headdress", "SetOutfit",
+        "Nemes royal headdress", "SetOutfit",
         "لا نستبدل البديل الإجرائي بمجسم GLB ثابت",
         "fallbackRenderers",
         "usingRealModel", "realModelRenderers", "ApplyRealOutfitTint",
