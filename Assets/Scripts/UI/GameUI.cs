@@ -17,7 +17,7 @@ namespace WarZone
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
         Image vignette; Image[] slotImgs; Text[] slotTxt;
         RectTransform radarRoot; RectTransform radarPlayer; RectTransform radarNorth; RectTransform[] radarEnemyDots = new RectTransform[24];
-        EnemyAI[] radarEnemies = new EnemyAI[0]; float nextRadarRefresh; const float RadarRange = 180f;
+        const float RadarRange = 180f;
         Image sprintImg, crouchImg, proneImg, aimImg, fpsImgAuto, fpsImg30, fpsImg60; Image[] qImgs, outfitImgs; Button upgradeButton; Text upgradeLabel;
         RectTransform[] cross = new RectTransform[4]; GameObject crossRoot, hitMarker, pausePanel, deadPanel;
         Image[] hitBars; float hitT, dmgT, lastHp = 100f; Color hitCol;
@@ -357,24 +357,17 @@ namespace WarZone
         void UpdateRadar()
         {
             if (radarRoot == null || pc == null) return;
-            if (Time.unscaledTime >= nextRadarRefresh)
-            {
-                nextRadarRefresh = Time.unscaledTime + .35f;
-                radarEnemies = FindObjectsOfType<EnemyAI>();
-            }
-
             Vector3 origin = pc.transform.position;
             float heading = pc.transform.eulerAngles.y;
             // تبقى حركة اللاعب للأعلى بينما يدور مؤشر الشمال مع اتجاه الخريطة.
             if (radarNorth != null) radarNorth.localRotation = Quaternion.Euler(0f, 0f, heading);
             Quaternion mapRotation = Quaternion.Euler(0f, -heading, 0f);
             int shown = 0;
-            for (int i = 0; i < radarEnemies.Length && shown < radarEnemyDots.Length; i++)
+            var enemies = EnemyAI.All;
+            for (int i = 0; i < enemies.Count && shown < radarEnemyDots.Length; i++)
             {
-                EnemyAI enemy = radarEnemies[i];
-                if (enemy == null) continue;
-                Health enemyHealth = enemy.GetComponent<Health>();
-                if (enemyHealth != null && enemyHealth.health <= 0f) continue;
+                EnemyAI enemy = enemies[i];
+                if (enemy == null || enemy.IsDead) continue;
 
                 Vector3 relative = enemy.transform.position - origin;
                 relative = mapRotation * relative;
