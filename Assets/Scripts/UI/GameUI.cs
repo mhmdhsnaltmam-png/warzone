@@ -140,13 +140,32 @@ namespace WarZone
         }
         void SetT(Text t, string s) { t.text = ArabicText.Fix(s); }
 
+        // طبقات متراكبة تمنح الأزرار عمقاً وحوافاً مضيئة من دون مجسمات
+        // ثلاثية الأبعاد ثقيلة أو خامات إضافية تضر بأداء الهاتف.
+        void BuildButtonDepth(RectTransform rt, float width, float height, bool circular)
+        {
+            var shadowRt = Rt("DepthShadow", rt, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Vector2(0, -7f), new Vector2(width + 8f, height + 8f));
+            Img(shadowRt, new Color(.002f, .012f, .025f, .92f), circular ? circle : icePanel);
+            var rimRt = Rt("MetalRim", rt, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Vector2(0, -2f), new Vector2(width + 3f, height + 3f));
+            Img(rimRt, new Color(.10f, .48f, .68f, .96f), circular ? circle : icePanel);
+            var faceRt = Rt("Face", rt, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Vector2(0, 1f), new Vector2(width - 5f, height - 5f));
+            Img(faceRt, new Color(.025f, .095f, .15f, .98f), circular ? circle : icePanel);
+            var shineRt = Rt("TopHighlight", rt, new Vector2(.5f, 1f), new Vector2(.5f, 1f),
+                new Vector2(0, -Mathf.Max(5f, height * .18f)), new Vector2(width * .48f, Mathf.Max(2f, height * .045f)));
+            Img(shineRt, new Color(.55f, .9f, 1f, .48f), circular ? circle : null);
+        }
+
         TouchButton CBtn(Transform parent, string label, Vector2 anchor, Vector2 pos, float size, int fs, out Image img)
         {
             var rt = Rt(label, parent, anchor, anchor, pos, new Vector2(size, size));
+            BuildButtonDepth(rt, size, size, true);
             img = Img(rt, dark, circle, true); StyleIce(img);
-            var rg = Img(Stretch("Ring", rt), new Color(.25f, .82f, 1f, .95f), ring);
+            Img(Stretch("OuterRim", rt), new Color(.25f, .82f, 1f, .95f), ring);
             var tb = rt.gameObject.AddComponent<TouchButton>();
-            Txt(Stretch("T", rt), label, fs, Color.white);
+            Txt(Stretch("EmbossedLabel", rt), label, fs, Color.white);
             flightHide.Add(rt.gameObject);
             return tb;
         }
@@ -154,9 +173,10 @@ namespace WarZone
         Button PBtn(Transform parent, string label, Vector2 pos, Vector2 size, Action act, out Image img)
         {
             var rt = Rt(label, parent, new Vector2(.5f, .5f), new Vector2(.5f, .5f), pos, size);
+            BuildButtonDepth(rt, size.x, size.y, false);
             img = Img(rt, Color.white, icePanel, true); img.type = Image.Type.Sliced; StyleIce(img);
             var b = rt.gameObject.AddComponent<Button>(); b.targetGraphic = img; b.transition = Selectable.Transition.None; b.onClick.AddListener(() => act());
-            Txt(Stretch("T", rt), label, 34, Color.white);
+            Txt(Stretch("EmbossedLabel", rt), label, 34, Color.white);
             return b;
         }
 
