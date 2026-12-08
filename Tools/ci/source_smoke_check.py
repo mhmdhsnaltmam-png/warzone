@@ -32,7 +32,9 @@ checks = {
     ],
     "Assets/Scripts/Core/Phase1CharacterFactory.cs": [
         "class Phase1CharacterFactory", "Resources.Load<GameObject>(\"WarZonePhase1/\" + resourceName)",
-        "skin.updateWhenOffscreen = false", "AnimatorCullingMode.CullUpdateTransforms",
+        "Rejecting non-skinned character prefab", "invalid skin bone bindings",
+        "valid Humanoid Animator Controller", "skin.updateWhenOffscreen = false",
+        "AnimatorCullingMode.CullUpdateTransforms",
     ],
     "Assets/Scripts/Core/GameBootstrap.cs": [
         "class GameBootstrap", "AddComponent<AdaptiveGraphics>()",
