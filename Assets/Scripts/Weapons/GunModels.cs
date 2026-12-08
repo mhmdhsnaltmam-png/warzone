@@ -154,6 +154,27 @@ namespace WarZone
                 int step = Mathf.Max(1, vs.Length / 4000);
                 for (int i = 0; i < vs.Length; i += step) pts.Add(mat.MultiplyPoint3x4(vs[i]));
             }
+            // Some imported weapon FBX files contain skinned renderers rather than MeshFilters.
+            // Use renderer bounds as a safe fallback so those valid models are not discarded.
+            if (pts.Count < 8)
+            {
+                Renderer[] renderers = inst.GetComponentsInChildren<Renderer>(true);
+                for (int ri = 0; ri < renderers.Length; ri++)
+                {
+                    Renderer renderer = renderers[ri];
+                    if (renderer == null) continue;
+                    Bounds bounds = renderer.bounds;
+                    Vector3 center = bounds.center;
+                    Vector3 extents = bounds.extents;
+                    for (int x = -1; x <= 1; x += 2)
+                        for (int y = -1; y <= 1; y += 2)
+                            for (int z = -1; z <= 1; z += 2)
+                            {
+                                Vector3 corner = center + Vector3.Scale(extents, new Vector3(x, y, z));
+                                pts.Add(inst.transform.InverseTransformPoint(corner));
+                            }
+                }
+            }
             if (pts.Count < 8) { Object.Destroy(root.gameObject); return null; }
 
             Vector3 mn = pts[0], mx = pts[0], sum = Vector3.zero;
