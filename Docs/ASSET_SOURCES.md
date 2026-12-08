@@ -1,6 +1,6 @@
 # Approved candidate asset sources — 2026-12-08
 
-This document records both a research shortlist and import status. The Poly Haven Asphalt 02 1K PBR texture set has now been copied into WAR ZONE; the other listed packs remain candidates only. Before importing any pack, verify the upstream file list, exact per-pack license evidence, Unity compatibility, scale, materials, polygon counts, LODs, colliders and Android memory cost.
+This document records both a research shortlist and import status. The Poly Haven Asphalt 02, Forest Ground 01, Coast Sand Rocks 02, Concrete Floor Worn 001, Aerial Rocks 02 and Green Metal Rust 1K PBR texture sets have now been copied into WAR ZONE; the modular model packs remain candidates only. Before importing any pack, verify the upstream file list, exact per-pack license evidence, Unity compatibility, scale, materials, polygon counts, LODs, colliders and Android memory cost.
 
 ## Curated 3D source library
 
@@ -22,8 +22,11 @@ This document records both a research shortlist and import status. The Poly Have
 | Nature | Kenney Nature Kit | CC0 — https://kenney.nl/assets/nature-kit | 7,813,612 | Trees, rocks and foliage; use instancing/LOD |
 | Nature | Quaternius 150+ LowPoly Nature Models | CC0 — https://quaternius.itch.io/150-lowpoly-nature-models | 6,558,135 | Stylized trees/plants/rocks |
 | Coast | Poly Haven Coast Sand Rocks 02 | CC0 — https://polyhaven.com/a/coast_sand_rocks_02 | 3,617,432 | PBR coastal ground material |
-| Ground | Poly Haven Asphalt 02 | CC0 — https://polyhaven.com/a/asphalt_02 | 2,812,631 imported bytes | 1K diffuse/roughness/normal/ARM maps imported; editor importer configures linear data maps and compression |
-| Ground | Poly Haven Forest Ground 01 | CC0 — https://polyhaven.com/a/forrest_ground_01 | 2,839,410 | PBR forest terrain surface |
+| Ground | Poly Haven Asphalt 02 | CC0 — https://polyhaven.com/a/asphalt_02 | 2,812,631 imported bytes | 1K PBR diffuse/roughness/normal/ARM set imported |
+| Ground | Poly Haven Concrete Floor Worn 001 | CC0 — https://polyhaven.com/a/concrete_floor_worn_001 | 564,573 imported bytes | 1K PBR concrete surface |
+| Rocks | Poly Haven Aerial Rocks 02 | CC0 — https://polyhaven.com/a/aerial_rocks_02 | 2,556,713 imported bytes | 1K PBR rocky terrain surface |
+| Industrial | Poly Haven Green Metal Rust | CC0 — https://polyhaven.com/a/green_metal_rust | 566,501 imported bytes | 1K PBR weathered metal surface |
+| Ground | Poly Haven Forest Ground 01 | CC0 — https://polyhaven.com/a/forrest_ground_01 | 2,816,608 imported bytes | 1K PBR diffuse/roughness/normal/ARM set imported |
 | Vehicles | Kenney Car Kit | CC0 — https://kenney.nl/assets/car-kit | 5,936,362 | Stylized vehicles; handling and scale must be rebuilt |
 | Boats | Kenney Watercraft Kit | CC0 — https://kenney.nl/assets/watercraft-kit | 2,194,150 | Watercraft prototype assets |
 | Vehicles | OpenGameArt Vehicles Assets pt1 | CC0-listed entry — https://opengameart.org/content/vehicles-assets-pt1 | 5,783,587 | Inspect every file and source license evidence before use |
@@ -38,7 +41,7 @@ This document records both a research shortlist and import status. The Poly Have
 
 ## Current status
 
-- Research shortlist created; Poly Haven Asphalt 02 PBR textures imported (four 1K maps, 2,812,631 bytes) with a license record and Unity Editor texture-import settings.
+- Research shortlist created; Six Poly Haven PBR material sets imported (24 1K maps, 12,359,? bytes total) with per-pack CC0 records and Unity Editor texture-import settings. These cover asphalt, forest ground, coast sand/rocks, worn concrete, aerial rocks and rusty metal.
 - All other candidate packs remain unimported and do not count toward the project inventory.
-- Current project inventory is 17 binary asset files totaling 15,957,398 bytes (about 15.22 MiB).
+- Current project inventory is 37 binary asset files totaling 26,060,991 bytes (about 24.85 MiB).
 - The 3 GiB target is not met. No Unity/Android build or Actions build workflow may be started before the user's gate is satisfied.
