@@ -1,5 +1,8 @@
 name: WAR ZONE CI Compile Check
 on:
+  push:
+    branches:
+      - feature/polish-models
   workflow_dispatch: {}
 
 concurrency:
