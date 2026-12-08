@@ -48,6 +48,10 @@ Status values: **DONE** requires evidence; **PARTIAL** means inspected or implem
 - Humanoid mappings include both hands, forearms, upper arms, shoulders, spine, head, hips and legs. These paths are now available for first-person arm extraction and weapon-grip alignment work.
 - Yellow Mummy and Tactical outfits each passed with one skinned mesh. Pharaoh and White Mummy FBX files remain missing.
 - Player and Enemy CoreAnimations/CombatStates FBX imports still emit Unity rig-import warnings; the log does not expose the detailed Rig Import Tab messages, so their precise cause remains unresolved. Two pre-existing C# warnings remain (`ProximityProp.collider` and `GameUI.light` hiding inherited members). Headless CI also emits URP fallback/terrain shader warnings; device rendering is not yet verified.
+- Follow-up animation-state correction passed compile-only CI in run `48085238934` (head `cc811f493dd38826b9d5c8afd0bfae15920b4615`). The importer now gives Fire, Dive, Jump, Hurt, Hit, Dead, and Fall distinct Animator triggers; the Dead state has no transition back to locomotion so its final defeat pose is held. The EnemyAI now requests the imported Dead trigger on death and retains the procedural fall when no valid Dead trigger is available.
+- The generated Enemy Animator Controller artifact was inspected: it contains all seven distinct action parameters/states, and the `Armature|defeat_02` state has no outgoing transition. The Player and Enemy prefabs still pass the importer's valid Humanoid/SkinnedMesh checks; both outfit prefabs still pass.
+- Run `48085238934` completed all compile/import and artifact-upload steps successfully with no C# compiler errors. The same four generic rig-import warnings remain on the animation FBXs, and the two existing CS0108 member-hiding warnings remain. These are tracked, not treated as runtime animation proof.
+- The enemy death animation change is compile/import validated only; actual in-game playback, pose quality, and device behavior remain unverified until runtime testing.
 - No Android build, on-device test, FPS measurement, or runtime-log validation has been claimed by this checklist.
 
 ## Storage policy
