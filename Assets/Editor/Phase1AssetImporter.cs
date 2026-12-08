@@ -20,8 +20,11 @@ namespace WarZone.EditorTools
             Directory.CreateDirectory(ResourcesRoot);
             PrepareCharacter("Player", "PlayerSoldier_Humanoid", "PlayerSoldier_CoreAnimations", "PlayerSoldier_CombatStates");
             PrepareCharacter("Enemy", "EnemySoldier_Humanoid", "EnemySoldier_CoreAnimations", "EnemySoldier_CombatStates");
-            PrepareOutfit("TacticalOutfit");
+            // كل الازياء يجب ان تكون FBX مستقلة ذات Humanoid Avatar صالح؛ لا ننشئ Rig وهمياً.
+            PrepareOutfit("PharaohOutfit");
+            PrepareOutfit("WhiteMummyOutfit");
             PrepareOutfit("YellowMummyOutfit");
+            PrepareOutfit("TacticalOutfit");
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             Debug.Log("PHASE1_CHARACTERS_PREPARED");
