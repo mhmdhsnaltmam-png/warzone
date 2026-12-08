@@ -59,6 +59,8 @@ checks = {
     "Assets/Scripts/Enemy/EnemyAI.cs": [
         "enum EnemySkill", "enum EnemyState", "NotifyGunshot",
         "DoCombat", "FindCover", "DieRoutine", "PlayEnemyTrigger", "hasFireTrigger", "hasHitTrigger",
+        "perceptionInterval", "Random.Range(.18f, .26f)",
+        "nextSee = now + perceptionInterval",
         "PlayEnemyTrigger(\"Fire\", hasFireTrigger)", "PlayEnemyTrigger(\"Hit\", hasHitTrigger)",
         "class EnemyDirector", "SpawnWave",
         "FindEncounterPoint", "IsEncounterPointClear", "minDistance = 26f", "maxDistance = 42f",
