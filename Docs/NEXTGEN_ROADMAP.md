@@ -98,3 +98,8 @@ The repository audit found a runtime-bootstrap Unity project, primitive player/e
 - The field-map entry has a larger edge-anchored touch target below the radar.
 - Added `Docs/UI_CONTROL_LAYOUT.md` to record the edge-based control layout and accurately distinguish layered 3D-like UI buttons from true 3D mesh buttons. True mesh button replacement and aspect-ratio/device validation remain outstanding.
 - Large-UAV missiles now reuse up to 24 projectile objects with cleared trails and shared materials, reducing repeated primitive/material/trail creation during repeated launches. Runtime profiling remains pending.
+
+
+- Combat HUD action buttons now use distinct role-based face/rim colors (fire, jump, mini-drone, aim, reload, movement stances, settings and view) while retaining the light layered bevel treatment. This is still 3D-like UI, not true mesh buttons.
+- Mini-drone altitude hold input now uses a short unscaled-time latch so repeated IMGUI events do not immediately clear a held lift command; the controls sit above the joystick's touch zone.
+- Large-UAV nearby-enemy count now follows the same revealed-contact rule as the map/radar rather than disclosing every enemy through walls.
