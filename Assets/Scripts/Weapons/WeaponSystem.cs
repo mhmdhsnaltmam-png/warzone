@@ -22,6 +22,10 @@ namespace WarZone
         PlayerController player; CameraRig rig; SoldierModel soldier; Transform holder, modelRoot;
         bool fireHeld; float pendingUntil, nextFire, bloom, kick, reloadT, switchAnim;
         Transform handAnchor;
+        // Reused explosion query storage avoids a fresh collider array and HashSet per blast.
+        readonly Collider[] explosionHits = new Collider[128];
+        readonly System.Collections.Generic.HashSet<Health> explosionSeen =
+            new System.Collections.Generic.HashSet<Health>();
         Vector3 fpsOffset = new Vector3(.22f, -.22f, .45f);
 
         public void Init(PlayerController p, CameraRig r)
@@ -286,16 +290,28 @@ namespace WarZone
         {
             Fx.Explosion(pos, s.blast);
             Sfx.Play("explosion", pos, 1f, 1f, .9f);
-            var seen = new System.Collections.Generic.HashSet<Health>();
-            foreach (var col in Physics.OverlapSphere(pos, s.blast))
-            {
-                var h = col.GetComponentInParent<Health>();
-                if (h == null || h.IsDead || !seen.Add(h)) continue;
-                float d = Vector3.Distance(pos, col.bounds.ClosestPoint(pos));
-                h.Damage(s.damage * (1f - Mathf.Clamp01(d / s.blast)), gameObject);
-                if (h.gameObject == player.gameObject) continue;
-                anyHit = true; kill |= h.IsDead;
-            }
+            explosionSeen.Clear();
+            int count = Physics.OverlapSphereNonAlloc(pos, s.blast, explosionHits, IgnoreMask,
+                QueryTriggerInteraction.Collide);
+            for (int i = 0; i < count; i++)
+                ApplyExplosionDamage(explosionHits[i], pos, s, ref anyHit, ref kill);
+
+            // Preserve correctness in unusually dense scenes instead of silently truncating at buffer capacity.
+            if (count == explosionHits.Length)
+                foreach (var col in Physics.OverlapSphere(pos, s.blast, IgnoreMask, QueryTriggerInteraction.Collide))
+                    ApplyExplosionDamage(col, pos, s, ref anyHit, ref kill);
+        }
+
+        void ApplyExplosionDamage(Collider col, Vector3 pos, WeaponStats s, ref bool anyHit, ref bool kill)
+        {
+            if (col == null) return;
+            var h = col.GetComponentInParent<Health>();
+            if (h == null || h.IsDead || !explosionSeen.Add(h)) return;
+            float d = Vector3.Distance(pos, col.bounds.ClosestPoint(pos));
+            h.Damage(s.damage * (1f - Mathf.Clamp01(d / s.blast)), gameObject);
+            if (h.gameObject == player.gameObject) return;
+            anyHit = true;
+            kill |= h.IsDead;
         }
 
         // ---------- عرض السلاح ----------
