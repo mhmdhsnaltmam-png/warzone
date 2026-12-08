@@ -72,6 +72,8 @@ checks = {
         "fallbackRenderers",
         "usingRealModel", "realModelRenderers", "ApplyRealOutfitTint",
         "realModelRoot", "realModelBaseRotation", "visualBob",
+        "void RefreshWeaponAnchor()", "WeaponAnchor = null;",
+        "HumanBodyBones.RightHand", "RightHandWeaponAnchor",
         'block.SetColor("_BaseColor", tint)',
     ],
     "Assets/Scripts/Core/UavFlight.cs": [
