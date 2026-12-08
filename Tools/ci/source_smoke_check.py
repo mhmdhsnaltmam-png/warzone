@@ -19,6 +19,12 @@ checks = {
         "missing_mesh_or_root_bone_or_bone_bindings",
         "validSkinCount", "OUTFIT_OK",
     ],
+    "Assets/Scripts/Core/Phase1CharacterFactory.cs": [
+        "Rejecting non-skinned character prefab",
+        "invalid skin bone bindings",
+        "valid Humanoid Animator Controller",
+        "AnimatorCullingMode.CullUpdateTransforms",
+    ],
     "Assets/Scripts/Core/AdaptiveGraphics.cs": [
         "class AdaptiveGraphics", "DetectHardwareCeiling", "RecommendedFps",
         "ApplyProfile", "SetUserQuality", "SetTargetFps",
