@@ -38,12 +38,26 @@ namespace WarZone
             if (activePointers.Contains(eventData.pointerId)) onDrag?.Invoke(eventData.delta);
         }
 
-        void OnDisable()
+        void ReleaseAllPointers()
         {
             bool wasPressed = activePointers.Count > 0;
             activePointers.Clear();
             transform.localScale = Vector3.one;
             if (wasPressed) onUp?.Invoke();
+        }
+
+        void OnDisable() => ReleaseAllPointers();
+
+        // Android may interrupt touch delivery when the app loses focus or is backgrounded.
+        // Release held actions immediately so automatic fire cannot remain stuck.
+        void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus) ReleaseAllPointers();
+        }
+
+        void OnApplicationPause(bool paused)
+        {
+            if (paused) ReleaseAllPointers();
         }
     }
 }
