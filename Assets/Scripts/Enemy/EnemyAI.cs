@@ -47,6 +47,10 @@ namespace WarZone
         float strafeUntil, animT, retreatUntil, coverCooldown;
         int strafeDir = 1, avoidSign = 1, mag = 30;
         bool canSee, reloading, retreated, atCover, moving;
+        // Cache obstacle steering briefly so each enemy does not issue up to seven
+        // sphere casts on every rendered frame while walking.
+        Vector3 steerInput, steerHeading;
+        float nextSteerProbe;
         Vector3 target, lastKnown, coverPoint, searchPoint;
 
         // ---------------- إنشاء ----------------
@@ -165,6 +169,13 @@ namespace WarZone
 
         Vector3 Steer(Vector3 dir, float step)
         {
+            // Reuse a recent clear heading when the desired direction barely changed.
+            // A sharp turn or a short timeout forces a fresh obstacle query.
+            float now = Time.time;
+            if (now < nextSteerProbe && steerInput.sqrMagnitude > .01f &&
+                Vector3.Dot(steerInput, dir) > .9063f)
+                return steerHeading * step;
+
             Vector3 o = transform.position + Vector3.up * .8f;
             float probe = step + .9f;
             for (int i = 0; i < SteerAngles.Length; i++)
@@ -174,9 +185,17 @@ namespace WarZone
                     float a = SteerAngles[i] * (s == 0 ? avoidSign : -avoidSign);
                     Vector3 d = Quaternion.Euler(0, a, 0) * dir;
                     if (!Physics.SphereCast(o, .3f, d, out RaycastHit _, probe, WorldMask, QueryTriggerInteraction.Ignore))
+                    {
+                        steerInput = dir;
+                        steerHeading = d;
+                        nextSteerProbe = now + Random.Range(.10f, .16f);
                         return d * step;
+                    }
                 }
             avoidSign = -avoidSign;
+            steerInput = dir;
+            steerHeading = Vector3.zero;
+            nextSteerProbe = now + .06f;
             return Vector3.zero;
         }
 
