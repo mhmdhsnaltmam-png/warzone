@@ -236,9 +236,12 @@ namespace WarZone
                     bool engaged = state == EnemyState.Combat || state == EnemyState.Chase || state == EnemyState.Cover;
                     Vector3 flatTo = new Vector3(to.x, 0f, to.z);
                     float flatLengthSq = flatTo.sqrMagnitude;
-                    // Dot threshold avoids Vector3.Angle's normalization + acos in each perception pass.
-                    bool inFov = engaged || d < 7f ||
-                        (flatLengthSq > .0001f && Vector3.Dot(transform.forward, flatTo) > fovDot * Mathf.Sqrt(flatLengthSq));
+                    float forwardDot = Vector3.Dot(transform.forward, flatTo);
+                    // The close-range and FOV tests use squared distances; no extra square root or acos.
+                    bool closeRange = distanceSq < 49f;
+                    bool insideFov = flatLengthSq > .0001f && forwardDot > 0f &&
+                        forwardDot * forwardDot > fovDot * fovDot * flatLengthSq;
+                    bool inFov = engaged || closeRange || insideFov;
 
                     if (inFov && Physics.Raycast(eye, to / d, out RaycastHit hit, d + .5f, SightMask, QueryTriggerInteraction.Ignore))
                     {
