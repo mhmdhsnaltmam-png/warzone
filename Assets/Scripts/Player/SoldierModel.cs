@@ -12,6 +12,7 @@ namespace WarZone
         public Transform WeaponAnchor { get; private set; }
         Renderer[] rends;
         Renderer[] realModelRenderers;
+        SkinnedMeshRenderer[] firstPersonArmsRenderers;
         Transform realModelRoot;
         Animator realAnimator;
         bool hasFireTrigger;
@@ -116,12 +117,27 @@ namespace WarZone
                 realModelBaseRotation = realModelRoot.localRotation;
                 realModelBasePosition = realModelRoot.localPosition;
                 realModelRenderers = realSoldier.GetComponentsInChildren<Renderer>();
+                CacheFirstPersonArms();
                 RefreshWeaponAnchor();
                 for (int i = 0; i < fallbackRenderers.Length; i++)
                     if (fallbackRenderers[i] != null)
                         fallbackRenderers[i].enabled = false;
             }
             SetOutfit(PlayerPrefs.GetInt("soldier_outfit", 0));
+        }
+
+        void CacheFirstPersonArms()
+        {
+            firstPersonArmsRenderers = realModelRoot != null
+                ? realModelRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+                : null;
+            if (firstPersonArmsRenderers == null) return;
+            var found = new System.Collections.Generic.List<SkinnedMeshRenderer>();
+            for (int i = 0; i < firstPersonArmsRenderers.Length; i++)
+                if (firstPersonArmsRenderers[i] != null &&
+                    firstPersonArmsRenderers[i].name.StartsWith("FirstPersonArmsMesh_"))
+                    found.Add(firstPersonArmsRenderers[i]);
+            firstPersonArmsRenderers = found.ToArray();
         }
 
         void RefreshWeaponAnchor()
@@ -269,6 +285,7 @@ namespace WarZone
             realModelBaseRotation = realModelRoot.localRotation;
             realModelBasePosition = realModelRoot.localPosition;
             realModelRenderers = next.GetComponentsInChildren<Renderer>();
+            CacheFirstPersonArms();
             RefreshWeaponAnchor();
             return true;
         }
@@ -452,11 +469,28 @@ namespace WarZone
             visible = v;
             if (rends == null) return;
 
-            foreach (var r in rends)
+            for (int i = 0; i < rends.Length; i++)
             {
-                r.shadowCastingMode = v
-                    ? UnityEngine.Rendering.ShadowCastingMode.On
-                    : UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+                Renderer r = rends[i];
+                if (r == null) continue;
+                bool isFirstPersonArm = false;
+                if (firstPersonArmsRenderers != null)
+                    for (int a = 0; a < firstPersonArmsRenderers.Length; a++)
+                        if (r == firstPersonArmsRenderers[a]) { isFirstPersonArm = true; break; }
+
+                if (isFirstPersonArm)
+                {
+                    r.enabled = !v;
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    r.receiveShadows = false;
+                }
+                else
+                {
+                    r.enabled = true;
+                    r.shadowCastingMode = v
+                        ? UnityEngine.Rendering.ShadowCastingMode.On
+                        : UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+                }
             }
         }
 
