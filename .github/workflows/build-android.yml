@@ -34,6 +34,8 @@ jobs:
           test -s Assets/WarZonePhase1/Source/Rig/EnemySoldier_Humanoid.fbx
           test -s Assets/WarZonePhase1/Source/Animations/PlayerSoldier_CoreAnimations.fbx
           test -s Assets/WarZonePhase1/Source/Animations/EnemySoldier_CoreAnimations.fbx
+      - name: Enforce minimum real asset payload before Unity setup
+        run: python3 Tools/ci/asset_payload_gate.py
       - name: Source smoke checks
         run: |
           set -o pipefail
