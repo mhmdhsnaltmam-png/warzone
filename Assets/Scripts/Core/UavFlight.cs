@@ -386,7 +386,9 @@ namespace WarZone
                 float damage, GameObject src, Health ignoreHp, EnemyAI target = null,
                 float turnRate = 130f)
             {
-                Missile m = pool.Count > 0 ? pool.Pop() : CreatePooled();
+                Missile m = null;
+                while (pool.Count > 0 && m == null) m = pool.Pop();
+                if (m == null) m = CreatePooled();
                 Transform missileTransform = m.transform;
                 missileTransform.position = pos;
                 missileTransform.rotation = Quaternion.LookRotation(direction) *
