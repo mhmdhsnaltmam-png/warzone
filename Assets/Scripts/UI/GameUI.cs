@@ -331,7 +331,7 @@ namespace WarZone
             fire.onDown = () => ws.PressFire(true); fire.onUp = () => ws.PressFire(false); fire.onDrag = d => rig.AddLook(d);
             CBtn(safe, "قفز", BR, new Vector2(-95, 440), 110, 28, out tmp).onDown = () => pc.Jump();
             var miniDroneButton = CBtn(safe, "مسيّرة", BR, new Vector2(-95, 315), 112, 25, out tmp);
-            miniDroneLabel = miniDroneButton.GetComponentInChildren<Text>();
+            miniDroneLabel = miniDroneButton.transform.Find("EmbossedLabel")?.GetComponent<Text>();
             miniDroneButton.onDown = () => miniDrones.TryLaunch();
             CBtn(safe, "تصويب", BR, new Vector2(-300, 400), 110, 26, out aimImg).onDown = () => ws.ToggleAim();
             CBtn(safe, "تلقيم", BR, new Vector2(-440, 190), 110, 26, out tmp).onDown = () => ws.Reload();
