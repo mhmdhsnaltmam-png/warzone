@@ -28,7 +28,9 @@ checks = {
     ],
     "Assets/Scripts/Enemy/EnemyAI.cs": [
         "enum EnemySkill", "enum EnemyState", "NotifyGunshot",
-        "DoCombat", "FindCover", "DieRoutine", "class EnemyDirector", "SpawnWave",
+        "DoCombat", "FindCover", "DieRoutine", "PlayEnemyTrigger", "hasFireTrigger", "hasHitTrigger",
+        "PlayEnemyTrigger(\"Fire\", hasFireTrigger)", "PlayEnemyTrigger(\"Hit\", hasHitTrigger)",
+        "class EnemyDirector", "SpawnWave",
         "FindEncounterPoint", "IsEncounterPointClear", "minDistance = 26f", "maxDistance = 42f",
         "No clear spawn point found; skipped enemy",
         "GlbLoader.Spawn", '"Enemy_Soldier2"', "fallbackRenderers",
