@@ -115,11 +115,25 @@ namespace WarZone
                 realModelBaseRotation = realModelRoot.localRotation;
                 realModelBasePosition = realModelRoot.localPosition;
                 realModelRenderers = realSoldier.GetComponentsInChildren<Renderer>();
+                RefreshWeaponAnchor();
                 for (int i = 0; i < fallbackRenderers.Length; i++)
                     if (fallbackRenderers[i] != null)
                         fallbackRenderers[i].enabled = false;
             }
             SetOutfit(PlayerPrefs.GetInt("soldier_outfit", 0));
+        }
+
+        void RefreshWeaponAnchor()
+        {
+            if (usingRealModel && realAnimator != null && realAnimator.isHuman)
+            {
+                Transform hand = realAnimator.GetBoneTransform(HumanBodyBones.RightHand);
+                if (hand != null) WeaponAnchor = hand;
+            }
+            else if (armR != null)
+            {
+                WeaponAnchor = armR.Find("RightHandWeaponAnchor");
+            }
         }
 
         void TacticalPart(PrimitiveType type, Transform parent, Vector3 pos,
@@ -244,6 +258,7 @@ namespace WarZone
             realModelBaseRotation = realModelRoot.localRotation;
             realModelBasePosition = realModelRoot.localPosition;
             realModelRenderers = next.GetComponentsInChildren<Renderer>();
+            RefreshWeaponAnchor();
             return true;
         }
 
