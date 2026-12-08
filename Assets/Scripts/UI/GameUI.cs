@@ -18,7 +18,7 @@ namespace WarZone
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
         Image vignette; Image[] slotImgs; Text[] slotTxt;
         RectTransform radarRoot; RectTransform radarPlayer; RectTransform radarNorth; RectTransform[] radarEnemyDots = new RectTransform[24];
-        Text compassTxt; RectTransform miniMapRoot; RectTransform miniMapPlayer; RectTransform[] miniMapEnemyDots = new RectTransform[12];
+        Text compassTxt; RectTransform miniMapRoot; RectTransform miniMapWorld; RectTransform miniMapPlayer; RectTransform[] miniMapEnemyDots = new RectTransform[12];
         GameObject islandMapPanel; RectTransform islandMapFrame; RectTransform islandMapPlayer;
         RectTransform[] islandMapEnemyDots = new RectTransform[24];
         const float RadarRange = 180f;
@@ -474,13 +474,22 @@ namespace WarZone
             Img(miniMapRoot, new Color(.025f, .075f, .09f, .96f), icePanel);
             var inset = Rt("MapInset", miniMapRoot, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-12f, -12f));
             Img(inset, new Color(.12f, .19f, .14f, .98f), null);
-            for (int i = 1; i < 5; i++)
+            inset.gameObject.AddComponent<RectMask2D>();
+
+            // World-space road layer: it moves and rotates beneath the fixed player marker.
+            // Coordinates match GameBootstrap.RoadCoords on the current 450m test field.
+            miniMapWorld = Rt("MiniMapWorld", inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                Vector2.zero, new Vector2(900f, 900f));
+            float roadScale = 68f / 225f;
+            foreach (float road in new[] { -150f, -30f, 30f, 150f })
             {
-                float p = -88f + i * 35.2f;
-                var h = Rt("MiniRoadH" + i, inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, p), new Vector2(190, 4));
-                Img(h, new Color(.48f, .48f, .39f, .55f));
-                var v = Rt("MiniRoadV" + i, inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(p, 0), new Vector2(4, 150));
-                Img(v, new Color(.48f, .48f, .39f, .55f));
+                float p = road * roadScale;
+                var vertical = Rt("MiniRoadZ", miniMapWorld, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                    new Vector2(p, 0), new Vector2(12f * roadScale, 900f));
+                Img(vertical, new Color(.48f, .48f, .39f, .68f));
+                var horizontal = Rt("MiniRoadX", miniMapWorld, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                    new Vector2(0, p), new Vector2(900f, 12f * roadScale));
+                Img(horizontal, new Color(.48f, .48f, .39f, .68f));
             }
             miniMapPlayer = Rt("MiniMapPlayer", inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(16, 16));
             Img(miniMapPlayer, new Color(1f, .82f, .08f, 1f), null);
@@ -498,6 +507,11 @@ namespace WarZone
             if (miniMapRoot == null || pc == null || flight) return;
             Vector3 origin = pc.transform.position;
             float heading = pc.transform.eulerAngles.y;
+            float scale = 68f / 225f;
+            Vector3 rotatedOrigin = Quaternion.Euler(0f, 0f, heading) *
+                new Vector3(origin.x * scale, origin.z * scale, 0f);
+            miniMapWorld.anchoredPosition = new Vector2(-rotatedOrigin.x, -rotatedOrigin.y);
+            miniMapWorld.localRotation = Quaternion.Euler(0f, 0f, heading);
             miniMapPlayer.localRotation = Quaternion.Euler(0, 0, -heading);
             int shown = 0;
             var enemies = EnemyAI.All;
