@@ -196,7 +196,8 @@ namespace WarZone
 #endif
 
             inp = Vector2.ClampMagnitude(inp, 1f);
-            if (inp.magnitude < .12f) inp = Vector2.zero;
+            // Squared dead-zone check avoids a square root on every movement frame.
+            if (inp.sqrMagnitude < .0144f) inp = Vector2.zero;
 
             MoveInput = inp;
 
