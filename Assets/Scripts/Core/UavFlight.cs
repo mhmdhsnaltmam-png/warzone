@@ -154,7 +154,8 @@ namespace WarZone
             curSpeed = Mathf.MoveTowards(curSpeed, speed, 12f * dt);
             UpdateEngineAudio();
             float step = curSpeed * dt;
-            if (Physics.Raycast(transform.position, fwd, out var hit, step + 3f, ~(1 << 2), QueryTriggerInteraction.Ignore)
+            // فحص حجمي يحمي أجنحة/جسم الطائرة من اختراق الحواف؛ استعلام واحد لكل إطار.
+            if (Physics.SphereCast(transform.position, 1.05f, fwd, out var hit, step + 3f, ~(1 << 2), QueryTriggerInteraction.Ignore)
                 && !hit.collider.transform.IsChildOf(transform) && hit.collider.transform != transform
                 && hit.collider.GetComponentInParent<PlayerController>() == null)
             {
