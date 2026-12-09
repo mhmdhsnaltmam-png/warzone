@@ -152,8 +152,17 @@ namespace WarZone
                 {
                     realEnemyRoot = realEnemy.transform;
                     for (int i = 0; i < importedSkins.Length; i++)
-                        if (importedSkins[i] != null)
-                            importedSkins[i].enabled = true;
+                    {
+                        SkinnedMeshRenderer skinRenderer = importedSkins[i];
+                        if (skinRenderer == null) continue;
+                        skinRenderer.enabled = true;
+                        // Keep animated soldiers from disappearing when their original
+                        // imported mesh bounds fail to cover moving limbs or root motion.
+                        skinRenderer.updateWhenOffscreen = true;
+                        Bounds safeBounds = skinRenderer.localBounds;
+                        safeBounds.Expand(new Vector3(2f, 2f, 2f));
+                        skinRenderer.localBounds = safeBounds;
+                    }
                     foreach (AnimatorControllerParameter parameter in realEnemyAnimator.parameters)
                     {
                         if (parameter.type != AnimatorControllerParameterType.Trigger) continue;
