@@ -5,7 +5,7 @@ public class HudTextureImporter : AssetPostprocessor
 {
     void OnPreprocessTexture()
     {
-        if (!assetPath.Contains("/Resources/HUD_REF/") && !assetPath.Contains("/Resources/HUD_ICONS/")) return;
+        if (!assetPath.Contains("/Resources/HUD_REF/") && !assetPath.Contains("/Resources/HUD_ICONS/") && !assetPath.Contains("/Resources/HUD_UAV/")) return;
         var importer = (TextureImporter)assetImporter;
         importer.npotScale = TextureImporterNPOTScale.None;
         importer.mipmapEnabled = false;

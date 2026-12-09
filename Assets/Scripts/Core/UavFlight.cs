@@ -528,6 +528,52 @@ namespace WarZone
             return uavButtonFace;
         }
 
+        static readonly System.Collections.Generic.Dictionary<string, Texture2D> uavTex =
+            new System.Collections.Generic.Dictionary<string, Texture2D>();
+        GUIStyle sFlightLabel;
+
+        static Texture2D UavTex(string n)
+        {
+            Texture2D t;
+            if (uavTex.TryGetValue(n, out t)) return t;
+            t = Resources.Load<Texture2D>("HUD_UAV/" + n);
+            uavTex[n] = t;
+            return t;
+        }
+
+        // زر بصورة جاهزة؛ إن غابت الصورة يعود للزر القديم.
+        bool FBtn(Rect r, string tex, string label, bool repeat, GUIStyle fallback)
+        {
+            Texture2D t = UavTex(tex);
+            if (t == null)
+                return repeat ? GUI.RepeatButton(r, label, fallback) : GUI.Button(r, label, fallback);
+
+            float asp = t.width / (float)t.height;
+            Rect d = r;
+            if (r.width / r.height > asp) { d.width = r.height * asp; d.x = r.x + (r.width - d.width) * .5f; }
+            else { d.height = r.width / asp; d.y = r.y + (r.height - d.height) * .5f; }
+            GUI.DrawTexture(d, t, ScaleMode.StretchToFill, true);
+
+            if (sFlightLabel == null)
+                sFlightLabel = new GUIStyle(GUI.skin.label)
+                {
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter,
+                    wordWrap = false,
+                    clipping = TextClipping.Overflow
+                };
+            sFlightLabel.fontSize = Mathf.Max(10, Mathf.RoundToInt(d.height * .15f));
+            Rect lr = new Rect(d.x, d.y + d.height * .70f, d.width, d.height * .22f);
+            sFlightLabel.normal.textColor = new Color(0f, 0f, 0f, .85f);
+            GUI.Label(new Rect(lr.x + 1f, lr.y + 1f, lr.width, lr.height), label, sFlightLabel);
+            sFlightLabel.normal.textColor = new Color(.6f, 1f, .95f, 1f);
+            GUI.Label(lr, label, sFlightLabel);
+
+            return repeat
+                ? GUI.RepeatButton(r, GUIContent.none, GUIStyle.none)
+                : GUI.Button(r, GUIContent.none, GUIStyle.none);
+        }
+
         void MakeStyles()
         {
             if (sBtn != null) return;
@@ -588,21 +634,23 @@ namespace WarZone
                 + "   MSL " + missileAmmo + "   BMB " + bombAmmo, sHud);
 
             // يسار (أعلى): خروج / كاميرا / دوران الموديل
+            // الشكل فقط صور جديدة؛ الاستدعاءات والوظائف كما هي.
+            float fs = Mathf.Clamp(H * .15f, 70f, 150f);
             float lx = W * .015f, ly = H * .015f;
-            if (GUI.Button(new Rect(lx, ly, bw, bh), "EXIT", sBtn)) Exit(false);
-            if (GUI.Button(new Rect(lx, ly + (bh + gap), bw, bh), camFpv ? "CAM: FPV" : "CAM: CHASE", sBtn)) camFpv = !camFpv;
-            if (GUI.Button(new Rect(lx, ly + (bh + gap) * 2f, bw, bh), "TURN 90", sBtn))
+            if (FBtn(new Rect(lx, ly, fs, fs), "uav_exit", "EXIT", false, sBtn)) Exit(false);
+            if (FBtn(new Rect(lx, ly + (fs + gap), fs, fs), "uav_cam", camFpv ? "CAM: FPV" : "CAM: CHASE", false, sBtn)) camFpv = !camFpv;
+            if (FBtn(new Rect(lx, ly + (fs + gap) * 2f, fs, fs), "uav_turn", "TURN 90", false, sBtn))
             {
                 yawOffset = Mathf.Repeat(yawOffset + 90f, 360f);
                 PlayerPrefs.SetFloat("uav_yaw", yawOffset); ApplyVisual();
             }
 
             // يمين (أسفل): شبكة 2×2 صغيرة
-            float rx = W - bw * 2f - gap - W * .015f, ry = H - bh * 2f - gap - H * .03f;
-            if (GUI.RepeatButton(new Rect(rx, ry, bw, bh), "GUN", sBtnBig)) gunHeld = Time.time;
-            if (GUI.Button(new Rect(rx + bw + gap, ry, bw, bh), Time.time < nextMissile ? "..." : "MSL " + missileAmmo, sBtn)) LaunchMissile();
-            if (GUI.Button(new Rect(rx, ry + bh + gap, bw, bh), Time.time < nextBomb ? "..." : "BMB " + bombAmmo, sBtn)) DropBomb();
-            if (GUI.Button(new Rect(rx + bw + gap, ry + bh + gap, bw, bh), Time.time < nextScan ? "SCAN " + Mathf.CeilToInt(nextScan - Time.time) : "SCAN", sBtn)) Scan();
+            float rx = W - fs * 2f - gap - W * .015f, ry = H - fs * 2f - gap - H * .03f;
+            if (FBtn(new Rect(rx, ry, fs, fs), "uav_gun", "GUN", true, sBtnBig)) gunHeld = Time.time;
+            if (FBtn(new Rect(rx + fs + gap, ry, fs, fs), "uav_msl", Time.time < nextMissile ? "..." : "MSL " + missileAmmo, false, sBtn)) LaunchMissile();
+            if (FBtn(new Rect(rx, ry + fs + gap, fs, fs), "uav_bmb", Time.time < nextBomb ? "..." : "BMB " + bombAmmo, false, sBtn)) DropBomb();
+            if (FBtn(new Rect(rx + fs + gap, ry + fs + gap, fs, fs), "uav_scan", Time.time < nextScan ? "SCAN " + Mathf.CeilToInt(nextScan - Time.time) : "SCAN", false, sBtn)) Scan();
 
             // منظومة مؤشرات التصويب المستقلة
             {
