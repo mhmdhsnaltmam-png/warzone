@@ -365,6 +365,17 @@ namespace WarZone
         GameObject moreRoot;
         float toastT;
 
+        // Keep tactical HUD work bounded instead of scanning enemies every rendered frame.
+        float mapRefreshTimer;
+        int cachedAliveCount = -1;
+        int cachedWave = -1;
+        int cachedTimerSecond = -1;
+        int cachedCompassCentre = int.MinValue;
+        int cachedDroneCharges = -1;
+
+        static readonly string[] CompassDirections =
+            { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+
         static Vector2 TLp(float x, float y) => new Vector2(x * K, -y * K);
         static Vector2 TRp(float x, float y) => new Vector2((x - 1870f) * K, -y * K);
         static Vector2 BLp(float x, float y) => new Vector2(x * K, (841f - y) * K);
@@ -1137,47 +1148,102 @@ namespace WarZone
         {
             ApplySafeArea();
             float dt = Time.unscaledDeltaTime;
-            if (islandMapPanel != null && islandMapPanel.activeSelf) UpdateIslandMap();
+
+            // Refresh tactical maps at 10 Hz. Their markers do not need per-frame enemy scans.
+            mapRefreshTimer -= dt;
+            bool refreshMaps = mapRefreshTimer <= 0f;
+            if (refreshMaps)
+            {
+                mapRefreshTimer = .1f;
+                if (islandMapPanel != null && islandMapPanel.activeSelf)
+                    UpdateIslandMap();
+                UpdateMiniMap();
+            }
+
             float g = 12f + ws.ComputeSpread() * 10f;
-            cross[0].anchoredPosition = new Vector2(0, g + 9); cross[1].anchoredPosition = new Vector2(0, -g - 9);
-            cross[2].anchoredPosition = new Vector2(-g - 9, 0); cross[3].anchoredPosition = new Vector2(g + 9, 0);
+            cross[0].anchoredPosition = new Vector2(0, g + 9);
+            cross[1].anchoredPosition = new Vector2(0, -g - 9);
+            cross[2].anchoredPosition = new Vector2(-g - 9, 0);
+            cross[3].anchoredPosition = new Vector2(g + 9, 0);
             crossRoot.SetActive(!flight && !(ws.Aiming && ws.Current != null && ws.Current.s.scope));
-            SetT(statsTxt, "العدو : " + EnemyAI.AliveCount);
-            SetT(waveTxt, "المرحلة : " + EnemyDirector.Wave);
+
+            int alive = EnemyAI.AliveCount;
+            if (alive != cachedAliveCount)
+            {
+                cachedAliveCount = alive;
+                SetT(statsTxt, "العدو : " + alive);
+            }
+
+            int wave = EnemyDirector.Wave;
+            if (wave != cachedWave)
+            {
+                cachedWave = wave;
+                SetT(waveTxt, "المرحلة : " + wave);
+            }
+
             int seconds = (int)Time.timeSinceLevelLoad;
-            timerTxt.text = (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
-            if (toastT > 0f) { toastT -= dt; if (toastT <= 0f) toastTxt.text = ""; }
+            if (seconds != cachedTimerSecond)
+            {
+                cachedTimerSecond = seconds;
+                timerTxt.text = (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
+            }
+
+            if (toastT > 0f)
+            {
+                toastT -= dt;
+                if (toastT <= 0f) toastTxt.text = "";
+            }
+
             if (compassTxt != null && pc != null)
             {
                 float heading = pc.transform.eulerAngles.y;
-                string[] dirs = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
                 int centre = Mathf.RoundToInt(heading / 15f) * 15;
-                var line = new System.Text.StringBuilder();
-                for (int k = -3; k <= 3; k++)
+                if (centre != cachedCompassCentre)
                 {
-                    int angle = ((centre + k * 15) % 360 + 360) % 360;
-                    string mark = angle % 45 == 0 ? dirs[angle / 45] : angle.ToString();
-                    if (k == 0) line.Append("<color=#FFD633>").Append(mark).Append("</color>");
-                    else line.Append(mark);
-                    if (k < 3) line.Append("     ");
+                    cachedCompassCentre = centre;
+                    var line = new System.Text.StringBuilder(96);
+                    for (int k = -3; k <= 3; k++)
+                    {
+                        int angle = ((centre + k * 15) % 360 + 360) % 360;
+                        string mark = angle % 45 == 0
+                            ? CompassDirections[angle / 45]
+                            : angle.ToString();
+                        if (k == 0) line.Append("<color=#FFD633>").Append(mark).Append("</color>");
+                        else line.Append(mark);
+                        if (k < 3) line.Append("     ");
+                    }
+                    compassTxt.text = line.ToString();
                 }
-                compassTxt.text = line.ToString();
             }
-            UpdateMiniMap();
+
             if (radarRoot != null)
             {
                 bool showMap = !flight && (islandMapPanel == null || !islandMapPanel.activeSelf);
-                if (radarRoot.gameObject.activeSelf != showMap) radarRoot.gameObject.SetActive(showMap);
-                if (showMap) UpdateRadar();
+                if (radarRoot.gameObject.activeSelf != showMap)
+                    radarRoot.gameObject.SetActive(showMap);
+                if (showMap && refreshMaps)
+                    UpdateRadar();
             }
 
-            if (hitT > 0f) { hitT -= dt; if (hitT <= 0f) hitMarker.SetActive(false); }
+            if (hitT > 0f)
+            {
+                hitT -= dt;
+                if (hitT <= 0f) hitMarker.SetActive(false);
+            }
+
             if (dmgT > 0f) dmgT = Mathf.MoveTowards(dmgT, 0f, dt * 1.5f);
             vignette.color = new Color(.8f, 0, 0, dmgT * .45f);
             msgTxt.enabled = ws.Reloading;
+
             if (miniDroneLabel != null && miniDrones != null)
                 SetT(miniDroneLabel, "مسيّرة " + miniDrones.Charges + "/" + miniDrones.MaxCharges);
-            if (droneCount != null && miniDrones != null) droneCount.text = miniDrones.Charges.ToString();
+
+            if (droneCount != null && miniDrones != null
+                && cachedDroneCharges != miniDrones.Charges)
+            {
+                cachedDroneCharges = miniDrones.Charges;
+                droneCount.text = cachedDroneCharges.ToString();
+            }
 
             Color on = new Color(.2f, 1f, .55f, 1f);
             sprintImg.color = pc.sprinting ? on : Color.clear;
