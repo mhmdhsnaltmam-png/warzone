@@ -1235,14 +1235,13 @@ namespace WarZone
             vignette.color = new Color(.8f, 0, 0, dmgT * .45f);
             msgTxt.enabled = ws.Reloading;
 
-            if (miniDroneLabel != null && miniDrones != null)
-                SetT(miniDroneLabel, "مسيّرة " + miniDrones.Charges + "/" + miniDrones.MaxCharges);
-
-            if (droneCount != null && miniDrones != null
-                && cachedDroneCharges != miniDrones.Charges)
+            if (miniDrones != null && cachedDroneCharges != miniDrones.Charges)
             {
                 cachedDroneCharges = miniDrones.Charges;
-                droneCount.text = cachedDroneCharges.ToString();
+                if (miniDroneLabel != null)
+                    SetT(miniDroneLabel, "مسيّرة " + cachedDroneCharges + "/" + miniDrones.MaxCharges);
+                if (droneCount != null)
+                    droneCount.text = cachedDroneCharges.ToString();
             }
 
             Color on = new Color(.2f, 1f, .55f, 1f);
