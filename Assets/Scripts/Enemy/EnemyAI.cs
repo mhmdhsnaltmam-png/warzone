@@ -173,7 +173,7 @@ namespace WarZone
                     realEnemy.SetActive(false);
                     realEnemyAnimator = null;
                     realEnemyRoot = null;
-                    Debug.LogWarning("[EnemyAI] ENEMY_REAL_MODEL_REJECTED; keeping visible procedural fallback");
+                    Debug.LogError("[EnemyAI] ENEMY_REAL_MODEL_REJECTED; keeping visible procedural fallback");
                 }
             }
         }

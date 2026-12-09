@@ -5,13 +5,36 @@ namespace WarZone
     /// Runtime loader for Humanoid character prefabs prepared by the Unity Editor import pipeline.
     public static class Phase1CharacterFactory
     {
+        static string diagAll = "";
+        static void ReportMaterials(string name, Renderer[] rs)
+        {
+            string t = name + ":";
+            for (int i = 0; i < rs.Length && i < 3; i++)
+            {
+                Renderer r = rs[i];
+                if (r == null) continue;
+                Material[] ms = r.sharedMaterials;
+                for (int m = 0; m < ms.Length && m < 2; m++)
+                {
+                    Material mat = ms[m];
+                    if (mat == null) { t += " [NULLMAT]"; continue; }
+                    if (mat.shader == null) { t += " [NOSHADER]"; continue; }
+                    string alpha = mat.HasProperty("_BaseColor") ? mat.GetColor("_BaseColor").a.ToString("0.0") : "-";
+                    t += " [" + mat.shader.name + (mat.shader.isSupported ? "" : " UNSUPPORTED") + " a=" + alpha + "]";
+                }
+                t += " en=" + r.enabled + " L" + r.gameObject.layer;
+            }
+            diagAll += t + "\n";
+            Debug.LogError("[MATDIAG] " + diagAll);
+        }
+
         public static GameObject Attach(string resourceName, Transform parent, float targetHeight, out Animator animator)
         {
             animator = null;
             GameObject prefab = Resources.Load<GameObject>("WarZonePhase1/" + resourceName);
             if (prefab == null)
             {
-                Debug.LogWarning("[CharacterFactory] Missing Resources prefab: " + resourceName);
+                Debug.LogError("[CharacterFactory] Missing Resources prefab: " + resourceName);
                 return null;
             }
 
@@ -137,6 +160,7 @@ namespace WarZone
                 animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
             }
 
+            ReportMaterials(resourceName, renderers);
             Debug.Log("[CharacterFactory] Attached " + resourceName +
                 " renderers=" + renderers.Length + " height=" + measuredHeight +
                 " scale=" + scale);
