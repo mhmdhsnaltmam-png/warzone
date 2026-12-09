@@ -5,6 +5,68 @@ namespace WarZone
     /// Runtime loader for Humanoid character prefabs prepared by the Unity Editor import pipeline.
     public static class Phase1CharacterFactory
     {
+        // Skinned character meshes must use a shader with Unity's skinning vertex path.
+        // The project's lightweight WarZone/Lit shader has no BLENDWEIGHTS/BLENDINDICES
+        // inputs in its forward pass: the ShadowCaster pass can still draw a silhouette
+        // while the visible color pass renders the character incorrectly or not at all.
+        static bool PrepareSkinnedMaterials(SkinnedMeshRenderer[] skins, string characterName)
+        {
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+            if (lit == null || !lit.isSupported)
+            {
+                Debug.LogError("[CharacterFactory] URP/Lit shader unavailable; keeping procedural fallback for " + characterName);
+                return false;
+            }
+
+            for (int i = 0; i < skins.Length; i++)
+            {
+                SkinnedMeshRenderer skin = skins[i];
+                if (skin == null) continue;
+                Material[] sourceMaterials = skin.sharedMaterials;
+                if (sourceMaterials == null || sourceMaterials.Length == 0) return false;
+
+                var safeMaterials = new Material[sourceMaterials.Length];
+                for (int m = 0; m < sourceMaterials.Length; m++)
+                {
+                    Material source = sourceMaterials[m];
+                    if (source == null) return false;
+
+                    // Always normalize imported skinned materials to URP/Lit. This avoids
+                    // accepting a material that only supports shadow casting, not skinning.
+                    Material safe = new Material(lit);
+                    safe.name = source.name + "_Skinned_URP";
+                    Color baseColor = source.HasProperty("_BaseColor") ? source.GetColor("_BaseColor") :
+                                      source.HasProperty("_Color") ? source.GetColor("_Color") : Color.white;
+                    Texture baseMap = source.HasProperty("_BaseMap") ? source.GetTexture("_BaseMap") :
+                                      source.HasProperty("_MainTex") ? source.GetTexture("_MainTex") : null;
+                    safe.SetColor("_BaseColor", baseColor);
+                    if (baseMap != null) safe.SetTexture("_BaseMap", baseMap);
+
+                    if (source.HasProperty("_Metallic"))
+                        safe.SetFloat("_Metallic", source.GetFloat("_Metallic"));
+                    if (source.HasProperty("_Smoothness"))
+                        safe.SetFloat("_Smoothness", source.GetFloat("_Smoothness"));
+                    else if (source.HasProperty("_Glossiness"))
+                        safe.SetFloat("_Smoothness", source.GetFloat("_Glossiness"));
+                    if (source.HasProperty("_BumpMap"))
+                    {
+                        Texture normal = source.GetTexture("_BumpMap");
+                        if (normal != null)
+                        {
+                            safe.SetTexture("_BumpMap", normal);
+                            safe.EnableKeyword("_NORMALMAP");
+                        }
+                    }
+                    safe.enableInstancing = source.enableInstancing;
+                    safeMaterials[m] = safe;
+                }
+                skin.sharedMaterials = safeMaterials;
+                skin.enabled = true;
+                skin.forceRenderingOff = false;
+            }
+            return true;
+        }
+
         public static GameObject Attach(string resourceName, Transform parent, float targetHeight, out Animator animator)
         {
             animator = null;
@@ -77,6 +139,16 @@ namespace WarZone
                 !animator.avatar.isHuman || animator.runtimeAnimatorController == null)
             {
                 Debug.LogError("[CharacterFactory] Rejecting character without a valid Humanoid Animator Controller: " + resourceName);
+                Object.Destroy(instance);
+                animator = null;
+                return null;
+            }
+
+            // Validate the visible color pass as well as the mesh and shadow pass.
+            // A shadow-only character is not considered a successful import.
+            if (!PrepareSkinnedMaterials(skinned, resourceName))
+            {
+                Debug.LogError("[CharacterFactory] Rejecting character with unsupported skinned materials: " + resourceName);
                 Object.Destroy(instance);
                 animator = null;
                 return null;
