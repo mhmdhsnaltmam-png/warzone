@@ -109,23 +109,63 @@ namespace WarZone
             GameObject realSoldier = Phase1CharacterFactory.Attach(
                 "PlayerSoldier", root, 1.8f, out realAnimator
             );
-            // لا نستبدل البديل الإجرائي بمجسم GLB ثابت؛ لا يُخفى البديل
-            // إلا عندما يعيد المستورد شخصية Humanoid ذات SkinnedMeshRenderer صالحة.
-            if (realSoldier != null)
+            // لا نخفي البديل الإجرائي إلا بعد التأكد من وجود Avatar بشري صالح
+            // وSkinnedMeshRenderer فعلي؛ وجود Prefab وحده لا يعني أن الشخصية قابلة للرسم.
+            if (realSoldier != null && ValidateAndStabilizeCharacter(realSoldier, realAnimator))
             {
                 usingRealModel = true;
                 CacheRealAnimatorTriggers();
                 realModelRoot = realSoldier.transform;
                 realModelBaseRotation = realModelRoot.localRotation;
                 realModelBasePosition = realModelRoot.localPosition;
-                realModelRenderers = realSoldier.GetComponentsInChildren<Renderer>();
+                realModelRenderers = realSoldier.GetComponentsInChildren<Renderer>(true);
                 CacheFirstPersonArms();
                 RefreshWeaponAnchor();
                 for (int i = 0; i < fallbackRenderers.Length; i++)
                     if (fallbackRenderers[i] != null)
                         fallbackRenderers[i].enabled = false;
+                Debug.Log("[SoldierModel] PLAYER_REAL_MODEL_OK; procedural fallback safely retained for recovery.");
+            }
+            else
+            {
+                if (realSoldier != null) realSoldier.SetActive(false);
+                realAnimator = null;
+                Debug.LogWarning("[SoldierModel] PLAYER_REAL_MODEL_REJECTED; keeping visible procedural player.");
             }
             SetOutfit(PlayerPrefs.GetInt("soldier_outfit", 0));
+        }
+
+        // Reject broken imported rigs before hiding the always-available procedural soldier.
+        // Larger local bounds prevent animated limbs from being incorrectly frustum-culled.
+        static bool ValidateAndStabilizeCharacter(GameObject model, Animator animator)
+        {
+            if (model == null || animator == null || animator.avatar == null ||
+                !animator.avatar.isValid || !animator.avatar.isHuman)
+                return false;
+
+            SkinnedMeshRenderer[] skins = model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            bool validSkin = false;
+            for (int i = 0; i < skins.Length; i++)
+            {
+                SkinnedMeshRenderer skin = skins[i];
+                if (skin == null || skin.sharedMesh == null ||
+                    skin.sharedMesh.vertexCount == 0 || skin.sharedMaterials.Length == 0)
+                    continue;
+
+                bool hasMaterial = false;
+                Material[] materials = skin.sharedMaterials;
+                for (int m = 0; m < materials.Length; m++)
+                    if (materials[m] != null) { hasMaterial = true; break; }
+                if (!hasMaterial) continue;
+
+                validSkin = true;
+                skin.enabled = true;
+                skin.updateWhenOffscreen = true;
+                Bounds bounds = skin.localBounds;
+                bounds.Expand(new Vector3(2f, 2f, 2f));
+                skin.localBounds = bounds;
+            }
+            return validSkin;
         }
 
         void CacheFallbackFirstPersonArms()
@@ -348,6 +388,12 @@ namespace WarZone
             Animator animator;
             GameObject next = Phase1CharacterFactory.Attach(name, root, 1.8f, out animator);
             if (next == null) return false;
+            if (!ValidateAndStabilizeCharacter(next, animator))
+            {
+                next.SetActive(false);
+                Debug.LogWarning("[SoldierModel] OUTFIT_MODEL_REJECTED name=" + name + "; retaining current visible model.");
+                return false;
+            }
             if (realModelRoot != null)
             {
                 realModelRoot.gameObject.SetActive(false);
