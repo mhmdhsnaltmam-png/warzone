@@ -3,6 +3,36 @@ using UnityEngine;
 namespace WarZone
 {
     /// Runtime loader for Humanoid character prefabs prepared by the Unity Editor import pipeline.
+    public class CharProbe : MonoBehaviour
+    {
+        public string tag;
+        static string all = "";
+        static int count;
+        float t; bool done;
+        void Update()
+        {
+            if (done) return;
+            t += Time.deltaTime;
+            if (t < 3f) return;
+            done = true;
+            if (count++ >= 3) return;
+            SkinnedMeshRenderer s = GetComponentInChildren<SkinnedMeshRenderer>();
+            Animator an = GetComponentInChildren<Animator>();
+            string r = tag + " pos=" + transform.position.ToString("0.0") + " scale=" + transform.lossyScale.x.ToString("0.00");
+            if (an != null && an.avatar != null && an.avatar.isHuman)
+            {
+                Transform h = an.GetBoneTransform(HumanBodyBones.Head);
+                Transform f = an.GetBoneTransform(HumanBodyBones.LeftFoot);
+                if (h != null && f != null) r += " headY=" + h.position.y.ToString("0.0") + " footY=" + f.position.y.ToString("0.0");
+            }
+            if (s != null) r += " bnd=" + s.bounds.size.ToString("0.0") + " vis=" + s.isVisible;
+            Camera c = Camera.main;
+            if (c != null) r += " cam=" + Vector3.Distance(c.transform.position, transform.position).ToString("0.0");
+            all += r + "\n";
+            Debug.LogError("[PROBE] " + all);
+        }
+    }
+
     public static class Phase1CharacterFactory
     {
         public static GameObject Attach(string resourceName, Transform parent, float targetHeight, out Animator animator)
@@ -98,7 +128,7 @@ namespace WarZone
                 SkinnedMeshRenderer skin = r as SkinnedMeshRenderer;
                 // Let Unity cull skinning when characters are outside every camera view.
                 // Forcing off-screen skin updates wastes CPU on mobile, especially with many enemies.
-                if (skin != null) skin.updateWhenOffscreen = false;
+                if (skin != null) skin.updateWhenOffscreen = true;
 
                 Bounds local = r.localBounds;
                 Vector3 c = local.center;
@@ -134,12 +164,14 @@ namespace WarZone
             {
                 animator.enabled = true;
                 animator.applyRootMotion = false;
-                animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             }
 
             Debug.Log("[CharacterFactory] Attached " + resourceName +
                 " renderers=" + renderers.Length + " height=" + measuredHeight +
                 " scale=" + scale);
+            CharProbe probe = instance.AddComponent<CharProbe>();
+            probe.tag = resourceName;
             return instance;
         }
     }
