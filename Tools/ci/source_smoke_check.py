@@ -169,7 +169,7 @@ checks = {
         "MoveSpeedHash = Animator.StringToHash(\"MoveSpeed\")", "SetFloat(MoveSpeedHash", "BuildTacticalGear", "BuildPharaoh", "PlayFireAnimation", "CacheRealAnimatorTriggers",
         "BuildMummy", "BuildPharaoh", "Layered linen wraps cover the front, flanks and back",
         "Nemes royal headdress", "SetOutfit",
-        "لا نستبدل البديل الإجرائي بمجسم GLB ثابت",
+        "لا نخفي البديل الإجرائي إلا بعد التأكد من وجود Avatar بشري صالح",
         "fallbackRenderers",
         "usingRealModel", "realModelRenderers", "ApplyRealOutfitTint",
         "realModelRoot", "realModelBaseRotation", "visualBob",
