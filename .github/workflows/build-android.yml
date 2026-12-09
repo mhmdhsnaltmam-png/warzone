@@ -30,6 +30,15 @@ jobs:
           echo "05c0df622717da82e4f772d04a9242d1869dfb6c2d6b65bfe300e40589a49ae6  /tmp/WARZONE_ASSET_PACK_Phase1.zip" | sha256sum --check
           unzip -q /tmp/WARZONE_ASSET_PACK_Phase1.zip -d /tmp/warzone-phase1
           cp -a /tmp/warzone-phase1/WARZONE_ASSET_PACK/. Assets/WarZonePhase1/Source/
+          # Optional user-supplied skinned player FBX overrides only the player mesh/rig.
+          # The validated Phase 1 player animation FBX remains the retargeting source.
+          if [ -s Assets/WarZonePhase1/Custom/PlayerSoldier_Humanoid.fbx ]; then
+            install -D Assets/WarZonePhase1/Custom/PlayerSoldier_Humanoid.fbx \
+              Assets/WarZonePhase1/Source/Rig/PlayerSoldier_Humanoid.fbx
+            echo "CUSTOM_PLAYER_HUMANOID_RIG_STAGED"
+          else
+            echo "CUSTOM_PLAYER_HUMANOID_RIG_NOT_PROVIDED; using Phase 1 player rig"
+          fi
           test -s Assets/WarZonePhase1/Source/Rig/PlayerSoldier_Humanoid.fbx
           test -s Assets/WarZonePhase1/Source/Rig/EnemySoldier_Humanoid.fbx
           test -s Assets/WarZonePhase1/Source/Animations/PlayerSoldier_CoreAnimations.fbx
