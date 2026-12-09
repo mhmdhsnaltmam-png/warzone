@@ -146,6 +146,7 @@ namespace WarZone
         public void SetFlight(bool f)
         {
             flight = f;
+            if (f && moreRoot != null) moreRoot.SetActive(false);
             foreach (var g in flightHide) if (g != null) g.SetActive(!f);
             if (ammoTxt != null) ammoTxt.gameObject.SetActive(!f);
             if (nameTxt != null) nameTxt.gameObject.SetActive(!f);
@@ -243,19 +244,73 @@ namespace WarZone
             }
         }
 
+        Image IconImg(Transform parent, string icon, Vector2 anchor, Vector2 pos, float size)
+        {
+            var rt = Rt("Icon_" + icon, parent, anchor, anchor, pos, new Vector2(size, size));
+            var tex = Resources.Load<Texture2D>("HUD_ICONS/" + icon);
+            if (tex == null) return Img(rt, Color.clear);
+            return Img(rt, Color.white, Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(.5f, .5f)));
+        }
+
+        static string IconName(string label)
+        {
+            switch (label)
+            {
+                case "نار": return "fire";
+                case "تصويب": return "aim";
+                case "قفز": return "jump";
+                case "مسيّرة": return "drone";
+                case "جري": return "sprint";
+                case "انحناء": return "crouch";
+                case "انبطاح": return "prone";
+                case "تلقيم": return "reload";
+                default: return "gear";
+            }
+        }
+
+        static string GunIcon(string model)
+        {
+            switch (model)
+            {
+                case "wz_sniper": return "gun_sniper";
+                case "wz_smg": return "gun_smg";
+                case "wz_lmg": return "gun_lmg";
+                case "wz_shotgun": return "gun_shotgun";
+                case "wz_pistol": return "gun_pistol";
+                case "wz_launcher": return "gun_launcher";
+                default: return "gun_rifle";
+            }
+        }
+
+        // img = حلقة الحالة: شفافة، وتضيء عند تفعيل الزر.
         TouchButton CBtn(Transform parent, string label, Vector2 anchor, Vector2 pos, float size, int fs, out Image img)
         {
+            var mid = new Vector2(.5f, .5f);
             var rt = Rt(label, parent, anchor, anchor, pos, new Vector2(size, size));
-            BuildButtonDepth(rt, size, size, true);
-            StyleButtonRole(rt, label);
-            img = Img(rt, dark, circle, true); StyleIce(img);
-            var outerRim = Img(Stretch("OuterRim", rt), new Color(.25f, .82f, 1f, .95f), ring);
-            if (label == "جري") outerRim.color = new Color(1f, .68f, .12f, .98f);
+            Sprite frame = LoadPackSprite(size >= 140f ? "HUD_LargeCircle" : "HUD_CircleButton");
+            Img(rt, Color.white, frame != null ? frame : circle, true);
+            if (label == "جري")
+                Img(Rt("Gold", rt, mid, mid, Vector2.zero, new Vector2(size, size)), new Color(1f, .72f, .15f, 1f), ring);
+            img = Img(Rt("State", rt, mid, mid, Vector2.zero, new Vector2(size * .9f, size * .9f)), Color.clear, ring);
+            bool named = label != "نار" && label != "تصويب" && label != "إعدادات";
+            IconImg(rt, IconName(label), mid, new Vector2(0, named ? size * .09f : 0f), size * (named ? .5f : .6f));
+            Txt(Rt("EmbossedLabel", rt, new Vector2(.5f, 0f), new Vector2(.5f, 0f), new Vector2(0, size * .2f),
+                new Vector2(size * .9f, size * .24f)), named ? label : "", fs, Color.white);
             var tb = rt.gameObject.AddComponent<TouchButton>();
-            Txt(Rt("Icon", rt, new Vector2(.5f, .62f), new Vector2(.5f, .62f), new Vector2(0, 7f), new Vector2(size * .72f, size * .58f)), ButtonIcon(label), Mathf.Max(24, fs * 2), Color.white);
-            Txt(Rt("EmbossedLabel", rt, new Vector2(.5f, 0f), new Vector2(.5f, 0f), new Vector2(0, size * .13f), new Vector2(size * .9f, size * .27f)), label, fs, Color.white);
             flightHide.Add(rt.gameObject);
             return tb;
+        }
+
+        // صف في القائمة اليمنى: اسم + أيقونة.
+        Button MenuBtn(string label, string icon, float y, Action act, out Image img)
+        {
+            var button = PBtnAt(safe, label, new Vector2(1f, 1f), new Vector2(-95, y), new Vector2(170, 56), act, out img);
+            var text = button.transform.Find("EmbossedLabel").GetComponent<Text>();
+            text.fontSize = 21;
+            text.rectTransform.offsetMax = new Vector2(-46, 0);
+            IconImg(button.transform, icon, new Vector2(1f, .5f), new Vector2(-28, 0), 38);
+            flightHide.Add(button.gameObject);
+            return button;
         }
 
         Button PBtn(Transform parent, string label, Vector2 pos, Vector2 size, Action act, out Image img)
@@ -302,6 +357,89 @@ namespace WarZone
             sl.onValueChanged.AddListener(v => cb(v));
         }
 
+        // ---------- واجهة مطابقة لصورة التصميم (إحداثيات بكسل من صورة 1870×841) ----------
+        const float K = 1.148f;
+        Text waveTxt, lvTxt, timerTxt, toastTxt, priAmmo, pisAmmo, droneCount;
+        Image priIcon;
+        RectTransform hpBarFill;
+        GameObject moreRoot;
+        float toastT;
+
+        static Vector2 TLp(float x, float y) => new Vector2(x * K, -y * K);
+        static Vector2 TRp(float x, float y) => new Vector2((x - 1870f) * K, -y * K);
+        static Vector2 BLp(float x, float y) => new Vector2(x * K, (841f - y) * K);
+        static Vector2 BRp(float x, float y) => new Vector2((x - 1870f) * K, (841f - y) * K);
+        static Vector2 BCp(float x, float y) => new Vector2((x - 935f) * K, (841f - y) * K);
+
+        readonly System.Collections.Generic.Dictionary<string, Sprite> refSprites = new System.Collections.Generic.Dictionary<string, Sprite>();
+        Sprite Ref(string name)
+        {
+            Sprite sprite;
+            if (refSprites.TryGetValue(name, out sprite)) return sprite;
+            var tex = Resources.Load<Texture2D>("HUD_REF/" + name);
+            if (tex != null)
+            {
+                tex.wrapMode = TextureWrapMode.Clamp;
+                sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(.5f, .5f));
+            }
+            refSprites[name] = sprite;
+            return sprite;
+        }
+
+        // صورة بحجمها الأصلي في التصميم (w,h بوحدات بكسل الصورة).
+        Image Pic(Transform parent, string name, Vector2 anchor, Vector2 pos, float w, float h, bool ray = false)
+        {
+            var rt = Rt(name, parent, anchor, anchor, pos, new Vector2(w * K, h * K));
+            var sprite = Ref(name);
+            return Img(rt, sprite != null ? Color.white : dark, sprite, ray);
+        }
+
+        TouchButton RBtn(string name, Vector2 anchor, Vector2 pos, float w, float h, out Image state)
+        {
+            var image = Pic(safe, name, anchor, pos, w, h, true);
+            var mid = new Vector2(.5f, .5f);
+            state = Img(Rt("State", image.transform, mid, mid, Vector2.zero, new Vector2(w * K, h * K)), Color.clear, ring);
+            var button = image.gameObject.AddComponent<TouchButton>();
+            flightHide.Add(image.gameObject);
+            return button;
+        }
+
+        Text Label(Transform parent, Vector2 anchor, Vector2 pos, float w, float h, int size, Color color)
+        {
+            return Txt(Rt("Label", parent, anchor, anchor, pos, new Vector2(w * K, h * K)), "", size, color);
+        }
+
+        TouchButton Hit(string name, Vector2 anchor, Vector2 pos, float w, float h, Action act)
+        {
+            var rt = Rt(name, safe, anchor, anchor, pos, new Vector2(w * K, h * K));
+            Img(rt, Color.clear, null, true);
+            var button = rt.gameObject.AddComponent<TouchButton>();
+            button.onDown = act;
+            flightHide.Add(rt.gameObject);
+            return button;
+        }
+
+        void Soon()
+        {
+            SetT(toastTxt, "قريباً");
+            toastT = 1.5f;
+        }
+
+        void CycleWeapon()
+        {
+            for (int step = 1; step <= ws.slots.Length; step++)
+            {
+                int next = (ws.index + step) % ws.slots.Length;
+                if (ws.slots[next].s.model != "wz_pistol") { ws.Select(next); return; }
+            }
+        }
+
+        void SelectPistol()
+        {
+            for (int i = 0; i < ws.slots.Length; i++)
+                if (ws.slots[i].s.model == "wz_pistol") { ws.Select(i); return; }
+        }
+
         // ---------- أزرار اللمس ----------
         void BuildControls()
         {
@@ -315,56 +453,43 @@ namespace WarZone
             var zone = Rt("JoyZone", safe, Vector2.zero, new Vector2(.45f, .7f), Vector2.zero, Vector2.zero);
             Img(zone, Color.clear, null, true);
             var c = new Vector2(.5f, .5f);
-            var b = Rt("Base", zone, c, c, new Vector2(-150, -120), new Vector2(260, 260)); Img(b, new Color(1, 1, 1, .12f), circle);
-            var h = Rt("Handle", b, c, c, Vector2.zero, new Vector2(110, 110)); Img(h, new Color(1, 1, 1, .4f), circle);
-            var joy = zone.gameObject.AddComponent<TouchJoystick>(); joy.zone = zone; joy.baseRt = b; joy.handle = h;
+            var joyBase = Pic(zone, "joybase", c, new Vector2(-118, -128), 248, 248).rectTransform;
+            var knob = Pic(joyBase, "joyknob", c, Vector2.zero, 104, 104).rectTransform;
+            var joy = zone.gameObject.AddComponent<TouchJoystick>(); joy.zone = zone; joy.baseRt = joyBase; joy.handle = knob;
             pc.joystick = joy;
 
-            Vector2 BR = new Vector2(1, 0), BL = new Vector2(0, 0), TC = new Vector2(.5f, 1), TL = new Vector2(0, 1);
+            Vector2 BR = new Vector2(1, 0), BL = new Vector2(0, 0);
             Image tmp;
-            // يمين: النار كبير في الزاوية، وحوله الأزرار الثانوية بتناسق (قوس)
-            var fire = CBtn(safe, "نار", BR, new Vector2(-200, 200), 200, 42, out tmp);
-            Sprite largeFireSprite = LoadPackSprite("HUD_LargeCircle");
-            if (largeFireSprite != null) tmp.sprite = largeFireSprite;
-            tmp.color = new Color(.12f, .72f, 1f, .9f);
+            var fire = RBtn("fire", BR, BRp(1633, 683), 180, 180, out tmp);
             fire.onDown = () => ws.PressFire(true); fire.onUp = () => ws.PressFire(false); fire.onDrag = d => rig.AddLook(d);
-            CBtn(safe, "قفز", BR, new Vector2(-95, 440), 110, 28, out tmp).onDown = () => pc.Jump();
-            var miniDroneButton = CBtn(safe, "مسيّرة", BR, new Vector2(-95, 315), 112, 25, out tmp);
-            miniDroneLabel = miniDroneButton.transform.Find("EmbossedLabel")?.GetComponent<Text>();
-            miniDroneButton.onDown = () => miniDrones.TryLaunch();
-            CBtn(safe, "تصويب", BR, new Vector2(-300, 400), 110, 26, out aimImg).onDown = () => ws.ToggleAim();
-            CBtn(safe, "تلقيم", BR, new Vector2(-440, 190), 110, 26, out tmp).onDown = () => ws.Reload();
-            // يسار: فوق العصا بمحاذاة واحدة
-            CBtn(safe, "جري", BL, new Vector2(95, 470), 100, 26, out sprintImg).onDown = () => pc.ToggleSprint();
-            CBtn(safe, "انحناء", BR, new Vector2(-85, 72), 96, 23, out crouchImg).onDown = () => pc.ToggleCrouch();
-            CBtn(safe, "انبطاح", BR, new Vector2(-205, 72), 96, 23, out proneImg).onDown = () => pc.ToggleProne();
-            // أعلى اليمين
-            CBtn(safe, "إعدادات", TopRightAnchor, new Vector2(-270, -70), 82, 19, out tmp).onDown = () => SetPause(true);
-            CBtn(safe, "المنظور", TopRightAnchor, new Vector2(-365, -70), 82, 19, out tmp).onDown = () => rig.ToggleView();
+            RBtn("aim", BR, BRp(1662, 557), 86, 86, out aimImg).onDown = () => ws.ToggleAim();
+            var drone = RBtn("drone", BR, BRp(1568, 473), 154, 154, out tmp);
+            drone.onDown = () => miniDrones.TryLaunch();
+            droneCount = Label(drone.transform, c, new Vector2(52 * K, 46 * K), 40, 26, 24, Color.white);
+            RBtn("grenade", BR, BRp(1455, 675), 122, 122, out tmp).onDown = Soon;
+            RBtn("prone", BR, BRp(1697, 793), 98, 80, out proneImg).onDown = () => pc.ToggleProne();
+            RBtn("jump", BR, BRp(1800, 763), 104, 104, out tmp).onDown = () => pc.Jump();
+            RBtn("sprint", BL, BLp(356, 444), 122, 122, out sprintImg).onDown = () => pc.ToggleSprint();
+            RBtn("crouch", BL, BLp(100, 748), 134, 134, out crouchImg).onDown = () => pc.ToggleCrouch();
+            RBtn("gear", TopRightAnchor, TRp(1540, 52), 62, 62, out tmp).onDown = () => SetPause(true);
 
-            // خانات الأسلحة: عمود رأسي على الحافة اليمنى، بعيداً عن مركز الرؤية.
-            slotImgs = new Image[ws.slots.Length]; slotTxt = new Text[ws.slots.Length];
-            for (int i = 0; i < ws.slots.Length; i++)
-            {
-                int k = i;
-                var rt = Rt("Slot" + i, safe, TopRightAnchor, TopRightAnchor,
-                    new Vector2(-78, -320 - i * 58), new Vector2(142, 48));
-                BuildButtonDepth(rt, 142, 48, false);
-                slotImgs[i] = Img(rt, Color.white, icePanel, true);
-                slotImgs[i].type = Image.Type.Sliced; StyleIce(slotImgs[i]);
-                flightHide.Add(rt.gameObject);
-                rt.gameObject.AddComponent<TouchButton>().onDown = () => ws.Select(k);
-                slotTxt[i] = Txt(Stretch("T", rt), ws.slots[i].s.nameAr, 15, Color.white);
-            }
+            // القائمة اليمنى
+            RBtn("m_bag", TopRightAnchor, TRp(1783, 293), 144, 54, out tmp).onDown = Soon;
+            RBtn("m_map", TopRightAnchor, TRp(1783, 348), 144, 52, out tmp).onDown = () => SetIslandMap(true);
+            RBtn("m_drone", TopRightAnchor, TRp(1783, 403), 144, 54, out tmp).onDown = () => miniDrones.TryLaunch();
+            RBtn("m_car", TopRightAnchor, TRp(1783, 458), 144, 54, out tmp).onDown = Soon;
+            RBtn("m_chute", TopRightAnchor, TRp(1783, 512), 144, 52, out tmp).onDown = Soon;
+            RBtn("m_more", TopRightAnchor, TRp(1783, 563.5f), 144, 49, out tmp).onDown = () => moreRoot.SetActive(!moreRoot.activeSelf);
 
-            // الترقية في أعلى اليسار أسفل معلومات الصحة، وليس وسط الشاشة.
-            Image upgradeImage;
-            upgradeButton = PBtnAt(safe, "ترقية السلاح", TL, new Vector2(270, -190),
-                new Vector2(238, 54), UpgradeSelected, out upgradeImage);
-            upgradeLabel = Txt(Rt("UpgradeLevel", safe, TL, TL,
-                new Vector2(270, -226), new Vector2(260, 26)), "", 19, accent);
-            flightHide.Add(upgradeButton.gameObject);
-            flightHide.Add(upgradeLabel.gameObject);
+            // "المزيد": المنظور وترقية السلاح
+            moreRoot = Stretch("MoreRoot", safe).gameObject;
+            Image viewImage, upgradeImage;
+            PBtnAt(moreRoot.transform, "المنظور", TopRightAnchor, TRp(1625, 300), new Vector2(180, 60), () => rig.ToggleView(), out viewImage);
+            upgradeButton = PBtnAt(moreRoot.transform, "ترقية السلاح", TopRightAnchor, TRp(1625, 358), new Vector2(180, 60), UpgradeSelected, out upgradeImage);
+            upgradeLabel = Txt(Rt("UpgradeLevel", moreRoot.transform, TopRightAnchor, TopRightAnchor, TRp(1625, 400), new Vector2(200, 24)), "", 15, accent);
+            moreRoot.SetActive(false);
+
+            slotImgs = new Image[0]; slotTxt = new Text[0];
         }
 
         // Re-apply safe-area anchors when resolution, orientation, or system insets change.
@@ -382,31 +507,85 @@ namespace WarZone
             safe.offsetMin = safe.offsetMax = Vector2.zero;
         }
 
+        RectTransform RefBar(Vector2 anchor, Vector2 pos, float w, float h, Color color)
+        {
+            var bg = Rt("RefBar", safe, anchor, anchor, pos, new Vector2(w * K, h * K));
+            Img(bg, new Color(0f, 0f, 0f, .45f));
+            var fill = Stretch("Fill", bg); Img(fill, color);
+            return fill;
+        }
+
         // ---------- HUD ----------
         void BuildHud()
         {
-            Vector2 TL = new Vector2(0, 1), BC = new Vector2(.5f, 0), C = new Vector2(.5f, .5f);
-            healthFill = Bar("Health", TL, new Vector2(240, -50), new Color(.85f, .15f, .15f, .9f), out healthTxt);
-            armorFill = Bar("Armor", TL, new Vector2(240, -88), new Color(.2f, .55f, .95f, .9f), out armorTxt);
+            Vector2 TL = new Vector2(0, 1), TC = new Vector2(.5f, 1), BC = new Vector2(.5f, 0), C = new Vector2(.5f, .5f);
+            var gold = new Color(1f, .83f, .2f);
 
-            statsTxt = Txt(Rt("Stats", safe, TL, TL, new Vector2(240, -126), new Vector2(380, 34)), "", 22, new Color(1, 1, 1, .9f));
+            // أعلى اليسار
+            Pic(safe, "portrait", TL, TLp(108, 81), 130, 124);
+            Pic(safe, "health", TL, TLp(315.5f, 64.5f), 291, 91);
+            healthFill = RefBar(TL, TLp(399, 41.5f), 92, 18, new Color(.9f, .08f, .1f));
+            armorFill = RefBar(TL, TLp(386, 79.5f), 118, 18, new Color(.1f, .68f, 1f));
+            healthTxt = Label(safe, TL, TLp(281, 41.5f), 130, 26, 22, Color.white);
+            armorTxt = Label(safe, TL, TLp(269, 79.5f), 108, 26, 22, Color.white);
+            Pic(safe, "level", TL, TLp(505, 58), 82, 78);
+            lvTxt = Label(safe, TL, TLp(505, 80), 76, 26, 26, Color.white);
+            Pic(safe, "mission", TL, TLp(311, 155), 204, 72);
+            waveTxt = Label(safe, TL, TLp(311, 139), 180, 30, 24, Color.white);
+            statsTxt = Label(safe, TL, TLp(311, 172), 180, 30, 24, Color.white);
+            Pic(safe, "objective", TL, TLp(356.5f, 234.5f), 219, 69);
+            SetT(Label(safe, TL, TLp(372, 220), 140, 28, 24, gold), "الهدف :");
+            SetT(Label(safe, TL, TLp(369, 247), 180, 26, 19, Color.white), "البقاء على قيد الحياة");
+
+            // الرادار
             BuildRadar(TL);
-            compassTxt = Txt(Rt("Compass", safe, new Vector2(.5f, 1f), new Vector2(.5f, 1f), new Vector2(0, -28), new Vector2(640, 48)), "NW   330     N     15     NE     60     E", 24, Color.white);
+            radarRoot.anchoredPosition = TLp(144.5f, 311.5f);
+            radarRoot.localScale = Vector3.one * (193f * K / 176f);
+            var radarImage = radarRoot.GetComponent<Image>();
+            if (Ref("radar") != null) { radarImage.sprite = Ref("radar"); radarImage.color = Color.white; }
+            var disc = (RectTransform)radarRoot.Find("MapDisc");
+            disc.sizeDelta = new Vector2(146, 146);
+
+            // البوصلة
+            var compass = Rt("CompassBack", safe, TC, TC, new Vector2((930f - 935f) * K, -45f * K), new Vector2(640 * K, 54 * K));
+            Img(compass, new Color(.02f, .06f, .11f, .6f));
+            compassTxt = Label(safe, TC, new Vector2((930f - 935f) * K, -45f * K), 640, 44, 26, Color.white);
+
+            // الخريطة المصغرة والمؤقت
             BuildMiniMap();
-            Image mapButtonImage;
-            var mapButton = PBtnAt(safe, "الخريطة", TopRightAnchor, new Vector2(-92, -245),
-                new Vector2(142, 48), () => SetIslandMap(true), out mapButtonImage);
-            mapButtonImage.color = new Color(.08f, .3f, .43f, .96f);
-            flightHide.Add(mapButton.gameObject);
-            var weaponPanel = Rt("WeaponGlassPanel", safe, BC, BC, new Vector2(0, 74), new Vector2(560, 112));
-            BuildButtonDepth(weaponPanel, 560, 112, false);
-            Sprite weaponPanelSprite = LoadPackSprite("HUD_WeaponPanel", new Vector4(24, 24, 24, 24));
-            Image weaponPanelImage = Img(Stretch("WeaponPanelTint", weaponPanel), new Color(.015f, .055f, .09f, .76f), weaponPanelSprite != null ? weaponPanelSprite : icePanel);
-            if (weaponPanelSprite != null) weaponPanelImage.type = Image.Type.Sliced;
-            ammoTxt = Txt(Rt("Ammo", safe, BC, BC, new Vector2(0, 82), new Vector2(400, 76)), "", 62, Color.white);
-            nameTxt = Txt(Rt("WName", safe, BC, BC, new Vector2(0, 145), new Vector2(400, 38)), "", 27, new Color(1, 1, 1, .88f));
+            miniMapRoot.anchoredPosition = TRp(1712.5f, 110);
+            miniMapRoot.sizeDelta = new Vector2(253 * K, 184 * K);
+            Pic(miniMapRoot, "mapframe", C, Vector2.zero, 255, 186);
+            Pic(safe, "timer", TopRightAnchor, TRp(1729.5f, 224.5f), 177, 41);
+            timerTxt = Label(safe, TopRightAnchor, TRp(1739, 224.5f), 90, 30, 26, Color.white);
+
+            // شريط السلاح السفلي
+            var bar = Stretch("WeaponBar", safe);
+            flightHide.Add(bar.gameObject);
+            Pic(bar, "s_grenade", BC, BCp(676.5f, 756), 127, 96);
+            Pic(bar, "w_grenade", BC, BCp(674, 758), 60, 66);
+            Pic(bar, "s_main", BC, BCp(867.5f, 755), 295, 100);
+            priIcon = Pic(bar, "w_rifle", BC, BCp(882, 750), 190, 61);
+            priIcon.preserveAspect = true;
+            Pic(bar, "s_pistol", BC, BCp(1072.5f, 755), 175, 100);
+            Pic(bar, "w_pistol", BC, BCp(1068, 750), 61, 38);
+            Pic(bar, "s_knife", BC, BCp(1208, 756.5f), 130, 97);
+            Pic(bar, "w_knife", BC, BCp(1204, 759), 69, 69);
+            priAmmo = Label(bar, BC, BCp(805, 778), 130, 34, 32, Color.white);
+            ammoTxt = priAmmo;
+            pisAmmo = Label(bar, BC, BCp(1045, 778), 90, 30, 26, Color.white);
+            nameTxt = Label(bar, BC, BCp(867, 692), 260, 28, 20, new Color(1, 1, 1, .9f));
+            Hit("ReloadHit", BC, BCp(795, 778), 100, 46, () => ws.Reload());
+            Hit("NextWeaponHit", BC, BCp(915, 748), 140, 90, CycleWeapon);
+            Hit("PistolHit", BC, BCp(1072, 755), 140, 94, SelectPistol);
+            Hit("GrenadeHit", BC, BCp(676, 756), 100, 90, Soon);
+            Hit("KnifeHit", BC, BCp(1208, 756), 100, 90, Soon);
+            hpBarFill = RefBar(BC, BCp(942, 821), 640, 11, new Color(.15f, .75f, 1f));
+            flightHide.Add(hpBarFill.parent.gameObject);
+
             msgTxt = Txt(Rt("Msg", safe, C, C, new Vector2(0, -130), new Vector2(500, 60)), "جارٍ إعادة التلقيم...", 36, accent);
             msgTxt.enabled = false;
+            toastTxt = Txt(Rt("Toast", safe, C, C, new Vector2(0, 190), new Vector2(500, 60)), "", 34, gold);
 
             crossRoot = Rt("Cross", cv, C, C, Vector2.zero, Vector2.zero).gameObject;
             for (int i = 0; i < 4; i++)
@@ -556,7 +735,6 @@ namespace WarZone
                 Img(dot, new Color(1f, .22f, .16f, 1f), circle);
                 miniMapEnemyDots[i] = dot; dot.gameObject.SetActive(false);
             }
-            Txt(Rt("MiniMapLabel", miniMapRoot, new Vector2(.5f, 1f), new Vector2(.5f, 1f), new Vector2(0, -8), new Vector2(190, 24)), "الخريطة المصغرة", 15, Color.white);
         }
 
         void AddMiniMapRoad(RectTransform parent,Vector2 a,Vector2 b,float width,float scale)
@@ -894,11 +1072,28 @@ namespace WarZone
         void RefreshWeapon()
         {
             var c = ws.Current; if (c == null) return;
-            ammoTxt.text = c.mag + " / " + c.reserve;
             SetT(nameTxt, c.s.nameAr);
+            var primary = c;
+            if (c.s.model == "wz_pistol")
+                for (int i = 0; i < ws.slots.Length; i++)
+                    if (ws.slots[i].s.model != "wz_pistol") { primary = ws.slots[i]; break; }
+            priAmmo.text = primary.mag + " / " + primary.reserve;
+            for (int i = 0; i < ws.slots.Length; i++)
+                if (ws.slots[i].s.model == "wz_pistol") pisAmmo.text = ws.slots[i].mag + " / " + ws.slots[i].reserve;
+            string gunIcon = GunIcon(primary.s.model);
+            var gunTex = Resources.Load<Texture2D>("HUD_ICONS/" + gunIcon);
+            if (gunIcon == "gun_rifle" || gunTex == null) priIcon.sprite = Ref("w_rifle");
+            else
+            {
+                Sprite gunSprite;
+                if (!refSprites.TryGetValue(gunIcon, out gunSprite))
+                    refSprites[gunIcon] = gunSprite = Sprite.Create(gunTex, new Rect(0, gunTex.height * .2f, gunTex.width, gunTex.height * .6f), new Vector2(.5f, .5f));
+                priIcon.sprite = gunSprite;
+            }
             for (int i = 0; i < slotImgs.Length; i++) slotImgs[i].color = i == ws.index ? new Color(accent.r, accent.g, accent.b, .7f) : dark;
 
             int level = WeaponProgression.GetLevel(c.s.id);
+            lvTxt.text = "Lv." + level;
             if (upgradeLabel != null)
                 SetT(upgradeLabel, level >= WeaponProgression.MaxLevel ? "المستوى 5 - مكتمل" : "ترقية مجانية | المستوى " + level + "/5");
             if (upgradeButton != null)
@@ -923,6 +1118,7 @@ namespace WarZone
             healthFill.anchorMax = new Vector2(Mathf.Clamp01(h.health / h.maxHealth), 1);
             armorFill.anchorMax = new Vector2(h.maxArmor > 0 ? Mathf.Clamp01(h.armor / h.maxArmor) : 0, 1);
             SetT(healthTxt, "الصحة " + Mathf.CeilToInt(h.health));
+            hpBarFill.anchorMax = new Vector2(Mathf.Clamp01(h.health / h.maxHealth), 1);
             SetT(armorTxt, "الدرع " + Mathf.CeilToInt(h.armor));
         }
 
@@ -946,13 +1142,26 @@ namespace WarZone
             cross[0].anchoredPosition = new Vector2(0, g + 9); cross[1].anchoredPosition = new Vector2(0, -g - 9);
             cross[2].anchoredPosition = new Vector2(-g - 9, 0); cross[3].anchoredPosition = new Vector2(g + 9, 0);
             crossRoot.SetActive(!flight && !(ws.Aiming && ws.Current != null && ws.Current.s.scope));
-            SetT(statsTxt, "الأعداء " + EnemyAI.AliveCount + "    القتلى " + EnemyAI.Kills + "    الموجة " + EnemyDirector.Wave);
+            SetT(statsTxt, "العدو : " + EnemyAI.AliveCount);
+            SetT(waveTxt, "المرحلة : " + EnemyDirector.Wave);
+            int seconds = (int)Time.timeSinceLevelLoad;
+            timerTxt.text = (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
+            if (toastT > 0f) { toastT -= dt; if (toastT <= 0f) toastTxt.text = ""; }
             if (compassTxt != null && pc != null)
             {
                 float heading = pc.transform.eulerAngles.y;
                 string[] dirs = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-                int d = Mathf.RoundToInt(heading / 45f) % 8;
-                compassTxt.text = ArabicText.Fix(dirs[(d + 6) % 8] + "    " + Mathf.RoundToInt(heading) + "°       " + dirs[d] + "       " + dirs[(d + 2) % 8]);
+                int centre = Mathf.RoundToInt(heading / 15f) * 15;
+                var line = new System.Text.StringBuilder();
+                for (int k = -3; k <= 3; k++)
+                {
+                    int angle = ((centre + k * 15) % 360 + 360) % 360;
+                    string mark = angle % 45 == 0 ? dirs[angle / 45] : angle.ToString();
+                    if (k == 0) line.Append("<color=#FFD633>").Append(mark).Append("</color>");
+                    else line.Append(mark);
+                    if (k < 3) line.Append("     ");
+                }
+                compassTxt.text = line.ToString();
             }
             UpdateMiniMap();
             if (radarRoot != null)
@@ -968,12 +1177,13 @@ namespace WarZone
             msgTxt.enabled = ws.Reloading;
             if (miniDroneLabel != null && miniDrones != null)
                 SetT(miniDroneLabel, "مسيّرة " + miniDrones.Charges + "/" + miniDrones.MaxCharges);
+            if (droneCount != null && miniDrones != null) droneCount.text = miniDrones.Charges.ToString();
 
-            Color on = new Color(accent.r, accent.g, accent.b, .65f);
-            sprintImg.color = pc.sprinting ? on : dark;
-            crouchImg.color = pc.stance == Stance.Crouch ? on : dark;
-            proneImg.color = pc.stance == Stance.Prone ? on : dark;
-            aimImg.color = ws.Aiming ? on : dark;
+            Color on = new Color(.2f, 1f, .55f, 1f);
+            sprintImg.color = pc.sprinting ? on : Color.clear;
+            crouchImg.color = pc.stance == Stance.Crouch ? on : Color.clear;
+            proneImg.color = pc.stance == Stance.Prone ? on : Color.clear;
+            aimImg.color = ws.Aiming ? on : Color.clear;
 
 #if ENABLE_LEGACY_INPUT_MANAGER
             if (Input.GetKeyDown(KeyCode.F)) ws.PressFire(true);
