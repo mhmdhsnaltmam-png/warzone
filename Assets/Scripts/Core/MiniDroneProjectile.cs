@@ -4,7 +4,7 @@ using UnityEngine;
 namespace WarZone
 {
     /// مسيّرة رباعية المراوح قابلة للقيادة اليدوية.
-    public class MiniDroneProjectile : MonoBehaviour
+    public partial class MiniDroneProjectile : MonoBehaviour
     {
         PlayerController player;
         CameraRig cameraRig;
@@ -67,7 +67,7 @@ namespace WarZone
             drone.currentSpeed = 0f;
 
             drone.BuildVisual();
-            drone.StartMotor();
+            drone.StartMotor(); drone.BuildHud();
 
             return drone;
         }
@@ -469,7 +469,7 @@ namespace WarZone
                 };
             }
 
-            DrawTargetIndicator();
+            DrawTargetIndicator(); if (hudBuilt) return;
 
             float w = Screen.width;
             float h = Screen.height;
