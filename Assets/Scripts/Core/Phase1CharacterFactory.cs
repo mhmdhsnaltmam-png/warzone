@@ -3,6 +3,66 @@ using UnityEngine;
 namespace WarZone
 {
     /// Runtime loader for Humanoid character prefabs prepared by the Unity Editor import pipeline.
+    public class CharProbe : MonoBehaviour
+    {
+        public string tag;
+        static string all = "";
+        static int count;
+        float t; bool done;
+        void Update()
+        {
+            if (done) return;
+            t += Time.deltaTime;
+            if (t < 3f) return;
+            done = true;
+            if (count++ >= 3) return;
+            SkinnedMeshRenderer s = GetComponentInChildren<SkinnedMeshRenderer>();
+            Animator an = GetComponentInChildren<Animator>();
+            string r = tag + " pos=" + transform.position.ToString("0.0") + " scale=" + transform.lossyScale.x.ToString("0.00");
+            if (an != null && an.avatar != null && an.avatar.isHuman)
+            {
+                Transform h = an.GetBoneTransform(HumanBodyBones.Head);
+                Transform f = an.GetBoneTransform(HumanBodyBones.LeftFoot);
+                if (h != null && f != null) r += " headY=" + h.position.y.ToString("0.0") + " footY=" + f.position.y.ToString("0.0");
+            }
+            if (s != null) r += " bnd=" + s.bounds.size.ToString("0.0") + " vis=" + s.isVisible;
+            Camera c = Camera.main;
+            if (c != null) r += " cam=" + Vector3.Distance(c.transform.position, transform.position).ToString("0.0");
+            all += r + "\n";
+            Debug.LogError("[PROBE] " + all);
+        }
+    }
+
+    public class CharGroundSnap : MonoBehaviour
+    {
+        Animator an;
+        int frames;
+        bool done;
+        public void Init(Animator a)
+        {
+            an = a;
+            if (an != null) an.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        }
+        void LateUpdate()
+        {
+            if (done || an == null) return;
+            if (++frames < 4) return;
+            done = true;
+            an.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+            Transform lf = an.GetBoneTransform(HumanBodyBones.LeftFoot);
+            Transform rf = an.GetBoneTransform(HumanBodyBones.RightFoot);
+            if (lf == null && rf == null) return;
+            float low = float.MaxValue;
+            if (lf != null) low = Mathf.Min(low, lf.position.y);
+            if (rf != null) low = Mathf.Min(low, rf.position.y);
+            float groundY = transform.parent != null ? transform.parent.position.y : 0f;
+            float sole = 0.09f * transform.lossyScale.y;
+            float dy = groundY - (low - sole);
+            if (Mathf.Abs(dy) > 0.02f && Mathf.Abs(dy) < 10f)
+                transform.position += Vector3.up * dy;
+        }
+    }
+
     public static class Phase1CharacterFactory
     {
         public static GameObject Attach(string resourceName, Transform parent, float targetHeight, out Animator animator)
@@ -140,6 +200,10 @@ namespace WarZone
             Debug.Log("[CharacterFactory] Attached " + resourceName +
                 " renderers=" + renderers.Length + " height=" + measuredHeight +
                 " scale=" + scale);
+            CharGroundSnap snap = instance.AddComponent<CharGroundSnap>();
+            snap.Init(animator);
+            CharProbe probe = instance.AddComponent<CharProbe>();
+            probe.tag = resourceName;
             return instance;
         }
     }
