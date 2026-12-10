@@ -12,13 +12,36 @@ namespace WarZone
         // تعيد كتابة localPosition كل إطار (SoldierModel / EnemyAI) تضيفه من جديد،
         // وإلا كانت تلغي التثبيت وترجع الجندي للهواء.
         public Vector3 localDelta;
+        Transform footL, footR;
+        float groundOffset; // ارتفاع الأرض عن جذر الأب وقت التثبيت الأول
         public void Init(Animator a)
         {
             an = a;
             if (an != null) an.cullingMode = AnimatorCullingMode.AlwaysAnimate;
         }
+        // تصحيح مستمر: بعض حركات الأنيميشن (الإطلاق مثلاً) ترفع الجسم عن الأرض.
+        // نقيس أخفض قدم كل إطار ونرجع الجندي تدريجياً لمستوى الأرض.
+        void KeepOnGround()
+        {
+            if (footL == null && footR == null) return;
+            Transform par = transform.parent;
+            if (par == null) return;
+            float low = float.MaxValue;
+            if (footL != null) low = Mathf.Min(low, footL.position.y);
+            if (footR != null) low = Mathf.Min(low, footR.position.y);
+            float sole = 0.09f * transform.lossyScale.y;
+            float dy = (par.position.y + groundOffset + sole) - low;
+            dy = Mathf.Clamp(dy, -0.8f, 0.8f);
+            if (Mathf.Abs(dy) < 0.03f) return;
+            float step = dy * Mathf.Clamp01(Time.deltaTime * 10f);
+            Vector3 before = transform.localPosition;
+            transform.position += Vector3.up * step;
+            localDelta += transform.localPosition - before;
+        }
+
         void LateUpdate()
         {
+            if (done && an != null) { KeepOnGround(); return; }
             if (done || an == null) return;
             if (++frames < 4) return;
             done = true;
@@ -26,6 +49,7 @@ namespace WarZone
             Transform lf = an.GetBoneTransform(HumanBodyBones.LeftFoot);
             Transform rf = an.GetBoneTransform(HumanBodyBones.RightFoot);
             if (lf == null && rf == null) return;
+            footL = lf; footR = rf;
             float low = float.MaxValue;
             if (lf != null) low = Mathf.Min(low, lf.position.y);
             if (rf != null) low = Mathf.Min(low, rf.position.y);
@@ -44,6 +68,7 @@ namespace WarZone
                 if (top > float.MinValue) groundY = top;
             }
             float sole = 0.09f * transform.lossyScale.y;
+            groundOffset = groundY - (transform.parent != null ? transform.parent.position.y : 0f);
             float dy = groundY - (low - sole);
             if (Mathf.Abs(dy) > 0.02f && Mathf.Abs(dy) < 10f)
             {
