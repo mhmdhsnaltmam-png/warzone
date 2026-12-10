@@ -219,8 +219,9 @@ namespace WarZone
             yawRate = Mathf.MoveTowards(yawRate, targetYawRate, 110f * dt);
             yaw += yawRate * dt;
 
+            // ميلان بصري فقط: الأنف ينزل قليلاً عند الدفع للأمام.
             float targetPitch =
-                Mathf.Clamp(j.y * 28f, -28f, 28f);
+                Mathf.Clamp(j.y * 20f, -20f, 20f);
 
             pitch = Mathf.MoveTowards(
                 pitch, targetPitch, 35f * dt
@@ -231,10 +232,12 @@ namespace WarZone
             );
 
             transform.rotation =
-                Quaternion.Euler(-pitch, yaw, roll);
+                Quaternion.Euler(pitch, yaw, roll);
 
+            // اتجاه الحركة أفقي دائماً: الدفع للأمام لا يرفع المسيّرة.
+            // الارتفاع يتحكم به زرا التسريع/التبطيء فقط.
             Vector3 forward =
-                Quaternion.Euler(-pitch, yaw, 0f) *
+                Quaternion.Euler(0f, yaw, 0f) *
                 Vector3.forward;
 
             // المسيّرة الرباعية تحوم عند ترك العصا؛ الدفع الأمامي/الخلفي

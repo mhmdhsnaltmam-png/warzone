@@ -47,11 +47,13 @@ namespace WarZone
             lockButtonImage = lockBtn.GetComponent<RawImage>();
             RefreshLockButtonVisual();
 
-            // أعلى اليمين: عودة ثم كاميرا (أزرار ثانوية بعيدة عن القتال).
-            TouchButton back = HudButton(root.transform, "Return", "mini_return", "EXIT",
-                .3418f, tr, new Vector2(-24f, -24f), 280f);
+            // عمود اليمين فوق زر الانقضاض (بعيداً عن الخريطة): كاميرا ثم عودة.
+            float colW = 280f;
+            float camY = 24f + 300f * .6992f + 14f;
             TouchButton cam = HudButton(root.transform, "Cam", "mini_camera", "CAM",
-                .3398f, tr, new Vector2(-24f, -24f - 280f * .3418f - 12f), 280f);
+                .3398f, br, new Vector2(-24f, camY), colW);
+            TouchButton back = HudButton(root.transform, "Return", "mini_return", "EXIT",
+                .3418f, br, new Vector2(-24f, camY + colW * .3398f + 10f), colW);
 
             // أعلى اليسار: ارتفاع + / -
             TouchButton up = HudButton(root.transform, "LiftUp", "mini_speed_up", "ALT +",
