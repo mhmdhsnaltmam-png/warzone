@@ -36,21 +36,22 @@ namespace WarZone
             root.AddComponent<GraphicRaycaster>();
 
             Vector2 br = new Vector2(1f, 0f); // أسفل اليمين
+            Vector2 tr = new Vector2(1f, 1f); // أعلى اليمين
             Vector2 tl = new Vector2(0f, 1f); // أعلى اليسار
 
-            // عمود اليمين من الأسفل: انقضاض (تفجير) / كاميرا / عودة
+            // أسفل اليمين (مكان الإبهام): الانقضاض كبير في الزاوية، وقفل الهدف بجانبه على نفس الخط.
             TouchButton dive = HudButton(root.transform, "Dive", "mini_dive", "BOOM",
-                .6992f, br, new Vector2(-24f, 24f), 250f);
-            TouchButton cam = HudButton(root.transform, "Cam", "mini_camera", "CAM",
-                .3398f, br, new Vector2(-24f, 213f), 300f);
-            TouchButton back = HudButton(root.transform, "Return", "mini_return", "EXIT",
-                .3418f, br, new Vector2(-24f, 329f), 300f);
-
-            // قفل الهدف أعلى يمين الشاشة، بعيداً عن العصا وأزرار الارتفاع.
+                .6992f, br, new Vector2(-24f, 24f), 300f);
             TouchButton lockBtn = HudButton(root.transform, "TargetLock", "mini_lock", "LOCK",
-                .4746f, br, new Vector2(-24f, 447f), 300f);
+                .4746f, br, new Vector2(-24f - 300f - 18f, 24f), 300f);
             lockButtonImage = lockBtn.GetComponent<RawImage>();
             RefreshLockButtonVisual();
+
+            // أعلى اليمين: عودة ثم كاميرا (أزرار ثانوية بعيدة عن القتال).
+            TouchButton back = HudButton(root.transform, "Return", "mini_return", "EXIT",
+                .3418f, tr, new Vector2(-24f, -24f), 280f);
+            TouchButton cam = HudButton(root.transform, "Cam", "mini_camera", "CAM",
+                .3398f, tr, new Vector2(-24f, -24f - 280f * .3418f - 12f), 280f);
 
             // أعلى اليسار: ارتفاع + / -
             TouchButton up = HudButton(root.transform, "LiftUp", "mini_speed_up", "ALT +",
