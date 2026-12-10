@@ -31,6 +31,11 @@ namespace WarZone
 
         bool targetInSight;
         float targetDistance;
+
+        // Target lock and guided dive are isolated from normal manual flight.
+        EnemyAI lockedTarget;
+        bool diveActive;
+        const float guidedDiveSpeed = 22f;
         float nextTargetCheck;
         float nextMotorAudioUpdate;
         float nextCollisionFeedback;
@@ -192,6 +197,15 @@ namespace WarZone
                 return;
 
             float dt = Time.deltaTime;
+            if (diveActive)
+            {
+                UpdateGuidedDive(dt);
+                return;
+            }
+
+            if (lockedTarget != null && lockedTarget.IsDead)
+                lockedTarget = null;
+
             Vector2 j = joystick != null
                 ? joystick.Value
                 : Vector2.zero;
@@ -313,6 +327,158 @@ namespace WarZone
             }
         }
 
+        void ToggleTargetLock()
+        {
+            if (finished || diveActive) return;
+
+            // الضغط مرة أخرى على زر القفل يلغي الهدف الحالي.
+            if (lockedTarget != null && !lockedTarget.IsDead)
+            {
+                lockedTarget = null;
+                return;
+            }
+
+            lockedTarget = FindClosestVisibleEnemy();
+        }
+
+        EnemyAI FindClosestVisibleEnemy()
+        {
+            EnemyAI best = null;
+            float bestDistance = 120f;
+            Vector3 origin = transform.position + Vector3.up * .05f;
+            Vector3 forward = transform.forward;
+            const float halfFov = 38f;
+
+            for (int i = 0; i < EnemyAI.All.Count; i++)
+            {
+                EnemyAI enemy = EnemyAI.All[i];
+                if (enemy == null || enemy.IsDead || !enemy.IsRevealedToPlayer)
+                    continue;
+
+                Health hp = enemy.GetComponent<Health>();
+                if (hp == null || hp.IsDead || hp == sourceHealth)
+                    continue;
+
+                Vector3 aimPoint = enemy.transform.position + Vector3.up * 1.15f;
+                Vector3 toTarget = aimPoint - origin;
+                float distance = toTarget.magnitude;
+                if (distance < .5f || distance > bestDistance)
+                    continue;
+
+                if (Vector3.Angle(forward, toTarget) > halfFov)
+                    continue;
+
+                if (!Physics.Raycast(origin, toTarget / distance,
+                    out RaycastHit hit, distance + .35f, ~(1 << 2),
+                    QueryTriggerInteraction.Ignore))
+                    continue;
+
+                if (hit.collider == null ||
+                    hit.collider.GetComponentInParent<EnemyAI>() != enemy)
+                    continue;
+
+                best = enemy;
+                bestDistance = distance;
+            }
+
+            return best;
+        }
+
+        void BeginDiveOrDetonate()
+        {
+            if (finished || detonated) return;
+
+            if (lockedTarget == null || lockedTarget.IsDead)
+            {
+                lockedTarget = null;
+                Detonate(); // السلوك الأصلي عند عدم وجود قفل.
+                return;
+            }
+
+            diveActive = true;
+            yawRate = 0f;
+            liftInput = 0f;
+            currentSpeed = guidedDiveSpeed;
+        }
+
+        void UpdateGuidedDive(float dt)
+        {
+            if (lockedTarget == null || lockedTarget.IsDead)
+            {
+                lockedTarget = null;
+                diveActive = false;
+                currentSpeed = 0f;
+                return;
+            }
+
+            Vector3 aimPoint = lockedTarget.transform.position + Vector3.up * 1.15f;
+            Vector3 toTarget = aimPoint - transform.position;
+            float distance = toTarget.magnitude;
+
+            if (distance <= 1.7f)
+            {
+                transform.position = aimPoint;
+                if (player != null) player.transform.position = transform.position;
+                Detonate();
+                return;
+            }
+
+            Vector3 direction = toTarget / Mathf.Max(distance, .001f);
+            Quaternion desiredRotation = Quaternion.LookRotation(direction, Vector3.up);
+            transform.rotation = Quaternion.RotateTowards(
+                transform.rotation, desiredRotation, 260f * dt);
+
+            yaw = transform.eulerAngles.y;
+            pitch = -Mathf.DeltaAngle(0f, transform.eulerAngles.x);
+            roll = 0f;
+
+            float step = guidedDiveSpeed * dt;
+            if (Physics.SphereCast(transform.position, .22f, direction,
+                out RaycastHit hit, step + .35f, ~(1 << 2),
+                QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider != null &&
+                    hit.collider.GetComponentInParent<EnemyAI>() == lockedTarget)
+                {
+                    transform.position += direction * Mathf.Max(0f, hit.distance - .12f);
+                    if (player != null) player.transform.position = transform.position;
+                    Detonate();
+                    return;
+                }
+
+                // لا نخترق الجدران: نوقف الانقضاض ونترك للمستخدم التحكم مجدداً.
+                if (hit.collider != null &&
+                    !hit.collider.transform.IsChildOf(transform) &&
+                    hit.collider.GetComponentInParent<PlayerController>() == null)
+                {
+                    transform.position += direction * Mathf.Max(0f, hit.distance - .25f);
+                    diveActive = false;
+                    currentSpeed = 0f;
+                    return;
+                }
+            }
+
+            transform.position += direction * step;
+            if (player != null)
+                player.transform.position = transform.position;
+
+            foreach (Transform rotor in rotors)
+            {
+                if (rotor != null)
+                    rotor.Rotate(Vector3.up, 1050f * dt, Space.Self);
+            }
+
+            if (motorAudio != null && Time.time >= nextMotorAudioUpdate)
+            {
+                nextMotorAudioUpdate = Time.time + .08f;
+                motorAudio.pitch = 1.4f;
+                motorAudio.volume = 1f;
+            }
+
+            if (Vector3.Distance(transform.position, aimPoint) <= 1.7f)
+                Detonate();
+        }
+
         void UpdateTargetIndicator(Vector3 forward)
         {
             targetInSight = false;
@@ -349,7 +515,9 @@ namespace WarZone
             float cx = Screen.width * .5f;
             float cy = Screen.height * .5f;
 
-            Color color = targetInSight ? Color.green : Color.red;
+            Color color = lockedTarget != null && !lockedTarget.IsDead
+                ? Color.cyan
+                : (targetInSight ? Color.green : Color.red);
             Color previous = GUI.color;
             GUI.color = color;
 
@@ -377,9 +545,11 @@ namespace WarZone
 
             targetStyle.normal.textColor = color;
 
-            string message = targetInSight
-                ? "هدف أمامك  " + Mathf.RoundToInt(targetDistance) + " م"
-                : "لا يوجد هدف";
+            string message = lockedTarget != null && !lockedTarget.IsDead
+                ? "هدف مقفول  " + Mathf.RoundToInt(Vector3.Distance(transform.position, lockedTarget.transform.position)) + " م"
+                : (targetInSight
+                    ? "هدف أمامك  " + Mathf.RoundToInt(targetDistance) + " م"
+                    : "لا يوجد هدف");
 
             GUI.Label(
                 new Rect(cx - 150f, cy + 32f, 300f, 38f),
@@ -496,10 +666,10 @@ namespace WarZone
 
             if (GUI.Button(
                 new Rect(x, h - bh - 15f, bw, bh),
-                "تفجير",
+                lockedTarget != null && !lockedTarget.IsDead ? "انقضاض موجّه" : "تفجير",
                 buttonStyle))
             {
-                Detonate();
+                BeginDiveOrDetonate();
             }
 
             // التحكم بالارتفاع على الحافة اليسرى؛ الضغط المستمر يرفع/يخفض
