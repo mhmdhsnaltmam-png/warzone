@@ -18,6 +18,7 @@ namespace WarZone.EditorTools
         public static void Prepare()
         {
             Directory.CreateDirectory(ResourcesRoot);
+            LogSourceImageFiles();
             PrepareCharacter("Player", "PlayerSoldier_Humanoid", "PlayerSoldier_CoreAnimations", "PlayerSoldier_CombatStates");
             PrepareCharacter("Enemy", "EnemySoldier_Humanoid", "EnemySoldier_CoreAnimations", "EnemySoldier_CombatStates");
             // كل الازياء يجب ان تكون FBX مستقلة ذات Humanoid Avatar صالح؛ لا ننشئ Rig وهمياً.
@@ -108,7 +109,8 @@ namespace WarZone.EditorTools
                 throw new FileNotFoundException("Phase 1 rig FBX not found: " + rigName);
 
             ConfigureHumanoid(rigPath, null, false);
-            LogMaterialDiagnostics(rigPath);
+            LogMaterialDiagnostics(rigPath, "[PHASE1-MAT]");
+            LogTextureExtraction(rigPath, rigName);
             Avatar avatar = AssetDatabase.LoadAssetAtPath<Avatar>(rigPath);
             if (avatar == null || !avatar.isValid || !avatar.isHuman)
                 throw new InvalidOperationException("Invalid Humanoid Avatar: " + rigPath);
@@ -157,8 +159,94 @@ namespace WarZone.EditorTools
             Debug.Log("PHASE1_CHARACTER_OK " + key + " avatar=" + avatar.name + " clips=" + clips.Count + " prefab=" + prefabPath);
         }
 
+        // List source images so extraction results can be traced to their original assets.
+        static void LogSourceImageFiles()
+        {
+            if (!Directory.Exists(SourceRoot))
+            {
+                Debug.Log("[PHASE1-FILES] count=0 root=" + SourceRoot + " missing=true");
+                return;
+            }
+
+            string[] files = Directory.GetFiles(SourceRoot, "*", SearchOption.AllDirectories);
+            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+            int imageCount = 0;
+            for (int i = 0; i < files.Length; i++)
+            {
+                if (!IsImageFile(files[i])) continue;
+                imageCount++;
+                Debug.Log("[PHASE1-FILES] path=" + files[i].Replace('\\', '/'));
+            }
+            Debug.Log("[PHASE1-FILES] count=" + imageCount + " root=" + SourceRoot);
+        }
+
+        // Compare extracted image files before and after Unity's FBX texture extraction.
+        static void LogTextureExtraction(string rigPath, string rigName)
+        {
+            ModelImporter importer = AssetImporter.GetAtPath(rigPath) as ModelImporter;
+            if (importer == null) throw new InvalidOperationException("Not a ModelImporter: " + rigPath);
+
+            string outputFolder = "Assets/WarZonePhase1/Textures/" + rigName;
+            Directory.CreateDirectory(outputFolder);
+            HashSet<string> before = new HashSet<string>(
+                GetImageFiles(outputFolder), StringComparer.OrdinalIgnoreCase);
+
+            string extractionError = "none";
+            try
+            {
+                importer.ExtractTextures(outputFolder);
+            }
+            catch (Exception e)
+            {
+                extractionError = e.GetType().Name + ": " + e.Message;
+            }
+            AssetDatabase.Refresh();
+            LogMaterialDiagnostics(rigPath, "[PHASE1-MAT-AFTER]");
+
+            string[] after = GetImageFiles(outputFolder);
+            int extractedCount = 0;
+            for (int i = 0; i < after.Length; i++)
+            {
+                string file = after[i];
+                bool isNew = !before.Contains(file);
+                if (isNew) extractedCount++;
+                if (Path.GetFileNameWithoutExtension(file).IndexOf(
+                    "Color", StringComparison.OrdinalIgnoreCase) >= 0)
+                    Debug.Log("[PHASE1-EXTRACT] rig=" + rigName +
+                        " colorImage=" + Path.GetFileName(file) +
+                        " newlyExtracted=" + isNew + " path=" + file);
+            }
+
+            Debug.Log("[PHASE1-EXTRACT] rig=" + rigName +
+                " imagesBefore=" + before.Count +
+                " imagesAfter=" + after.Length +
+                " newlyExtracted=" + extractedCount +
+                " extractionError=" + extractionError +
+                " folder=" + outputFolder);
+        }
+
+        static string[] GetImageFiles(string folder)
+        {
+            if (!Directory.Exists(folder)) return new string[0];
+            string[] files = Directory.GetFiles(folder, "*", SearchOption.AllDirectories);
+            List<string> images = new List<string>(files.Length);
+            for (int i = 0; i < files.Length; i++)
+                if (IsImageFile(files[i])) images.Add(files[i].Replace('\\', '/'));
+            images.Sort(StringComparer.OrdinalIgnoreCase);
+            return images.ToArray();
+        }
+
+        static bool IsImageFile(string path)
+        {
+            string extension = Path.GetExtension(path);
+            return extension.Equals(".png", StringComparison.OrdinalIgnoreCase) ||
+                   extension.Equals(".jpg", StringComparison.OrdinalIgnoreCase) ||
+                   extension.Equals(".jpeg", StringComparison.OrdinalIgnoreCase) ||
+                   extension.Equals(".tga", StringComparison.OrdinalIgnoreCase);
+        }
+
         // Report imported material bindings and the materials assigned to the source renderers.
-        static void LogMaterialDiagnostics(string rigPath)
+        static void LogMaterialDiagnostics(string rigPath, string logTag)
         {
             ModelImporter importer = AssetImporter.GetAtPath(rigPath) as ModelImporter;
             if (importer == null) throw new InvalidOperationException("Not a ModelImporter: " + rigPath);
@@ -172,7 +260,7 @@ namespace WarZone.EditorTools
                 if (assets[i] is Texture2D) embeddedTextureCount++;
             }
 
-            Debug.Log("[PHASE1-MAT] rig=" + Path.GetFileNameWithoutExtension(rigPath) +
+            Debug.Log(logTag + " rig=" + Path.GetFileNameWithoutExtension(rigPath) +
                 " assetMaterials=" + assetMaterialCount +
                 " embeddedTexture2D=" + embeddedTextureCount +
                 " materialImportMode=" + importer.materialImportMode +
@@ -196,7 +284,9 @@ namespace WarZone.EditorTools
 
                     Texture baseMap = material.HasProperty("_BaseMap") ? material.GetTexture("_BaseMap") : null;
                     Texture mainTex = material.HasProperty("_MainTex") ? material.GetTexture("_MainTex") : null;
-                    Debug.Log("[PHASE1-MAT-R] rig=" + Path.GetFileNameWithoutExtension(rigPath) +
+                    Debug.Log("[PHASE1-MAT-R] phase=" +
+                        (logTag == "[PHASE1-MAT-AFTER]" ? "after" : "before") +
+                        " rig=" + Path.GetFileNameWithoutExtension(rigPath) +
                         " renderer=" + renderer.name +
                         " material=" + material.name +
                         " shader=" + (material.shader != null ? material.shader.name : "none") +
