@@ -48,7 +48,7 @@ namespace WarZone
 
             // قفل الهدف أعلى يمين الشاشة، بعيداً عن العصا وأزرار الارتفاع.
             TouchButton lockBtn = HudButton(root.transform, "TargetLock", "mini_lock", "LOCK",
-                .6992f, new Vector2(1f, 1f), new Vector2(-24f, -24f), 190f);
+                .4746f, br, new Vector2(-24f, 447f), 300f);
             lockButtonImage = lockBtn.GetComponent<RawImage>();
             RefreshLockButtonVisual();
 
