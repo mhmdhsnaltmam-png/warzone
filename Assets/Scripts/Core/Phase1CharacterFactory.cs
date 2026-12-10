@@ -8,6 +8,10 @@ namespace WarZone
         Animator an;
         int frames;
         bool done;
+        // مقدار الإزاحة المحلية التي أضافها التثبيت على الأرض. السكربتات التي
+        // تعيد كتابة localPosition كل إطار (SoldierModel / EnemyAI) تضيفه من جديد،
+        // وإلا كانت تلغي التثبيت وترجع الجندي للهواء.
+        public Vector3 localDelta;
         public void Init(Animator a)
         {
             an = a;
@@ -29,7 +33,11 @@ namespace WarZone
             float sole = 0.09f * transform.lossyScale.y;
             float dy = groundY - (low - sole);
             if (Mathf.Abs(dy) > 0.02f && Mathf.Abs(dy) < 10f)
+            {
+                Vector3 before = transform.localPosition;
                 transform.position += Vector3.up * dy;
+                localDelta = transform.localPosition - before;
+            }
         }
     }
 

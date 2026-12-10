@@ -530,12 +530,19 @@ namespace WarZone
             armorTxt = Label(safe, TL, TLp(269, 79.5f), 108, 26, 22, Color.white);
             Pic(safe, "level", TL, TLp(505, 58), 82, 78);
             lvTxt = Label(safe, TL, TLp(505, 80), 76, 26, 26, Color.white);
-            Pic(safe, "mission", TL, TLp(311, 155), 204, 72);
+            // لوحات المهمة تُخفى أثناء قيادة المسيّرة حتى لا تتداخل مع أزرارها.
+            flightHide.Add(Pic(safe, "mission", TL, TLp(311, 155), 204, 72).gameObject);
             waveTxt = Label(safe, TL, TLp(311, 139), 180, 30, 24, Color.white);
             statsTxt = Label(safe, TL, TLp(311, 172), 180, 30, 24, Color.white);
-            Pic(safe, "objective", TL, TLp(356.5f, 234.5f), 219, 69);
-            SetT(Label(safe, TL, TLp(372, 220), 140, 28, 24, gold), "الهدف :");
-            SetT(Label(safe, TL, TLp(369, 247), 180, 26, 19, Color.white), "البقاء على قيد الحياة");
+            flightHide.Add(waveTxt.gameObject);
+            flightHide.Add(statsTxt.gameObject);
+            flightHide.Add(Pic(safe, "objective", TL, TLp(356.5f, 234.5f), 219, 69).gameObject);
+            var objTitle = Label(safe, TL, TLp(372, 220), 140, 28, 24, gold);
+            SetT(objTitle, "الهدف :");
+            var objText = Label(safe, TL, TLp(369, 247), 180, 26, 19, Color.white);
+            SetT(objText, "البقاء على قيد الحياة");
+            flightHide.Add(objTitle.gameObject);
+            flightHide.Add(objText.gameObject);
 
             // الرادار
             BuildRadar(TL);
