@@ -10,6 +10,7 @@ namespace WarZone
     {
         bool hudBuilt;
         bool liftUpHeld;
+        RawImage lockButtonImage;
         bool liftDownHeld;
 
         void BuildHud()
@@ -45,13 +46,20 @@ namespace WarZone
             TouchButton back = HudButton(root.transform, "Return", "mini_return", "EXIT",
                 .3418f, br, new Vector2(-24f, 329f), 300f);
 
+            // قفل الهدف أعلى يمين الشاشة، بعيداً عن العصا وأزرار الارتفاع.
+            TouchButton lock = HudButton(root.transform, "TargetLock", "mini_lock", "LOCK",
+                .6992f, new Vector2(1f, 1f), new Vector2(-24f, -24f), 190f);
+            lockButtonImage = lock.GetComponent<RawImage>();
+            RefreshLockButtonVisual();
+
             // أعلى اليسار: ارتفاع + / -
             TouchButton up = HudButton(root.transform, "LiftUp", "mini_speed_up", "ALT +",
                 .4102f, tl, new Vector2(24f, -130f), 300f);
             TouchButton down = HudButton(root.transform, "LiftDown", "mini_speed_down", "ALT -",
                 .3965f, tl, new Vector2(24f, -267f), 300f);
 
-            dive.onDown = () => Detonate();
+            dive.onDown = () => BeginDiveOrDetonate();
+            lock.onDown = () => ToggleTargetLock();
             cam.onDown = () => fpv = !fpv;
             back.onDown = () => ExitFlight();
             up.onDown = () => liftUpHeld = true;
@@ -64,6 +72,15 @@ namespace WarZone
             watcher.pump = PumpHudLift;
 
             hudBuilt = true;
+        }
+
+        void RefreshLockButtonVisual()
+        {
+            if (lockButtonImage == null) return;
+            bool isLocked = lockedTarget != null && !lockedTarget.IsDead;
+            lockButtonImage.color = isLocked
+                ? new Color(.25f, 1f, .42f, 1f)
+                : Color.white;
         }
 
         // يُستدعى كل إطار: نفس منطق الزر القديم (يثبّت الأمر 0.12 ثانية ويتجدد).
