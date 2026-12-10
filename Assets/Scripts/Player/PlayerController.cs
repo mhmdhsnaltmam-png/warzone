@@ -30,6 +30,7 @@ namespace WarZone
 
         public Stance stance = Stance.Stand;
         public int JumpPresses;
+        public event System.Action Jumped;
         public bool GroundedNow;
         public bool sprinting;
 
@@ -252,6 +253,8 @@ namespace WarZone
                 coyote = 0f;
                 grounded = false;
                 GroundedNow = false;
+
+                Jumped?.Invoke();
             }
             else
             {

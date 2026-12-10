@@ -17,6 +17,13 @@ namespace WarZone
         Transform realModelRoot;
         Animator realAnimator;
         bool hasFireTrigger;
+        bool hasJumpTrigger;
+        bool hasHitTrigger;
+        bool hasHurtTrigger;
+        bool hasDeadTrigger;
+        Health playerHealth;
+        float observedHealth;
+        bool playerDeathAnimationPlayed;
         Quaternion realModelBaseRotation;
         Vector3 realModelBasePosition;
         CharGroundSnap realModelSnap;
@@ -41,6 +48,14 @@ namespace WarZone
         public void Build(PlayerController p)
         {
             pc = p;
+            playerHealth = pc != null ? pc.GetComponent<Health>() : null;
+            if (playerHealth != null)
+            {
+                observedHealth = playerHealth.health;
+                playerHealth.Changed += OnPlayerHealthChanged;
+                playerHealth.Died += OnPlayerDied;
+            }
+            if (pc != null) pc.Jumped += OnPlayerJumped;
 
             root = new GameObject("Rig").transform;
             root.SetParent(transform, false);
@@ -530,10 +545,27 @@ namespace WarZone
         void CacheRealAnimatorTriggers()
         {
             hasFireTrigger = false;
+            hasJumpTrigger = false;
+            hasHitTrigger = false;
+            hasHurtTrigger = false;
+            hasDeadTrigger = false;
+
             if (realAnimator == null) return;
+
             foreach (AnimatorControllerParameter parameter in realAnimator.parameters)
-                if (parameter.type == AnimatorControllerParameterType.Trigger && parameter.name == "Fire")
-                    hasFireTrigger = true;
+            {
+                if (parameter.type != AnimatorControllerParameterType.Trigger)
+                    continue;
+
+                switch (parameter.name)
+                {
+                    case "Fire": hasFireTrigger = true; break;
+                    case "Jump": hasJumpTrigger = true; break;
+                    case "Hit": hasHitTrigger = true; break;
+                    case "Hurt": hasHurtTrigger = true; break;
+                    case "Dead": hasDeadTrigger = true; break;
+                }
+            }
         }
 
         public void PlayFireAnimation()
@@ -541,6 +573,55 @@ namespace WarZone
             if (realAnimator != null && realAnimator.isActiveAndEnabled && hasFireTrigger)
                 realAnimator.SetTrigger("Fire");
         }
+
+        void PlayRealTrigger(string trigger, bool available)
+        {
+            if (available && realAnimator != null &&
+                realAnimator.isActiveAndEnabled)
+                realAnimator.SetTrigger(trigger);
+        }
+
+        void OnPlayerJumped()
+        {
+            if (playerHealth != null && playerHealth.IsDead) return;
+            PlayRealTrigger("Jump", hasJumpTrigger);
+        }
+
+        void OnPlayerHealthChanged(Health health)
+        {
+            if (health == null) return;
+
+            if (health.health < observedHealth && !health.IsDead)
+            {
+                if (hasHitTrigger)
+                    PlayRealTrigger("Hit", true);
+                else
+                    PlayRealTrigger("Hurt", hasHurtTrigger);
+            }
+
+            observedHealth = health.health;
+        }
+
+        void OnPlayerDied(Health health, GameObject source)
+        {
+            if (playerDeathAnimationPlayed) return;
+
+            playerDeathAnimationPlayed = true;
+            PlayRealTrigger("Dead", hasDeadTrigger);
+        }
+
+        void OnDestroy()
+        {
+            if (pc != null)
+                pc.Jumped -= OnPlayerJumped;
+
+            if (playerHealth != null)
+            {
+                playerHealth.Changed -= OnPlayerHealthChanged;
+                playerHealth.Died -= OnPlayerDied;
+            }
+        }
+
 
         public void SetVisible(bool v)
         {
