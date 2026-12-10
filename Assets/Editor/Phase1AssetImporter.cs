@@ -132,65 +132,7 @@ namespace WarZone.EditorTools
                 throw new InvalidOperationException("No animation clips imported for " + key);
 
             string controllerPath = ResourcesRoot + "/" + key + "Soldier.controller";
-            AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
-            controller.AddParameter("MoveSpeed", AnimatorControllerParameterType.Float);
-
-            AnimatorStateMachine machine = controller.layers[0].stateMachine;
-            AnimationClip idle = FindClip(clips, "idle") ?? clips[0];
-            AnimationClip walk = FindClip(clips, "walk");
-            AnimationClip run = FindClip(clips, "run");
-
-            Motion locomotion = idle;
-            if (walk != null || run != null)
-            {
-                var tree = new BlendTree
-                {
-                    name = key + " Locomotion",
-                    blendType = BlendTreeType.Simple1D,
-                    blendParameter = "MoveSpeed",
-                    useAutomaticThresholds = false
-                };
-                tree.AddChild(idle, 0f);
-                if (walk != null) tree.AddChild(walk, run != null ? .5f : 1f);
-                if (run != null) tree.AddChild(run, 1f);
-                AssetDatabase.AddObjectToAsset(tree, controller);
-                locomotion = tree;
-            }
-
-            AnimatorState locomotionState = machine.AddState("Locomotion");
-            locomotionState.motion = locomotion;
-            machine.defaultState = locomotionState;
-
-            foreach (AnimationClip clip in clips)
-            {
-                if (clip == idle || clip == walk || clip == run) continue;
-                string n = clip.name.ToLowerInvariant();
-                // Keep action triggers unambiguous: one semantic action per clip family.
-                string trigger = n.Contains("fire") || n.Contains("shoot") ? "Fire" :
-                                 n.Contains("dive") ? "Dive" :
-                                 n.Contains("jump") ? "Jump" :
-                                 n.Contains("hurt") ? "Hurt" :
-                                 n.Contains("hit") ? "Hit" :
-                                 n.Contains("defeat") || n.Contains("death") ? "Dead" :
-                                 n.Contains("fall") ? "Fall" : null;
-                if (trigger == null) continue;
-                if (!HasParameter(controller, trigger))
-                    controller.AddParameter(trigger, AnimatorControllerParameterType.Trigger);
-                AnimatorState action = machine.AddState(UniqueStateName(machine, clip.name));
-                action.motion = clip;
-                AnimatorStateTransition enter = machine.AddAnyStateTransition(action);
-                enter.hasExitTime = false;
-                enter.duration = .08f;
-                enter.AddCondition(AnimatorConditionMode.If, 0f, trigger);
-                // A death state must hold its final pose instead of blending back to locomotion.
-                if (trigger != "Dead")
-                {
-                    AnimatorStateTransition exit = action.AddTransition(locomotionState);
-                    exit.hasExitTime = true;
-                    exit.exitTime = .92f;
-                    exit.duration = .12f;
-                }
-            }
+            AnimatorController controller = GetOrCreateController(controllerPath, key, clips);
 
             string prefabPath = ResourcesRoot + "/" + key + "Soldier.prefab";
             GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(rigPath);
@@ -487,6 +429,184 @@ namespace WarZone.EditorTools
         static AnimationClip FindClip(List<AnimationClip> clips, string token)
         {
             return clips.Find(c => c.name.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        // Reuse a complete controller; never replace an asset that prefabs may reference.
+        static AnimatorController GetOrCreateController(string controllerPath, string key,
+            List<AnimationClip> clips)
+        {
+            AnimatorController existing =
+                AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
+
+            if (existing != null)
+            {
+                string reason;
+                if (!ValidateExistingController(existing, clips, out reason))
+                    throw new InvalidOperationException(
+                        "Existing " + key + " controller is incomplete; refusing to replace it " +
+                        "to protect prefab references. Reason: " + reason);
+
+                Debug.Log("PHASE1_CONTROLLER_REUSED " + key + " path=" + controllerPath);
+                return existing;
+            }
+
+            AnimatorController controller =
+                AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
+            controller.AddParameter("MoveSpeed", AnimatorControllerParameterType.Float);
+
+            AnimatorStateMachine machine = controller.layers[0].stateMachine;
+            AnimationClip idle = FindClip(clips, "idle") ?? clips[0];
+            AnimationClip walk = FindClip(clips, "walk");
+            AnimationClip run = FindClip(clips, "run");
+
+            Motion locomotion = idle;
+            if (walk != null || run != null)
+            {
+                var tree = new BlendTree
+                {
+                    name = key + " Locomotion",
+                    blendType = BlendTreeType.Simple1D,
+                    blendParameter = "MoveSpeed",
+                    useAutomaticThresholds = false
+                };
+                tree.AddChild(idle, 0f);
+                if (walk != null) tree.AddChild(walk, run != null ? .5f : 1f);
+                if (run != null) tree.AddChild(run, 1f);
+                AssetDatabase.AddObjectToAsset(tree, controller);
+                locomotion = tree;
+            }
+
+            AnimatorState locomotionState = machine.AddState("Locomotion");
+            locomotionState.motion = locomotion;
+            machine.defaultState = locomotionState;
+
+            foreach (AnimationClip clip in clips)
+            {
+                if (clip == idle || clip == walk || clip == run) continue;
+                string trigger = ActionTrigger(clip.name);
+                if (trigger == null) continue;
+
+                if (!HasParameter(controller, trigger))
+                    controller.AddParameter(trigger, AnimatorControllerParameterType.Trigger);
+
+                AnimatorState action = machine.AddState(UniqueStateName(machine, clip.name));
+                action.motion = clip;
+                AnimatorStateTransition enter = machine.AddAnyStateTransition(action);
+                enter.hasExitTime = false;
+                enter.duration = .08f;
+                enter.AddCondition(AnimatorConditionMode.If, 0f, trigger);
+
+                if (trigger != "Dead")
+                {
+                    AnimatorStateTransition exit = action.AddTransition(locomotionState);
+                    exit.hasExitTime = true;
+                    exit.exitTime = .92f;
+                    exit.duration = .12f;
+                }
+            }
+
+            Debug.Log("PHASE1_CONTROLLER_CREATED " + key + " path=" + controllerPath);
+            return controller;
+        }
+
+        static bool ValidateExistingController(AnimatorController controller,
+            List<AnimationClip> clips, out string reason)
+        {
+            reason = null;
+            if (controller.layers == null || controller.layers.Length == 0 ||
+                controller.layers[0].stateMachine == null)
+            {
+                reason = "missing base layer or state machine";
+                return false;
+            }
+
+            AnimatorStateMachine machine = controller.layers[0].stateMachine;
+            if (machine.defaultState == null || machine.defaultState.motion == null)
+            {
+                reason = "missing default locomotion state or motion";
+                return false;
+            }
+
+            if (!HasParameterType(controller, "MoveSpeed", AnimatorControllerParameterType.Float))
+            {
+                reason = "missing MoveSpeed float parameter";
+                return false;
+            }
+
+            AnimationClip idle = FindClip(clips, "idle") ?? clips[0];
+            AnimationClip walk = FindClip(clips, "walk");
+            AnimationClip run = FindClip(clips, "run");
+
+            if (!ContainsMotion(machine.defaultState.motion, idle) ||
+                (walk != null && !ContainsMotion(machine.defaultState.motion, walk)) ||
+                (run != null && !ContainsMotion(machine.defaultState.motion, run)))
+            {
+                reason = "locomotion does not reference imported idle/walk/run clips";
+                return false;
+            }
+
+            foreach (AnimationClip clip in clips)
+            {
+                if (clip == idle || clip == walk || clip == run) continue;
+                string trigger = ActionTrigger(clip.name);
+                if (trigger == null) continue;
+
+                if (!HasParameterType(controller, trigger, AnimatorControllerParameterType.Trigger))
+                {
+                    reason = "missing Trigger parameter " + trigger;
+                    return false;
+                }
+
+                bool found = false;
+                foreach (ChildAnimatorState child in machine.states)
+                {
+                    if (child.state != null && child.state.motion == clip)
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+
+                if (!found)
+                {
+                    reason = "missing action state for clip " + clip.name;
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        static bool ContainsMotion(Motion motion, AnimationClip clip)
+        {
+            if (motion == clip) return true;
+            BlendTree tree = motion as BlendTree;
+            if (tree == null) return false;
+
+            foreach (ChildMotion child in tree.children)
+                if (ContainsMotion(child.motion, clip)) return true;
+
+            return false;
+        }
+
+        static string ActionTrigger(string clipName)
+        {
+            string n = clipName.ToLowerInvariant();
+            return n.Contains("fire") || n.Contains("shoot") ? "Fire" :
+                   n.Contains("dive") ? "Dive" :
+                   n.Contains("jump") ? "Jump" :
+                   n.Contains("hurt") ? "Hurt" :
+                   n.Contains("hit") ? "Hit" :
+                   n.Contains("defeat") || n.Contains("death") ? "Dead" :
+                   n.Contains("fall") ? "Fall" : null;
+        }
+
+        static bool HasParameterType(AnimatorController controller, string name,
+            AnimatorControllerParameterType type)
+        {
+            foreach (AnimatorControllerParameter parameter in controller.parameters)
+                if (parameter.name == name && parameter.type == type) return true;
+            return false;
         }
 
         static bool HasParameter(AnimatorController controller, string name)

@@ -90,7 +90,15 @@ namespace WarZone
             All.Add(this);
         }
 
-        void OnDestroy() { All.Remove(this); }
+        void OnDestroy()
+        {
+            if (health != null)
+            {
+                health.Changed -= OnChanged;
+                health.Died -= OnDied;
+            }
+            All.Remove(this);
+        }
 
         Transform Pivot(string n, Vector3 lp)
         {
