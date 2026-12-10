@@ -3,6 +3,36 @@ using UnityEngine;
 namespace WarZone
 {
     /// Runtime loader for Humanoid character prefabs prepared by the Unity Editor import pipeline.
+    public class CharGroundSnap : MonoBehaviour
+    {
+        Animator an;
+        int frames;
+        bool done;
+        public void Init(Animator a)
+        {
+            an = a;
+            if (an != null) an.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        }
+        void LateUpdate()
+        {
+            if (done || an == null) return;
+            if (++frames < 4) return;
+            done = true;
+            an.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+            Transform lf = an.GetBoneTransform(HumanBodyBones.LeftFoot);
+            Transform rf = an.GetBoneTransform(HumanBodyBones.RightFoot);
+            if (lf == null && rf == null) return;
+            float low = float.MaxValue;
+            if (lf != null) low = Mathf.Min(low, lf.position.y);
+            if (rf != null) low = Mathf.Min(low, rf.position.y);
+            float groundY = transform.parent != null ? transform.parent.position.y : 0f;
+            float sole = 0.09f * transform.lossyScale.y;
+            float dy = groundY - (low - sole);
+            if (Mathf.Abs(dy) > 0.02f && Mathf.Abs(dy) < 10f)
+                transform.position += Vector3.up * dy;
+        }
+    }
+
     public static class Phase1CharacterFactory
     {
         public static GameObject Attach(string resourceName, Transform parent, float targetHeight, out Animator animator)
@@ -140,6 +170,8 @@ namespace WarZone
             Debug.Log("[CharacterFactory] Attached " + resourceName +
                 " renderers=" + renderers.Length + " height=" + measuredHeight +
                 " scale=" + scale);
+            CharGroundSnap snap = instance.AddComponent<CharGroundSnap>();
+            snap.Init(animator);
             return instance;
         }
     }
