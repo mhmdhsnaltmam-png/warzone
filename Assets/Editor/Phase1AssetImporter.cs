@@ -108,6 +108,7 @@ namespace WarZone.EditorTools
                 throw new FileNotFoundException("Phase 1 rig FBX not found: " + rigName);
 
             ConfigureHumanoid(rigPath, null, false);
+            LogMaterialDiagnostics(rigPath);
             Avatar avatar = AssetDatabase.LoadAssetAtPath<Avatar>(rigPath);
             if (avatar == null || !avatar.isValid || !avatar.isHuman)
                 throw new InvalidOperationException("Invalid Humanoid Avatar: " + rigPath);
@@ -154,6 +155,55 @@ namespace WarZone.EditorTools
             UnityEngine.Object.DestroyImmediate(instance);
 
             Debug.Log("PHASE1_CHARACTER_OK " + key + " avatar=" + avatar.name + " clips=" + clips.Count + " prefab=" + prefabPath);
+        }
+
+        // Report imported material bindings and the materials assigned to the source renderers.
+        static void LogMaterialDiagnostics(string rigPath)
+        {
+            ModelImporter importer = AssetImporter.GetAtPath(rigPath) as ModelImporter;
+            if (importer == null) throw new InvalidOperationException("Not a ModelImporter: " + rigPath);
+
+            UnityEngine.Object[] assets = AssetDatabase.LoadAllAssetsAtPath(rigPath);
+            int assetMaterialCount = 0;
+            int embeddedTextureCount = 0;
+            for (int i = 0; i < assets.Length; i++)
+            {
+                if (assets[i] is Material) assetMaterialCount++;
+                if (assets[i] is Texture2D) embeddedTextureCount++;
+            }
+
+            Debug.Log("[PHASE1-MAT] rig=" + Path.GetFileNameWithoutExtension(rigPath) +
+                " assetMaterials=" + assetMaterialCount +
+                " embeddedTexture2D=" + embeddedTextureCount +
+                " materialImportMode=" + importer.materialImportMode +
+                " materialLocation=" + importer.materialLocation);
+
+            GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(rigPath);
+            if (model == null) throw new InvalidOperationException("FBX model root missing: " + rigPath);
+
+            Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                Renderer renderer = renderers[r];
+                if (renderer == null) continue;
+                Material[] materials = renderer.sharedMaterials;
+                if (materials == null) continue;
+
+                for (int m = 0; m < materials.Length; m++)
+                {
+                    Material material = materials[m];
+                    if (material == null) continue;
+
+                    Texture baseMap = material.HasProperty("_BaseMap") ? material.GetTexture("_BaseMap") : null;
+                    Texture mainTex = material.HasProperty("_MainTex") ? material.GetTexture("_MainTex") : null;
+                    Debug.Log("[PHASE1-MAT-R] rig=" + Path.GetFileNameWithoutExtension(rigPath) +
+                        " renderer=" + renderer.name +
+                        " material=" + material.name +
+                        " shader=" + (material.shader != null ? material.shader.name : "none") +
+                        " _BaseMap=" + (baseMap != null ? baseMap.name : "none") +
+                        " _MainTex=" + (mainTex != null ? mainTex.name : "none"));
+                }
+            }
         }
 
         // Emit concrete mesh/bone/clip evidence for the next visual-rig integration pass.
