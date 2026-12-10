@@ -655,6 +655,15 @@ namespace WarZone
             float bh = Mathf.Clamp(h * .075f, 48f, 75f);
             float x = w - bw - 20f;
 
+            // زر قفل احتياطي إذا لم يوجد EventSystem لإنشاء أزرار اللمس.
+            if (GUI.Button(
+                new Rect(x, 18f, bw, bh),
+                lockedTarget != null && !lockedTarget.IsDead ? "إلغاء قفل الهدف" : "قفل أقرب هدف",
+                buttonStyle))
+            {
+                ToggleTargetLock();
+            }
+
             if (GUI.Button(
                 new Rect(x, h - bh * 3f - 35f, bw, bh),
                 "خروج",
