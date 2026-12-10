@@ -441,12 +441,13 @@ namespace WarZone
             float step = guidedDiveSpeed * dt;
             if (Physics.SphereCast(transform.position, .22f, direction,
                 out RaycastHit hit, step + .35f, ~(1 << 2),
-                QueryTriggerInteraction.Ignore))
+                QueryTriggerInteraction.Ignore) && hit.distance <= step + .001f)
             {
                 if (hit.collider != null &&
                     hit.collider.GetComponentInParent<EnemyAI>() == lockedTarget)
                 {
-                    transform.position += direction * Mathf.Max(0f, hit.distance - .12f);
+                    float safeStep = Mathf.Min(step, Mathf.Max(0f, hit.distance - .12f));
+                    transform.position += direction * safeStep;
                     if (player != null) player.transform.position = transform.position;
                     Detonate();
                     return;
@@ -457,7 +458,8 @@ namespace WarZone
                     !hit.collider.transform.IsChildOf(transform) &&
                     hit.collider.GetComponentInParent<PlayerController>() == null)
                 {
-                    transform.position += direction * Mathf.Max(0f, hit.distance - .25f);
+                    float safeStep = Mathf.Min(step, Mathf.Max(0f, hit.distance - .25f));
+                    transform.position += direction * safeStep;
                     diveActive = false;
                     currentSpeed = 0f;
                     return;
