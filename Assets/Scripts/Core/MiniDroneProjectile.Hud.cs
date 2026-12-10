@@ -47,9 +47,9 @@ namespace WarZone
                 .3418f, br, new Vector2(-24f, 329f), 300f);
 
             // قفل الهدف أعلى يمين الشاشة، بعيداً عن العصا وأزرار الارتفاع.
-            TouchButton lock = HudButton(root.transform, "TargetLock", "mini_lock", "LOCK",
+            TouchButton lockBtn = HudButton(root.transform, "TargetLock", "mini_lock", "LOCK",
                 .6992f, new Vector2(1f, 1f), new Vector2(-24f, -24f), 190f);
-            lockButtonImage = lock.GetComponent<RawImage>();
+            lockButtonImage = lockBtn.GetComponent<RawImage>();
             RefreshLockButtonVisual();
 
             // أعلى اليسار: ارتفاع + / -
@@ -59,7 +59,7 @@ namespace WarZone
                 .3965f, tl, new Vector2(24f, -267f), 300f);
 
             dive.onDown = () => BeginDiveOrDetonate();
-            lock.onDown = () => ToggleTargetLock();
+            lockBtn.onDown = () => ToggleTargetLock();
             cam.onDown = () => fpv = !fpv;
             back.onDown = () => ExitFlight();
             up.onDown = () => liftUpHeld = true;
