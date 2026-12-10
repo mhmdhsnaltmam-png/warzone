@@ -204,7 +204,10 @@ namespace WarZone
             }
 
             if (lockedTarget != null && lockedTarget.IsDead)
+            {
                 lockedTarget = null;
+                RefreshLockButtonVisual();
+            }
 
             Vector2 j = joystick != null
                 ? joystick.Value
@@ -335,10 +338,12 @@ namespace WarZone
             if (lockedTarget != null && !lockedTarget.IsDead)
             {
                 lockedTarget = null;
+                RefreshLockButtonVisual();
                 return;
             }
 
             lockedTarget = FindClosestVisibleEnemy();
+            RefreshLockButtonVisual();
         }
 
         EnemyAI FindClosestVisibleEnemy()
@@ -408,6 +413,7 @@ namespace WarZone
                 lockedTarget = null;
                 diveActive = false;
                 currentSpeed = 0f;
+                RefreshLockButtonVisual();
                 return;
             }
 
