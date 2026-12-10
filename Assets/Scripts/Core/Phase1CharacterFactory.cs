@@ -43,6 +43,56 @@ namespace WarZone
 
     public static class Phase1CharacterFactory
     {
+        static string matFixReport = "";
+
+        // Root fix for invisible characters: the importer's URP/Lit materials draw nothing in the
+        // player build while their shadow still appears. Re-skin every renderer with the same
+        // material path the game uses for houses, trees and guns (Gfx.NewMat -> WarZone/Lit),
+        // keeping the original texture and colour. Also stop skinned meshes being culled by stale bounds.
+        static void ForceVisibleMaterials(string resourceName, GameObject instance)
+        {
+            Renderer[] renderers = instance.GetComponentsInChildren<Renderer>(true);
+            string info = resourceName + ":";
+            for (int ri = 0; ri < renderers.Length; ri++)
+            {
+                Renderer r = renderers[ri];
+                if (r == null) continue;
+                Material[] src = r.sharedMaterials;
+                Material[] dst = new Material[src.Length];
+                for (int i = 0; i < src.Length; i++)
+                {
+                    Material old = src[i];
+                    Texture tex = null;
+                    Color col = Color.white;
+                    if (old != null)
+                    {
+                        if (old.HasProperty("_BaseMap")) tex = old.GetTexture("_BaseMap");
+                        if (tex == null && old.HasProperty("_MainTex")) tex = old.GetTexture("_MainTex");
+                        if (old.HasProperty("_BaseColor")) col = old.GetColor("_BaseColor");
+                        else if (old.HasProperty("_Color")) col = old.GetColor("_Color");
+                        if (ri == 0 && i == 0)
+                            info += " old=" + (old.shader != null ? old.shader.name : "null") +
+                                    " surf=" + (old.HasProperty("_Surface") ? old.GetFloat("_Surface").ToString("0") : "-") +
+                                    " clip=" + (old.HasProperty("_AlphaClip") ? old.GetFloat("_AlphaClip").ToString("0") : "-") +
+                                    " q=" + old.renderQueue +
+                                    " tex=" + (tex != null ? tex.name : "none");
+                    }
+                    col.a = 1f;
+                    Material fresh = Gfx.NewMat(col, .35f, 0f);
+                    if (fresh == null) { dst[i] = old; continue; }
+                    fresh.mainTexture = tex;
+                    dst[i] = fresh;
+                }
+                r.sharedMaterials = dst;
+                r.enabled = true;
+                r.forceRenderingOff = false;
+                SkinnedMeshRenderer smr = r as SkinnedMeshRenderer;
+                if (smr != null) smr.updateWhenOffscreen = true;
+            }
+            matFixReport += info + "\n";
+            Debug.LogError("[MATFIX] " + matFixReport);
+        }
+
         public static GameObject Attach(string resourceName, Transform parent, float targetHeight, out Animator animator)
         {
             animator = null;
@@ -178,6 +228,7 @@ namespace WarZone
             Debug.Log("[CharacterFactory] Attached " + resourceName +
                 " renderers=" + renderers.Length + " height=" + measuredHeight +
                 " scale=" + scale);
+            ForceVisibleMaterials(resourceName, instance);
             CharGroundSnap snap = instance.AddComponent<CharGroundSnap>();
             snap.Init(animator);
             return instance;
