@@ -30,6 +30,19 @@ namespace WarZone
             if (lf != null) low = Mathf.Min(low, lf.position.y);
             if (rf != null) low = Mathf.Min(low, rf.position.y);
             float groundY = transform.parent != null ? transform.parent.position.y : 0f;
+            {
+                Vector3 o = transform.position + Vector3.up * 1.5f;
+                RaycastHit[] hs = Physics.RaycastAll(o, Vector3.down, 4f, ~0, QueryTriggerInteraction.Ignore);
+                float top = float.MinValue;
+                for (int k = 0; k < hs.Length; k++)
+                {
+                    Collider hc = hs[k].collider;
+                    if (hc == null || hc.transform.IsChildOf(transform)) continue;
+                    if (hc.GetComponentInParent<CharacterController>() != null || hc.GetComponentInParent<Animator>() != null) continue;
+                    if (hs[k].point.y > top) top = hs[k].point.y;
+                }
+                if (top > float.MinValue) groundY = top;
+            }
             float sole = 0.09f * transform.lossyScale.y;
             float dy = groundY - (low - sole);
             if (Mathf.Abs(dy) > 0.02f && Mathf.Abs(dy) < 10f)

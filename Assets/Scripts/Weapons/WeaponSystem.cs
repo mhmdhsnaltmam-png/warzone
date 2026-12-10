@@ -343,8 +343,8 @@ namespace WarZone
                     float gripZ = Mathf.Clamp(Current.s.bodyLen * .3f, .05f, .16f);
                     Vector3 gripOffset = new Vector3(0f, .12f, -gripZ);
                     Vector3 weaponPosition = handAnchor.position +
-                        player.transform.rotation * gripOffset;
-                    holder.SetPositionAndRotation(weaponPosition, player.transform.rotation);
+                        r * gripOffset;
+                    holder.SetPositionAndRotation(weaponPosition, r);
                 }
                 else
                     holder.SetPositionAndRotation(player.transform.position + Vector3.up * (player.EyeHeight - .3f) + r * new Vector3(.3f, 0, .4f), r);
