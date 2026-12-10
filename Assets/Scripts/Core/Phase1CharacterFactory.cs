@@ -81,6 +81,7 @@ namespace WarZone
                     Material fresh = Gfx.NewMat(col, .35f, 0f);
                     if (fresh == null) { dst[i] = old; continue; }
                     fresh.mainTexture = tex;
+                    if (tex == null) { Color tint = resourceName.Contains("Enemy") ? new Color(0.55f,0.18f,0.15f,1f) : new Color(0.32f,0.42f,0.22f,1f); if (fresh.HasProperty("_BaseColor")) fresh.SetColor("_BaseColor", tint); if (fresh.HasProperty("_Color")) fresh.SetColor("_Color", tint); }
                     dst[i] = fresh;
                 }
                 r.sharedMaterials = dst;
@@ -90,7 +91,6 @@ namespace WarZone
                 if (smr != null) smr.updateWhenOffscreen = true;
             }
             matFixReport += info + "\n";
-            Debug.LogError("[MATFIX] " + matFixReport);
         }
 
         public static GameObject Attach(string resourceName, Transform parent, float targetHeight, out Animator animator)
