@@ -340,12 +340,60 @@ namespace WarZone
             kill |= h.IsDead;
         }
 
+        // ---------- رؤية المنظار المكبّر ----------
+        // عند التصويب بمنظار ACOG/قناص نُخفي الجندي والسلاح حتى لا يحجبا الصورة داخل المنظار.
+        bool scopeHidden;
+        GameObject scopeModel;
+        readonly System.Collections.Generic.List<Renderer> scopeHiddenRenderers =
+            new System.Collections.Generic.List<Renderer>();
+
+        void OnDisable() { if (scopeHidden) RestoreScopeView(); }
+
+        void UpdateScopeView()
+        {
+            bool want = false;
+            if (Aiming && Current != null && rig != null && rig.cam != null &&
+                (Current.s.optic == Optic.Acog || Current.s.optic == Optic.Scope8))
+            {
+                float t = Mathf.InverseLerp(rig.baseFov, Current.s.adsFov, rig.cam.fieldOfView);
+                want = t > .55f;
+            }
+            if (scopeHidden && (!want || (Current != null && Current.model != scopeModel)))
+                RestoreScopeView();
+            if (want && !scopeHidden) HideForScope();
+        }
+
+        void HideForScope()
+        {
+            scopeHidden = true;
+            scopeModel = Current.model;
+            scopeHiddenRenderers.Clear();
+            if (holder != null)
+            {
+                Renderer[] rs = holder.GetComponentsInChildren<Renderer>(false);
+                for (int i = 0; i < rs.Length; i++)
+                    if (rs[i] != null && rs[i].enabled) { rs[i].enabled = false; scopeHiddenRenderers.Add(rs[i]); }
+            }
+            if (rig.body != null && !rig.firstPerson) rig.body.SetVisible(false);
+        }
+
+        void RestoreScopeView()
+        {
+            scopeHidden = false;
+            scopeModel = null;
+            for (int i = 0; i < scopeHiddenRenderers.Count; i++)
+                if (scopeHiddenRenderers[i] != null) scopeHiddenRenderers[i].enabled = true;
+            scopeHiddenRenderers.Clear();
+            if (rig != null && rig.body != null) rig.body.SetVisible(!rig.firstPerson);
+        }
+
         // ---------- عرض السلاح ----------
         void LateUpdate()
         {
             if (Current == null || player == null || rig == null || rig.cam == null ||
                 holder == null || modelRoot == null) return;
             float dt = Time.deltaTime; var ct = rig.cam.transform;
+            UpdateScopeView();
             if (rig.firstPerson)
             {
                 Vector3 t = Aiming ? new Vector3(0, -.065f, .4f) : new Vector3(.22f, -.22f, .45f);

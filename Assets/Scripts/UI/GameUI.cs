@@ -25,7 +25,7 @@ namespace WarZone
         const float CurrentMapHalfExtent = 2000f;
         const float CurrentMapPixels = 620f;
         Image sprintImg, crouchImg, proneImg, aimImg, fpsImgAuto, fpsImg30, fpsImg60; Image[] qImgs, outfitImgs; Button upgradeButton; Text upgradeLabel;
-        RectTransform[] cross = new RectTransform[4]; GameObject crossRoot, hitMarker, pausePanel, deadPanel;
+        RectTransform[] cross = new RectTransform[4]; ScopeOverlay scopeOverlay; GameObject crossRoot, hitMarker, pausePanel, deadPanel;
         Image[] hitBars; float hitT, dmgT, lastHp = 100f; Color hitCol;
         readonly Vector3 spawn = new Vector3(0, .05f, -10f);
         static readonly Vector2 TopRightAnchor = new Vector2(1f, 1f);
@@ -151,6 +151,7 @@ namespace WarZone
             if (ammoTxt != null) ammoTxt.gameObject.SetActive(!f);
             if (nameTxt != null) nameTxt.gameObject.SetActive(!f);
             if (crossRoot != null && f) crossRoot.SetActive(false);
+            if (scopeOverlay != null) scopeOverlay.gameObject.SetActive(!f);
         }
 
         RectTransform Rt(string n, Transform parent, Vector2 amin, Vector2 amax, Vector2 pos, Vector2 size)
@@ -600,6 +601,7 @@ namespace WarZone
                 cross[i] = Rt("c" + i, crossRoot.transform, C, C, Vector2.zero, i < 2 ? new Vector2(4, 18) : new Vector2(18, 4));
                 Img(cross[i], new Color(1, 1, 1, .9f));
             }
+            scopeOverlay = ScopeOverlay.Create(cv, ws, rig);
             var hm = Rt("Hit", cv, C, C, Vector2.zero, new Vector2(40, 40)); hitMarker = hm.gameObject; hitBars = new Image[2];
             for (int i = 0; i < 2; i++)
             {
@@ -1140,25 +1142,40 @@ namespace WarZone
             deadPanel.SetActive(true); pc.enabled = false; ws.PressFire(false); ws.enabled = false;
         }
 
+        float lastCrossGap = -99f;
+        int lastAlive = -1, lastWave = -1, lastSeconds = -1, lastCompassCentre = int.MinValue, lastDroneKey = -1;
+
         void Update()
         {
             ApplySafeArea();
             float dt = Time.unscaledDeltaTime;
             if (islandMapPanel != null && islandMapPanel.activeSelf) UpdateIslandMap();
             float g = 12f + ws.ComputeSpread() * 10f;
-            cross[0].anchoredPosition = new Vector2(0, g + 9); cross[1].anchoredPosition = new Vector2(0, -g - 9);
-            cross[2].anchoredPosition = new Vector2(-g - 9, 0); cross[3].anchoredPosition = new Vector2(g + 9, 0);
-            crossRoot.SetActive(!flight && !(ws.Aiming && ws.Current != null && ws.Current.s.scope));
-            SetT(statsTxt, "العدو : " + EnemyAI.AliveCount);
-            SetT(waveTxt, "المرحلة : " + EnemyDirector.Wave);
+            if (Mathf.Abs(g - lastCrossGap) > .25f)
+            {
+                lastCrossGap = g;
+                cross[0].anchoredPosition = new Vector2(0, g + 9); cross[1].anchoredPosition = new Vector2(0, -g - 9);
+                cross[2].anchoredPosition = new Vector2(-g - 9, 0); cross[3].anchoredPosition = new Vector2(g + 9, 0);
+            }
+            crossRoot.SetActive(!flight && !(ws.Aiming && ws.Current != null && ws.Current.s.optic != Optic.Iron));
+            // النصوص تُبنى فقط عند تغيّر القيمة: تجنّب تخصيص ذاكرة (GC) كل إطار.
+            int aliveNow = EnemyAI.AliveCount, waveNow = EnemyDirector.Wave;
+            if (aliveNow != lastAlive) { lastAlive = aliveNow; SetT(statsTxt, "العدو : " + aliveNow); }
+            if (waveNow != lastWave) { lastWave = waveNow; SetT(waveTxt, "المرحلة : " + waveNow); }
             int seconds = (int)Time.timeSinceLevelLoad;
-            timerTxt.text = (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
+            if (seconds != lastSeconds)
+            {
+                lastSeconds = seconds;
+                timerTxt.text = (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
+            }
             if (toastT > 0f) { toastT -= dt; if (toastT <= 0f) toastTxt.text = ""; }
-            if (compassTxt != null && pc != null)
+            if (compassTxt != null && pc != null &&
+                Mathf.RoundToInt(pc.transform.eulerAngles.y / 15f) * 15 != lastCompassCentre)
             {
                 float heading = pc.transform.eulerAngles.y;
                 string[] dirs = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
                 int centre = Mathf.RoundToInt(heading / 15f) * 15;
+                lastCompassCentre = centre;
                 var line = new System.Text.StringBuilder();
                 for (int k = -3; k <= 3; k++)
                 {
@@ -1170,21 +1187,31 @@ namespace WarZone
                 }
                 compassTxt.text = line.ToString();
             }
-            UpdateMiniMap();
+            // الخريطة المصغّرة والرادار بمعدّل 30 مرة/ثانية تكفي بصرياً وتوفّر عملاً كل إطار ثانٍ.
+            bool mapTick = (Time.frameCount & 1) == 0;
+            if (mapTick) UpdateMiniMap();
             if (radarRoot != null)
             {
                 bool showMap = !flight && (islandMapPanel == null || !islandMapPanel.activeSelf);
                 if (radarRoot.gameObject.activeSelf != showMap) radarRoot.gameObject.SetActive(showMap);
-                if (showMap) UpdateRadar();
+                if (showMap && mapTick) UpdateRadar();
             }
 
             if (hitT > 0f) { hitT -= dt; if (hitT <= 0f) hitMarker.SetActive(false); }
             if (dmgT > 0f) dmgT = Mathf.MoveTowards(dmgT, 0f, dt * 1.5f);
             vignette.color = new Color(.8f, 0, 0, dmgT * .45f);
             msgTxt.enabled = ws.Reloading;
-            if (miniDroneLabel != null && miniDrones != null)
-                SetT(miniDroneLabel, "مسيّرة " + miniDrones.Charges + "/" + miniDrones.MaxCharges);
-            if (droneCount != null && miniDrones != null) droneCount.text = miniDrones.Charges.ToString();
+            if (miniDrones != null)
+            {
+                int droneKey = miniDrones.Charges * 100 + miniDrones.MaxCharges;
+                if (droneKey != lastDroneKey)
+                {
+                    lastDroneKey = droneKey;
+                    if (miniDroneLabel != null)
+                        SetT(miniDroneLabel, "مسيّرة " + miniDrones.Charges + "/" + miniDrones.MaxCharges);
+                    if (droneCount != null) droneCount.text = miniDrones.Charges.ToString();
+                }
+            }
 
             Color on = new Color(.2f, 1f, .55f, 1f);
             sprintImg.color = pc.sprinting ? on : Color.clear;

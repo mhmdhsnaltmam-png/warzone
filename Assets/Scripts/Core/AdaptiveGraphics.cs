@@ -128,6 +128,8 @@ namespace WarZone
                     tier == 3 ? 1f : tier == 2 ? .9f : tier == 1 ? .8f : .7f;
         }
 
+        int downgrades;
+
         void Update()
         {
             float dt = Time.unscaledDeltaTime;
@@ -151,6 +153,7 @@ namespace WarZone
                     activeQuality--;
                     ApplyProfile(activeQuality);
                     slowSamples = 0;
+                    downgrades++;   // كل خفض يطيل مهلة الرفع التالي: يمنع تذبذب الجودة (وتقطّع تبديلها)
                 }
             }
             else
@@ -159,7 +162,7 @@ namespace WarZone
                 if (fpsAverage > targetFps - 3f)
                 {
                     recoveryClock += 4f;
-                    if (recoveryClock >= 24f && activeQuality < requestedQuality &&
+                    if (recoveryClock >= 24f + 60f * downgrades && activeQuality < requestedQuality &&
                         activeQuality < hardwareCeiling)
                     {
                         activeQuality++;

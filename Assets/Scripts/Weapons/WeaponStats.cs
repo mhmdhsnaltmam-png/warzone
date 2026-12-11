@@ -4,6 +4,10 @@ namespace WarZone
 {
     public enum WeaponClass { AssaultRifle, Sniper, Pistol, Shotgun, SMG }
 
+    /// نوع المنظار: Iron = مشاهد حديدية (بدون تكبير)، RedDot/Holo = بدون قناع،
+    /// Acog = 4x بقناع دائري، Scope8 = قناص 8x بقناع كامل.
+    public enum Optic { Iron, RedDot, Holo, Acog, Scope8 }
+
     public class WeaponStats
     {
         public string id;
@@ -13,6 +17,7 @@ namespace WarZone
         public float spreadHip, spreadAds, recoilUp, recoilSide, adsFov;
         public int mag, reserve, pellets = 1;
         public bool auto, scope;
+        public Optic optic = Optic.Iron;
         public float blast; // نصف قطر الانفجار (0 = رصاصة عادية)
         public float bodyLen, barrelLen, magH, stockLen;
         public Color color;
@@ -37,7 +42,7 @@ namespace WarZone
                     spreadAds = .4f,
                     recoilUp = .48f,
                     recoilSide = .14f,
-                    adsFov = 48f,
+                    adsFov = 22f, optic = Optic.Acog,
                     mag = 30,
                     reserve = 150,
                     auto = true,
@@ -64,7 +69,7 @@ namespace WarZone
                     spreadAds = .03f,
                     recoilUp = 2.7f,
                     recoilSide = .22f,
-                    adsFov = 14f,
+                    adsFov = 9f, optic = Optic.Scope8,
                     mag = 5,
                     reserve = 40,
                     auto = false,
@@ -82,7 +87,7 @@ namespace WarZone
                     model = "wz_m4_fire", sound = "shot_rifle",
                     damage = 32f, fireRate = 9f, reloadTime = 2.2f, range = 170f,
                     spreadHip = 2.2f, spreadAds = 0.45f, recoilUp = 0.55f, recoilSide = 0.18f,
-                    adsFov = 48f, mag = 30, reserve = 150, auto = true,
+                    adsFov = 52f, optic = Optic.RedDot, mag = 30, reserve = 150, auto = true,
                     bodyLen = 0.4f, barrelLen = 0.32f, stockLen = 0.22f,
                     color = new Color(.3f, .3f, .32f)
                 }
@@ -93,7 +98,7 @@ namespace WarZone
                     model = "wz_smg", sound = "shot_smg",
                     damage = 22f, fireRate = 13f, reloadTime = 1.8f, range = 90f,
                     spreadHip = 2.4f, spreadAds = 0.8f, recoilUp = 0.32f, recoilSide = 0.18f,
-                    adsFov = 55f, mag = 35, reserve = 175, auto = true,
+                    adsFov = 54f, optic = Optic.RedDot, mag = 35, reserve = 175, auto = true,
                     bodyLen = 0.32f, barrelLen = 0.2f, stockLen = 0.16f,
                     color = new Color(.3f, .3f, .32f)
                 }
@@ -104,7 +109,7 @@ namespace WarZone
                     model = "wz_lmg", sound = "shot_rifle",
                     damage = 34f, fireRate = 8f, reloadTime = 4f, range = 200f,
                     spreadHip = 3.2f, spreadAds = 0.7f, recoilUp = 0.62f, recoilSide = 0.25f,
-                    adsFov = 50f, mag = 75, reserve = 225, auto = true,
+                    adsFov = 40f, optic = Optic.Holo, mag = 75, reserve = 225, auto = true,
                     bodyLen = 0.48f, barrelLen = 0.4f, stockLen = 0.24f,
                     color = new Color(.3f, .3f, .32f)
                 }
@@ -115,7 +120,7 @@ namespace WarZone
                     model = "wz_shotgun", sound = "shot_shotgun",
                     damage = 14f, fireRate = 1.2f, reloadTime = 2.8f, range = 45f,
                     spreadHip = 5f, spreadAds = 3.5f, recoilUp = 2f, recoilSide = 0.5f,
-                    adsFov = 58f, mag = 8, reserve = 40, auto = false, pellets = 8,
+                    adsFov = 56f, optic = Optic.RedDot, mag = 8, reserve = 40, auto = false, pellets = 8,
                     bodyLen = 0.4f, barrelLen = 0.35f, stockLen = 0.22f,
                     color = new Color(.3f, .3f, .32f)
                 }
@@ -137,7 +142,7 @@ namespace WarZone
                     model = "wz_launcher", sound = "shot_shotgun",
                     damage = 120f, fireRate = 0.8f, reloadTime = 3.2f, range = 120f,
                     spreadHip = 1.5f, spreadAds = 0.5f, recoilUp = 2.4f, recoilSide = 0.4f,
-                    adsFov = 52f, mag = 6, reserve = 18, auto = false, blast = 6f,
+                    adsFov = 50f, optic = Optic.Holo, mag = 6, reserve = 18, auto = false, blast = 6f,
                     bodyLen = 0.4f, barrelLen = 0.25f, stockLen = 0.18f,
                     color = new Color(.3f, .3f, .32f)
                 }
