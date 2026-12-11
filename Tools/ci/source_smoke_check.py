@@ -172,7 +172,7 @@ checks = {
         "لا نستبدل البديل الإجرائي بمجسم GLB ثابت",
         "fallbackRenderers",
         "usingRealModel", "realModelRenderers", "ApplyRealOutfitTint",
-        "realModelRoot", "realModelBaseRotation", "visualBob",
+        "realModelRoot", "realModelBaseRotation", "realModelRoot.localRotation = realModelBaseRotation",
         "void RefreshWeaponAnchor()", "WeaponAnchor = null;",
         "HumanBodyBones.RightHand", "RightHandWeaponAnchor",
         'block.SetColor("_BaseColor", tint)',
@@ -210,6 +210,15 @@ for rel, tokens in checks.items():
         errors.append(f"{rel}: missing expected markers: {', '.join(missing)}")
     else:
         print(f"PASS {rel} ({len(tokens)} system markers)")
+
+# Imported character root position is owned by CharGroundSnap only.
+for rel, forbidden in (
+    ("Assets/Scripts/Player/SoldierModel.cs", "realModelRoot.localPosition ="),
+    ("Assets/Scripts/Enemy/EnemyAI.cs", "realEnemyRoot.localPosition ="),
+):
+    source = (ROOT / rel).read_text(encoding="utf-8")
+    if forbidden in source:
+        errors.append(f"{rel}: competing imported-root position writer detected")
 
 # Lightweight delimiter validation catches accidental truncation/unbalanced
 # braces. Unity's own compiler remains the authoritative compile check.

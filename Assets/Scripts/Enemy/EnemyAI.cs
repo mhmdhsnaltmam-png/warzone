@@ -48,8 +48,6 @@ namespace WarZone
         bool hasFireTrigger, hasHitTrigger, hasDeadTrigger;
         float observedHealth;
         Quaternion realEnemyBaseRotation;
-        Vector3 realEnemyBasePosition;
-        CharGroundSnap realEnemySnap;
 
         float sight, fov, fovDot, reaction, spread, damage, interval, walk, run, coverBias;
         float nextSee, perceptionInterval, seenSince = -1f, lastSeen = -99f, nextFire, reloadEnd, stateEnter, stateUntil;
@@ -171,8 +169,6 @@ namespace WarZone
                         else if (parameter.name == "Dead") hasDeadTrigger = true;
                     }
                     realEnemyBaseRotation = realEnemyRoot.localRotation;
-                    realEnemyBasePosition = realEnemyRoot.localPosition;
-                    realEnemySnap = realEnemy.GetComponent<CharGroundSnap>();
                     for (int i = 0; i < fallbackRenderers.Length; i++)
                         if (fallbackRenderers[i] != null)
                             fallbackRenderers[i].enabled = false;
@@ -576,10 +572,7 @@ namespace WarZone
             legR.localRotation = Quaternion.Euler(-sw, 0, 0);
             if (realEnemyRoot != null)
             {
-                float bob = sp > 0f ? Mathf.Abs(Mathf.Sin(animT * 2f)) * .035f : 0f;
                 float sway = sp > 0f ? Mathf.Sin(animT) * 2.2f : 0f;
-                realEnemyRoot.localPosition = realEnemyBasePosition +
-                    (realEnemySnap != null ? realEnemySnap.localDelta : Vector3.zero) + Vector3.up * bob;
                 realEnemyRoot.localRotation = realEnemyBaseRotation *
                     Quaternion.Euler(0f, 0f, sway);
             }

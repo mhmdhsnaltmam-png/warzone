@@ -25,8 +25,6 @@ namespace WarZone
         float observedHealth;
         bool playerDeathAnimationPlayed;
         Quaternion realModelBaseRotation;
-        Vector3 realModelBasePosition;
-        CharGroundSnap realModelSnap;
         bool usingRealModel;
         string realModelName = "PlayerSoldier";
         bool visible = true;
@@ -133,8 +131,6 @@ namespace WarZone
                 CacheRealAnimatorTriggers();
                 realModelRoot = realSoldier.transform;
                 realModelBaseRotation = realModelRoot.localRotation;
-                realModelBasePosition = realModelRoot.localPosition;
-                realModelSnap = realSoldier.GetComponent<CharGroundSnap>();
                 realModelRenderers = realSoldier.GetComponentsInChildren<Renderer>();
                 CacheFirstPersonArms();
                 RefreshWeaponAnchor();
@@ -375,8 +371,6 @@ namespace WarZone
             CacheRealAnimatorTriggers();
             realModelRoot = next.transform;
             realModelBaseRotation = realModelRoot.localRotation;
-            realModelBasePosition = realModelRoot.localPosition;
-            realModelSnap = next.GetComponent<CharGroundSnap>();
             realModelRenderers = next.GetComponentsInChildren<Renderer>();
             CacheFirstPersonArms();
             RefreshWeaponAnchor();
@@ -801,12 +795,6 @@ namespace WarZone
             // حتى لا يبقى الجندي منزلقاً أثناء المشي والانحناء.
             if (usingRealModel && realModelRoot != null)
             {
-                float visualBob = bob + (movementBlend > .01f
-                    ? Mathf.Abs(Mathf.Sin(phase * 2f)) * .018f * movementBlend
-                    : 0f);
-                realModelRoot.localPosition = realModelBasePosition +
-                    (realModelSnap != null ? realModelSnap.localDelta : Vector3.zero) +
-                    Vector3.up * visualBob;
                 realModelRoot.localRotation = realModelBaseRotation *
                     Quaternion.Euler(0f, 0f, -lean * .45f);
             }
