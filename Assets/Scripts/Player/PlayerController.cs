@@ -37,6 +37,7 @@ namespace WarZone
         public Vector2 MoveInput { get; private set; }
         public bool IsMoving => MoveInput.sqrMagnitude > .01f;
         public bool Grounded => cc != null && cc.isGrounded;
+        public float HorizontalSpeed => cc != null ? new Vector2(cc.velocity.x, cc.velocity.z).magnitude : 0f;
         public float EyeHeight { get; private set; } = 1.65f;
 
         CharacterController cc;
