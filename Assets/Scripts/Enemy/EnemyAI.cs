@@ -14,6 +14,12 @@ namespace WarZone
         public const int EnemyLayer = 8;
         const int WorldMask = ~((1 << EnemyLayer) | (1 << 2));
         const int SightMask = ~(1 << EnemyLayer);
+        const float MoveAcceleration = 8f;
+        const float MoveDeceleration = 12f;
+        const float EnemyCapsuleHeight = 1.8f;
+        const float EnemyCapsuleRadius = .3f;
+        const float EnemyGravity = -22f;
+        const float GroundStickVelocity = -2f;
         static readonly float[] SteerAngles = { 0f, 40f, 80f, 120f };
 
         public static readonly List<EnemyAI> All = new List<EnemyAI>();
@@ -58,6 +64,10 @@ namespace WarZone
         // Cache obstacle steering briefly so each enemy does not issue up to seven
         // sphere casts on every rendered frame while walking.
         Vector3 steerInput, steerHeading;
+        Vector3 desiredVelocity, moveVelocity;
+        float currentMoveSpeed;
+        CharacterController enemyController;
+        float verticalVelocity;
         float nextSteerProbe;
         Vector3 target, lastKnown, coverPoint, searchPoint;
 
@@ -77,8 +87,10 @@ namespace WarZone
             health = gameObject.AddComponent<Health>();
             health.Init(hp, 0f);
             observedHealth = health.health;
+            ConfigureMovementController();
             BuildModel();
             Gfx.SetLayer(gameObject, EnemyLayer);
+            IgnoreOwnColliders();
             health.Changed += OnChanged;
             health.Died += OnDied;
             target = RandomRoadPoint();
@@ -86,6 +98,31 @@ namespace WarZone
             perceptionInterval = Random.Range(.18f, .26f);
             nextSee = Time.time + Random.value * perceptionInterval;
             All.Add(this);
+        }
+
+        // كبسولة الحركة لا يجب أن تصطدم بمجسمات الإصابة (الرأس/الجسم) التابعة للعدو نفسه.
+        void IgnoreOwnColliders()
+        {
+            if (enemyController == null) return;
+            Collider[] own = GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < own.Length; i++)
+                if (own[i] != null && own[i] != enemyController)
+                    Physics.IgnoreCollision(enemyController, own[i], true);
+        }
+
+        void ConfigureMovementController()
+        {
+            enemyController = GetComponent<CharacterController>();
+            if (enemyController == null)
+                enemyController = gameObject.AddComponent<CharacterController>();
+            enemyController.radius = EnemyCapsuleRadius;
+            enemyController.height = EnemyCapsuleHeight;
+            enemyController.center = Vector3.up * (EnemyCapsuleHeight * .5f);
+            enemyController.stepOffset = .35f;
+            enemyController.slopeLimit = 50f;
+            enemyController.skinWidth = .08f;
+            enemyController.minMoveDistance = 0f;
+            enemyController.detectCollisions = true;
         }
 
         void OnDestroy()
@@ -157,6 +194,8 @@ namespace WarZone
 
                 if (realEnemyHasValidHumanoidSkin)
                 {
+                    // The parent controller marks all character colliders as non-ground surfaces
+                    // for CharGroundSnap, while also providing a stable body hit volume.
                     realEnemyRoot = realEnemy.transform;
                     for (int i = 0; i < importedSkins.Length; i++)
                         if (importedSkins[i] != null)
@@ -218,14 +257,15 @@ namespace WarZone
             transform.rotation = Quaternion.Slerp(transform.rotation, look, 1f - Mathf.Exp(-10f * Time.deltaTime));
         }
 
-        Vector3 Steer(Vector3 dir, float step)
+        Vector3 Steer(Vector3 dir, float speed, float dt)
         {
+            float step = speed * dt;
             // Reuse a recent clear heading when the desired direction barely changed.
             // A sharp turn or a short timeout forces a fresh obstacle query.
             float now = Time.time;
             if (now < nextSteerProbe && steerInput.sqrMagnitude > .01f &&
                 Vector3.Dot(steerInput, dir) > .9063f)
-                return steerHeading * step;
+                return steerHeading * speed;
 
             Vector3 o = transform.position + Vector3.up * .8f;
             float probe = step + .9f;
@@ -240,7 +280,7 @@ namespace WarZone
                         steerInput = dir;
                         steerHeading = d;
                         nextSteerProbe = now + Random.Range(.10f, .16f);
-                        return d * step;
+                        return d * speed;
                     }
                 }
             avoidSign = -avoidSign;
@@ -257,9 +297,7 @@ namespace WarZone
             // Most arrivals are close; avoid a square root for the arrival test.
             if (distSq < 3.24f) return true;
             float invDist = 1f / Mathf.Sqrt(distSq);
-            Vector3 mv = Steer(to * invDist, speed * dt);
-            transform.position += mv;
-            if (mv.sqrMagnitude > 1e-6f) { Face(mv); moving = true; }
+            desiredVelocity = Steer(to * invDist, speed, dt);
             return false;
         }
 
@@ -317,6 +355,7 @@ namespace WarZone
         {
             if (state == EnemyState.Dead || health == null || health.IsDead || pt == null) return;
             float dt = Time.deltaTime, now = Time.time;
+            desiredVelocity = Vector3.zero;
             if (now >= nextSee)
             {
                 nextSee = now + perceptionInterval;
@@ -379,6 +418,7 @@ namespace WarZone
                     }
                     break;
             }
+            ApplyMovement(dt);
             // Keep nearby combat animation at full frame rate. Distant soldiers
             // update their procedural pose less often to reduce per-frame transform work.
             animationClock += dt;
@@ -416,9 +456,7 @@ namespace WarZone
             else if (d < pref - 12f) wish -= toward;
             if (wish.sqrMagnitude > .01f)
             {
-                Vector3 mv = Steer(wish.normalized, walk * .7f * dt);
-                transform.position += mv;
-                if (mv.sqrMagnitude > 1e-6f) moving = true;
+                desiredVelocity = Steer(wish.normalized, walk * .7f, dt);
             }
 
             if (reloading) return;
@@ -429,6 +467,37 @@ namespace WarZone
                 return;
             }
             if (now - seenSince >= reaction && now >= nextFire) Shoot(d);
+        }
+
+        void ApplyMovement(float dt)
+        {
+            if (enemyController == null || !enemyController.enabled || dt <= 0f)
+            {
+                currentMoveSpeed = 0f;
+                moving = false;
+                return;
+            }
+
+            float acceleration = desiredVelocity.sqrMagnitude > .001f
+                ? MoveAcceleration : MoveDeceleration;
+            moveVelocity = Vector3.MoveTowards(moveVelocity, desiredVelocity, acceleration * dt);
+
+            if (enemyController.isGrounded && verticalVelocity < 0f)
+                verticalVelocity = GroundStickVelocity;
+            else
+                verticalVelocity += EnemyGravity * dt;
+
+            Vector3 previousPosition = transform.position;
+            CollisionFlags collisionFlags = enemyController.Move(
+                (moveVelocity + Vector3.up * verticalVelocity) * dt);
+            if ((collisionFlags & CollisionFlags.Below) != 0)
+                verticalVelocity = GroundStickVelocity;
+
+            Vector3 actualMovement = transform.position - previousPosition;
+            actualMovement.y = 0f;
+            currentMoveSpeed = actualMovement.magnitude / dt;
+            moving = currentMoveSpeed > .05f;
+            if (moving && state != EnemyState.Combat) Face(actualMovement);
         }
 
         void PlayEnemyTrigger(string trigger, bool available)
@@ -525,6 +594,8 @@ namespace WarZone
 
         void OnDied(Health h, GameObject src)
         {
+            // الجثة لا تبقى حاجزاً صلباً أمام اللاعب.
+            if (enemyController != null) enemyController.enabled = false;
             SetState(EnemyState.Dead);
             Kills++;
             StartCoroutine(DieRoutine());
@@ -561,12 +632,17 @@ namespace WarZone
 
         void Animate(float dt)
         {
-            float sp = moving ? 1f : 0f;
+            bool runningState = state == EnemyState.Chase ||
+                state == EnemyState.Retreat || state == EnemyState.Investigate;
+            float animationReferenceSpeed = state == EnemyState.Combat
+                ? walk * .7f
+                : runningState ? run : walk;
+            float sp = moving
+                ? Mathf.Clamp01(currentMoveSpeed / Mathf.Max(.01f, animationReferenceSpeed))
+                : 0f;
             if (realEnemyAnimator != null)
-                realEnemyAnimator.SetFloat(MoveSpeedHash,
-                    sp * (state == EnemyState.Chase || state == EnemyState.Retreat || state == EnemyState.Investigate ? 1f : .55f),
-                    .12f, dt);
-            animT += dt * (state == EnemyState.Chase || state == EnemyState.Retreat || state == EnemyState.Investigate ? 10f : 6f) * sp;
+                realEnemyAnimator.SetFloat(MoveSpeedHash, sp * (runningState ? 1f : .55f), .12f, dt);
+            animT += dt * (runningState ? 10f : 6f) * sp;
             float sw = Mathf.Sin(animT) * 30f * sp;
             legL.localRotation = Quaternion.Euler(sw, 0, 0);
             legR.localRotation = Quaternion.Euler(-sw, 0, 0);
@@ -627,7 +703,7 @@ namespace WarZone
                 Vector3 candidate = center + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * distance;
                 candidate.x = Mathf.Clamp(candidate.x, -215f, 215f);
                 candidate.z = Mathf.Clamp(candidate.z, -215f, 215f);
-                candidate.y = 0f;
+                candidate.y = IslandTerrainStreamer.SampleHeight(candidate.x, candidate.z);
 
                 if (!IsEncounterPointClear(candidate, center, taken, worldMask, crowdRadiusSqr))
                     continue;
@@ -647,7 +723,7 @@ namespace WarZone
                     Vector3 candidate = center + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * distance;
                     candidate.x = Mathf.Clamp(candidate.x, -215f, 215f);
                     candidate.z = Mathf.Clamp(candidate.z, -215f, 215f);
-                    candidate.y = 0f;
+                    candidate.y = IslandTerrainStreamer.SampleHeight(candidate.x, candidate.z);
 
                     if (!IsEncounterPointClear(candidate, center, taken, worldMask, crowdRadiusSqr))
                         continue;

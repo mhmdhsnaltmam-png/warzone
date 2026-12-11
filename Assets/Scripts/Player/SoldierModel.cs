@@ -41,7 +41,6 @@ namespace WarZone
         float crouchBlend;
         float proneBlend;
         float lean;
-        float breathPhase;
 
         public void Build(PlayerController p)
         {
@@ -677,20 +676,17 @@ namespace WarZone
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
 
-            float input = Mathf.Clamp01(pc.MoveInput.magnitude);
-            float targetMove = input;
+            float stanceSpeed = pc.stance == Stance.Prone ? pc.proneSpeed :
+                pc.stance == Stance.Crouch ? pc.crouchSpeed :
+                pc.sprinting ? pc.sprintSpeed : pc.walkSpeed;
+            float maxAnimationSpeed = Mathf.Max(.01f, stanceSpeed * pc.speedMultiplier);
+            float targetMove = Mathf.Clamp01(pc.HorizontalSpeed / maxAnimationSpeed);
 
             movementBlend = Mathf.MoveTowards(
-                movementBlend, targetMove, dt * (input > movementBlend ? 5f : 7f)
+                movementBlend, targetMove, dt * (targetMove > movementBlend ? 5f : 7f)
             );
 
-            float stanceSpeed =
-                pc.stance == Stance.Prone ? .22f :
-                pc.stance == Stance.Crouch ? .58f : 1f;
-
-            float runMultiplier = pc.sprinting ? 1.35f : 1f;
-            float cycleSpeed = Mathf.Lerp(0f, 8.5f, movementBlend)
-                               * runMultiplier * stanceSpeed;
+            float cycleSpeed = pc.HorizontalSpeed * 1.75f;
 
             phase += dt * cycleSpeed;
 
@@ -769,21 +765,8 @@ namespace WarZone
                 1f - Mathf.Exp(-7f * dt)
             );
 
-            float bob = 0f;
-
-            if (movementBlend > .01f && proneBlend < .8f)
-            {
-                float bobAmount = pc.sprinting ? .045f : .025f;
-                bob = Mathf.Abs(Mathf.Sin(phase * 2f)) * bobAmount
-                      * movementBlend * (1f - proneBlend);
-            }
-            else if (movementBlend <= .01f)
-            {
-                breathPhase += dt * 1.5f;
-                bob = Mathf.Sin(breathPhase) * .008f * (1f - proneBlend);
-            }
-
-            root.localPosition = new Vector3(0f, bob, 0f);
+            // Keep the pelvis stable; foot motion comes from the locomotion animation.
+            root.localPosition = Vector3.zero;
 
             root.localScale = new Vector3(
                 1f,

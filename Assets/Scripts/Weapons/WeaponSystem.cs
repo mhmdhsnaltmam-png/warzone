@@ -269,7 +269,7 @@ namespace WarZone
                     var h = hit.collider.GetComponentInParent<Health>();
                     if (h != null && !h.IsDead)
                     {
-                        if (hit.collider.name == "Head") dmg *= 2f;
+                        if (hit.collider.name == "Head" || HitHead(ct.position, dir, hit)) dmg *= 2f;
                         h.Damage(dmg, gameObject);
                         anyHit = true; kill |= h.IsDead;
                         Fx.Impact(hit.point, hit.normal, true);
@@ -293,6 +293,23 @@ namespace WarZone
             Changed?.Invoke();
             if (c.mag == 0 && c.reserve > 0) Reload();
             return true;
+        }
+
+        // كبسولة حركة العدو (CharacterController) تلتقط الرصاصة قبل كرة الرأس؛
+        // نفحص ما بداخلها لنعرف إن كانت الرصاصة مرت عبر الرأس فعلاً.
+        static readonly RaycastHit[] headHits = new RaycastHit[8];
+        bool HitHead(Vector3 origin, Vector3 dir, RaycastHit first)
+        {
+            if (!(first.collider is CharacterController)) return false;
+            int n = Physics.RaycastNonAlloc(origin, dir, headHits, first.distance + 1.2f,
+                                            IgnoreMask, QueryTriggerInteraction.Ignore);
+            for (int k = 0; k < n; k++)
+            {
+                Collider c = headHits[k].collider;
+                if (c != null && c.name == "Head" && c.transform.root == first.collider.transform.root)
+                    return true;
+            }
+            return false;
         }
 
         void Explode(Vector3 pos, WeaponStats s, ref bool anyHit, ref bool kill)
