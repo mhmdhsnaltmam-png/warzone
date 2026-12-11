@@ -1,0 +1,210 @@
+name: WAR ZONE Gemini Developer
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "audit = suggestions only, build = prepare a tested patch"
+        required: true
+        type: choice
+        options:
+          - audit
+          - build
+        default: audit
+      task:
+        description: "Specific development task (required for build mode)"
+        required: false
+        type: string
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warzone-gemini-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gemini:
+    if: github.ref == 'refs/heads/release/merged-test'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout approved branch without write credentials
+        uses: actions/checkout@v4
+        with:
+          ref: release/merged-test
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Verify branch and required project guidance
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = "release/merged-test"
+          test -s DEVELOPMENT_STATUS.md
+          test -s CODE_STANDARDS.md
+          test -s Tools/ci/source_smoke_check.py
+          echo "Base commit: $(git rev-parse HEAD)"
+
+      - name: Ask Gemini to audit or prepare a scoped patch
+        id: gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MODE: ${{ github.event.inputs.mode || 'audit' }}
+          TASK: ${{ github.event.inputs.task || '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${GEMINI_API_KEY:-}" ]; then
+            echo "GEMINI_API_KEY secret is missing." >&2
+            exit 1
+          fi
+          if [ "$MODE" = "build" ] && [ -z "$TASK" ]; then
+            echo "Build mode requires a specific task." >&2
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess, sys, urllib.request, urllib.error
+
+          root = pathlib.Path.cwd()
+          mode = os.environ["MODE"]
+          task = os.environ.get("TASK", "").strip()
+          status = (root / "DEVELOPMENT_STATUS.md").read_text(encoding="utf-8")
+          standards = (root / "CODE_STANDARDS.md").read_text(encoding="utf-8")
+          smoke = (root / "Tools/ci/source_smoke_check.py").read_text(encoding="utf-8")
+          files = sorted((root / "Assets/Scripts").rglob("*.cs"))
+          chunks = []
+          total = 0
+          for path in files:
+              rel = path.relative_to(root).as_posix()
+              data = path.read_text(encoding="utf-8", errors="replace")
+              piece = f"\\n===== FILE: {rel} =====\\n{data}\\n"
+              if total + len(piece) > 110000:
+                  break
+              chunks.append(piece)
+              total += len(piece)
+          context = (
+              "DEVELOPMENT_STATUS.md\\n" + status +
+              "\\nCODE_STANDARDS.md\\n" + standards +
+              "\\nTools/ci/source_smoke_check.py\\n" + smoke +
+              "\\nC# SOURCE FILES\\n" + "".join(chunks)
+          )
+          if mode == "audit":
+              instruction = (
+                  "Perform a read-only engineering audit of this Unity Android game. "
+                  "Return prioritized, evidence-based findings and small proposed tasks. "
+                  "For each: affected file and symbol, evidence, risk, minimal proposed change, "
+                  "and a test plan. Do not output a patch and do not claim runtime validation."
+              )
+          else:
+              instruction = (
+                  "Implement ONLY this task: " + task + "\\n"
+                  "Return a unified git diff only, with paths relative to repository root. "
+                  "Do not include markdown fences or explanations. Modify only Assets/Scripts/**/*.cs. "
+                  "Never modify protected files: Assets/Scripts/Core/UavFlight.cs, "
+                  "Assets/Scripts/Core/MiniDroneSystem.cs, Assets/Scripts/Core/MiniDroneProjectile.cs, "
+                  "or any UAV asset. Preserve one authoritative writer per value, Unity 2022.3 "
+                  "compatibility, Android performance, null safety, event cleanup, and no allocations "
+                  "in Update/LateUpdate. Keep the change minimal. If unsafe or impossible, return "
+                  "the exact text NO_SAFE_PATCH and no diff."
+              )
+          prompt = (
+              "You are a careful senior Unity 2022.3 C# engineer working on WAR ZONE - LAST SURVIVOR.\\n"
+              "Target branch: release/merged-test. Never target main.\\n"
+              "Owner requires approval before any commit, push, merge, or gameplay claim.\\n"
+              + instruction + "\\n\\nPROJECT CONTEXT:\\n" + context
+          )
+          payload = {
+              "contents": [{"parts": [{"text": prompt}]}],
+              "generationConfig": {"temperature": 0.2, "maxOutputTokens": 8192}
+          }
+          req = urllib.request.Request(
+              "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+              data=json.dumps(payload).encode(),
+              headers={"Content-Type": "application/json", "x-goog-api-key": os.environ["GEMINI_API_KEY"]},
+              method="POST"
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=180) as response:
+                  result = json.loads(response.read().decode())
+          except urllib.error.HTTPError as exc:
+              detail = exc.read().decode(errors="replace")[:3000]
+              raise SystemExit(f"Gemini API error {exc.code}: {detail}")
+          candidates = result.get("candidates", [])
+          if not candidates:
+              raise SystemExit("Gemini returned no candidate.")
+          text = "".join(p.get("text", "") for p in candidates[0].get("content", {}).get("parts", []))
+          if not text.strip():
+              raise SystemExit("Gemini returned empty text.")
+          out = root / "gemini-report.md"
+          if mode == "audit":
+              out.write_text("# Gemini read-only audit\\n\\n" + text + "\\n", encoding="utf-8")
+              print("Audit report prepared; repository files were not modified.")
+              sys.exit(0)
+          if "NO_SAFE_PATCH" in text:
+              out.write_text("# Gemini patch result\\n\\nNo safe patch was produced.\\n\\n" + text, encoding="utf-8")
+              print("Gemini declined to produce a safe patch.")
+              sys.exit(0)
+          patch = text.strip()
+          if patch.startswith("```"):
+              lines = patch.splitlines()
+              if lines and lines[0].startswith("```"):
+                  lines = lines[1:]
+              if lines and lines[-1].strip() == "```":
+                  lines = lines[:-1]
+              patch = "\\n".join(lines).strip() + "\\n"
+          if "diff --git " not in patch or "--- " not in patch or "+++ " not in patch:
+              raise SystemExit("Gemini output is not a valid unified git diff.")
+          changed = []
+          for line in patch.splitlines():
+              if line.startswith("+++ b/"):
+                  name = line[6:]
+                  if name == "/dev/null":
+                      continue
+                  if not name.startswith("Assets/Scripts/") or not name.endswith(".cs"):
+                      raise SystemExit(f"Blocked patch path: {name}")
+                  if name in {
+                      "Assets/Scripts/Core/UavFlight.cs",
+                      "Assets/Scripts/Core/MiniDroneSystem.cs",
+                      "Assets/Scripts/Core/MiniDroneProjectile.cs"
+                  }:
+                      raise SystemExit(f"Protected file in patch: {name}")
+                  changed.append(name)
+          if not changed:
+              raise SystemExit("Patch contains no allowed C# source changes.")
+          patch_path = root / "gemini.patch"
+          patch_path.write_text(patch, encoding="utf-8")
+          subprocess.run(["git", "apply", "--check", str(patch_path)], check=True)
+          subprocess.run(["git", "apply", str(patch_path)], check=True)
+          diff = subprocess.run(["git", "diff", "--check"], capture_output=True, text=True)
+          if diff.returncode:
+              raise SystemExit(diff.stderr or diff.stdout)
+          out.write_text(
+              "# Gemini prepared patch\\n\\n"
+              "Task: " + task + "\\n\\n"
+              "Changed files:\\n" + "".join(f"- {p}\\n" for p in sorted(set(changed))) +
+              "\\nPatch applied only in this temporary Actions workspace. No commit or push was made.\\n",
+              encoding="utf-8"
+          )
+          print("PATCH_PREPARED")
+          PY
+
+      - name: Run source smoke check for prepared patch
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'build' }}
+        run: |
+          set -euo pipefail
+          python3 Tools/ci/source_smoke_check.py
+          git diff --check
+
+      - name: Upload audit or patch for owner review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: warzone-gemini-review-${{ github.run_id }}
+          path: |
+            gemini-report.md
+            gemini.patch
+          if-no-files-found: warn
+          retention-days: 14
