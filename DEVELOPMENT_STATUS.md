@@ -12,10 +12,11 @@ Working branch: `release/merged-test` (never touch `main`). Owner tests every bu
 
 - Scope system (ScopeOverlay.cs): RedDot (M4 Fire, SMG, Shotgun), Holo (LMG, Launcher), ACOG 4x (M4 Ice), Sniper 8x (Ice Sniper) with circular mask, reticles, zoom-scaled sensitivity, breathing sway, soldier+weapon hidden while scoped. Pistol keeps iron sights/crosshair.
 - Smoothness (code-level, unmeasured): HUD text rebuilt only on change, minimap/radar at 30 Hz, crosshair/compass/drone label cached, adaptive-quality upgrade cooldown grows after each downgrade (no quality flapping).
+- Player weapon pose (not run on device): weapon placed at right shoulder along aim, chest tilts with pitch, two-bone IK puts both hands on grips (SoldierModel.ApplyArmIK / WeaponSystem), lowered while sprinting. Player Animator stays AlwaysAnimate. Default outfit no longer forced white (tint block cleared). Enemies not yet given this pose.
 
 ## Open
-1. Rifle not visible in player's hand (weapon anchor diagnostics exist in DEV panel).
-2. Player soldier renders white (tint not applied to textureless model).
+1. Verify rifle pose / hand IK on device (hand rotation not solved, only positions).
+2. Verify player is olive, not white.
 3. Garbled Arabic toast at top of drone view.
 4. Enemy damage too high (player dies < 1 min).
 5. No crouch/prone/reload animations; Pharaoh / white mummy missing.

@@ -45,7 +45,10 @@ namespace WarZone
             if (done || an == null) return;
             if (++frames < 4) return;
             done = true;
-            an.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+            // اللاعب يبقى AlwaysAnimate: وضعية الصدر/اليدين تُطبَّق بعد الأنيميشن كل إطار
+            // ولا يجوز أن يتوقف تحديث العظام وإلا تتراكم الدورانات.
+            if (GetComponentInParent<PlayerController>() == null)
+                an.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
             Transform lf = an.GetBoneTransform(HumanBodyBones.LeftFoot);
             Transform rf = an.GetBoneTransform(HumanBodyBones.RightFoot);
             if (lf == null && rf == null) return;

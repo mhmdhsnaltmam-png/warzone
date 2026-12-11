@@ -23,6 +23,8 @@ namespace WarZone
         bool fireHeld; float pendingUntil, nextFire, bloom, kick, reloadT, switchAnim;
         Transform handAnchor;
         bool weaponAnchorDiagnosticLogged;
+        bool usedArmRig;
+        float loweredBlend;
         bool wasFirstPerson;
         GameObject diagModel;
         // Reused explosion query storage avoids a fresh collider array and HashSet per blast.
@@ -405,7 +407,20 @@ namespace WarZone
                 // حدّث مرجع اليد عند تبديل الزي/الشخصية أثناء اللعب.
                 handAnchor = soldier != null ? soldier.WeaponAnchor : null;
                 Quaternion r = Quaternion.Euler(rig.pitch, rig.yaw, 0);
-                if (handAnchor != null)
+                usedArmRig = false;
+                if (soldier != null && soldier.HasArmRig)
+                {
+                    // وضعية حمل احترافية: السلاح عند الكتف باتجاه التصويب، واليدان تمسكانه بـ IK.
+                    float lower = player.sprinting && !Aiming && !fireHeld ? 1f : 0f;
+                    loweredBlend = Mathf.MoveTowards(loweredBlend, lower, dt * 4f);
+                    soldier.ApplyAimPose(rig.pitch, 1f - loweredBlend * .6f);
+                    Quaternion gunRot = r * Quaternion.Euler(loweredBlend * 32f, loweredBlend * -8f, 0f);
+                    float z0 = Current.s.stockLen > .01f ? .08f + Current.s.stockLen : .36f;
+                    Vector3 origin = soldier.RightShoulderPosition + gunRot * new Vector3(-.035f, .02f, z0);
+                    holder.SetPositionAndRotation(origin, gunRot);
+                    usedArmRig = true;
+                }
+                else if (handAnchor != null)
                 {
                     // Align the weapon grip with the palm instead of placing its origin inside the hand.
                     float gripZ = Mathf.Clamp(Current.s.bodyLen * .3f, .05f, .16f);
@@ -420,6 +435,17 @@ namespace WarZone
             float rl = Reloading ? Mathf.Sin(reloadT * Mathf.PI) : 0f;
             modelRoot.localPosition = new Vector3(0, -rl * .12f - switchAnim * .25f, -kick * .05f);
             modelRoot.localRotation = Quaternion.Euler(rl * 40f + switchAnim * 50f - kick * 3f, 0, 0);
+
+            if (usedArmRig && soldier != null)
+            {
+                float gz = Mathf.Clamp(Current.s.bodyLen * .3f, .05f, .16f);
+                Vector3 rightLocal = new Vector3(0f, -.12f, gz);
+                Vector3 leftLocal = Current.s.stockLen > .01f
+                    ? new Vector3(0f, -.075f, Current.s.bodyLen * .9f + Current.s.barrelLen * .22f)
+                    : new Vector3(-.02f, -.13f, gz);
+                soldier.ApplyArmIK(modelRoot.TransformPoint(rightLocal),
+                                   modelRoot.TransformPoint(leftLocal), holder.rotation, 1f);
+            }
 
             // أعد التسجيل عند العودة للمنظور الثالث أو عند تبديل السلاح، حتى لا تبقى قراءة قديمة.
             if (wasFirstPerson && !rig.firstPerson) weaponAnchorDiagnosticLogged = false;

@@ -107,7 +107,7 @@ checks = {
         "class ScopeOverlay", "Optic.Scope8", "Optic.Acog", "FitMask", "raycastTarget = false",
     ],
     "Assets/Scripts/Weapons/WeaponSystem.cs": [
-        "class WeaponSystem", "void UpdateScopeView()", "void RestoreScopeView()", "UpgradeCurrent", "ReloadRoutine", "soldier.PlayFireAnimation()",
+        "class WeaponSystem", "void UpdateScopeView()", "soldier.ApplyArmIK(", "usedArmRig", "void RestoreScopeView()", "UpgradeCurrent", "ReloadRoutine", "soldier.PlayFireAnimation()",
         "float rangeSq = range * range", "float bestDot = Mathf.Cos(maxAngle * Mathf.Deg2Rad)",
         "Vector3.Dot(forward, to) * invDist", "Compare cosine values instead of Vector3.Angle",
         "Top Picatinny rail", "Optic body with distinct front and rear glass",
@@ -184,6 +184,7 @@ checks = {
         "fallbackRenderers",
         "usingRealModel", "realModelRenderers", "ApplyRealOutfitTint",
         "realModelRoot", "realModelBaseRotation", "realModelRoot.localRotation = realModelBaseRotation",
+        "public bool HasArmRig", "static void SolveTwoBone(", "keepMaterialColor",
         "float stanceSpeed = pc.stance == Stance.Prone ? pc.proneSpeed :",
         "float targetMove = Mathf.Clamp01(pc.HorizontalSpeed / maxAnimationSpeed)",
         "realAnimator.SetFloat(MoveSpeedHash, movementBlend * (pc.sprinting ? 1f : .55f), .12f, dt)",
