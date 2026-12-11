@@ -22,6 +22,7 @@ namespace WarZone
         PlayerController player; CameraRig rig; SoldierModel soldier; Transform holder, modelRoot;
         bool fireHeld; float pendingUntil, nextFire, bloom, kick, reloadT, switchAnim;
         Transform handAnchor;
+        bool weaponAnchorDiagnosticLogged;
         // Reused explosion query storage avoids a fresh collider array and HashSet per blast.
         readonly Collider[] explosionHits = new Collider[128];
         readonly System.Collections.Generic.HashSet<Health> explosionSeen =
@@ -352,6 +353,62 @@ namespace WarZone
             float rl = Reloading ? Mathf.Sin(reloadT * Mathf.PI) : 0f;
             modelRoot.localPosition = new Vector3(0, -rl * .12f - switchAnim * .25f, -kick * .05f);
             modelRoot.localRotation = Quaternion.Euler(rl * 40f + switchAnim * 50f - kick * 3f, 0, 0);
+
+            if (!weaponAnchorDiagnosticLogged && !rig.firstPerson &&
+                Time.timeSinceLevelLoad > 3f && Current.model != null)
+            {
+                int weaponLayer = Current.model.layer;
+                bool rendererEnabled = false;
+                bool rendererVisible = false;
+                Renderer[] weaponRenderers = Current.model.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < weaponRenderers.Length; i++)
+                {
+                    Renderer renderer = weaponRenderers[i];
+                    if (renderer == null) continue;
+                    rendererEnabled |= renderer.enabled && renderer.gameObject.activeInHierarchy;
+                    rendererVisible |= renderer.enabled && renderer.isVisible;
+                }
+
+                bool soldierRootActive = soldier != null && soldier.gameObject.activeInHierarchy;
+                bool soldierRootHasEnabledRenderer = false;
+                if (soldier != null)
+                {
+                    Renderer[] soldierRenderers = soldier.GetComponentsInChildren<Renderer>(true);
+                    for (int i = 0; i < soldierRenderers.Length; i++)
+                    {
+                        Renderer renderer = soldierRenderers[i];
+                        if (renderer != null && renderer.enabled &&
+                            renderer.gameObject.activeInHierarchy)
+                        {
+                            soldierRootHasEnabledRenderer = true;
+                            break;
+                        }
+                    }
+                }
+
+                string parentBone = handAnchor != null && handAnchor.parent != null
+                    ? handAnchor.parent.name : "<none>";
+                Vector3 weaponWorld = Current.model.transform.position;
+                float handDistance = handAnchor != null
+                    ? Vector3.Distance(weaponWorld, handAnchor.position) : -1f;
+                bool cameraIncludesLayer = (rig.cam.cullingMask & (1 << weaponLayer)) != 0;
+                bool soldierRootHidesRenderers =
+                    !soldierRootActive || !soldierRootHasEnabledRenderer;
+
+                Debug.Log("[WEAPON-ANCHOR] anchorNull=" + (handAnchor == null) +
+                    " parentBone=" + parentBone +
+                    " weaponWorld=" + weaponWorld.ToString("F3") +
+                    " rendererEnabled=" + rendererEnabled +
+                    " rendererVisible=" + rendererVisible +
+                    " weaponLayer=" + weaponLayer +
+                    " cameraIncludesLayer=" + cameraIncludesLayer +
+                    " weaponLossyScale=" + Current.model.transform.lossyScale.ToString("F3") +
+                    " handDistance=" + handDistance.ToString("F3") +
+                    " soldierRootActive=" + soldierRootActive +
+                    " soldierRootHasEnabledRenderer=" + soldierRootHasEnabledRenderer +
+                    " soldierRootHidesRenderers=" + soldierRootHidesRenderers);
+                weaponAnchorDiagnosticLogged = true;
+            }
         }
 
         GameObject BuildModel(WeaponStats s, out Transform muzzle)
