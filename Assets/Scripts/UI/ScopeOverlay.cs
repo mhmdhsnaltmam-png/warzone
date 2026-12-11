@@ -17,6 +17,10 @@ namespace WarZone
         RectTransform holeRt, leftBar, rightBar;
         GameObject maskSet, dotSet, holoSet, acogSet, sniperSet;
         RectTransform acogRoot, sniperRoot;
+        GameObject customReticleSet;
+        readonly GameObject[] customReticleStyles = new GameObject[6];
+        int selectedReticleStyle = -1;
+        public bool HasCustomReticle => selectedReticleStyle >= 0;
 
         Sprite holeSprite, dotSprite, ringSprite;
         Optic shown = Optic.Iron;
@@ -85,6 +89,10 @@ namespace WarZone
             sniperSet = Node("Sniper", root);
             sniperRoot = (RectTransform)sniperSet.transform;
             BuildSniper(sniperRoot);
+
+            customReticleSet = Node("CustomReticles", root);
+            BuildCustomReticles(customReticleSet.transform);
+            customReticleSet.SetActive(false);
 
             SetShown(Optic.Iron);
         }
@@ -160,7 +168,7 @@ namespace WarZone
             }
 
             if (want != shown) SetShown(want);
-            group.alpha = want == Optic.Iron ? 0f : alpha;
+            group.alpha = want == Optic.Iron && selectedReticleStyle < 0 ? 0f : alpha;
 
             if (want == Optic.Acog || want == Optic.Scope8) FitMask(want);
         }
@@ -182,16 +190,103 @@ namespace WarZone
             ret.localScale = new Vector3(k, k, 1f);
         }
 
+        public void SetReticleStyle(int style)
+        {
+            selectedReticleStyle = Mathf.Clamp(style, -1, 5);
+            ApplyReticleVisibility();
+        }
+
         void SetShown(Optic o)
         {
             shown = o;
-            bool scoped = o == Optic.Acog || o == Optic.Scope8;
-            maskSet.SetActive(scoped);
-            dotSet.SetActive(o == Optic.RedDot);
-            holoSet.SetActive(o == Optic.Holo);
-            acogSet.SetActive(o == Optic.Acog);
-            sniperSet.SetActive(o == Optic.Scope8);
+            ApplyReticleVisibility();
             lastH = -1f;
+        }
+
+        void ApplyReticleVisibility()
+        {
+            bool scoped = shown == Optic.Acog || shown == Optic.Scope8;
+            bool custom = selectedReticleStyle >= 0;
+            maskSet.SetActive(scoped);
+            dotSet.SetActive(!custom && shown == Optic.RedDot);
+            holoSet.SetActive(!custom && shown == Optic.Holo);
+            acogSet.SetActive(!custom && shown == Optic.Acog);
+            sniperSet.SetActive(!custom && shown == Optic.Scope8);
+            customReticleSet.SetActive(custom);
+
+            for (int i = 0; i < customReticleStyles.Length; i++)
+                customReticleStyles[i].SetActive(custom && i == selectedReticleStyle);
+        }
+
+        void BuildCustomReticles(Transform parent)
+        {
+            Color c = new Color(1f, .12f, .08f, .98f);
+            Color glow = new Color(1f, .12f, .08f, .24f);
+
+            for (int i = 0; i < customReticleStyles.Length; i++)
+                customReticleStyles[i] = Node("ReticleStyle" + i, parent);
+
+            // 0: نقطة
+            Img(Rt("Glow", customReticleStyles[0].transform, C, C,
+                Vector2.zero, new Vector2(25, 25)), glow, dotSprite);
+            Img(Rt("Dot", customReticleStyles[0].transform, C, C,
+                Vector2.zero, new Vector2(7, 7)), c, dotSprite);
+
+            // 1: متقاطعة
+            AddReticleBar(customReticleStyles[1].transform, "Top", new Vector2(0, 15), new Vector2(3, 15), 0, c);
+            AddReticleBar(customReticleStyles[1].transform, "Bottom", new Vector2(0, -15), new Vector2(3, 15), 0, c);
+            AddReticleBar(customReticleStyles[1].transform, "Left", new Vector2(-15, 0), new Vector2(15, 3), 0, c);
+            AddReticleBar(customReticleStyles[1].transform, "Right", new Vector2(15, 0), new Vector2(15, 3), 0, c);
+            Img(Rt("Center", customReticleStyles[1].transform, C, C,
+                Vector2.zero, new Vector2(5, 5)), c, dotSprite);
+
+            // 2: دائرة
+            Img(Rt("Ring", customReticleStyles[2].transform, C, C,
+                Vector2.zero, new Vector2(48, 48)), c, ringSprite);
+            Img(Rt("Center", customReticleStyles[2].transform, C, C,
+                Vector2.zero, new Vector2(5, 5)), c, dotSprite);
+
+            // 3: شيفرون
+            AddReticleBar(customReticleStyles[3].transform, "LeftWing",
+                new Vector2(-7, 4), new Vector2(25, 3), -28, c);
+            AddReticleBar(customReticleStyles[3].transform, "RightWing",
+                new Vector2(7, 4), new Vector2(25, 3), 28, c);
+            Img(Rt("Center", customReticleStyles[3].transform, C, C,
+                new Vector2(0, -8), new Vector2(4, 4)), c, dotSprite);
+
+            // 4: ميل دوت
+            AddReticleBar(customReticleStyles[4].transform, "Horizontal",
+                Vector2.zero, new Vector2(78, 2), 0, c);
+            AddReticleBar(customReticleStyles[4].transform, "Vertical",
+                Vector2.zero, new Vector2(2, 48), 0, c);
+            for (int i = -2; i <= 2; i++)
+            {
+                if (i == 0) continue;
+                Img(Rt("Mil" + i, customReticleStyles[4].transform, C, C,
+                    new Vector2(i * 13, 0), new Vector2(4, 4)), c, dotSprite);
+            }
+            Img(Rt("Center", customReticleStyles[4].transform, C, C,
+                Vector2.zero, new Vector2(3, 3)), c, dotSprite);
+
+            // 5: دقيقة
+            AddReticleBar(customReticleStyles[5].transform, "Top",
+                new Vector2(0, 14), new Vector2(2, 18), 0, c);
+            AddReticleBar(customReticleStyles[5].transform, "Bottom",
+                new Vector2(0, -14), new Vector2(2, 18), 0, c);
+            AddReticleBar(customReticleStyles[5].transform, "Left",
+                new Vector2(-14, 0), new Vector2(18, 2), 0, c);
+            AddReticleBar(customReticleStyles[5].transform, "Right",
+                new Vector2(14, 0), new Vector2(18, 2), 0, c);
+            Img(Rt("Center", customReticleStyles[5].transform, C, C,
+                Vector2.zero, new Vector2(3, 3)), c, dotSprite);
+        }
+
+        static void AddReticleBar(Transform parent, string name, Vector2 position,
+            Vector2 size, float angle, Color color)
+        {
+            var rt = Rt(name, parent, C, C, position, size);
+            rt.localRotation = Quaternion.Euler(0f, 0f, angle);
+            Img(rt, color);
         }
 
         // ------------------------------------------------------------ أدوات

@@ -24,7 +24,7 @@ namespace WarZone
         const float RadarRange = 180f;
         const float CurrentMapHalfExtent = 2000f;
         const float CurrentMapPixels = 620f;
-        Image sprintImg, crouchImg, proneImg, aimImg, fpsImgAuto, fpsImg30, fpsImg60; Image[] qImgs, outfitImgs; Button upgradeButton; Text upgradeLabel;
+        Image sprintImg, crouchImg, proneImg, aimImg, fpsImgAuto, fpsImg30, fpsImg60; Image[] qImgs, outfitImgs; Button upgradeButton; Text upgradeLabel; Image[] reticleButtonImages;
         RectTransform[] cross = new RectTransform[4]; ScopeOverlay scopeOverlay; GameObject crossRoot, hitMarker, pausePanel, deadPanel;
         Image[] hitBars; float hitT, dmgT, lastHp = 100f; Color hitCol;
         readonly Vector3 spawn = new Vector3(0, .05f, -10f);
@@ -488,6 +488,23 @@ namespace WarZone
             PBtnAt(moreRoot.transform, "المنظور", TopRightAnchor, TRp(1625, 300), new Vector2(180, 60), () => rig.ToggleView(), out viewImage);
             upgradeButton = PBtnAt(moreRoot.transform, "ترقية السلاح", TopRightAnchor, TRp(1625, 358), new Vector2(180, 60), UpgradeSelected, out upgradeImage);
             upgradeLabel = Txt(Rt("UpgradeLevel", moreRoot.transform, TopRightAnchor, TopRightAnchor, TRp(1625, 400), new Vector2(200, 24)), "", 15, accent);
+            Txt(Rt("ReticleTitle", moreRoot.transform, TopRightAnchor, TopRightAnchor,
+                TRp(1625, 445), new Vector2(300, 34)), "شبكة التصويب", 22, accent);
+            reticleButtonImages = new Image[7];
+            PBtnAt(moreRoot.transform, "نقطة", TopRightAnchor, TRp(1540, 485),
+                new Vector2(150, 48), () => SelectReticleStyle(0), out reticleButtonImages[0]);
+            PBtnAt(moreRoot.transform, "متقاطعة", TopRightAnchor, TRp(1710, 485),
+                new Vector2(150, 48), () => SelectReticleStyle(1), out reticleButtonImages[1]);
+            PBtnAt(moreRoot.transform, "دائرة", TopRightAnchor, TRp(1540, 540),
+                new Vector2(150, 48), () => SelectReticleStyle(2), out reticleButtonImages[2]);
+            PBtnAt(moreRoot.transform, "شيفرون", TopRightAnchor, TRp(1710, 540),
+                new Vector2(150, 48), () => SelectReticleStyle(3), out reticleButtonImages[3]);
+            PBtnAt(moreRoot.transform, "ميل دوت", TopRightAnchor, TRp(1540, 595),
+                new Vector2(150, 48), () => SelectReticleStyle(4), out reticleButtonImages[4]);
+            PBtnAt(moreRoot.transform, "دقيقة", TopRightAnchor, TRp(1710, 595),
+                new Vector2(150, 48), () => SelectReticleStyle(5), out reticleButtonImages[5]);
+            PBtnAt(moreRoot.transform, "الأصلي", TopRightAnchor, TRp(1625, 650),
+                new Vector2(320, 48), () => SelectReticleStyle(-1), out reticleButtonImages[6]);
             moreRoot.SetActive(false);
 
             slotImgs = new Image[0]; slotTxt = new Text[0];
@@ -1080,7 +1097,11 @@ namespace WarZone
         // ---------- أحداث ----------
         void RefreshWeapon()
         {
-            var c = ws.Current; if (c == null) return;
+            var c = ws.Current; if (c == null || c.s == null) return;
+            int reticleStyle = string.IsNullOrEmpty(c.s.id) ? -1 :
+                PlayerPrefs.GetInt("reticle_style_" + c.s.id, -1);
+            if (scopeOverlay != null) scopeOverlay.SetReticleStyle(reticleStyle);
+            RefreshReticleButtons(reticleStyle);
             SetT(nameTxt, c.s.nameAr);
             var primary = c;
             if (c.s.model == "wz_pistol")
@@ -1110,6 +1131,35 @@ namespace WarZone
                 upgradeButton.interactable = level < WeaponProgression.MaxLevel;
                 var image = upgradeButton.GetComponent<Image>();
                 if (image != null) image.color = level < WeaponProgression.MaxLevel ? Color.white : new Color(.48f, .58f, .66f, .7f);
+            }
+        }
+
+        void SelectReticleStyle(int style)
+        {
+            var current = ws != null ? ws.Current : null;
+            if (current == null || current.s == null || string.IsNullOrEmpty(current.s.id)) return;
+
+            style = Mathf.Clamp(style, -1, 5);
+            PlayerPrefs.SetInt("reticle_style_" + current.s.id, style);
+            PlayerPrefs.Save();
+
+            if (scopeOverlay != null) scopeOverlay.SetReticleStyle(style);
+            RefreshReticleButtons(style);
+        }
+
+        void RefreshReticleButtons(int selected)
+        {
+            if (reticleButtonImages == null) return;
+
+            for (int i = 0; i < reticleButtonImages.Length; i++)
+            {
+                var image = reticleButtonImages[i];
+                if (image == null) continue;
+
+                int style = i == 6 ? -1 : i;
+                image.color = selected == style
+                    ? new Color(.48f, .88f, 1f, 1f)
+                    : Color.white;
             }
         }
 
@@ -1157,7 +1207,9 @@ namespace WarZone
                 cross[0].anchoredPosition = new Vector2(0, g + 9); cross[1].anchoredPosition = new Vector2(0, -g - 9);
                 cross[2].anchoredPosition = new Vector2(-g - 9, 0); cross[3].anchoredPosition = new Vector2(g + 9, 0);
             }
-            crossRoot.SetActive(!flight && !(ws.Aiming && ws.Current != null && ws.Current.s.optic != Optic.Iron));
+            crossRoot.SetActive(!flight && !(ws.Aiming && ws.Current != null &&
+                (ws.Current.s.optic != Optic.Iron ||
+                (scopeOverlay != null && scopeOverlay.HasCustomReticle))));
             // النصوص تُبنى فقط عند تغيّر القيمة: تجنّب تخصيص ذاكرة (GC) كل إطار.
             int aliveNow = EnemyAI.AliveCount, waveNow = EnemyDirector.Wave;
             if (aliveNow != lastAlive) { lastAlive = aliveNow; SetT(statsTxt, "العدو : " + aliveNow); }
