@@ -87,6 +87,7 @@ namespace WarZone.EditorTools
                 if (animator == null) animator = instance.AddComponent<Animator>();
                 animator.avatar = avatar;
                 animator.runtimeAnimatorController = controller;
+                animator.applyRootMotion = false;
                 if (animator.avatar == null || !animator.avatar.isValid || !animator.avatar.isHuman)
                 {
                     UnityEngine.Object.DestroyImmediate(instance);
@@ -150,6 +151,7 @@ namespace WarZone.EditorTools
             if (animator == null) animator = instance.AddComponent<Animator>();
             animator.avatar = avatar;
             animator.runtimeAnimatorController = controller;
+            animator.applyRootMotion = false;
             if (animator.avatar == null || !animator.avatar.isValid || !animator.avatar.isHuman)
                 throw new InvalidOperationException("Prefab Animator has no valid Humanoid Avatar: " + rigPath);
             ApplyCharacterColorMaterial(instance, rigName, colorTexture);
