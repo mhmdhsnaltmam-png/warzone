@@ -23,6 +23,8 @@ namespace WarZone
         bool fireHeld; float pendingUntil, nextFire, bloom, kick, reloadT, switchAnim;
         Transform handAnchor;
         bool weaponAnchorDiagnosticLogged;
+        bool wasFirstPerson;
+        GameObject diagModel;
         // Reused explosion query storage avoids a fresh collider array and HashSet per blast.
         readonly Collider[] explosionHits = new Collider[128];
         readonly System.Collections.Generic.HashSet<Health> explosionSeen =
@@ -354,6 +356,11 @@ namespace WarZone
             modelRoot.localPosition = new Vector3(0, -rl * .12f - switchAnim * .25f, -kick * .05f);
             modelRoot.localRotation = Quaternion.Euler(rl * 40f + switchAnim * 50f - kick * 3f, 0, 0);
 
+            // أعد التسجيل عند العودة للمنظور الثالث أو عند تبديل السلاح، حتى لا تبقى قراءة قديمة.
+            if (wasFirstPerson && !rig.firstPerson) weaponAnchorDiagnosticLogged = false;
+            wasFirstPerson = rig.firstPerson;
+            if (Current.model != diagModel) { diagModel = Current.model; weaponAnchorDiagnosticLogged = false; }
+
             if (!weaponAnchorDiagnosticLogged && !rig.firstPerson &&
                 Time.timeSinceLevelLoad > 3f && Current.model != null)
             {
@@ -407,6 +414,20 @@ namespace WarZone
                     " soldierRootActive=" + soldierRootActive +
                     " soldierRootHasEnabledRenderer=" + soldierRootHasEnabledRenderer +
                     " soldierRootHidesRenderers=" + soldierRootHidesRenderers);
+
+                // نسخة موجزة تُعرض في لوحة DEV (الترس ثم DEV): A=المرجع فارغ، P=العظمة الأب، W=موضع السلاح،
+                // R=Renderer مفعّل، V=ظاهر للكاميرا، L=الطبقة، C=الكاميرا ترسمها، D=المسافة عن اليد، H=جسد الجندي يُرسم، S=الحجم.
+                var wInv = System.Globalization.CultureInfo.InvariantCulture;
+                string wInfo = "A" + (handAnchor == null ? "1" : "0") +
+                    " P:" + (parentBone.Length > 12 ? parentBone.Substring(0, 12) : parentBone) +
+                    " W:" + weaponWorld.x.ToString("F1", wInv) + "," + weaponWorld.y.ToString("F1", wInv) + "," + weaponWorld.z.ToString("F1", wInv) +
+                    " R" + (rendererEnabled ? "1" : "0") + "V" + (rendererVisible ? "1" : "0") +
+                    " L" + weaponLayer +
+                    " C" + (cameraIncludesLayer ? "1" : "0") +
+                    " D" + handDistance.ToString("F1", wInv) +
+                    " H" + (soldierRootHidesRenderers ? "0" : "1") +
+                    " S" + Current.model.transform.lossyScale.y.ToString("F2", wInv);
+                ErrorOverlay.WeaponInfo = wInfo.Length > 80 ? wInfo.Substring(0, 80) : wInfo;
                 weaponAnchorDiagnosticLogged = true;
             }
         }

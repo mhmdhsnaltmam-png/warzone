@@ -321,6 +321,7 @@ namespace WarZone
     {
         string msg = "";
         public static string Info = "";
+        public static string WeaponInfo = "";
         string live = ""; float nextInfo;
         void OnEnable() { Application.logMessageReceived += OnLog; }
         void OnDisable() { Application.logMessageReceived -= OnLog; }
@@ -341,8 +342,9 @@ namespace WarZone
                 var tpc = Object.FindFirstObjectByType<PlayerController>();
                 var wsys = Object.FindFirstObjectByType<WeaponSystem>();
                 var gf = (wsys != null && wsys.Current != null && wsys.Current.model != null) ? wsys.Current.model.GetComponent<GunFlip>() : null;
-                int rows = 4 + (gf != null ? 1 : 0);
-                UiKit.Panel(new Rect(px - 8, py - 8, pw + 16, rows * (bh + gap) + 8));
+                int rows = 5 + (gf != null ? 1 : 0);
+                float lw = W * .78f; // عرض اللوحة وسطري المعلومات؛ الأزرار تبقى بعرضها الأصلي pw
+                UiKit.Panel(new Rect(px - 8, py - 8, lw + 16, rows * (bh + gap) + 8));
                 float y = py;
                 if (UiKit.Button(new Rect(px, y, pw, bh), Gfx.Unlit ? "Shader: UNLIT" : "Shader: LIT")) Gfx.ToggleShaders();
                 y += bh + gap;
@@ -373,7 +375,9 @@ namespace WarZone
                         AdaptiveGraphics.ActiveQuality + "/" + AdaptiveGraphics.RequestedQuality + " HW " +
                         AdaptiveGraphics.HardwareCeiling + " vis " + vis;
                 }
-                UiKit.Label(new Rect(px, y, pw, bh), (Info + live).Length > 60 ? (Info + live).Substring(0, 60) : (Info + live), Color.green);
+                UiKit.Label(new Rect(px, y, lw, bh), (Info + live).Length > 60 ? (Info + live).Substring(0, 60) : (Info + live), Color.green);
+                y += bh + gap;
+                UiKit.Label(new Rect(px, y, lw, bh), WeaponInfo.Length == 0 ? "WPN: -" : WeaponInfo, Color.cyan);
             }
             if (msg.Length == 0) return;
             var style = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(14, Screen.height / 45), wordWrap = true };
