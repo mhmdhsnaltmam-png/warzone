@@ -9,6 +9,29 @@ namespace WarZone
         public int MaxCharges { get; private set; } = 10;
 
         PlayerController player;
+
+        readonly System.Collections.Generic.List<Renderer> hiddenBody = new System.Collections.Generic.List<Renderer>();
+        readonly System.Collections.Generic.List<bool> hiddenBodyState = new System.Collections.Generic.List<bool>();
+
+        void HidePlayerBody()
+        {
+            if (player == null) return;
+            hiddenBody.Clear(); hiddenBodyState.Clear();
+            Renderer[] rs = player.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < rs.Length; i++)
+            {
+                if (rs[i] == null) continue;
+                hiddenBody.Add(rs[i]); hiddenBodyState.Add(rs[i].enabled);
+                rs[i].enabled = false;
+            }
+        }
+
+        void RestorePlayerBody()
+        {
+            for (int i = 0; i < hiddenBody.Count; i++)
+                if (hiddenBody[i] != null) hiddenBody[i].enabled = hiddenBodyState[i];
+            hiddenBody.Clear(); hiddenBodyState.Clear();
+        }
         CameraRig cameraRig;
         WeaponSystem weapons;
         Health playerHealth;
@@ -120,6 +143,8 @@ namespace WarZone
             if (cameraRig.body != null)
                 cameraRig.body.SetVisible(false);
 
+            HidePlayerBody();
+
             cameraRig.enabled = false;
 
             ShowStatus("أنت الآن تتحكم بالمسيّرة");
@@ -152,6 +177,7 @@ namespace WarZone
             if (player != null)
             {
                 player.enabled = true;
+                RestorePlayerBody();
                 player.Teleport(landing + new Vector3(3f, 1.2f, 0f));
             }
 
