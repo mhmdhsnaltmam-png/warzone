@@ -103,7 +103,11 @@ checks = {
         "Reuse the parsed instance when the player returns",
         "inst.SetActive(true)", "Keep the instance cached but inactive", "inst.SetActive(false)",
     ],
+    "Assets/Scripts/UI/ReticleLibrary.cs": [
+        "class ReticleLibrary", "Reticles/ret_", "public const int Count = 18", "static void RangeFinder(", "static void Thermal(",
+    ],
     "Assets/Scripts/UI/ScopeOverlay.cs": [
+        "Resources.Load<Texture2D>(\"Reticles/scope_frame\")", "ReticleLibrary.Build(",
         "class ScopeOverlay", "Optic.Scope8", "Optic.Acog", "FitMask", "raycastTarget = false",
     ],
     "Assets/Scripts/Weapons/WeaponSystem.cs": [

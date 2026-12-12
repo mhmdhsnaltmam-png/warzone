@@ -24,7 +24,7 @@ namespace WarZone
         const float RadarRange = 180f;
         const float CurrentMapHalfExtent = 2000f;
         const float CurrentMapPixels = 620f;
-        Image sprintImg, crouchImg, proneImg, aimImg, fpsImgAuto, fpsImg30, fpsImg60; Image[] qImgs, outfitImgs; Button upgradeButton; Text upgradeLabel; Image[] reticleButtonImages;
+        Image sprintImg, crouchImg, proneImg, aimImg, fpsImgAuto, fpsImg30, fpsImg60; Image[] qImgs, outfitImgs; Button upgradeButton; Text upgradeLabel; Image[] reticleButtonImages; RectTransform reticleIconRoot; GameObject reticlePanel; int currentReticle = -1;
         RectTransform[] cross = new RectTransform[4]; ScopeOverlay scopeOverlay; GameObject crossRoot, hitMarker, pausePanel, deadPanel;
         Image[] hitBars; float hitT, dmgT, lastHp = 100f; Color hitCol;
         readonly Vector3 spawn = new Vector3(0, .05f, -10f);
@@ -473,6 +473,7 @@ namespace WarZone
             RBtn("sprint", BL, BLp(356, 444), 122, 122, out sprintImg).onDown = () => pc.ToggleSprint();
             RBtn("crouch", BL, BLp(100, 748), 134, 134, out crouchImg).onDown = () => pc.ToggleCrouch();
             RBtn("gear", TopRightAnchor, TRp(1540, 52), 62, 62, out tmp).onDown = () => SetPause(true);
+            BuildReticleButton();
 
             // القائمة اليمنى
             RBtn("m_bag", TopRightAnchor, TRp(1783, 293), 144, 54, out tmp).onDown = Soon;
@@ -488,23 +489,6 @@ namespace WarZone
             PBtnAt(moreRoot.transform, "المنظور", TopRightAnchor, TRp(1625, 300), new Vector2(180, 60), () => rig.ToggleView(), out viewImage);
             upgradeButton = PBtnAt(moreRoot.transform, "ترقية السلاح", TopRightAnchor, TRp(1625, 358), new Vector2(180, 60), UpgradeSelected, out upgradeImage);
             upgradeLabel = Txt(Rt("UpgradeLevel", moreRoot.transform, TopRightAnchor, TopRightAnchor, TRp(1625, 400), new Vector2(200, 24)), "", 15, accent);
-            Txt(Rt("ReticleTitle", moreRoot.transform, TopRightAnchor, TopRightAnchor,
-                TRp(1625, 445), new Vector2(300, 34)), "شبكة التصويب", 22, accent);
-            reticleButtonImages = new Image[7];
-            PBtnAt(moreRoot.transform, "نقطة", TopRightAnchor, TRp(1540, 485),
-                new Vector2(150, 48), () => SelectReticleStyle(0), out reticleButtonImages[0]);
-            PBtnAt(moreRoot.transform, "متقاطعة", TopRightAnchor, TRp(1710, 485),
-                new Vector2(150, 48), () => SelectReticleStyle(1), out reticleButtonImages[1]);
-            PBtnAt(moreRoot.transform, "دائرة", TopRightAnchor, TRp(1540, 540),
-                new Vector2(150, 48), () => SelectReticleStyle(2), out reticleButtonImages[2]);
-            PBtnAt(moreRoot.transform, "شيفرون", TopRightAnchor, TRp(1710, 540),
-                new Vector2(150, 48), () => SelectReticleStyle(3), out reticleButtonImages[3]);
-            PBtnAt(moreRoot.transform, "ميل دوت", TopRightAnchor, TRp(1540, 595),
-                new Vector2(150, 48), () => SelectReticleStyle(4), out reticleButtonImages[4]);
-            PBtnAt(moreRoot.transform, "دقيقة", TopRightAnchor, TRp(1710, 595),
-                new Vector2(150, 48), () => SelectReticleStyle(5), out reticleButtonImages[5]);
-            PBtnAt(moreRoot.transform, "الأصلي", TopRightAnchor, TRp(1625, 650),
-                new Vector2(320, 48), () => SelectReticleStyle(-1), out reticleButtonImages[6]);
             moreRoot.SetActive(false);
 
             slotImgs = new Image[0]; slotTxt = new Text[0];
@@ -1134,12 +1118,99 @@ namespace WarZone
             }
         }
 
+        // ---------- أشكال التصويب (18 شكلاً) ----------
+        // زر صغير بجانب الإعدادات يفتح لوحة اختيار؛ الاختيار محفوظ لكل سلاح.
+        void BuildReticleButton()
+        {
+            float size = 56f * K;
+            var rt = Rt("reticleBtn", safe, TopRightAnchor, TRp(1470, 52), new Vector2(size, size));
+            BuildButtonDepth(rt, size, size, true);
+            var hit = Img(rt, new Color(1f, 1f, 1f, .01f), circle, true);
+            var mid = new Vector2(.5f, .5f);
+            Img(Rt("Lens", rt, mid, mid, Vector2.zero, new Vector2(size * .72f, size * .72f)), new Color(.01f, .02f, .03f, .95f), circle);
+            Img(Rt("Rim", rt, mid, mid, Vector2.zero, new Vector2(size * .78f, size * .78f)), new Color(.55f, .62f, .68f, .9f), ring);
+            reticleIconRoot = Rt("Icon", rt, mid, mid, Vector2.zero, Vector2.one);
+            reticleIconRoot.localScale = Vector3.one * (size * .72f / 2f / 420f);
+            RebuildReticleIcon(-1);
+            var tb = rt.gameObject.AddComponent<TouchButton>();
+            tb.onDown = ToggleReticlePanel;
+            flightHide.Add(rt.gameObject);
+        }
+
+        void RebuildReticleIcon(int style)
+        {
+            if (reticleIconRoot == null) return;
+            for (int i = reticleIconRoot.childCount - 1; i >= 0; i--)
+                Destroy(reticleIconRoot.GetChild(i).gameObject);
+            ReticleLibrary.Build(reticleIconRoot, style < 0 ? 4 : style, font);
+        }
+
+        void ToggleReticlePanel()
+        {
+            if (reticlePanel == null) BuildReticlePanel();
+            bool on = !reticlePanel.activeSelf;
+            reticlePanel.SetActive(on);
+            if (on) RefreshReticleButtons(currentReticle);
+        }
+
+        void BuildReticlePanel()
+        {
+            var bg = Stretch("ReticlePanel", cv);
+            reticlePanel = bg.gameObject;
+            var dim = Img(bg, new Color(0f, 0f, 0f, .72f), null, true);
+            var dimBtn = reticlePanel.AddComponent<Button>();
+            dimBtn.targetGraphic = dim; dimBtn.transition = Selectable.Transition.None;
+            dimBtn.onClick.AddListener(() => reticlePanel.SetActive(false));
+
+            var mid = new Vector2(.5f, .5f);
+            var box = Rt("Box", bg, mid, mid, Vector2.zero, new Vector2(960, 800));
+            var boxImg = Img(box, new Color(.02f, .07f, .10f, .97f), icePanel, true);
+            boxImg.type = Image.Type.Sliced;
+            Txt(Rt("Title", box, mid, mid, new Vector2(0, 350), new Vector2(800, 60)), "اختر شكل التصويب", 40, Color.white);
+
+            int count = ReticleLibrary.Count;
+            reticleButtonImages = new Image[count + 1];
+            for (int i = 0; i <= count; i++)
+            {
+                int style = i == count ? -1 : i;
+                int col = i % 5, row = i / 5;
+                var cell = Rt("Cell" + i, box, mid, mid, new Vector2((col - 2) * 180f, 215f - row * 160f), new Vector2(166f, 150f));
+                var ci = Img(cell, Color.white, icePanel, true); ci.type = Image.Type.Sliced;
+                var btn = cell.gameObject.AddComponent<Button>();
+                btn.targetGraphic = ci; btn.transition = Selectable.Transition.None;
+                btn.onClick.AddListener(() => { SelectReticleStyle(style); reticlePanel.SetActive(false); });
+                reticleButtonImages[i] = ci;
+
+                // عدسة مصغّرة تُظهر الشكل
+                Img(Rt("Lens", cell, mid, mid, new Vector2(0, 20), new Vector2(104, 104)), new Color(.02f, .03f, .04f, 1f), circle);
+                if (style >= 0 && ReticleLibrary.IsTinted(style))
+                    Img(Rt("Tint", cell, mid, mid, new Vector2(0, 20), new Vector2(98, 98)),
+                        ReticleLibrary.Tint(style) * new Color(1f, 1f, 1f, 2.4f), circle);
+                Img(Rt("Rim", cell, mid, mid, new Vector2(0, 20), new Vector2(110, 110)), new Color(.55f, .62f, .68f, .95f), ring);
+                var thumb = Rt("Ret", cell, mid, mid, new Vector2(0, 20), Vector2.one);
+                thumb.localScale = Vector3.one * (46f / 420f);
+                ReticleLibrary.Build(thumb, style < 0 ? 4 : style, font);
+                string name = style < 0 ? "الأصلي" : ReticleLibrary.Names[style];
+                Txt(Rt("Name", cell, mid, mid, new Vector2(0, -58), new Vector2(160, 30)), name, 21, Color.white);
+            }
+
+            var closeRt = Rt("Close", box, mid, mid, new Vector2(0, -360), new Vector2(220, 50));
+            var closeImg = Img(closeRt, new Color(.08f, .26f, .36f, 1f), icePanel, true); closeImg.type = Image.Type.Sliced;
+            var closeBtn = closeRt.gameObject.AddComponent<Button>();
+            closeBtn.targetGraphic = closeImg; closeBtn.transition = Selectable.Transition.None;
+            closeBtn.onClick.AddListener(() => reticlePanel.SetActive(false));
+            Txt(Stretch("L", closeRt), "إغلاق", 28, Color.white);
+
+            flightHide.Add(reticlePanel);
+            reticlePanel.SetActive(false);
+        }
+
         void SelectReticleStyle(int style)
         {
             var current = ws != null ? ws.Current : null;
             if (current == null || current.s == null || string.IsNullOrEmpty(current.s.id)) return;
 
-            style = Mathf.Clamp(style, -1, 5);
+            style = Mathf.Clamp(style, -1, ReticleLibrary.Count - 1);
             PlayerPrefs.SetInt("reticle_style_" + current.s.id, style);
             PlayerPrefs.Save();
 
@@ -1149,6 +1220,9 @@ namespace WarZone
 
         void RefreshReticleButtons(int selected)
         {
+            if (selected != currentReticle || (reticleIconRoot != null && reticleIconRoot.childCount == 0))
+                RebuildReticleIcon(selected);
+            currentReticle = selected;
             if (reticleButtonImages == null) return;
 
             for (int i = 0; i < reticleButtonImages.Length; i++)
@@ -1156,7 +1230,7 @@ namespace WarZone
                 var image = reticleButtonImages[i];
                 if (image == null) continue;
 
-                int style = i == 6 ? -1 : i;
+                int style = i == ReticleLibrary.Count ? -1 : i;
                 image.color = selected == style
                     ? new Color(.48f, .88f, 1f, 1f)
                     : Color.white;

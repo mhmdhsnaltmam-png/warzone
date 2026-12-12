@@ -18,9 +18,17 @@ namespace WarZone
         GameObject maskSet, dotSet, holoSet, acogSet, sniperSet;
         RectTransform acogRoot, sniperRoot;
         GameObject customReticleSet;
-        readonly GameObject[] customReticleStyles = new GameObject[6];
+        RectTransform customRoot, tintRt;
+        Image tintImg;
+        Font font;
         int selectedReticleStyle = -1;
+        bool shownMasked;
+        float glassRatio = .92f;   // قطر زجاج العدسة نسبةً لعرض صورة الإطار
+        float lastFrac = -1f;
         public bool HasCustomReticle => selectedReticleStyle >= 0;
+
+        // نسبة قطر الزجاج في صورة إطار العدسة (Resources/Reticles/scope_frame)
+        const float FrameGlassRatio = .59f;
 
         Sprite holeSprite, dotSprite, ringSprite;
         Optic shown = Optic.Iron;
@@ -51,14 +59,20 @@ namespace WarZone
             group = gameObject.AddComponent<CanvasGroup>();
             group.alpha = 0f; group.blocksRaycasts = false; group.interactable = false;
 
-            holeSprite = MakeHole(256);
+            font = Resources.Load<Font>("Fonts/ArabicFont");
+            Sprite frame = LoadFrame();
+            if (frame != null) { holeSprite = frame; glassRatio = FrameGlassRatio; }
+            else holeSprite = MakeHole(256);
             dotSprite = MakeDisc(64, 0f);
             ringSprite = MakeDisc(128, .88f);
 
             // --- القناع ---
             maskSet = Node("Mask", root, true);
+            // صبغة المنظار الليلي/الحراري داخل زجاج العدسة (تحت الإطار)
+            tintRt = Rt("Tint", maskSet.transform, Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, new Vector2(900, 900));
+            tintImg = Img(tintRt, Color.clear, MakeDisc(128, 0f));
             holeRt = Rt("Hole", maskSet.transform, Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, new Vector2(1080, 1080));
-            Img(holeRt, Black, holeSprite);
+            Img(holeRt, frame != null ? Color.white : Black, holeSprite);
             leftBar = Rt("L", maskSet.transform, Vector2.zero, new Vector2(.5f, 1f), Vector2.zero, Vector2.zero);
             rightBar = Rt("R", maskSet.transform, new Vector2(.5f, 0f), Vector2.one, Vector2.zero, Vector2.zero);
             Img(leftBar, Black); Img(rightBar, Black);
@@ -91,10 +105,11 @@ namespace WarZone
             BuildSniper(sniperRoot);
 
             customReticleSet = Node("CustomReticles", root);
-            BuildCustomReticles(customReticleSet.transform);
+            customRoot = (RectTransform)customReticleSet.transform;
             customReticleSet.SetActive(false);
 
-            SetShown(Optic.Iron);
+            shown = Optic.Iron; shownMasked = false;
+            ApplyReticleVisibility();
         }
 
         static readonly Vector2 C = new Vector2(.5f, .5f);
@@ -158,8 +173,10 @@ namespace WarZone
         {
             Optic want = Optic.Iron;
             float alpha = 0f;
+            bool aiming = false;
             if (ws != null && ws.enabled && ws.Aiming && ws.Current != null && rig != null && rig.cam != null)
             {
+                aiming = true;
                 want = ws.Current.s.optic;
                 float t = Mathf.InverseLerp(rig.baseFov, ws.Current.s.adsFov, rig.cam.fieldOfView);
                 alpha = (want == Optic.Acog || want == Optic.Scope8)
@@ -167,126 +184,74 @@ namespace WarZone
                     : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / .6f));
             }
 
-            if (want != shown) SetShown(want);
-            group.alpha = want == Optic.Iron && selectedReticleStyle < 0 ? 0f : alpha;
+            bool custom = selectedReticleStyle >= 0;
+            bool scopedOptic = want == Optic.Acog || want == Optic.Scope8;
+            bool masked = aiming && (scopedOptic || (custom && ReticleLibrary.IsTinted(selectedReticleStyle)));
 
-            if (want == Optic.Acog || want == Optic.Scope8) FitMask(want);
+            if (want != shown || masked != shownMasked) { shown = want; shownMasked = masked; ApplyReticleVisibility(); lastFrac = -1f; }
+            group.alpha = aiming && (want != Optic.Iron || custom) ? alpha : 0f;
+
+            if (masked) FitMask(want == Optic.Scope8 ? .82f : .72f);
+            else if (custom && aiming && root.rect.height > 1f)
+            {
+                float k = root.rect.height / 1080f * .24f;   // بدون عدسة: شبكة صغيرة
+                customRoot.localScale = new Vector3(k, k, 1f);
+            }
         }
 
         // فتحة المنظار تتبع ارتفاع الشاشة؛ الشبكة تتناسب معها
-        void FitMask(Optic o)
+        void FitMask(float glassFrac)
         {
             float h = root.rect.height;
-            if (h <= 1f || Mathf.Approximately(h, lastH)) return;
-            lastH = h;
-            float frac = o == Optic.Scope8 ? .96f : .86f;     // قطر الفتحة نسبةً لارتفاع الشاشة
-            float size = h * frac / .92f;                      // الفتحة داخل الصورة = 0.92 من عرضها
+            if (h <= 1f || (Mathf.Approximately(h, lastH) && Mathf.Approximately(glassFrac, lastFrac))) return;
+            lastH = h; lastFrac = glassFrac;
+            float size = h * glassFrac / glassRatio;           // عرض صورة الإطار بحيث يساوي الزجاج glassFrac من الارتفاع
             holeRt.sizeDelta = new Vector2(size, size);
+            tintRt.sizeDelta = new Vector2(h * glassFrac, h * glassFrac);
             float half = size * .5f;
             leftBar.offsetMax = new Vector2(-half, 0f);
             rightBar.offsetMin = new Vector2(half, 0f);
-            RectTransform ret = o == Optic.Scope8 ? sniperRoot : acogRoot;
-            float k = h / 1080f;
-            ret.localScale = new Vector3(k, k, 1f);
+            float k = h / 1080f * glassFrac / .82f;
+            Vector3 sc = new Vector3(k, k, 1f);
+            sniperRoot.localScale = sc;
+            acogRoot.localScale = sc;
+            customRoot.localScale = sc;
         }
 
         public void SetReticleStyle(int style)
         {
-            selectedReticleStyle = Mathf.Clamp(style, -1, 5);
+            int next = Mathf.Clamp(style, -1, ReticleLibrary.Count - 1);
+            if (next == selectedReticleStyle) return;
+            selectedReticleStyle = next;
+            for (int i = customRoot.childCount - 1; i >= 0; i--)
+                Destroy(customRoot.GetChild(i).gameObject);
+            if (next >= 0)
+            {
+                ReticleLibrary.Build(customRoot, next, font);
+                tintImg.color = ReticleLibrary.Tint(next);
+            }
+            else tintImg.color = Color.clear;
+            lastFrac = -1f;
             ApplyReticleVisibility();
-        }
-
-        void SetShown(Optic o)
-        {
-            shown = o;
-            ApplyReticleVisibility();
-            lastH = -1f;
         }
 
         void ApplyReticleVisibility()
         {
-            bool scoped = shown == Optic.Acog || shown == Optic.Scope8;
             bool custom = selectedReticleStyle >= 0;
-            maskSet.SetActive(scoped);
+            maskSet.SetActive(shownMasked);
             dotSet.SetActive(!custom && shown == Optic.RedDot);
             holoSet.SetActive(!custom && shown == Optic.Holo);
             acogSet.SetActive(!custom && shown == Optic.Acog);
             sniperSet.SetActive(!custom && shown == Optic.Scope8);
             customReticleSet.SetActive(custom);
-
-            for (int i = 0; i < customReticleStyles.Length; i++)
-                customReticleStyles[i].SetActive(custom && i == selectedReticleStyle);
         }
 
-        void BuildCustomReticles(Transform parent)
+        static Sprite LoadFrame()
         {
-            Color c = new Color(1f, .12f, .08f, .98f);
-            Color glow = new Color(1f, .12f, .08f, .24f);
-
-            for (int i = 0; i < customReticleStyles.Length; i++)
-                customReticleStyles[i] = Node("ReticleStyle" + i, parent);
-
-            // 0: نقطة
-            Img(Rt("Glow", customReticleStyles[0].transform, C, C,
-                Vector2.zero, new Vector2(25, 25)), glow, dotSprite);
-            Img(Rt("Dot", customReticleStyles[0].transform, C, C,
-                Vector2.zero, new Vector2(7, 7)), c, dotSprite);
-
-            // 1: متقاطعة
-            AddReticleBar(customReticleStyles[1].transform, "Top", new Vector2(0, 15), new Vector2(3, 15), 0, c);
-            AddReticleBar(customReticleStyles[1].transform, "Bottom", new Vector2(0, -15), new Vector2(3, 15), 0, c);
-            AddReticleBar(customReticleStyles[1].transform, "Left", new Vector2(-15, 0), new Vector2(15, 3), 0, c);
-            AddReticleBar(customReticleStyles[1].transform, "Right", new Vector2(15, 0), new Vector2(15, 3), 0, c);
-            Img(Rt("Center", customReticleStyles[1].transform, C, C,
-                Vector2.zero, new Vector2(5, 5)), c, dotSprite);
-
-            // 2: دائرة
-            Img(Rt("Ring", customReticleStyles[2].transform, C, C,
-                Vector2.zero, new Vector2(48, 48)), c, ringSprite);
-            Img(Rt("Center", customReticleStyles[2].transform, C, C,
-                Vector2.zero, new Vector2(5, 5)), c, dotSprite);
-
-            // 3: شيفرون
-            AddReticleBar(customReticleStyles[3].transform, "LeftWing",
-                new Vector2(-7, 4), new Vector2(25, 3), -28, c);
-            AddReticleBar(customReticleStyles[3].transform, "RightWing",
-                new Vector2(7, 4), new Vector2(25, 3), 28, c);
-            Img(Rt("Center", customReticleStyles[3].transform, C, C,
-                new Vector2(0, -8), new Vector2(4, 4)), c, dotSprite);
-
-            // 4: ميل دوت
-            AddReticleBar(customReticleStyles[4].transform, "Horizontal",
-                Vector2.zero, new Vector2(78, 2), 0, c);
-            AddReticleBar(customReticleStyles[4].transform, "Vertical",
-                Vector2.zero, new Vector2(2, 48), 0, c);
-            for (int i = -2; i <= 2; i++)
-            {
-                if (i == 0) continue;
-                Img(Rt("Mil" + i, customReticleStyles[4].transform, C, C,
-                    new Vector2(i * 13, 0), new Vector2(4, 4)), c, dotSprite);
-            }
-            Img(Rt("Center", customReticleStyles[4].transform, C, C,
-                Vector2.zero, new Vector2(3, 3)), c, dotSprite);
-
-            // 5: دقيقة
-            AddReticleBar(customReticleStyles[5].transform, "Top",
-                new Vector2(0, 14), new Vector2(2, 18), 0, c);
-            AddReticleBar(customReticleStyles[5].transform, "Bottom",
-                new Vector2(0, -14), new Vector2(2, 18), 0, c);
-            AddReticleBar(customReticleStyles[5].transform, "Left",
-                new Vector2(-14, 0), new Vector2(18, 2), 0, c);
-            AddReticleBar(customReticleStyles[5].transform, "Right",
-                new Vector2(14, 0), new Vector2(18, 2), 0, c);
-            Img(Rt("Center", customReticleStyles[5].transform, C, C,
-                Vector2.zero, new Vector2(3, 3)), c, dotSprite);
-        }
-
-        static void AddReticleBar(Transform parent, string name, Vector2 position,
-            Vector2 size, float angle, Color color)
-        {
-            var rt = Rt(name, parent, C, C, position, size);
-            rt.localRotation = Quaternion.Euler(0f, 0f, angle);
-            Img(rt, color);
+            Texture2D tex = Resources.Load<Texture2D>("Reticles/scope_frame");
+            if (tex == null) return null;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(.5f, .5f), 100f);
         }
 
         // ------------------------------------------------------------ أدوات
