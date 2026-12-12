@@ -305,7 +305,7 @@ namespace WarZone
         void Perceive(float now)
         {
             bool see = false;
-            if (!playerHp.IsDead)
+            if (!playerHp.IsDead && !playerHp.Invulnerable)
             {
                 Vector3 eye = transform.position + Vector3.up * 1.6f;
                 Vector3 chest = pt.position + Vector3.up * (pc.EyeHeight * .6f);
@@ -557,7 +557,7 @@ namespace WarZone
             {
                 end = hit.point;
                 var h = hit.collider.GetComponentInParent<Health>();
-                if (h != null && h == playerHp)
+                if (h != null && h == playerHp && !playerHp.Invulnerable)
                 {
                     h.Damage(damage * Mathf.Lerp(1f, .6f, Mathf.Clamp01(hit.distance / 100f)), gameObject);
                     CameraRig.Shake(.2f);
