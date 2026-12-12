@@ -611,7 +611,7 @@ namespace WarZone
             if (realEnemyAnimator != null && realEnemyAnimator.isActiveAndEnabled && hasDeadTrigger)
             {
                 PlayEnemyTrigger("Dead", true);
-                yield return new WaitForSeconds(12f);
+                yield return new WaitForSeconds(45f);
                 Destroy(gameObject);
                 yield break;
             }

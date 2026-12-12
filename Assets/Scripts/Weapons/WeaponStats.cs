@@ -20,6 +20,9 @@ namespace WarZone
         public Optic optic = Optic.Iron;
         public float blast; // نصف قطر الانفجار (0 = رصاصة عادية)
         public float bodyLen, barrelLen, magH, stockLen;
+        // مواضع الرسغ لليدين على السلاح (فضاء السلاح، محسوبة من شكل النموذج الحقيقي).
+        public bool hasGrip;
+        public Vector3 gripR, gripL;
         public Color color;
 
         public static WeaponStats[] CreateAll()
@@ -28,7 +31,7 @@ namespace WarZone
             {
                 new WeaponStats
                 {
-                    id = "m4_ice",
+                    id = "m4_ice", hasGrip = true, gripR = new Vector3(0f, -.15f, .08f), gripL = new Vector3(0f, -.12f, .33f),
                     cls = WeaponClass.AssaultRifle,
                     nameAr = "M4 الجليدية",
                     nameEn = "M4 Ice",
@@ -83,7 +86,7 @@ namespace WarZone
                 ,
                 new WeaponStats
                 {
-                    id = "m4_fire", cls = WeaponClass.AssaultRifle, nameAr = "M4 النارية", nameEn = "M4 Fire",
+                    id = "m4_fire", hasGrip = true, gripR = new Vector3(0f, -.12f, .07f), gripL = new Vector3(0f, -.10f, .36f), cls = WeaponClass.AssaultRifle, nameAr = "M4 النارية", nameEn = "M4 Fire",
                     model = "wz_m4_fire", sound = "shot_rifle",
                     damage = 32f, fireRate = 9f, reloadTime = 2.2f, range = 170f,
                     spreadHip = 2.2f, spreadAds = 0.45f, recoilUp = 0.55f, recoilSide = 0.18f,
@@ -105,7 +108,7 @@ namespace WarZone
                 ,
                 new WeaponStats
                 {
-                    id = "lmg", cls = WeaponClass.AssaultRifle, nameAr = "ثقيل", nameEn = "LMG",
+                    id = "lmg", hasGrip = true, gripR = new Vector3(0f, -.18f, .06f), gripL = new Vector3(0f, -.08f, .38f), cls = WeaponClass.AssaultRifle, nameAr = "ثقيل", nameEn = "LMG",
                     model = "wz_lmg", sound = "shot_rifle",
                     damage = 34f, fireRate = 8f, reloadTime = 4f, range = 200f,
                     spreadHip = 3.2f, spreadAds = 0.7f, recoilUp = 0.62f, recoilSide = 0.25f,
@@ -127,7 +130,7 @@ namespace WarZone
                 ,
                 new WeaponStats
                 {
-                    id = "pistol", cls = WeaponClass.Pistol, nameAr = "مسدس", nameEn = "Pistol",
+                    id = "pistol", hasGrip = true, gripR = new Vector3(0f, -.035f, .03f), gripL = new Vector3(-.02f, -.045f, .06f), cls = WeaponClass.Pistol, nameAr = "مسدس", nameEn = "Pistol",
                     model = "wz_pistol", sound = "shot_pistol",
                     damage = 28f, fireRate = 5f, reloadTime = 1.4f, range = 60f,
                     spreadHip = 2.2f, spreadAds = 0.8f, recoilUp = 0.7f, recoilSide = 0.2f,
@@ -138,7 +141,7 @@ namespace WarZone
                 ,
                 new WeaponStats
                 {
-                    id = "launcher", cls = WeaponClass.Shotgun, nameAr = "قاذف", nameEn = "Launcher",
+                    id = "launcher", hasGrip = true, gripR = new Vector3(0f, -.25f, -.11f), gripL = new Vector3(0f, -.12f, .12f), cls = WeaponClass.Shotgun, nameAr = "قاذف", nameEn = "Launcher",
                     model = "wz_launcher", sound = "shot_shotgun",
                     damage = 120f, fireRate = 0.8f, reloadTime = 3.2f, range = 120f,
                     spreadHip = 1.5f, spreadAds = 0.5f, recoilUp = 2.4f, recoilSide = 0.4f,

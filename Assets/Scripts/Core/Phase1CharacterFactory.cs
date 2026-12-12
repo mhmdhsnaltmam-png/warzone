@@ -32,8 +32,9 @@ namespace WarZone
             float sole = 0.09f * transform.lossyScale.y;
             float dy = (par.position.y + groundOffset + sole) - low;
             dy = Mathf.Clamp(dy, -0.8f, 0.8f);
-            if (Mathf.Abs(dy) < 0.03f) return;
-            float step = dy * Mathf.Clamp01(Time.deltaTime * 10f);
+            if (Mathf.Abs(dy) < 0.01f) return;
+            // تصحيح شبه فوري: حركة الإطلاق ترفع الجسم في إطارات قليلة، والتصحيح البطيء كان يظهر كقفزة.
+            float step = dy * (1f - Mathf.Exp(-45f * Time.deltaTime));
             Vector3 before = transform.localPosition;
             transform.position += Vector3.up * step;
             localDelta += transform.localPosition - before;

@@ -443,6 +443,12 @@ namespace WarZone
                 Vector3 leftLocal = Current.s.stockLen > .01f
                     ? new Vector3(0f, -.075f, Current.s.bodyLen * .9f + Current.s.barrelLen * .22f)
                     : new Vector3(-.02f, -.13f, gz);
+                if (Current.s.hasGrip && Current.model != null && Current.model.GetComponent<GunFlip>() != null)
+                {
+                    // مواضع محسوبة من شكل النموذج الحقيقي لكل سلاح.
+                    rightLocal = Current.s.gripR;
+                    leftLocal = Current.s.gripL;
+                }
                 soldier.ApplyArmIK(modelRoot.TransformPoint(rightLocal),
                                    modelRoot.TransformPoint(leftLocal), holder.rotation, 1f);
             }

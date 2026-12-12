@@ -15,7 +15,7 @@ namespace WarZone
             if ((bits & 2) != 0) q = q * Quaternion.Euler(0, 0, 180f);
             pivot.localRotation = q;
         }
-        public void Toggle(int bit) { bits ^= bit; PlayerPrefs.SetInt("gf_" + key, bits); Apply(); }
+        public void Toggle(int bit) { bits ^= bit; PlayerPrefs.SetInt("gf2_" + key, bits); Apply(); }
     }
 
     /// يحمّل نماذج الأسلحة الحقيقية (FBX من Resources/Guns) ويوجّهها تلقائياً:
@@ -188,6 +188,33 @@ namespace WarZone
             Vector3 upv = Axis(up) * (off[up] >= 0f ? 1f : -1f);
             Quaternion q = Quaternion.Inverse(Quaternion.LookRotation(fwd, upv));
 
+            // اتجاه الماسورة تلقائياً: طرف الماسورة هو الأرفع مقطعاً (الطرف الآخر كعب/مقبض أكبر).
+            // لا نعتمد على مركز الكتلة وحده لأنه يخطئ في بعض النماذج (M4 النارية والرشاش الثقيل).
+            {
+                float zLo = float.MaxValue, zHi = float.MinValue;
+                foreach (var p in pts) { float z = (q * p).z; if (z < zLo) zLo = z; if (z > zHi) zHi = z; }
+                float sl = (zHi - zLo) * .06f;
+                Vector3 loMin = new Vector3(1e9f, 1e9f, 0), loMax = new Vector3(-1e9f, -1e9f, 0);
+                Vector3 hiMin = loMin, hiMax = loMax;
+                foreach (var p in pts)
+                {
+                    Vector3 r0 = q * p;
+                    if (r0.z <= zLo + sl)
+                    {
+                        loMin.x = Mathf.Min(loMin.x, r0.x); loMax.x = Mathf.Max(loMax.x, r0.x);
+                        loMin.y = Mathf.Min(loMin.y, r0.y); loMax.y = Mathf.Max(loMax.y, r0.y);
+                    }
+                    if (r0.z >= zHi - sl)
+                    {
+                        hiMin.x = Mathf.Min(hiMin.x, r0.x); hiMax.x = Mathf.Max(hiMax.x, r0.x);
+                        hiMin.y = Mathf.Min(hiMin.y, r0.y); hiMax.y = Mathf.Max(hiMax.y, r0.y);
+                    }
+                }
+                float rearArea = (loMax.x - loMin.x) * (loMax.y - loMin.y);
+                float frontArea = (hiMax.x - hiMin.x) * (hiMax.y - hiMin.y);
+                if (frontArea > rearArea * 1.25f) q = Quaternion.AngleAxis(180f, Vector3.up) * q;
+            }
+
             Vector3 mn2 = q * pts[0], mx2 = mn2;
             foreach (var p in pts) { Vector3 r = q * p; mn2 = Vector3.Min(mn2, r); mx2 = Vector3.Max(mx2, r); }
             Vector3 size2 = mx2 - mn2;
@@ -244,7 +271,7 @@ namespace WarZone
             muzzle = mz;
 
             var gf = root.gameObject.AddComponent<GunFlip>();
-            gf.key = s.model; gf.pivot = pivot; gf.bits = PlayerPrefs.GetInt("gf_" + s.model, 0); gf.Apply();
+            gf.key = s.model; gf.pivot = pivot; gf.bits = PlayerPrefs.GetInt("gf2_" + s.model, 0); gf.Apply();
             return root.gameObject;
         }
     }
