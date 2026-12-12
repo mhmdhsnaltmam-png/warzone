@@ -641,7 +641,11 @@ namespace WarZone
                 ? Mathf.Clamp01(currentMoveSpeed / Mathf.Max(.01f, animationReferenceSpeed))
                 : 0f;
             if (realEnemyAnimator != null)
+            {
                 realEnemyAnimator.SetFloat(MoveSpeedHash, sp * (runningState ? 1f : .55f), .12f, dt);
+                float enemyAnimTarget = moving ? Mathf.Clamp(sp, .65f, 1.25f) : 1f;
+                realEnemyAnimator.speed = Mathf.Lerp(realEnemyAnimator.speed, enemyAnimTarget, 1f - Mathf.Exp(-8f * dt));
+            }
             animT += dt * (runningState ? 10f : 6f) * sp;
             float sw = Mathf.Sin(animT) * 30f * sp;
             legL.localRotation = Quaternion.Euler(sw, 0, 0);

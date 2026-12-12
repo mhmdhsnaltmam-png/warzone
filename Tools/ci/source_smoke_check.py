@@ -78,7 +78,7 @@ checks = {
     "Assets/Scripts/Player/CameraRig.cs": [
         "class CameraRig", "Physics.SphereCast(",
         "The desired third-person position was already sphere-cast above.",
-        "currentOffset.sqrMagnitude > allowedDistanceSq",
+        "smoothDist", "aimK",
     ],
     "Assets/Scripts/Core/Phase1CharacterFactory.cs": [
         "class Phase1CharacterFactory", "Resources.Load<GameObject>(\"WarZonePhase1/\" + resourceName)",

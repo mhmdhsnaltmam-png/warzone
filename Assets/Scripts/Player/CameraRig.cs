@@ -29,6 +29,9 @@ namespace WarZone
 
         float bobPhase;
         float bobBlend;
+        float aimEase;
+        float smoothDist;
+        bool distReady;
 
         const int IgnoreMask = ~(1 << 2);
 
@@ -55,7 +58,7 @@ namespace WarZone
                 body.SetVisible(!firstPerson);
 
             cameraReady = false;
-            positionVelocity = Vector3.zero;
+            positionVelocity = Vector3.zero; distReady = false;
         }
 
         /// إدخال السحب بالبكسل، مستقل عن دقة الشاشة.
@@ -94,7 +97,7 @@ namespace WarZone
                 body.SetVisible(!firstPerson);
 
             cameraReady = false;
-            positionVelocity = Vector3.zero;
+            positionVelocity = Vector3.zero; distReady = false;
         }
 
         void LateUpdate()
@@ -129,6 +132,9 @@ namespace WarZone
                 1f - Mathf.Exp(-12f * dt)
             );
 
+            aimEase = Mathf.MoveTowards(aimEase, aiming ? 1f : 0f, dt * 7f);
+            float aimK = aimEase * aimEase * (3f - 2f * aimEase);
+
             Vector3 desiredPosition;
 
             if (firstPerson)
@@ -139,8 +145,8 @@ namespace WarZone
             {
                 Vector3 desired =
                     pivot
-                    + rot * Vector3.right * (aiming ? .45f : .65f)
-                    - rot * Vector3.forward * (aiming ? 1.6f : 3f)
+                    + rot * Vector3.right * Mathf.Lerp(.65f, .45f, aimK)
+                    - rot * Vector3.forward * Mathf.Lerp(3f, 1.6f, aimK)
                     + Vector3.up * .2f;
 
                 Vector3 direction = desired - pivot;
@@ -181,30 +187,33 @@ namespace WarZone
             if (!cameraReady)
             {
                 smoothPosition = desiredPosition;
-                positionVelocity = Vector3.zero;
+                positionVelocity = Vector3.zero; distReady = false;
                 cameraReady = true;
             }
 
-            // عند وجود عائق نُبعد الكاميرا فورًا لتجنب دخول الجدار.
-            if (!firstPerson)
+            // ثبات الكاميرا: لا تأخير في موضع الكاميرا حتى لا يهتز الجندي على الشاشة أثناء الحركة.
+            if (firstPerson)
             {
-                Vector3 currentOffset = smoothPosition - pivot;
-                float allowedDistanceSq = (desiredPosition - pivot).sqrMagnitude;
-
-                if (currentOffset.sqrMagnitude > allowedDistanceSq)
-                    smoothPosition = desiredPosition;
+                float ky = 1f - Mathf.Exp(-30f * dt);
+                smoothPosition = new Vector3(
+                    desiredPosition.x,
+                    Mathf.Lerp(smoothPosition.y, desiredPosition.y, ky),
+                    desiredPosition.z);
             }
-
-            float smoothTime = firstPerson ? .035f : .085f;
-
-            smoothPosition = Vector3.SmoothDamp(
-                smoothPosition,
-                desiredPosition,
-                ref positionVelocity,
-                smoothTime,
-                100f,
-                dt
-            );
+            else
+            {
+                Vector3 off = desiredPosition - pivot;
+                float len = off.magnitude;
+                if (len > .001f)
+                {
+                    // الاقتراب من الجدار فوري، والابتعاد تدريجي.
+                    if (!distReady || len < smoothDist) smoothDist = len;
+                    else smoothDist = Mathf.Lerp(smoothDist, len, 1f - Mathf.Exp(-10f * dt));
+                    distReady = true;
+                    smoothPosition = pivot + off / len * smoothDist;
+                }
+                else smoothPosition = desiredPosition;
+            }
 
             Vector3 finalPosition = smoothPosition + GetSmoothShake(dt);
 
@@ -222,27 +231,24 @@ namespace WarZone
 
         Vector3 GetHeadBob(Quaternion rotation, float dt)
         {
-            float input = player.IsMoving ? 1f : 0f;
-
-            float targetBlend =
-                input > 0f && player.GroundedNow ? 1f : 0f;
+            float hs = player.HorizontalSpeed;
+            bool walking = player.IsMoving && player.GroundedNow && hs > .4f;
 
             bobBlend = Mathf.MoveTowards(
                 bobBlend,
-                targetBlend,
-                dt * (targetBlend > bobBlend ? 5f : 8f)
+                walking ? 1f : 0f,
+                dt * (walking ? 5f : 8f)
             );
 
-            float speed = player.sprinting ? 11f : 8f;
-            bobPhase += dt * speed;
+            // الاهتزاز مرتبط بالمسافة المقطوعة فعلاً: خطوة كل ~0.85م مشياً و ~1.2م جرياً.
+            float stepLen = player.sprinting ? 1.2f : (player.stance == Stance.Stand ? .85f : .6f);
+            bobPhase += hs * dt * Mathf.PI / stepLen;
 
-            float amount = player.sprinting ? .022f : .012f;
+            float amount = player.sprinting ? .022f : (player.stance == Stance.Stand ? .013f : .008f);
+            if (aiming) amount *= .25f;
 
-            if (aiming)
-                amount *= .25f;
-
-            float vertical = Mathf.Sin(bobPhase * 2f) * amount * bobBlend;
-            float horizontal = Mathf.Cos(bobPhase) * amount * .3f * bobBlend;
+            float vertical = -Mathf.Abs(Mathf.Sin(bobPhase)) * amount * 1.6f * bobBlend + amount * .8f * bobBlend;
+            float horizontal = Mathf.Cos(bobPhase) * amount * .6f * bobBlend;
 
             return rotation * new Vector3(horizontal, vertical, 0f);
         }

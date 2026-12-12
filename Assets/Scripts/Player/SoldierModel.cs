@@ -767,12 +767,22 @@ namespace WarZone
                 movementBlend, targetMove, dt * (targetMove > movementBlend ? 5f : 7f)
             );
 
-            float cycleSpeed = pc.HorizontalSpeed * 1.75f;
+            // طول الخطوة الكاملة (م) حسب الوضعية: يطابق سرعة الرجلين مع سرعة الحركة الفعلية فلا تنزلق القدمان.
+            float cycleLen = pc.stance == Stance.Prone ? 1.0f :
+                pc.stance == Stance.Crouch ? 1.5f :
+                pc.sprinting ? 3.0f : 2.3f;
+            float cycleSpeed = pc.HorizontalSpeed * (Mathf.PI * 2f / cycleLen);
 
             phase += dt * cycleSpeed;
 
             if (realAnimator != null)
+            {
                 realAnimator.SetFloat(MoveSpeedHash, movementBlend * (pc.sprinting ? 1f : .55f), .12f, dt);
+                // سرعة الأنيميشن تتبع السرعة الفعلية لتقليل انزلاق القدمين.
+                float animTarget = pc.HorizontalSpeed > .3f
+                    ? Mathf.Clamp(pc.HorizontalSpeed / maxAnimationSpeed, .65f, 1.25f) : 1f;
+                realAnimator.speed = Mathf.Lerp(realAnimator.speed, animTarget, 1f - Mathf.Exp(-8f * dt));
+            }
 
             crouchBlend = Mathf.MoveTowards(
                 crouchBlend,

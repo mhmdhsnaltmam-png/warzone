@@ -17,8 +17,8 @@ namespace WarZone
         public float speedMultiplier = 1f;
 
         [Header("Movement Response")]
-        public float groundAcceleration = 24f;
-        public float groundDeceleration = 30f;
+        public float groundAcceleration = 17f;
+        public float groundDeceleration = 24f;
         public float airAcceleration = 7f;
         public float airDeceleration = 4f;
 
