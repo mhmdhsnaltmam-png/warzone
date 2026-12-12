@@ -16,9 +16,9 @@ namespace WarZone
             "هدف متحرك", "إشارة ديناميكية", "منظار ليلي", "علامة X", "محدد المسافة", "منظار حراري"
         };
 
-        const int Night = 14, Thermal = 17;
+        const int NightId = 14, ThermalId = 17;
 
-        public static bool IsTinted(int style) { return style == Night || style == Thermal; }
+        public static bool IsTinted(int style) { return style == NightId || style == ThermalId; }
 
         static readonly Sprite[] realCache = new Sprite[18];
         static readonly bool[] realTried = new bool[18];
@@ -43,8 +43,8 @@ namespace WarZone
         public static Color Tint(int style)
         {
             if (RealSprite(style) != null) return Color.clear;
-            if (style == Night) return new Color(.12f, 1f, .28f, .30f);
-            if (style == Thermal) return new Color(1f, .58f, .12f, .22f);
+            if (style == NightId) return new Color(.12f, 1f, .28f, .30f);
+            if (style == ThermalId) return new Color(1f, .58f, .12f, .22f);
             return Color.clear;
         }
 
