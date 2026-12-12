@@ -104,7 +104,7 @@ checks = {
         "inst.SetActive(true)", "Keep the instance cached but inactive", "inst.SetActive(false)",
     ],
     "Assets/Scripts/UI/ReticleLibrary.cs": [
-        "class ReticleLibrary", "Reticles/ret_", "public const int Count = 18", "static void RangeFinder(", "static void Thermal(",
+        "class ReticleLibrary", "Reticles/ret_", "public const int Count = 16", "static Sprite Load(",
     ],
     "Assets/Scripts/UI/ScopeOverlay.cs": [
         "Resources.Load<Texture2D>(\"Reticles/scope_frame\")", "ReticleLibrary.Build(",

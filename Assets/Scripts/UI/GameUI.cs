@@ -1142,7 +1142,7 @@ namespace WarZone
             if (reticleIconRoot == null) return;
             for (int i = reticleIconRoot.childCount - 1; i >= 0; i--)
                 Destroy(reticleIconRoot.GetChild(i).gameObject);
-            ReticleLibrary.Build(reticleIconRoot, style < 0 ? 4 : style, font);
+            ReticleLibrary.Build(reticleIconRoot, style < 0 ? 1 : style, font);
         }
 
         void ToggleReticlePanel()
@@ -1189,7 +1189,7 @@ namespace WarZone
                 Img(Rt("Rim", cell, mid, mid, new Vector2(0, 20), new Vector2(110, 110)), new Color(.55f, .62f, .68f, .95f), ring);
                 var thumb = Rt("Ret", cell, mid, mid, new Vector2(0, 20), Vector2.one);
                 thumb.localScale = Vector3.one * (46f / 420f);
-                ReticleLibrary.Build(thumb, style < 0 ? 4 : style, font);
+                ReticleLibrary.Build(thumb, style < 0 ? 1 : style, font);
                 string name = style < 0 ? "الأصلي" : ReticleLibrary.Names[style];
                 Txt(Rt("Name", cell, mid, mid, new Vector2(0, -58), new Vector2(160, 30)), name, 21, Color.white);
             }
