@@ -1123,7 +1123,7 @@ namespace WarZone
         void BuildReticleButton()
         {
             float size = 56f * K;
-            var rt = Rt("reticleBtn", safe, TopRightAnchor, TRp(1470, 52), new Vector2(size, size));
+            var rt = Rt("reticleBtn", safe, TopRightAnchor, TopRightAnchor, TRp(1470, 52), new Vector2(size, size));
             BuildButtonDepth(rt, size, size, true);
             var hit = Img(rt, new Color(1f, 1f, 1f, .01f), circle, true);
             var mid = new Vector2(.5f, .5f);
