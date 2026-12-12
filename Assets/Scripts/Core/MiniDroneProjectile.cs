@@ -21,6 +21,17 @@ namespace WarZone
         float roll;
         float speed = 12f;
         float currentSpeed;
+        // ----- ضبط سلاسة الطيران: غيّر القيم بعد التجربة -----
+        const float StickDeadzone = 0.08f;
+        const float StickCurve = 1.35f;
+        const float YawMax = 45f;
+        const float YawResponse = 5f;
+        const float TiltResponse = 6f;
+        const float SpeedAccel = 3.2f;
+        const float SpeedBrake = 4.5f;
+        const float LiftResponse = 6f;
+        const float CamPosResponse = 6f;
+        const float CamRotResponse = 7f;
         float verticalSpeed;
         float liftInput;
         float liftInputUntil;
@@ -196,7 +207,7 @@ namespace WarZone
             if (finished)
                 return;
 
-            float dt = Time.deltaTime;
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (diveActive)
             {
                 UpdateGuidedDive(dt);
@@ -212,24 +223,27 @@ namespace WarZone
             Vector2 j = joystick != null
                 ? joystick.Value
                 : Vector2.zero;
+            float stickMag = j.magnitude;
+            if (stickMag < StickDeadzone) j = Vector2.zero;
+            else
+            {
+                float stickK = Mathf.Pow(Mathf.Clamp01((stickMag - StickDeadzone) / (1f - StickDeadzone)), StickCurve);
+                j = j / stickMag * stickK;
+            }
 
             // نفس أسلوب قيادة الطائرة الكبيرة.
             // تسارع دوران المراوح تدريجي لتكون استجابة الدرون أنعم وأكثر واقعية.
-            float targetYawRate = j.x * 30f;
-            yawRate = Mathf.MoveTowards(yawRate, targetYawRate, 110f * dt);
+            float targetYawRate = j.x * YawMax;
+            yawRate = Mathf.Lerp(yawRate, targetYawRate, 1f - Mathf.Exp(-YawResponse * dt));
             yaw += yawRate * dt;
 
             // ميلان بصري فقط: الأنف ينزل قليلاً عند الدفع للأمام.
             float targetPitch =
                 Mathf.Clamp(j.y * 20f, -20f, 20f);
 
-            pitch = Mathf.MoveTowards(
-                pitch, targetPitch, 35f * dt
-            );
+            pitch = Mathf.Lerp(pitch, targetPitch, 1f - Mathf.Exp(-TiltResponse * dt));
 
-            roll = Mathf.MoveTowards(
-                roll, -j.x * 25f, 50f * dt
-            );
+            roll = Mathf.Lerp(roll, -j.x * 25f, 1f - Mathf.Exp(-TiltResponse * dt));
 
             transform.rotation =
                 Quaternion.Euler(pitch, yaw, roll);
@@ -242,7 +256,10 @@ namespace WarZone
 
             // المسيّرة الرباعية تحوم عند ترك العصا؛ الدفع الأمامي/الخلفي
             // يتدرج مع العصا بدلاً من استمرارها بسرعة ثابتة دون إدخال.
-            currentSpeed = Mathf.MoveTowards(currentSpeed, j.y * speed, 18f * dt);
+            float tgtSpd = j.y * speed;
+            float spdK = Mathf.Abs(tgtSpd) > Mathf.Abs(currentSpeed) ? SpeedAccel : SpeedBrake;
+            currentSpeed = Mathf.Lerp(currentSpeed, tgtSpd, 1f - Mathf.Exp(-spdK * dt));
+            if (Mathf.Abs(tgtSpd) < 0.02f && Mathf.Abs(currentSpeed) < 0.05f) currentSpeed = 0f;
             Vector3 moveDirection = currentSpeed >= 0f ? forward : -forward;
             float step = Mathf.Abs(currentSpeed) * dt;
 
@@ -289,7 +306,7 @@ namespace WarZone
             next.x = Mathf.Clamp(next.x, -215f, 215f);
             next.z = Mathf.Clamp(next.z, -215f, 215f);
             if (Time.unscaledTime > liftInputUntil) liftInput = 0f;
-            verticalSpeed = Mathf.MoveTowards(verticalSpeed, liftInput * 7f, 20f * dt);
+            verticalSpeed = Mathf.Lerp(verticalSpeed, liftInput * 7f, 1f - Mathf.Exp(-LiftResponse * dt));
             float dy = verticalSpeed * dt;
             // النزول: نتوقف قبل أي سطح تحت المسيّرة (أرض أو سطح) بدل حد مطلق 3 م.
             if (dy < 0f &&
@@ -602,27 +619,23 @@ namespace WarZone
             }
             else
             {
-                Vector3 desired =
-                    transform.position -
-                    forward * 8f +
-                    Vector3.up * 3f;
+                Vector3 chaseFwd = diveActive ? transform.forward : Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+                Vector3 desired = transform.position - chaseFwd * 8f + Vector3.up * 3f;
 
                 cam.position = Vector3.Lerp(
                     cam.position,
                     desired,
-                    1f - Mathf.Exp(-5f * Time.deltaTime)
+                    1f - Mathf.Exp(-CamPosResponse * Time.deltaTime)
                 );
 
-                Vector3 lookPoint =
-                    transform.position +
-                    forward * 4f;
+                Vector3 lookPoint = transform.position + chaseFwd * 4f;
 
                 cam.rotation = Quaternion.Slerp(
                     cam.rotation,
                     Quaternion.LookRotation(
                         lookPoint - cam.position
                     ),
-                    1f - Mathf.Exp(-6f * Time.deltaTime)
+                    1f - Mathf.Exp(-CamRotResponse * Time.deltaTime)
                 );
             }
         }
