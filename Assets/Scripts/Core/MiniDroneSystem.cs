@@ -15,6 +15,7 @@ namespace WarZone
 
         void HidePlayerBody()
         {
+            if (playerHealth != null) playerHealth.Invulnerable = true;
             if (player == null) return;
             hiddenBody.Clear(); hiddenBodyState.Clear();
             Renderer[] rs = player.GetComponentsInChildren<Renderer>(true);
@@ -28,6 +29,7 @@ namespace WarZone
 
         void RestorePlayerBody()
         {
+            if (playerHealth != null) playerHealth.Invulnerable = false;
             for (int i = 0; i < hiddenBody.Count; i++)
                 if (hiddenBody[i] != null) hiddenBody[i].enabled = hiddenBodyState[i];
             hiddenBody.Clear(); hiddenBodyState.Clear();
