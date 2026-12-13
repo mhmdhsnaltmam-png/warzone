@@ -11,6 +11,7 @@ namespace WarZone
         public event Action<Health> Changed;
         public event Action<Health, GameObject> Died;
         public bool IsDead => health <= 0f;
+        public bool invulnerable;
 
         void Awake() { health = maxHealth; armor = maxArmor; }
 
@@ -22,7 +23,7 @@ namespace WarZone
 
         public void Damage(float amount, GameObject source = null)
         {
-            if (IsDead || amount <= 0f) return;
+            if (IsDead || invulnerable || amount <= 0f) return;
             float absorbed = Mathf.Min(armor, amount * .6f);
             armor -= absorbed;
             health = Mathf.Max(0f, health - (amount - absorbed));

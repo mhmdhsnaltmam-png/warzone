@@ -101,6 +101,7 @@ namespace WarZone
             }
 
             Charges--;
+            if (playerHealth != null) playerHealth.invulnerable = true;
 
             // نفس آلية دخول الطائرة الكبيرة دون تعديل UavFlight.
             player.enabled = false;
@@ -118,12 +119,19 @@ namespace WarZone
                 gameUI.SetFlight(true);
 
             if (cameraRig.body != null)
-                cameraRig.body.SetVisible(false);
+                { cameraRig.body.SetVisible(false); HideSoldierFully(cameraRig.body); }
 
             cameraRig.enabled = false;
 
             ShowStatus("أنت الآن تتحكم بالمسيّرة");
             return true;
+        }
+
+        // إخفاء الجندي بالكامل (الجسم والأذرع والظل) أثناء قيادة المسيّرة.
+        static void HideSoldierFully(SoldierModel body)
+        {
+            foreach (var r in body.GetComponentsInChildren<Renderer>(true))
+                if (r != null) r.enabled = false;
         }
 
         public void OnDroneExit(MiniDroneProjectile drone, float yaw)
@@ -147,6 +155,7 @@ namespace WarZone
 
             Vector3 landing = new Vector3(p.x, groundY, p.z);
 
+            if (playerHealth != null) playerHealth.invulnerable = false;
             activeDrone = null;
 
             if (player != null)
