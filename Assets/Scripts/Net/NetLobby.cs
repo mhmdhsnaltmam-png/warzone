@@ -54,7 +54,7 @@ namespace WarZone.Net
             {
                 var go = new GameObject("NetworkManager");
                 go.SetActive(false);
-                go.transform.SetParent(transform);
+                DontDestroyOnLoad(go);
                 var utp = go.AddComponent<UnityTransport>();
                 nm = go.AddComponent<NetworkManager>();
                 nm.NetworkConfig = new NetworkConfig();
