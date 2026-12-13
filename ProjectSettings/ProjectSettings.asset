@@ -4,6 +4,7 @@
 PlayerSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 26
+  cloudProjectId: 156a5142-948e-4c8a-8329-8d1d29ad7cd0
   productGUID: 4f73a3e3143a4ea68a5f0bc8d4a10001
   companyName: WAR ZONE Studio
   productName: WAR ZONE - LAST SURVIVOR

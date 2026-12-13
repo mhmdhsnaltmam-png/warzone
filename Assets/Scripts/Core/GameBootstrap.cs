@@ -70,6 +70,9 @@ namespace WarZone
 
             var dgo = new GameObject("EnemyDirector"); dgo.transform.SetParent(root);
             dgo.AddComponent<EnemyDirector>().Init(root, pc, hp);
+
+            var ngo = new GameObject("NetLobby"); ngo.transform.SetParent(root);
+            ngo.AddComponent<WarZone.Net.NetLobby>();
         }
 
         // ---------------- العالم ----------------

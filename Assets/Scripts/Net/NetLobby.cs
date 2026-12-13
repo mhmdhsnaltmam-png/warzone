@@ -1,0 +1,302 @@
+using System;
+using System.Collections.Generic;
+using Unity.Collections;
+using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
+using Unity.Services.Authentication;
+using Unity.Services.Core;
+using Unity.Services.Multiplayer;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace WarZone.Net
+{
+    /// أونلاين المرحلة 1: غرفة برمز عبر Unity Relay، ويرى اللاعبون بعضهم وهم يتحركون.
+    /// لا توجد NetworkObjects: الحالة تُرسل برسائل مسماة خفيفة (10 مرات بالثانية).
+    public class NetLobby : MonoBehaviour
+    {
+        const string MsgToServer = "wz_pos";
+        const string MsgToClients = "wz_state";
+        const float SendInterval = .1f;
+        const float PuppetTimeout = 6f;
+
+        class Puppet { public Transform t; public Vector3 pos; public float yaw; public float last; }
+
+        readonly Dictionary<ulong, Puppet> puppets = new Dictionary<ulong, Puppet>();
+        NetworkManager nm;
+        ISession session;
+        PlayerController pc;
+        bool handlersRegistered, busy;
+        float sendTimer;
+        string status = "";
+        string code = "";
+
+        Font font;
+        GameObject panel;
+        Text statusText, codeText;
+        InputField input;
+
+        void Start()
+        {
+            pc = FindFirstObjectByType<PlayerController>();
+            BuildUi();
+        }
+
+        // ---------------- الشبكة ----------------
+        async System.Threading.Tasks.Task EnsureServices()
+        {
+            if (UnityServices.State != ServicesInitializationState.Initialized)
+                await UnityServices.InitializeAsync();
+            if (!AuthenticationService.Instance.IsSignedIn)
+                await AuthenticationService.Instance.SignInAnonymouslyAsync();
+            if (nm == null)
+            {
+                var go = new GameObject("NetworkManager");
+                go.SetActive(false);
+                go.transform.SetParent(transform);
+                var utp = go.AddComponent<UnityTransport>();
+                nm = go.AddComponent<NetworkManager>();
+                nm.NetworkConfig = new NetworkConfig();
+                nm.NetworkConfig.NetworkTransport = utp;
+                nm.NetworkConfig.EnableSceneManagement = false;
+                go.SetActive(true);
+            }
+        }
+
+        async void CreateRoom()
+        {
+            if (busy) return; busy = true;
+            SetStatus("جاري إنشاء الغرفة...");
+            try
+            {
+                await EnsureServices();
+                var opts = new SessionOptions { MaxPlayers = NetConfig.MaxPlayers }.WithRelayNetwork();
+                session = await MultiplayerService.Instance.CreateSessionAsync(opts);
+                code = session.Code;
+                codeText.text = code;
+                SetStatus("الغرفة جاهزة. أعطِ الرمز لإخوتك");
+            }
+            catch (Exception e) { Fail(e); }
+            busy = false;
+        }
+
+        async void JoinRoom()
+        {
+            if (busy) return;
+            string c = input != null ? input.text.Trim().ToUpperInvariant() : "";
+            if (c.Length < 4) { SetStatus("اكتب رمز الغرفة"); return; }
+            busy = true;
+            SetStatus("جاري الدخول...");
+            try
+            {
+                await EnsureServices();
+                session = await MultiplayerService.Instance.JoinSessionByCodeAsync(c);
+                code = c;
+                codeText.text = c;
+                SetStatus("تم الدخول. ستظهر الأصدقاء قريباً");
+            }
+            catch (Exception e) { Fail(e); }
+            busy = false;
+        }
+
+        async void LeaveRoom()
+        {
+            try { if (session != null) await session.LeaveAsync(); } catch (Exception) { }
+            session = null; code = ""; codeText.text = "";
+            ClearPuppets();
+            handlersRegistered = false;
+            SetStatus("غادرت الغرفة");
+        }
+
+        void Fail(Exception e)
+        {
+            Debug.LogError("[Net] " + e);
+            string m = e.Message;
+            if (m.Length > 90) m = m.Substring(0, 90);
+            SetStatus("فشل: " + m);
+        }
+
+        // ---------------- الرسائل ----------------
+        void RegisterHandlers()
+        {
+            var cmm = nm.CustomMessagingManager;
+            if (nm.IsServer) cmm.RegisterNamedMessageHandler(MsgToServer, OnServerGotPos);
+            if (!nm.IsServer) cmm.RegisterNamedMessageHandler(MsgToClients, OnClientGotState);
+            handlersRegistered = true;
+        }
+
+        void OnServerGotPos(ulong sender, FastBufferReader r)
+        {
+            r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw);
+            ApplyState(sender, p, yaw);
+            Broadcast(sender, p, yaw);
+        }
+
+        void OnClientGotState(ulong sender, FastBufferReader r)
+        {
+            r.ReadValueSafe(out ulong id); r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw);
+            if (id == nm.LocalClientId) return;
+            ApplyState(id, p, yaw);
+        }
+
+        void Broadcast(ulong id, Vector3 p, float yaw)
+        {
+            foreach (var cid in nm.ConnectedClientsIds)
+            {
+                if (cid == NetworkManager.ServerClientId || cid == id) continue;
+                using (var w = new FastBufferWriter(32, Allocator.Temp))
+                {
+                    w.WriteValueSafe(id); w.WriteValueSafe(p); w.WriteValueSafe(yaw);
+                    nm.CustomMessagingManager.SendNamedMessage(MsgToClients, cid, w, NetworkDelivery.UnreliableSequenced);
+                }
+            }
+        }
+
+        void SendMyState()
+        {
+            if (pc == null) return;
+            Vector3 p = pc.transform.position;
+            float yaw = pc.transform.eulerAngles.y;
+            if (nm.IsServer) { Broadcast(nm.LocalClientId, p, yaw); return; }
+            using (var w = new FastBufferWriter(24, Allocator.Temp))
+            {
+                w.WriteValueSafe(p); w.WriteValueSafe(yaw);
+                nm.CustomMessagingManager.SendNamedMessage(MsgToServer, NetworkManager.ServerClientId, w, NetworkDelivery.UnreliableSequenced);
+            }
+        }
+
+        // ---------------- اللاعبون الآخرون ----------------
+        void ApplyState(ulong id, Vector3 p, float yaw)
+        {
+            Puppet pp;
+            if (!puppets.TryGetValue(id, out pp))
+            {
+                pp = new Puppet();
+                var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                body.name = "Player_" + id;
+                var col = body.GetComponent<Collider>(); if (col != null) Destroy(col);
+                body.transform.localScale = new Vector3(.6f, .9f, .6f);
+                var rend = body.GetComponent<Renderer>();
+                if (rend != null) rend.material.color = new Color(1f, .55f, .1f);
+                var nose = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                var nc = nose.GetComponent<Collider>(); if (nc != null) Destroy(nc);
+                nose.transform.SetParent(body.transform, false);
+                nose.transform.localPosition = new Vector3(0, .55f, .5f);
+                nose.transform.localScale = new Vector3(.3f, .2f, .5f);
+                pp.t = body.transform; pp.pos = p;
+                pp.t.position = p + Vector3.up * .9f;
+                puppets[id] = pp;
+            }
+            pp.pos = p; pp.yaw = yaw; pp.last = Time.unscaledTime;
+        }
+
+        void ClearPuppets()
+        {
+            foreach (var kv in puppets) if (kv.Value.t != null) Destroy(kv.Value.t.gameObject);
+            puppets.Clear();
+        }
+
+        void Update()
+        {
+            if (nm != null && nm.IsListening && session != null)
+            {
+                if (!handlersRegistered) RegisterHandlers();
+                sendTimer += Time.unscaledDeltaTime;
+                if (sendTimer >= SendInterval) { sendTimer = 0; try { SendMyState(); } catch (Exception) { } }
+            }
+            List<ulong> dead = null;
+            foreach (var kv in puppets)
+            {
+                var pp = kv.Value;
+                if (pp.t == null) { (dead ?? (dead = new List<ulong>())).Add(kv.Key); continue; }
+                if (Time.unscaledTime - pp.last > PuppetTimeout) { Destroy(pp.t.gameObject); (dead ?? (dead = new List<ulong>())).Add(kv.Key); continue; }
+                float k = 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime);
+                Vector3 target = pp.pos + Vector3.up * .9f;
+                pp.t.position = Vector3.Lerp(pp.t.position, target, k);
+                pp.t.rotation = Quaternion.Slerp(pp.t.rotation, Quaternion.Euler(0, pp.yaw, 0), k);
+            }
+            if (dead != null) foreach (var id in dead) puppets.Remove(id);
+        }
+
+        // ---------------- الواجهة ----------------
+        void SetStatus(string s) { status = s; if (statusText != null) statusText.text = ArabicText.Fix(s); }
+
+        void BuildUi()
+        {
+            font = Resources.Load<Font>("Fonts/ArabicFont");
+            if (font == null) font = Font.CreateDynamicFontFromOSFont(new[] { "Noto Sans Arabic", "Noto Naskh Arabic", "Droid Arabic Naskh", "Arial", "Roboto" }, 40);
+            if (EventSystem.current == null)
+            {
+                var es = new GameObject("EventSystem"); es.transform.SetParent(transform);
+                es.AddComponent<EventSystem>(); es.AddComponent<StandaloneInputModule>();
+            }
+            var cgo = new GameObject("NetCanvas"); cgo.transform.SetParent(transform);
+            var cv = cgo.AddComponent<Canvas>(); cv.renderMode = RenderMode.ScreenSpaceOverlay; cv.sortingOrder = 400;
+            var sc = cgo.AddComponent<CanvasScaler>();
+            sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = .5f;
+            cgo.AddComponent<GraphicRaycaster>();
+
+            // زر فتح اللوحة: أعلى اليسار، بعيد عن الوسط
+            var open = MakeButton(cgo.transform, "أونلاين", new Vector2(0, 1), new Vector2(0, 1), new Vector2(330, -40), new Vector2(190, 70), new Color(.1f, .45f, .8f, .95f), 34);
+            open.onClick.AddListener(() => panel.SetActive(!panel.activeSelf));
+
+            panel = new GameObject("Panel"); panel.transform.SetParent(cgo.transform, false);
+            var prt = panel.AddComponent<RectTransform>();
+            prt.anchorMin = prt.anchorMax = new Vector2(0, 1); prt.pivot = new Vector2(0, 1);
+            prt.anchoredPosition = new Vector2(330, -120); prt.sizeDelta = new Vector2(620, 520);
+            panel.AddComponent<Image>().color = new Color(.05f, .07f, .1f, .92f);
+
+            statusText = MakeText(panel.transform, "", new Vector2(0, -20), new Vector2(580, 70), 30, Color.white);
+            codeText = MakeText(panel.transform, "", new Vector2(0, -90), new Vector2(580, 80), 60, new Color(1f, .75f, .2f));
+            var create = MakeButton(panel.transform, "إنشاء غرفة", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -250), new Vector2(520, 80), new Color(.15f, .55f, .2f, 1), 36);
+            create.onClick.AddListener(CreateRoom);
+
+            var igo = new GameObject("Input"); igo.transform.SetParent(panel.transform, false);
+            var irt = igo.AddComponent<RectTransform>();
+            irt.anchorMin = irt.anchorMax = new Vector2(.5f, 1); irt.pivot = new Vector2(.5f, 1);
+            irt.anchoredPosition = new Vector2(-130, -350); irt.sizeDelta = new Vector2(250, 80);
+            igo.AddComponent<Image>().color = new Color(1, 1, 1, .95f);
+            var ph = MakeText(igo.transform, "الرمز", Vector2.zero, new Vector2(240, 70), 30, new Color(.4f, .4f, .4f));
+            var tx = MakeText(igo.transform, "", Vector2.zero, new Vector2(240, 70), 40, Color.black, false);
+            input = igo.AddComponent<InputField>();
+            input.textComponent = tx; input.placeholder = ph; input.characterLimit = 8;
+            input.contentType = InputField.ContentType.Alphanumeric;
+
+            var join = MakeButton(panel.transform, "دخول", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(150, -350), new Vector2(240, 80), new Color(.8f, .45f, .1f, 1), 36);
+            join.onClick.AddListener(JoinRoom);
+            var leave = MakeButton(panel.transform, "خروج من الغرفة", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(-130, -450), new Vector2(250, 60), new Color(.5f, .15f, .15f, 1), 28);
+            leave.onClick.AddListener(LeaveRoom);
+            var close = MakeButton(panel.transform, "إغلاق", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(150, -450), new Vector2(240, 60), new Color(.3f, .3f, .35f, 1), 28);
+            close.onClick.AddListener(() => panel.SetActive(false));
+            panel.SetActive(false);
+        }
+
+        Text MakeText(Transform parent, string s, Vector2 pos, Vector2 size, int fs, Color col, bool fix = true)
+        {
+            var go = new GameObject("Text"); go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            if (parent.name == "Input") { rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = new Vector2(8, 4); rt.offsetMax = new Vector2(-8, -4); }
+            else { rt.anchorMin = rt.anchorMax = new Vector2(.5f, 1); rt.pivot = new Vector2(.5f, 1); rt.anchoredPosition = pos; rt.sizeDelta = size; }
+            var t = go.AddComponent<Text>();
+            t.font = font; t.fontSize = fs; t.color = col; t.alignment = TextAnchor.MiddleCenter; t.raycastTarget = false;
+            t.text = fix ? ArabicText.Fix(s) : s;
+            return t;
+        }
+
+        Button MakeButton(Transform parent, string label, Vector2 amin, Vector2 amax, Vector2 pos, Vector2 size, Color col, int fs)
+        {
+            var go = new GameObject("Btn"); go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = amin; rt.anchorMax = amax; rt.pivot = amin == new Vector2(0, 1) ? new Vector2(0, 1) : new Vector2(.5f, 1);
+            rt.anchoredPosition = pos; rt.sizeDelta = size;
+            var img = go.AddComponent<Image>(); img.color = col;
+            var b = go.AddComponent<Button>(); b.targetGraphic = img;
+            var t = new GameObject("L"); t.transform.SetParent(go.transform, false);
+            var trt = t.AddComponent<RectTransform>(); trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one; trt.offsetMin = trt.offsetMax = Vector2.zero;
+            var tx = t.AddComponent<Text>(); tx.font = font; tx.fontSize = fs; tx.color = Color.white; tx.alignment = TextAnchor.MiddleCenter; tx.raycastTarget = false;
+            tx.text = ArabicText.Fix(label);
+            return b;
+        }
+    }
+}
