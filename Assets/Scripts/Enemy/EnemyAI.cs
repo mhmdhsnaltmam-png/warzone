@@ -78,9 +78,9 @@ namespace WarZone
             float hp;
             switch (sk)
             {
-                case EnemySkill.Rookie:  hp = 70f;  sight = 45f; fov = 100f; reaction = 1.2f; spread = 6f; damage = 6f;  interval = .55f; walk = 2.4f; run = 4.0f; coverBias = .2f; break;
-                case EnemySkill.Veteran: hp = 130f; sight = 85f; fov = 130f; reaction = .35f; spread = 2f; damage = 10f; interval = .28f; walk = 3.2f; run = 5.4f; coverBias = .8f; break;
-                default:                 hp = 100f; sight = 65f; fov = 110f; reaction = .7f;  spread = 4f; damage = 8f;  interval = .38f; walk = 2.8f; run = 4.7f; coverBias = .5f; break;
+                case EnemySkill.Rookie:  hp = 70f;  sight = 45f; fov = 100f; reaction = 1.2f; spread = 6f; damage = 2f;  interval = .55f; walk = 2.4f; run = 4.0f; coverBias = .2f; break;
+                case EnemySkill.Veteran: hp = 130f; sight = 85f; fov = 130f; reaction = .35f; spread = 2f; damage = 4f;  interval = .28f; walk = 3.2f; run = 5.4f; coverBias = .8f; break;
+                default:                 hp = 100f; sight = 65f; fov = 110f; reaction = .7f;  spread = 4f; damage = 3f;  interval = .38f; walk = 2.8f; run = 4.7f; coverBias = .5f; break;
             }
             // Cache the horizontal field-of-view cosine once; perception runs for every enemy.
             fovDot = Mathf.Cos(fov * .5f * Mathf.Deg2Rad);
