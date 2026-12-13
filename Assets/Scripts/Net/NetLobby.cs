@@ -21,7 +21,8 @@ namespace WarZone.Net
         const float SendInterval = .1f;
         const float PuppetTimeout = 6f;
 
-        class Puppet { public Transform t; public Vector3 pos; public float yaw; public float last; }
+        class Puppet { public Transform t; public Vector3 pos; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; }
+        static readonly int MoveSpeedHash = Animator.StringToHash("MoveSpeed");
 
         readonly Dictionary<ulong, Puppet> puppets = new Dictionary<ulong, Puppet>();
         NetworkManager nm;
@@ -173,19 +174,31 @@ namespace WarZone.Net
             if (!puppets.TryGetValue(id, out pp))
             {
                 pp = new Puppet();
-                var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                body.name = "Player_" + id;
-                var col = body.GetComponent<Collider>(); if (col != null) Destroy(col);
-                body.transform.localScale = new Vector3(.6f, .9f, .6f);
-                var rend = body.GetComponent<Renderer>();
-                if (rend != null) rend.material.color = new Color(1f, .55f, .1f);
-                var nose = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                var nc = nose.GetComponent<Collider>(); if (nc != null) Destroy(nc);
-                nose.transform.SetParent(body.transform, false);
-                nose.transform.localPosition = new Vector3(0, .55f, .5f);
-                nose.transform.localScale = new Vector3(.3f, .2f, .5f);
-                pp.t = body.transform; pp.pos = p;
-                pp.t.position = p + Vector3.up * .9f;
+                var root = new GameObject("Player_" + id);
+                Animator an;
+                var real = Phase1CharacterFactory.Attach("EnemySoldier", root.transform, 1.8f, out an);
+                if (real != null)
+                {
+                    foreach (var cc in real.GetComponentsInChildren<Collider>(true)) Destroy(cc);
+                    pp.anim = an; pp.yOff = 0f;
+                }
+                else
+                {
+                    var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                    body.transform.SetParent(root.transform, false);
+                    var col = body.GetComponent<Collider>(); if (col != null) Destroy(col);
+                    body.transform.localScale = new Vector3(.6f, .9f, .6f);
+                    var rend = body.GetComponent<Renderer>();
+                    if (rend != null) rend.material.color = new Color(1f, .55f, .1f);
+                    var nose = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    var nc = nose.GetComponent<Collider>(); if (nc != null) Destroy(nc);
+                    nose.transform.SetParent(body.transform, false);
+                    nose.transform.localPosition = new Vector3(0, .55f, .5f);
+                    nose.transform.localScale = new Vector3(.3f, .2f, .5f);
+                    pp.yOff = .9f;
+                }
+                pp.t = root.transform; pp.pos = p;
+                pp.t.position = p + Vector3.up * pp.yOff;
                 puppets[id] = pp;
             }
             pp.pos = p; pp.yaw = yaw; pp.last = Time.unscaledTime;
@@ -212,8 +225,17 @@ namespace WarZone.Net
                 if (pp.t == null) { (dead ?? (dead = new List<ulong>())).Add(kv.Key); continue; }
                 if (Time.unscaledTime - pp.last > PuppetTimeout) { Destroy(pp.t.gameObject); (dead ?? (dead = new List<ulong>())).Add(kv.Key); continue; }
                 float k = 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime);
-                Vector3 target = pp.pos + Vector3.up * .9f;
+                Vector3 target = pp.pos + Vector3.up * pp.yOff;
+                Vector3 before = pp.t.position;
                 pp.t.position = Vector3.Lerp(pp.t.position, target, k);
+                if (pp.anim != null)
+                {
+                    float dtu = Mathf.Max(.0001f, Time.unscaledDeltaTime);
+                    Vector3 dv = pp.t.position - before; dv.y = 0f;
+                    pp.spd = Mathf.Lerp(pp.spd, dv.magnitude / dtu, 1f - Mathf.Exp(-10f * dtu));
+                    pp.anim.SetFloat(MoveSpeedHash, Mathf.Clamp01(pp.spd / 6.6f), .12f, dtu);
+                    pp.anim.speed = pp.spd > .3f ? Mathf.Clamp(pp.spd / 3.8f, .65f, 1.25f) : 1f;
+                }
                 pp.t.rotation = Quaternion.Slerp(pp.t.rotation, Quaternion.Euler(0, pp.yaw, 0), k);
             }
             if (dead != null) foreach (var id in dead) puppets.Remove(id);
