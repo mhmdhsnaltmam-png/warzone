@@ -220,7 +220,7 @@ namespace WarZone
             GUI.Label(
                 new Rect(Screen.width * .2f, Screen.height * .12f,
                 Screen.width * .6f, 55f),
-                status,
+                ArabicText.Fix(status),
                 statusStyle
             );
         }
