@@ -85,19 +85,22 @@ namespace WarZone
             GameObject glbDrone = GlbLoader.Available("Prop_MiniDrone") ? GlbLoader.Clone("Prop_MiniDrone", root) : null;
             if (glbDrone != null)
             {
-                glbDrone.transform.localScale = Vector3.one * 3f;
+                glbDrone.transform.localScale = Vector3.one * 4f;
                 foreach (var rr in glbDrone.GetComponentsInChildren<Renderer>())
                 { rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; rr.receiveShadows = false; }
                 foreach (var c in glbDrone.GetComponentsInChildren<Collider>()) Destroy(c);
                 int ri = 0;
-                for (int ix = -1; ix <= 1; ix += 2)
-                    for (int iz = -1; iz <= 1; iz += 2)
-                    {
-                        var r = new GameObject("Spinning_Propeller");
-                        r.transform.SetParent(root, false);
-                        r.transform.localPosition = new Vector3(ix * .43f, .065f, iz * .38f);
-                        rotors[ri++] = r.transform;
-                    }
+                foreach (var tr in glbDrone.GetComponentsInChildren<Transform>())
+                    if (tr.name.StartsWith("Prop") && ri < rotors.Length) rotors[ri++] = tr;
+                if (ri == 0)
+                    for (int ix = -1; ix <= 1; ix += 2)
+                        for (int iz = -1; iz <= 1; iz += 2)
+                        {
+                            var r = new GameObject("Spinning_Propeller");
+                            r.transform.SetParent(root, false);
+                            r.transform.localPosition = new Vector3(ix * .43f, .065f, iz * .38f);
+                            rotors[ri++] = r.transform;
+                        }
                 return;
             }
 
