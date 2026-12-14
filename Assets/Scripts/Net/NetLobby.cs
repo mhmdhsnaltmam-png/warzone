@@ -65,12 +65,26 @@ namespace WarZone.Net
         }
 
         // ---------------- الشبكة ----------------
+        static async System.Threading.Tasks.Task WithTimeout(System.Threading.Tasks.Task t, int ms)
+        {
+            var done = await System.Threading.Tasks.Task.WhenAny(t, System.Threading.Tasks.Task.Delay(ms));
+            if (done != t) throw new TimeoutException("timeout");
+            await t;
+        }
+
         async System.Threading.Tasks.Task EnsureServices()
         {
             if (UnityServices.State != ServicesInitializationState.Initialized)
-                await UnityServices.InitializeAsync();
+                await WithTimeout(UnityServices.InitializeAsync(), 20000);
             if (!AuthenticationService.Instance.IsSignedIn)
-                await AuthenticationService.Instance.SignInAnonymouslyAsync();
+            {
+                try { await WithTimeout(AuthenticationService.Instance.SignInAnonymouslyAsync(), 20000); }
+                catch (Exception)
+                {
+                    AuthenticationService.Instance.ClearSessionToken();
+                    await WithTimeout(AuthenticationService.Instance.SignInAnonymouslyAsync(), 20000);
+                }
+            }
             if (nm == null)
             {
                 var go = new GameObject("NetworkManager");
@@ -113,7 +127,11 @@ namespace WarZone.Net
             try
             {
                 await EnsureServices();
-                session = await MultiplayerService.Instance.JoinSessionByCodeAsync(c);
+                for (int attempt = 0; ; attempt++)
+                {
+                    try { session = await MultiplayerService.Instance.JoinSessionByCodeAsync(c); break; }
+                    catch (Exception) { if (attempt >= 1) throw; await System.Threading.Tasks.Task.Delay(2000); }
+                }
                 code = c;
                 codeText.text = c;
                 SetAi(false);
@@ -136,7 +154,7 @@ namespace WarZone.Net
         void Fail(Exception e)
         {
             Debug.LogError("[Net] " + e);
-            string m = e.Message;
+            string m = e is TimeoutException ? "تعذّر الوصول لخوادم Unity، تحقق من الشبكة" : e.Message;
             if (m.Length > 90) m = m.Substring(0, 90);
             SetStatus("فشل: " + m);
         }
