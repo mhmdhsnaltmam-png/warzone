@@ -23,6 +23,7 @@ namespace WarZone.Net
         const string MsgFire = "wz_fire";
         const string MsgFx = "wz_fx";
         const string MsgHit = "wz_hit";
+        const string MsgRound = "wz_round";
         const float SendInterval = .1f;
         const float PuppetTimeout = 6f;
 
@@ -34,6 +35,14 @@ namespace WarZone.Net
         ISession session;
         PlayerController pc;
         Health playerHp;
+
+        public static bool InRoom;
+        public static bool AllowRespawn = true;
+        public static bool BlockRespawn { get { return InRoom && !AllowRespawn; } }
+        static NetLobby inst;
+        public static void Toast(string s, float t = 3f) { if (inst != null) inst.ShowBanner(s, t); }
+        Text bannerText; float bannerUntil;
+        bool roundEnding; float graceUntil, nextCheck;
         bool handlersRegistered, busy;
         float sendTimer;
         string status = "";
@@ -48,6 +57,8 @@ namespace WarZone.Net
         {
             pc = FindFirstObjectByType<PlayerController>();
             playerHp = pc != null ? pc.GetComponent<Health>() : null;
+            inst = this;
+            if (playerHp != null) playerHp.Died += (hh, src) => { if (InRoom) Toast("متّ! انتظر حتى تنتهي الجولة", 6f); };
             WeaponSystem.NetShot = OnLocalShot;
             WeaponSystem.NetHit = OnLocalHit;
             BuildUi();
@@ -133,6 +144,8 @@ namespace WarZone.Net
         // ---------------- الرسائل ----------------
         void SetAi(bool on)
         {
+            InRoom = !on; AllowRespawn = on;
+            graceUntil = Time.unscaledTime + 4f; roundEnding = false;
             var d = FindFirstObjectByType<EnemyDirector>();
             if (d != null) d.enabled = on;
             if (!on)
@@ -154,6 +167,7 @@ namespace WarZone.Net
             {
                 cmm.RegisterNamedMessageHandler(MsgToClients, OnClientGotState);
                 cmm.RegisterNamedMessageHandler(MsgFx, OnClientGotFx);
+                cmm.RegisterNamedMessageHandler(MsgRound, OnRoundMessage);
             }
             cmm.RegisterNamedMessageHandler(MsgHit, OnHitMessage);
             handlersRegistered = true;
@@ -332,8 +346,76 @@ namespace WarZone.Net
             puppets.Clear();
         }
 
+        // ---------------- الجولات ----------------
+        void ShowBanner(string s, float t)
+        {
+            if (bannerText == null) return;
+            bannerText.text = ArabicText.Fix(s);
+            bannerUntil = Time.unscaledTime + t;
+        }
+
+        void CheckRound()
+        {
+            int total = 1 + puppets.Count;
+            if (total < 2) return;
+            int alive = (playerHp == null || !playerHp.IsDead) ? 1 : 0;
+            foreach (var kv in puppets) if (kv.Value.rp != null && kv.Value.rp.Alive) alive++;
+            if (alive <= 1) { roundEnding = true; StartCoroutine(RoundEndRoutine()); }
+        }
+
+        System.Collections.IEnumerator RoundEndRoutine()
+        {
+            BroadcastRound(0); ToastRoundEnd();
+            yield return new WaitForSecondsRealtime(4f);
+            BroadcastRound(1); DoRoundStart();
+            roundEnding = false;
+        }
+
+        void ToastRoundEnd()
+        {
+            bool a = playerHp == null || !playerHp.IsDead;
+            Toast(a ? "فزت بالجولة! جولة جديدة بعد قليل" : "انتهت الجولة. جولة جديدة بعد قليل", 4f);
+        }
+
+        void DoRoundStart()
+        {
+            graceUntil = Time.unscaledTime + 4f;
+            if (GameUI.Instance == null || pc == null) return;
+            AllowRespawn = true;
+            GameUI.Instance.RespawnNow();
+            AllowRespawn = false;
+            pc.Teleport(pc.transform.position + new Vector3((int)(nm.LocalClientId % 4) * 5f - 7.5f, 0f, 0f));
+            Toast("بدأت جولة جديدة", 3f);
+        }
+
+        void BroadcastRound(byte phase)
+        {
+            foreach (var cid in nm.ConnectedClientsIds)
+            {
+                if (cid == NetworkManager.ServerClientId) continue;
+                using (var w = new FastBufferWriter(8, Allocator.Temp))
+                {
+                    w.WriteValueSafe(phase);
+                    nm.CustomMessagingManager.SendNamedMessage(MsgRound, cid, w, NetworkDelivery.ReliableSequenced);
+                }
+            }
+        }
+
+        void OnRoundMessage(ulong sender, FastBufferReader r)
+        {
+            r.ReadValueSafe(out byte phase);
+            if (phase == 0) ToastRoundEnd(); else DoRoundStart();
+        }
+
         void Update()
         {
+            if (bannerText != null && bannerUntil > 0f && Time.unscaledTime > bannerUntil) { bannerText.text = ""; bannerUntil = 0f; }
+            if (nm != null && nm.IsListening && nm.IsServer && session != null && InRoom && !roundEnding &&
+                Time.unscaledTime > graceUntil && Time.unscaledTime > nextCheck)
+            {
+                nextCheck = Time.unscaledTime + .5f;
+                CheckRound();
+            }
             if (nm != null && nm.IsListening && session != null)
             {
                 if (!handlersRegistered) RegisterHandlers();
@@ -414,6 +496,7 @@ namespace WarZone.Net
             var close = MakeButton(panel.transform, "إغلاق", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(150, -450), new Vector2(240, 60), new Color(.3f, .3f, .35f, 1), 28);
             close.onClick.AddListener(() => panel.SetActive(false));
             panel.SetActive(false);
+            bannerText = MakeText(cgo.transform, "", new Vector2(0, -110), new Vector2(1100, 80), 44, new Color(1f, .8f, .2f));
         }
 
         Text MakeText(Transform parent, string s, Vector2 pos, Vector2 size, int fs, Color col, bool fix = true)

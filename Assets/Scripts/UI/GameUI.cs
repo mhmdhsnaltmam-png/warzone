@@ -30,8 +30,10 @@ namespace WarZone
         readonly Vector3 spawn = new Vector3(0, .05f, -10f);
         static readonly Vector2 TopRightAnchor = new Vector2(1f, 1f);
 
+        public static GameUI Instance;
         public void Init(PlayerController p, CameraRig r, WeaponSystem w, Health h)
         {
+            Instance = this;
             pc = p; rig = r; ws = w; hp = h;
             miniDrones = pc.GetComponent<MiniDroneSystem>();
             if (miniDrones == null) miniDrones = pc.gameObject.AddComponent<MiniDroneSystem>();
@@ -1073,6 +1075,12 @@ namespace WarZone
         }
 
         void Respawn()
+        {
+            if (WarZone.Net.NetLobby.BlockRespawn) { WarZone.Net.NetLobby.Toast("انتظر حتى تنتهي الجولة", 3f); return; }
+            RespawnNow();
+        }
+
+        public void RespawnNow()
         {
             deadPanel.SetActive(false); pc.enabled = true; ws.enabled = true;
             hp.Init(100f, 50f); ws.ResetAmmo(); if (miniDrones != null) miniDrones.ResetCharges(); pc.Teleport(spawn); rig.yaw = 0; rig.pitch = 0;
