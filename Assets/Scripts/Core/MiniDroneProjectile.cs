@@ -85,7 +85,7 @@ namespace WarZone
             GameObject glbDrone = GlbLoader.Available("Prop_MiniDrone") ? GlbLoader.Clone("Prop_MiniDrone", root) : null;
             if (glbDrone != null)
             {
-                glbDrone.transform.localScale = Vector3.one * 2.3f;
+                glbDrone.transform.localScale = Vector3.one * 1.5f;
                 foreach (var rr in glbDrone.GetComponentsInChildren<Renderer>())
                 { rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; rr.receiveShadows = false; }
                 foreach (var c in glbDrone.GetComponentsInChildren<Collider>()) Destroy(c);

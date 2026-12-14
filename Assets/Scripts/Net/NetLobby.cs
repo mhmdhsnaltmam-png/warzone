@@ -27,7 +27,7 @@ namespace WarZone.Net
         const float SendInterval = .1f;
         const float PuppetTimeout = 6f;
 
-        class Puppet { public Transform t; public Vector3 pos; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public int airMode; public List<Transform> props = new List<Transform>(); }
+        class Puppet { public Transform t; public Vector3 pos; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>(); }
         static readonly int MoveSpeedHash = Animator.StringToHash("MoveSpeed");
 
         readonly Dictionary<ulong, Puppet> puppets = new Dictionary<ulong, Puppet>();
@@ -150,7 +150,7 @@ namespace WarZone.Net
             if (d != null) d.enabled = on;
             if (!on)
             {
-                foreach (var e in FindObjectsByType<EnemyAI>(FindObjectsSortMode.None)) Destroy(e.gameObject);
+                foreach (var e in FindObjectsByType<EnemyAI>(FindObjectsSortMode.None)) if (e.GetComponent<RemotePlayer>() == null) Destroy(e.gameObject);
                 EnemyAI.All.Clear();
             }
         }
@@ -200,7 +200,7 @@ namespace WarZone.Net
             }
         }
 
-        UavFlight uavRef; MiniDroneProjectile miniRef; float nextAirScan;
+        UavFlight uavRef; MiniDroneProjectile miniRef; float nextAirScan, nextReveal;
         void GetAirState(out byte mode, out Vector3 pos, out float yaw)
         {
             mode = 0; pos = pc.transform.position; yaw = pc.transform.eulerAngles.y;
@@ -322,6 +322,18 @@ namespace WarZone.Net
                 pp.rp = root.AddComponent<RemotePlayer>(); pp.rp.ClientId = id;
                 pp.cap = root.AddComponent<CapsuleCollider>();
                 pp.cap.center = new Vector3(0, .9f, 0); pp.cap.height = 1.8f; pp.cap.radius = .35f;
+                // يجعل اللاعب الآخر هدفاً صالحاً للقفل والانقضاض والتصوير للطائرتين (دون تشغيل ذكاء العدو).
+                pp.hp = root.AddComponent<Health>();
+                pp.hp.Init(100f, 0f);
+                ulong victimId = id; Health ph = pp.hp;
+                pp.hp.Changed += hh =>
+                {
+                    float lost = ph.maxHealth - ph.health;
+                    if (lost > .01f) { ph.health = ph.maxHealth; OnLocalHit(victimId, lost); }
+                };
+                pp.enemy = root.AddComponent<EnemyAI>();
+                pp.enemy.enabled = false;
+                EnemyAI.All.Add(pp.enemy);
                 pp.vis = new GameObject("V"); pp.vis.transform.SetParent(root.transform, false);
                 Animator an;
                 var real = Phase1CharacterFactory.Attach("EnemySoldier", pp.vis.transform, 1.8f, out an);
@@ -347,6 +359,7 @@ namespace WarZone.Net
             }
             pp.pos = p; pp.yaw = yaw; pp.last = Time.unscaledTime;
             if (pp.rp != null) pp.rp.Alive = alive;
+            if (pp.enemy != null) pp.enemy.state = alive ? EnemyState.Patrol : EnemyState.Dead;
             bool ground = mode == 0;
             if (pp.vis != null && pp.vis.activeSelf != (alive && ground)) pp.vis.SetActive(alive && ground);
             if (pp.cap != null) pp.cap.enabled = alive && ground;
@@ -365,7 +378,7 @@ namespace WarZone.Net
                 if (GlbLoader.Available("Prop_MiniDrone"))
                 {
                     g = GlbLoader.Clone("Prop_MiniDrone", pp.t);
-                    if (g != null) g.transform.localScale = Vector3.one * 2.3f;
+                    if (g != null) g.transform.localScale = Vector3.one * 1.5f;
                 }
             }
             else
@@ -463,6 +476,13 @@ namespace WarZone.Net
 
         void Update()
         {
+            if (puppets.Count > 0 && Time.unscaledTime > nextReveal)
+            {
+                nextReveal = Time.unscaledTime + .3f;
+                bool airborne = (uavRef != null && uavRef.Flying) || miniRef != null;
+                if (airborne)
+                    foreach (var kv in puppets) if (kv.Value.enemy != null) kv.Value.enemy.RevealFor(.8f);
+            }
             if (bannerText != null && bannerUntil > 0f && Time.unscaledTime > bannerUntil) { bannerText.text = ""; bannerUntil = 0f; }
             if (nm != null && nm.IsListening && nm.IsServer && session != null && InRoom && !roundEnding &&
                 Time.unscaledTime > graceUntil && Time.unscaledTime > nextCheck)
