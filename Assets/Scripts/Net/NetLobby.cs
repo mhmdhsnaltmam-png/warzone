@@ -12,22 +12,28 @@ using UnityEngine.UI;
 
 namespace WarZone.Net
 {
+    public class RemotePlayer : MonoBehaviour { public ulong ClientId; public bool Alive = true; }
+
     /// أونلاين المرحلة 1: غرفة برمز عبر Unity Relay، ويرى اللاعبون بعضهم وهم يتحركون.
     /// لا توجد NetworkObjects: الحالة تُرسل برسائل مسماة خفيفة (10 مرات بالثانية).
     public class NetLobby : MonoBehaviour
     {
         const string MsgToServer = "wz_pos";
         const string MsgToClients = "wz_state";
+        const string MsgFire = "wz_fire";
+        const string MsgFx = "wz_fx";
+        const string MsgHit = "wz_hit";
         const float SendInterval = .1f;
         const float PuppetTimeout = 6f;
 
-        class Puppet { public Transform t; public Vector3 pos; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; }
+        class Puppet { public Transform t; public Vector3 pos; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; }
         static readonly int MoveSpeedHash = Animator.StringToHash("MoveSpeed");
 
         readonly Dictionary<ulong, Puppet> puppets = new Dictionary<ulong, Puppet>();
         NetworkManager nm;
         ISession session;
         PlayerController pc;
+        Health playerHp;
         bool handlersRegistered, busy;
         float sendTimer;
         string status = "";
@@ -41,6 +47,9 @@ namespace WarZone.Net
         void Start()
         {
             pc = FindFirstObjectByType<PlayerController>();
+            playerHp = pc != null ? pc.GetComponent<Health>() : null;
+            WeaponSystem.NetShot = OnLocalShot;
+            WeaponSystem.NetHit = OnLocalHit;
             BuildUi();
         }
 
@@ -76,6 +85,7 @@ namespace WarZone.Net
                 session = await MultiplayerService.Instance.CreateSessionAsync(opts);
                 code = session.Code;
                 codeText.text = code;
+                SetAi(false);
                 SetStatus("الغرفة جاهزة. أعطِ الرمز لإخوتك");
             }
             catch (Exception e) { Fail(e); }
@@ -95,7 +105,8 @@ namespace WarZone.Net
                 session = await MultiplayerService.Instance.JoinSessionByCodeAsync(c);
                 code = c;
                 codeText.text = c;
-                SetStatus("تم الدخول. ستظهر الأصدقاء قريباً");
+                SetAi(false);
+                SetStatus("تم الدخول. القتال بين اللاعبين فقط");
             }
             catch (Exception e) { Fail(e); }
             busy = false;
@@ -107,6 +118,7 @@ namespace WarZone.Net
             session = null; code = ""; codeText.text = "";
             ClearPuppets();
             handlersRegistered = false;
+            SetAi(true);
             SetStatus("غادرت الغرفة");
         }
 
@@ -119,36 +131,56 @@ namespace WarZone.Net
         }
 
         // ---------------- الرسائل ----------------
+        void SetAi(bool on)
+        {
+            var d = FindFirstObjectByType<EnemyDirector>();
+            if (d != null) d.enabled = on;
+            if (!on)
+            {
+                foreach (var e in FindObjectsByType<EnemyAI>(FindObjectsSortMode.None)) Destroy(e.gameObject);
+                EnemyAI.All.Clear();
+            }
+        }
+
         void RegisterHandlers()
         {
             var cmm = nm.CustomMessagingManager;
-            if (nm.IsServer) cmm.RegisterNamedMessageHandler(MsgToServer, OnServerGotPos);
-            if (!nm.IsServer) cmm.RegisterNamedMessageHandler(MsgToClients, OnClientGotState);
+            if (nm.IsServer)
+            {
+                cmm.RegisterNamedMessageHandler(MsgToServer, OnServerGotPos);
+                cmm.RegisterNamedMessageHandler(MsgFire, OnServerGotFire);
+            }
+            else
+            {
+                cmm.RegisterNamedMessageHandler(MsgToClients, OnClientGotState);
+                cmm.RegisterNamedMessageHandler(MsgFx, OnClientGotFx);
+            }
+            cmm.RegisterNamedMessageHandler(MsgHit, OnHitMessage);
             handlersRegistered = true;
         }
 
         void OnServerGotPos(ulong sender, FastBufferReader r)
         {
-            r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw);
-            ApplyState(sender, p, yaw);
-            Broadcast(sender, p, yaw);
+            r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw); r.ReadValueSafe(out bool alive);
+            ApplyState(sender, p, yaw, alive);
+            Broadcast(sender, p, yaw, alive);
         }
 
         void OnClientGotState(ulong sender, FastBufferReader r)
         {
-            r.ReadValueSafe(out ulong id); r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw);
+            r.ReadValueSafe(out ulong id); r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw); r.ReadValueSafe(out bool alive);
             if (id == nm.LocalClientId) return;
-            ApplyState(id, p, yaw);
+            ApplyState(id, p, yaw, alive);
         }
 
-        void Broadcast(ulong id, Vector3 p, float yaw)
+        void Broadcast(ulong id, Vector3 p, float yaw, bool alive)
         {
             foreach (var cid in nm.ConnectedClientsIds)
             {
                 if (cid == NetworkManager.ServerClientId || cid == id) continue;
-                using (var w = new FastBufferWriter(32, Allocator.Temp))
+                using (var w = new FastBufferWriter(64, Allocator.Temp))
                 {
-                    w.WriteValueSafe(id); w.WriteValueSafe(p); w.WriteValueSafe(yaw);
+                    w.WriteValueSafe(id); w.WriteValueSafe(p); w.WriteValueSafe(yaw); w.WriteValueSafe(alive);
                     nm.CustomMessagingManager.SendNamedMessage(MsgToClients, cid, w, NetworkDelivery.UnreliableSequenced);
                 }
             }
@@ -159,24 +191,112 @@ namespace WarZone.Net
             if (pc == null) return;
             Vector3 p = pc.transform.position;
             float yaw = pc.transform.eulerAngles.y;
-            if (nm.IsServer) { Broadcast(nm.LocalClientId, p, yaw); return; }
-            using (var w = new FastBufferWriter(24, Allocator.Temp))
+            bool alive = playerHp == null || !playerHp.IsDead;
+            if (nm.IsServer) { Broadcast(nm.LocalClientId, p, yaw, alive); return; }
+            using (var w = new FastBufferWriter(32, Allocator.Temp))
             {
-                w.WriteValueSafe(p); w.WriteValueSafe(yaw);
+                w.WriteValueSafe(p); w.WriteValueSafe(yaw); w.WriteValueSafe(alive);
                 nm.CustomMessagingManager.SendNamedMessage(MsgToServer, NetworkManager.ServerClientId, w, NetworkDelivery.UnreliableSequenced);
             }
         }
 
+        // ---- الإطلاق ----
+        void OnLocalShot(Vector3 a, Vector3 b, string snd)
+        {
+            if (nm == null || !nm.IsListening || session == null) return;
+            try
+            {
+                if (nm.IsServer) { BroadcastFx(nm.LocalClientId, a, b, snd); return; }
+                using (var w = new FastBufferWriter(160, Allocator.Temp))
+                {
+                    w.WriteValueSafe(a); w.WriteValueSafe(b); w.WriteValueSafe(snd ?? "");
+                    nm.CustomMessagingManager.SendNamedMessage(MsgFire, NetworkManager.ServerClientId, w, NetworkDelivery.Unreliable);
+                }
+            }
+            catch (Exception) { }
+        }
+
+        void OnServerGotFire(ulong sender, FastBufferReader r)
+        {
+            r.ReadValueSafe(out Vector3 a); r.ReadValueSafe(out Vector3 b); r.ReadValueSafe(out string snd);
+            PlayFx(a, b, snd);
+            BroadcastFx(sender, a, b, snd);
+        }
+
+        void BroadcastFx(ulong id, Vector3 a, Vector3 b, string snd)
+        {
+            foreach (var cid in nm.ConnectedClientsIds)
+            {
+                if (cid == NetworkManager.ServerClientId || cid == id) continue;
+                using (var w = new FastBufferWriter(192, Allocator.Temp))
+                {
+                    w.WriteValueSafe(id); w.WriteValueSafe(a); w.WriteValueSafe(b); w.WriteValueSafe(snd ?? "");
+                    nm.CustomMessagingManager.SendNamedMessage(MsgFx, cid, w, NetworkDelivery.Unreliable);
+                }
+            }
+        }
+
+        void OnClientGotFx(ulong sender, FastBufferReader r)
+        {
+            r.ReadValueSafe(out ulong id); r.ReadValueSafe(out Vector3 a); r.ReadValueSafe(out Vector3 b); r.ReadValueSafe(out string snd);
+            if (id == nm.LocalClientId) return;
+            PlayFx(a, b, snd);
+        }
+
+        void PlayFx(Vector3 a, Vector3 b, string snd)
+        {
+            Fx.Tracer(a, b);
+            if (!string.IsNullOrEmpty(snd)) Sfx.Play(snd, a, 1f, UnityEngine.Random.Range(.96f, 1.04f));
+        }
+
+        // ---- الإصابة ----
+        void OnLocalHit(ulong victim, float dmg)
+        {
+            if (nm == null || !nm.IsListening || session == null) return;
+            if (victim == nm.LocalClientId) return;
+            SendHit(victim, dmg);
+        }
+
+        void SendHit(ulong victim, float dmg)
+        {
+            try
+            {
+                using (var w = new FastBufferWriter(32, Allocator.Temp))
+                {
+                    w.WriteValueSafe(victim); w.WriteValueSafe(dmg);
+                    ulong to = nm.IsServer ? victim : NetworkManager.ServerClientId;
+                    nm.CustomMessagingManager.SendNamedMessage(MsgHit, to, w, NetworkDelivery.ReliableSequenced);
+                }
+            }
+            catch (Exception) { }
+        }
+
+        void OnHitMessage(ulong sender, FastBufferReader r)
+        {
+            r.ReadValueSafe(out ulong victim); r.ReadValueSafe(out float dmg);
+            dmg = Mathf.Clamp(dmg, 0f, 200f);
+            if (victim == nm.LocalClientId)
+            {
+                if (playerHp != null && !playerHp.IsDead) playerHp.Damage(dmg, null);
+                return;
+            }
+            if (nm.IsServer) SendHit(victim, dmg);
+        }
+
         // ---------------- اللاعبون الآخرون ----------------
-        void ApplyState(ulong id, Vector3 p, float yaw)
+        void ApplyState(ulong id, Vector3 p, float yaw, bool alive)
         {
             Puppet pp;
             if (!puppets.TryGetValue(id, out pp))
             {
                 pp = new Puppet();
                 var root = new GameObject("Player_" + id);
+                pp.rp = root.AddComponent<RemotePlayer>(); pp.rp.ClientId = id;
+                pp.cap = root.AddComponent<CapsuleCollider>();
+                pp.cap.center = new Vector3(0, .9f, 0); pp.cap.height = 1.8f; pp.cap.radius = .35f;
+                pp.vis = new GameObject("V"); pp.vis.transform.SetParent(root.transform, false);
                 Animator an;
-                var real = Phase1CharacterFactory.Attach("EnemySoldier", root.transform, 1.8f, out an);
+                var real = Phase1CharacterFactory.Attach("EnemySoldier", pp.vis.transform, 1.8f, out an);
                 if (real != null)
                 {
                     foreach (var cc in real.GetComponentsInChildren<Collider>(true)) Destroy(cc);
@@ -185,23 +305,25 @@ namespace WarZone.Net
                 else
                 {
                     var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                    body.transform.SetParent(root.transform, false);
+                    body.transform.SetParent(pp.vis.transform, false);
+                    body.transform.localPosition = new Vector3(0, .9f, 0);
                     var col = body.GetComponent<Collider>(); if (col != null) Destroy(col);
                     body.transform.localScale = new Vector3(.6f, .9f, .6f);
                     var rend = body.GetComponent<Renderer>();
                     if (rend != null) rend.material.color = new Color(1f, .55f, .1f);
-                    var nose = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    var nc = nose.GetComponent<Collider>(); if (nc != null) Destroy(nc);
-                    nose.transform.SetParent(body.transform, false);
-                    nose.transform.localPosition = new Vector3(0, .55f, .5f);
-                    nose.transform.localScale = new Vector3(.3f, .2f, .5f);
-                    pp.yOff = .9f;
+                    pp.yOff = 0f;
                 }
                 pp.t = root.transform; pp.pos = p;
                 pp.t.position = p + Vector3.up * pp.yOff;
                 puppets[id] = pp;
             }
             pp.pos = p; pp.yaw = yaw; pp.last = Time.unscaledTime;
+            if (pp.rp != null) pp.rp.Alive = alive;
+            if (pp.vis != null && pp.vis.activeSelf != alive)
+            {
+                pp.vis.SetActive(alive);
+                if (pp.cap != null) pp.cap.enabled = alive;
+            }
         }
 
         void ClearPuppets()

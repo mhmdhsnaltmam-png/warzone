@@ -12,6 +12,8 @@ namespace WarZone
 
         public Slot[] slots;
         public int index = -1;
+        public static System.Action<Vector3, Vector3, string> NetShot;
+        public static System.Action<ulong, float> NetHit;
         public Slot Current => slots != null && index >= 0 && index < slots.Length ? slots[index] : null;
         public bool Reloading { get; private set; }
         public bool Aiming { get; private set; }
@@ -253,6 +255,7 @@ namespace WarZone
                 if (assist.HasValue) { aim = Vector3.Slerp(ct.forward, assist.Value, .85f); spread *= .5f; }
             }
 
+            Vector3 firstEnd = ct.position + ct.forward * s.range;
             for (int p = 0; p < s.pellets; p++)
             {
                 Vector3 dir = Quaternion.AngleAxis(Random.value * 360f, aim) *
@@ -268,6 +271,16 @@ namespace WarZone
                         continue;
                     }
                     float dmg = s.damage * Mathf.Lerp(1f, .5f, hit.distance / s.range);
+                    var remote = hit.collider.GetComponentInParent<WarZone.Net.RemotePlayer>();
+                    if (remote != null && remote.Alive)
+                    {
+                        if (p == 0) firstEnd = end;
+                        NetHit?.Invoke(remote.ClientId, dmg);
+                        anyHit = true;
+                        Fx.Impact(hit.point, hit.normal, true);
+                        if (p < tracerLimit) Fx.Tracer(mp, end);
+                        continue;
+                    }
                     var h = hit.collider.GetComponentInParent<Health>();
                     if (h != null && !h.IsDead)
                     {
@@ -279,6 +292,7 @@ namespace WarZone
                     else Fx.Impact(hit.point, hit.normal, false);
                 }
                 else end = ct.position + dir * s.range;
+                if (p == 0) firstEnd = end;
                 if (p < tracerLimit) Fx.Tracer(mp, end);
             }
 
@@ -286,6 +300,7 @@ namespace WarZone
             Fx.Muzzle(c.muzzle);
             EnemyAI.NotifyGunshot(mp, s.cls == WeaponClass.Pistol ? 45f : 90f);
             Sfx.Play(s.sound, mp, 1f, Random.Range(.96f, 1.04f));
+            NetShot?.Invoke(mp, firstEnd, s.sound);
             float am = Aiming ? .7f : 1f;
             rig.AddRecoil(s.recoilUp * am * Random.Range(.85f, 1.15f), Random.Range(-s.recoilSide, s.recoilSide) * am);
             bloom = Mathf.Min(bloom + s.spreadHip * .12f, s.spreadHip * .8f);
