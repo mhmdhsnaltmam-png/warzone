@@ -27,7 +27,7 @@ namespace WarZone.Net
         const float SendInterval = .1f;
         const float PuppetTimeout = 6f;
 
-        class Puppet { public Transform t; public Vector3 pos; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; }
+        class Puppet { public Transform t; public Vector3 pos; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public int airMode; public List<Transform> props = new List<Transform>(); }
         static readonly int MoveSpeedHash = Animator.StringToHash("MoveSpeed");
 
         readonly Dictionary<ulong, Puppet> puppets = new Dictionary<ulong, Puppet>();
@@ -175,41 +175,55 @@ namespace WarZone.Net
 
         void OnServerGotPos(ulong sender, FastBufferReader r)
         {
-            r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw); r.ReadValueSafe(out bool alive);
-            ApplyState(sender, p, yaw, alive);
-            Broadcast(sender, p, yaw, alive);
+            r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw); r.ReadValueSafe(out bool alive); r.ReadValueSafe(out byte mode);
+            ApplyState(sender, p, yaw, alive, mode);
+            Broadcast(sender, p, yaw, alive, mode);
         }
 
         void OnClientGotState(ulong sender, FastBufferReader r)
         {
-            r.ReadValueSafe(out ulong id); r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw); r.ReadValueSafe(out bool alive);
+            r.ReadValueSafe(out ulong id); r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw); r.ReadValueSafe(out bool alive); r.ReadValueSafe(out byte mode);
             if (id == nm.LocalClientId) return;
-            ApplyState(id, p, yaw, alive);
+            ApplyState(id, p, yaw, alive, mode);
         }
 
-        void Broadcast(ulong id, Vector3 p, float yaw, bool alive)
+        void Broadcast(ulong id, Vector3 p, float yaw, bool alive, byte mode)
         {
             foreach (var cid in nm.ConnectedClientsIds)
             {
                 if (cid == NetworkManager.ServerClientId || cid == id) continue;
                 using (var w = new FastBufferWriter(64, Allocator.Temp))
                 {
-                    w.WriteValueSafe(id); w.WriteValueSafe(p); w.WriteValueSafe(yaw); w.WriteValueSafe(alive);
+                    w.WriteValueSafe(id); w.WriteValueSafe(p); w.WriteValueSafe(yaw); w.WriteValueSafe(alive); w.WriteValueSafe(mode);
                     nm.CustomMessagingManager.SendNamedMessage(MsgToClients, cid, w, NetworkDelivery.UnreliableSequenced);
                 }
             }
         }
 
+        UavFlight uavRef; MiniDroneProjectile miniRef; float nextAirScan;
+        void GetAirState(out byte mode, out Vector3 pos, out float yaw)
+        {
+            mode = 0; pos = pc.transform.position; yaw = pc.transform.eulerAngles.y;
+            if (Time.unscaledTime > nextAirScan)
+            {
+                nextAirScan = Time.unscaledTime + .5f;
+                uavRef = FindFirstObjectByType<UavFlight>();
+                miniRef = FindFirstObjectByType<MiniDroneProjectile>();
+            }
+            if (uavRef != null && uavRef.Flying) { mode = 2; pos = uavRef.transform.position; yaw = uavRef.transform.eulerAngles.y; return; }
+            if (miniRef != null) { mode = 1; pos = miniRef.transform.position; yaw = miniRef.transform.eulerAngles.y; }
+        }
+
         void SendMyState()
         {
             if (pc == null) return;
-            Vector3 p = pc.transform.position;
-            float yaw = pc.transform.eulerAngles.y;
+            byte mode; Vector3 p; float yaw;
+            GetAirState(out mode, out p, out yaw);
             bool alive = playerHp == null || !playerHp.IsDead;
-            if (nm.IsServer) { Broadcast(nm.LocalClientId, p, yaw, alive); return; }
+            if (nm.IsServer) { Broadcast(nm.LocalClientId, p, yaw, alive, mode); return; }
             using (var w = new FastBufferWriter(32, Allocator.Temp))
             {
-                w.WriteValueSafe(p); w.WriteValueSafe(yaw); w.WriteValueSafe(alive);
+                w.WriteValueSafe(p); w.WriteValueSafe(yaw); w.WriteValueSafe(alive); w.WriteValueSafe(mode);
                 nm.CustomMessagingManager.SendNamedMessage(MsgToServer, NetworkManager.ServerClientId, w, NetworkDelivery.UnreliableSequenced);
             }
         }
@@ -298,7 +312,7 @@ namespace WarZone.Net
         }
 
         // ---------------- اللاعبون الآخرون ----------------
-        void ApplyState(ulong id, Vector3 p, float yaw, bool alive)
+        void ApplyState(ulong id, Vector3 p, float yaw, bool alive, byte mode)
         {
             Puppet pp;
             if (!puppets.TryGetValue(id, out pp))
@@ -333,11 +347,51 @@ namespace WarZone.Net
             }
             pp.pos = p; pp.yaw = yaw; pp.last = Time.unscaledTime;
             if (pp.rp != null) pp.rp.Alive = alive;
-            if (pp.vis != null && pp.vis.activeSelf != alive)
+            bool ground = mode == 0;
+            if (pp.vis != null && pp.vis.activeSelf != (alive && ground)) pp.vis.SetActive(alive && ground);
+            if (pp.cap != null) pp.cap.enabled = alive && ground;
+            if (pp.airMode != mode) SetAir(pp, mode);
+            if (pp.air != null && pp.air.activeSelf != alive) pp.air.SetActive(alive);
+        }
+
+        void SetAir(Puppet pp, int mode)
+        {
+            if (pp.air != null) Destroy(pp.air);
+            pp.air = null; pp.props.Clear(); pp.airMode = mode;
+            if (mode == 0) return;
+            GameObject g = null;
+            if (mode == 1)
             {
-                pp.vis.SetActive(alive);
-                if (pp.cap != null) pp.cap.enabled = alive;
+                if (GlbLoader.Available("Prop_MiniDrone"))
+                {
+                    g = GlbLoader.Clone("Prop_MiniDrone", pp.t);
+                    if (g != null) g.transform.localScale = Vector3.one * 2.3f;
+                }
             }
+            else
+            {
+                g = GlbLoader.Spawn("Prop_UAV", 7f, pp.t, pp.t.position, 0f, false, false);
+                if (g != null) g.transform.localPosition = Vector3.zero;
+            }
+            if (g == null)
+            {
+                g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                var cc = g.GetComponent<Collider>(); if (cc != null) Destroy(cc);
+                g.transform.SetParent(pp.t, false);
+                g.transform.localScale = mode == 1 ? new Vector3(1f, .25f, 1f) : new Vector3(6f, .6f, 6f);
+            }
+            pp.air = g;
+            foreach (var tr in g.GetComponentsInChildren<Transform>(true))
+                if (tr.name.StartsWith("Prop") && tr != g.transform) pp.props.Add(tr);
+            var au = g.AddComponent<AudioSource>();
+            au.clip = Sfx.Get(mode == 1 ? "drone_motor" : "uav_large_motor");
+            au.loop = true; au.playOnAwake = false;
+            au.spatialBlend = mode == 1 ? .8f : .8f;
+            au.volume = mode == 1 ? .85f : .65f;
+            au.minDistance = mode == 1 ? 1.5f : 10f;
+            au.maxDistance = mode == 1 ? 55f : 180f;
+            au.dopplerLevel = .1f;
+            au.Play();
         }
 
         void ClearPuppets()
@@ -441,6 +495,8 @@ namespace WarZone.Net
                     pp.anim.speed = pp.spd > .3f ? Mathf.Clamp(pp.spd / 3.8f, .65f, 1.25f) : 1f;
                 }
                 pp.t.rotation = Quaternion.Slerp(pp.t.rotation, Quaternion.Euler(0, pp.yaw, 0), k);
+                for (int pi = 0; pi < pp.props.Count; pi++)
+                    if (pp.props[pi] != null) pp.props[pi].Rotate(0f, 2400f * Time.unscaledDeltaTime, 0f, Space.Self);
             }
             if (dead != null) foreach (var id in dead) puppets.Remove(id);
         }
