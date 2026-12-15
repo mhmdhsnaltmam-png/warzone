@@ -604,6 +604,7 @@ namespace WarZone
 
             if (!Flying)
             {
+                if (!pc.enabled) return;   // اللاعب داخل مركبة أخرى
                 if ((pc.transform.position - transform.position).sqrMagnitude < 14f * 14f)
                 {
                     // زر الركوب على الحافة اليمنى السفلية؛ يترك مركز الرؤية خالياً.

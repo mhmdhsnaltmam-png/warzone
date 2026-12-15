@@ -7,12 +7,15 @@ namespace WarZone
     /// وإلا يبقى التدرج القديم كما هو (لا يتعطل شيء إن غاب الملف).
     public class SkyDome : MonoBehaviour
     {
-        public static readonly Color Horizon = new Color(.72f, .80f, .88f);   // يطابق أفق صورة السماء ولون الضباب
+        public static readonly Color Horizon = new Color(.74f, .83f, .92f);
         static readonly Color Zenith = new Color(.16f, .40f, .86f);
 
         // ===== إعدادات السماء (غيّرها هنا فقط) =====
-        /// اسم ملف السماء داخل Assets/Resources/Sky/ وبدون الامتداد (صورة سماء وغيوم فقط، بلا مبانٍ أو أشجار).
-        const string ActiveSky = "day_clouds";
+        /// اسم ملف السماء المستخدمة، داخل Assets/Resources/Sky/ وبدون الامتداد.
+        /// للتبديل: اكتب "treetop_balcony_2k" بدل "meadow_2k".
+        const string ActiveSky = "meadow_2k";
+        /// تُستخدم إذا لم يوجد ملف ActiveSky.
+        const string FallbackSky = "treetop_balcony_2k";
         /// سطوع السماء (1 = طبيعي، أكبر = أسطع، أصغر = أغمق).
         const float Exposure = 1f;
         /// تدوير السماء حول المحور الرأسي بالدرجات (لتغيير مكان الشمس).
@@ -33,7 +36,6 @@ namespace WarZone
                     m = new Material(skyShader);
                     m.SetTexture("_MainTex", tex);
                     m.SetFloat("_Exposure", Exposure);
-                    m.SetFloat("_Tonemap", 0f);   // صورة LDR جاهزة الألوان
                 }
             }
             bool hdri = m != null;
@@ -55,7 +57,9 @@ namespace WarZone
 
         static Texture LoadSky()
         {
-            return Resources.Load<Texture>("Sky/" + ActiveSky);
+            var t = Resources.Load<Texture>("Sky/" + ActiveSky);
+            if (t == null) t = Resources.Load<Texture>("Sky/" + FallbackSky);
+            return t;
         }
 
         static Mesh BuildMesh(bool equirect)
