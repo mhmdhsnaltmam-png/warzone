@@ -1,7 +1,7 @@
 name: Weapon render check
 on:
   push:
-    branches: [test/weapon-render]
+    branches: [test/weapon-render, fix/fps-arms]
 permissions:
   contents: write
 concurrency:
