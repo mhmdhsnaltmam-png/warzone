@@ -25,8 +25,6 @@ namespace WarZone
         float observedHealth;
         bool playerDeathAnimationPlayed;
         Quaternion realModelBaseRotation;
-        Vector3 realModelBasePosition;
-        CharGroundSnap realModelSnap;
         bool usingRealModel;
         string realModelName = "PlayerSoldier";
         bool visible = true;
@@ -43,7 +41,6 @@ namespace WarZone
         float crouchBlend;
         float proneBlend;
         float lean;
-        float breathPhase;
 
         public void Build(PlayerController p)
         {
@@ -133,8 +130,6 @@ namespace WarZone
                 CacheRealAnimatorTriggers();
                 realModelRoot = realSoldier.transform;
                 realModelBaseRotation = realModelRoot.localRotation;
-                realModelBasePosition = realModelRoot.localPosition;
-                realModelSnap = realSoldier.GetComponent<CharGroundSnap>();
                 realModelRenderers = realSoldier.GetComponentsInChildren<Renderer>();
                 CacheFirstPersonArms();
                 RefreshWeaponAnchor();
@@ -167,11 +162,89 @@ namespace WarZone
             firstPersonArmsRenderers = found.ToArray();
         }
 
+        // ---------- وضعية التصويب وتثبيت اليدين على السلاح (IK برمجي) ----------
+        Transform boneChest, boneRUpper, boneRLower, boneRHand, boneLUpper, boneLLower, boneLHand;
+
+        void CacheRigBones()
+        {
+            boneChest = boneRUpper = boneRLower = boneRHand = boneLUpper = boneLLower = boneLHand = null;
+            if (!usingRealModel || realAnimator == null || !realAnimator.isHuman) return;
+            boneChest = realAnimator.GetBoneTransform(HumanBodyBones.Chest);
+            if (boneChest == null) boneChest = realAnimator.GetBoneTransform(HumanBodyBones.Spine);
+            boneRUpper = realAnimator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+            boneRLower = realAnimator.GetBoneTransform(HumanBodyBones.RightLowerArm);
+            boneRHand = realAnimator.GetBoneTransform(HumanBodyBones.RightHand);
+            boneLUpper = realAnimator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            boneLLower = realAnimator.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+            boneLHand = realAnimator.GetBoneTransform(HumanBodyBones.LeftHand);
+        }
+
+        /// true عندما يملك النموذج الحقيقي عظام الصدر والذراعين لتطبيق وضعية حمل السلاح.
+        public bool HasArmRig
+        {
+            get
+            {
+                return boneChest != null && boneRUpper != null && boneRLower != null && boneRHand != null &&
+                       boneLUpper != null && boneLLower != null && boneLHand != null;
+            }
+        }
+
+        public Vector3 RightShoulderPosition { get { return boneRUpper != null ? boneRUpper.position : transform.position + Vector3.up * 1.4f; } }
+
+        /// يميل الصدر مع زاوية النظر حتى يتبع الجذع اتجاه التصويب (يُستدعى بعد تحديث الأنيميشن).
+        public void ApplyAimPose(float pitch, float weight)
+        {
+            if (boneChest == null || pc == null) return;
+            float tilt = Mathf.Clamp(pitch, -60f, 60f) * .45f * weight;
+            boneChest.rotation = Quaternion.AngleAxis(tilt, pc.transform.right) * boneChest.rotation;
+        }
+
+        /// يثبّت اليد اليمنى على مقبض السلاح واليسرى على الحامل الأمامي مع كوع طبيعي.
+        public void ApplyArmIK(Vector3 rightGrip, Vector3 leftGrip, Quaternion gunRot, float weight)
+        {
+            if (!HasArmRig || weight <= .001f) return;
+            Vector3 right = gunRot * Vector3.right;
+            SolveTwoBone(boneRUpper, boneRLower, boneRHand, rightGrip, right * .5f + Vector3.down, weight);
+            SolveTwoBone(boneLUpper, boneLLower, boneLHand, leftGrip, -right * .5f + Vector3.down, weight);
+        }
+
+        static void SolveTwoBone(Transform upper, Transform lower, Transform end,
+            Vector3 target, Vector3 poleHint, float weight)
+        {
+            Quaternion upper0 = upper.rotation, lower0 = lower.rotation;
+            Vector3 a = upper.position, b = lower.position, c = end.position;
+            float l1 = (b - a).magnitude, l2 = (c - b).magnitude;
+            if (l1 < .01f || l2 < .01f) return;
+
+            Vector3 to = target - a;
+            float dist = Mathf.Clamp(to.magnitude, Mathf.Abs(l1 - l2) + .005f, (l1 + l2) * .999f);
+            Vector3 dir = to.sqrMagnitude > 1e-6f ? to.normalized : (c - a).normalized;
+            Vector3 side = Vector3.ProjectOnPlane(poleHint, dir);
+            if (side.sqrMagnitude < 1e-6f) side = Vector3.ProjectOnPlane(Vector3.down, dir);
+            side.Normalize();
+
+            float cosA = Mathf.Clamp((l1 * l1 + dist * dist - l2 * l2) / (2f * l1 * dist), -1f, 1f);
+            float sinA = Mathf.Sqrt(1f - cosA * cosA);
+            Vector3 elbow = a + (dir * cosA + side * sinA) * l1;
+            Vector3 reach = a + dir * dist;
+
+            upper.rotation = Quaternion.FromToRotation(b - a, elbow - a) * upper.rotation;
+            Vector3 b2 = lower.position, c2 = end.position;
+            lower.rotation = Quaternion.FromToRotation(c2 - b2, reach - b2) * lower.rotation;
+
+            if (weight < .999f)
+            {
+                upper.rotation = Quaternion.Slerp(upper0, upper.rotation, weight);
+                lower.rotation = Quaternion.Slerp(lower0, lower.rotation, weight);
+            }
+        }
+
         void RefreshWeaponAnchor()
         {
             // لا تحتفظ بمرجع اليد الإجرائية بعد إخفاء النموذج البديل؛
             // المرجع القديم قد يضع السلاح بعيداً عن الشخصية الحقيقية.
             WeaponAnchor = null;
+            CacheRigBones();
 
             if (usingRealModel && realAnimator != null && realAnimator.isHuman)
             {
@@ -375,8 +448,6 @@ namespace WarZone
             CacheRealAnimatorTriggers();
             realModelRoot = next.transform;
             realModelBaseRotation = realModelRoot.localRotation;
-            realModelBasePosition = realModelRoot.localPosition;
-            realModelSnap = next.GetComponent<CharGroundSnap>();
             realModelRenderers = next.GetComponentsInChildren<Renderer>();
             CacheFirstPersonArms();
             RefreshWeaponAnchor();
@@ -389,11 +460,14 @@ namespace WarZone
                          currentOutfit == 2 ? new Color(1f, .98f, .9f, 1f) :
                          currentOutfit == 3 ? new Color(1f, .78f, .42f, 1f) :
                          Color.white;
+            // الزي الافتراضي: لا نفرض اللون الأبيض فوق مادة الجندي (الزيتونية)؛ نمسح الـ block.
+            bool keepMaterialColor = tint == Color.white;
             var block = new MaterialPropertyBlock();
             for (int i = 0; i < realModelRenderers.Length; i++)
             {
                 var renderer = realModelRenderers[i];
                 if (renderer == null) continue;
+                if (keepMaterialColor) { renderer.SetPropertyBlock(null); continue; }
                 renderer.GetPropertyBlock(block);
                 block.SetColor("_BaseColor", tint);
                 block.SetColor("_Color", tint);
@@ -683,20 +757,17 @@ namespace WarZone
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
 
-            float input = Mathf.Clamp01(pc.MoveInput.magnitude);
-            float targetMove = input;
+            float stanceSpeed = pc.stance == Stance.Prone ? pc.proneSpeed :
+                pc.stance == Stance.Crouch ? pc.crouchSpeed :
+                pc.sprinting ? pc.sprintSpeed : pc.walkSpeed;
+            float maxAnimationSpeed = Mathf.Max(.01f, stanceSpeed * pc.speedMultiplier);
+            float targetMove = Mathf.Clamp01(pc.HorizontalSpeed / maxAnimationSpeed);
 
             movementBlend = Mathf.MoveTowards(
-                movementBlend, targetMove, dt * (input > movementBlend ? 5f : 7f)
+                movementBlend, targetMove, dt * (targetMove > movementBlend ? 5f : 7f)
             );
 
-            float stanceSpeed =
-                pc.stance == Stance.Prone ? .22f :
-                pc.stance == Stance.Crouch ? .58f : 1f;
-
-            float runMultiplier = pc.sprinting ? 1.35f : 1f;
-            float cycleSpeed = Mathf.Lerp(0f, 8.5f, movementBlend)
-                               * runMultiplier * stanceSpeed;
+            float cycleSpeed = pc.HorizontalSpeed * 1.75f;
 
             phase += dt * cycleSpeed;
 
@@ -775,21 +846,8 @@ namespace WarZone
                 1f - Mathf.Exp(-7f * dt)
             );
 
-            float bob = 0f;
-
-            if (movementBlend > .01f && proneBlend < .8f)
-            {
-                float bobAmount = pc.sprinting ? .045f : .025f;
-                bob = Mathf.Abs(Mathf.Sin(phase * 2f)) * bobAmount
-                      * movementBlend * (1f - proneBlend);
-            }
-            else if (movementBlend <= .01f)
-            {
-                breathPhase += dt * 1.5f;
-                bob = Mathf.Sin(breathPhase) * .008f * (1f - proneBlend);
-            }
-
-            root.localPosition = new Vector3(0f, bob, 0f);
+            // Keep the pelvis stable; foot motion comes from the locomotion animation.
+            root.localPosition = Vector3.zero;
 
             root.localScale = new Vector3(
                 1f,
@@ -801,12 +859,6 @@ namespace WarZone
             // حتى لا يبقى الجندي منزلقاً أثناء المشي والانحناء.
             if (usingRealModel && realModelRoot != null)
             {
-                float visualBob = bob + (movementBlend > .01f
-                    ? Mathf.Abs(Mathf.Sin(phase * 2f)) * .018f * movementBlend
-                    : 0f);
-                realModelRoot.localPosition = realModelBasePosition +
-                    (realModelSnap != null ? realModelSnap.localDelta : Vector3.zero) +
-                    Vector3.up * visualBob;
                 realModelRoot.localRotation = realModelBaseRotation *
                     Quaternion.Euler(0f, 0f, -lean * .45f);
             }

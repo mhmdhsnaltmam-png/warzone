@@ -61,8 +61,9 @@ namespace WarZone
         /// إدخال السحب بالبكسل، مستقل عن دقة الشاشة.
         public void AddLook(Vector2 px)
         {
-            float k = 200f / Screen.height * Sens
-                      * (aiming ? .55f : 1f);
+            // الحساسية تتناسب مع التكبير: منظار 8x أبطأ بكثير من نقطة حمراء.
+            float zoomK = aiming ? Mathf.Clamp(adsFov / Mathf.Max(1f, baseFov), .1f, .8f) : 1f;
+            float k = 200f / Screen.height * Sens * zoomK;
 
             yaw += px.x * k;
             pitch = Mathf.Clamp(pitch - px.y * k, -80f, 80f);
@@ -206,6 +207,15 @@ namespace WarZone
             );
 
             Vector3 finalPosition = smoothPosition + GetSmoothShake(dt);
+
+            // اهتزاز تنفّس خفيف عند المنظار المكبّر (أقل عند الانحناء/الانبطاح).
+            if (aiming && adsFov < 30f)
+            {
+                float steady = player.stance == Stance.Prone ? .25f : player.stance == Stance.Crouch ? .55f : 1f;
+                float amp = Mathf.InverseLerp(30f, 8f, adsFov) * .16f * steady;
+                float t = Time.time;
+                rot *= Quaternion.Euler(Mathf.Sin(t * 1.3f) * amp, Mathf.Sin(t * .9f + 1.7f) * amp, 0f);
+            }
 
             cam.transform.SetPositionAndRotation(finalPosition, rot);
         }

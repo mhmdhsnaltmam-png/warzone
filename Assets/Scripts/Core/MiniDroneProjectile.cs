@@ -289,9 +289,21 @@ namespace WarZone
             next.x = Mathf.Clamp(next.x, -215f, 215f);
             next.z = Mathf.Clamp(next.z, -215f, 215f);
             if (Time.unscaledTime > liftInputUntil) liftInput = 0f;
-            verticalSpeed = Mathf.MoveTowards(verticalSpeed, liftInput * 5f, 12f * dt);
-            next.y = Mathf.Clamp(next.y + verticalSpeed * dt, 3f, 120f);
-            if ((next.y <= 3.01f && verticalSpeed < 0f) || (next.y >= 119.99f && verticalSpeed > 0f)) verticalSpeed = 0f;
+            verticalSpeed = Mathf.MoveTowards(verticalSpeed, liftInput * 7f, 20f * dt);
+            float dy = verticalSpeed * dt;
+            // النزول: نتوقف قبل أي سطح تحت المسيّرة (أرض أو سطح) بدل حد مطلق 3 م.
+            if (dy < 0f &&
+                Physics.SphereCast(
+                    next + Vector3.up * .3f, .22f, Vector3.down, out var downHit,
+                    -dy + .55f, ~(1 << 2), QueryTriggerInteraction.Ignore) &&
+                !downHit.collider.transform.IsChildOf(transform) &&
+                downHit.collider.GetComponentInParent<PlayerController>() == null)
+            {
+                dy = -Mathf.Max(0f, downHit.distance - .3f - .15f);
+                verticalSpeed = 0f;
+            }
+            next.y = Mathf.Clamp(next.y + dy, .6f, 120f);
+            if (next.y >= 119.99f && verticalSpeed > 0f) verticalSpeed = 0f;
 
             transform.position = next;
 

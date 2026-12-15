@@ -22,6 +22,11 @@ namespace WarZone
         PlayerController player; CameraRig rig; SoldierModel soldier; Transform holder, modelRoot;
         bool fireHeld; float pendingUntil, nextFire, bloom, kick, reloadT, switchAnim;
         Transform handAnchor;
+        bool weaponAnchorDiagnosticLogged;
+        bool usedArmRig;
+        float loweredBlend;
+        bool wasFirstPerson;
+        GameObject diagModel;
         // Reused explosion query storage avoids a fresh collider array and HashSet per blast.
         readonly Collider[] explosionHits = new Collider[128];
         readonly System.Collections.Generic.HashSet<Health> explosionSeen =
@@ -266,7 +271,7 @@ namespace WarZone
                     var h = hit.collider.GetComponentInParent<Health>();
                     if (h != null && !h.IsDead)
                     {
-                        if (hit.collider.name == "Head") dmg *= 2f;
+                        if (hit.collider.name == "Head" || HitHead(ct.position, dir, hit)) dmg *= 2f;
                         h.Damage(dmg, gameObject);
                         anyHit = true; kill |= h.IsDead;
                         Fx.Impact(hit.point, hit.normal, true);
@@ -290,6 +295,23 @@ namespace WarZone
             Changed?.Invoke();
             if (c.mag == 0 && c.reserve > 0) Reload();
             return true;
+        }
+
+        // كبسولة حركة العدو (CharacterController) تلتقط الرصاصة قبل كرة الرأس؛
+        // نفحص ما بداخلها لنعرف إن كانت الرصاصة مرت عبر الرأس فعلاً.
+        static readonly RaycastHit[] headHits = new RaycastHit[8];
+        bool HitHead(Vector3 origin, Vector3 dir, RaycastHit first)
+        {
+            if (!(first.collider is CharacterController)) return false;
+            int n = Physics.RaycastNonAlloc(origin, dir, headHits, first.distance + 1.2f,
+                                            IgnoreMask, QueryTriggerInteraction.Ignore);
+            for (int k = 0; k < n; k++)
+            {
+                Collider c = headHits[k].collider;
+                if (c != null && c.name == "Head" && c.transform.root == first.collider.transform.root)
+                    return true;
+            }
+            return false;
         }
 
         void Explode(Vector3 pos, WeaponStats s, ref bool anyHit, ref bool kill)
@@ -320,12 +342,60 @@ namespace WarZone
             kill |= h.IsDead;
         }
 
+        // ---------- رؤية المنظار المكبّر ----------
+        // عند التصويب بمنظار ACOG/قناص نُخفي الجندي والسلاح حتى لا يحجبا الصورة داخل المنظار.
+        bool scopeHidden;
+        GameObject scopeModel;
+        readonly System.Collections.Generic.List<Renderer> scopeHiddenRenderers =
+            new System.Collections.Generic.List<Renderer>();
+
+        void OnDisable() { if (scopeHidden) RestoreScopeView(); }
+
+        void UpdateScopeView()
+        {
+            bool want = false;
+            if (Aiming && Current != null && rig != null && rig.cam != null &&
+                (Current.s.optic == Optic.Acog || Current.s.optic == Optic.Scope8))
+            {
+                float t = Mathf.InverseLerp(rig.baseFov, Current.s.adsFov, rig.cam.fieldOfView);
+                want = t > .55f;
+            }
+            if (scopeHidden && (!want || (Current != null && Current.model != scopeModel)))
+                RestoreScopeView();
+            if (want && !scopeHidden) HideForScope();
+        }
+
+        void HideForScope()
+        {
+            scopeHidden = true;
+            scopeModel = Current.model;
+            scopeHiddenRenderers.Clear();
+            if (holder != null)
+            {
+                Renderer[] rs = holder.GetComponentsInChildren<Renderer>(false);
+                for (int i = 0; i < rs.Length; i++)
+                    if (rs[i] != null && rs[i].enabled) { rs[i].enabled = false; scopeHiddenRenderers.Add(rs[i]); }
+            }
+            if (rig.body != null && !rig.firstPerson) rig.body.SetVisible(false);
+        }
+
+        void RestoreScopeView()
+        {
+            scopeHidden = false;
+            scopeModel = null;
+            for (int i = 0; i < scopeHiddenRenderers.Count; i++)
+                if (scopeHiddenRenderers[i] != null) scopeHiddenRenderers[i].enabled = true;
+            scopeHiddenRenderers.Clear();
+            if (rig != null && rig.body != null) rig.body.SetVisible(!rig.firstPerson);
+        }
+
         // ---------- عرض السلاح ----------
         void LateUpdate()
         {
             if (Current == null || player == null || rig == null || rig.cam == null ||
                 holder == null || modelRoot == null) return;
             float dt = Time.deltaTime; var ct = rig.cam.transform;
+            UpdateScopeView();
             if (rig.firstPerson)
             {
                 Vector3 t = Aiming ? new Vector3(0, -.065f, .4f) : new Vector3(.22f, -.22f, .45f);
@@ -337,7 +407,20 @@ namespace WarZone
                 // حدّث مرجع اليد عند تبديل الزي/الشخصية أثناء اللعب.
                 handAnchor = soldier != null ? soldier.WeaponAnchor : null;
                 Quaternion r = Quaternion.Euler(rig.pitch, rig.yaw, 0);
-                if (handAnchor != null)
+                usedArmRig = false;
+                if (soldier != null && soldier.HasArmRig)
+                {
+                    // وضعية حمل احترافية: السلاح عند الكتف باتجاه التصويب، واليدان تمسكانه بـ IK.
+                    float lower = player.sprinting && !Aiming && !fireHeld ? 1f : 0f;
+                    loweredBlend = Mathf.MoveTowards(loweredBlend, lower, dt * 4f);
+                    soldier.ApplyAimPose(rig.pitch, 1f - loweredBlend * .6f);
+                    Quaternion gunRot = r * Quaternion.Euler(loweredBlend * 32f, loweredBlend * -8f, 0f);
+                    float z0 = Current.s.stockLen > .01f ? .08f + Current.s.stockLen : .36f;
+                    Vector3 origin = soldier.RightShoulderPosition + gunRot * new Vector3(-.035f, .02f, z0);
+                    holder.SetPositionAndRotation(origin, gunRot);
+                    usedArmRig = true;
+                }
+                else if (handAnchor != null)
                 {
                     // Align the weapon grip with the palm instead of placing its origin inside the hand.
                     float gripZ = Mathf.Clamp(Current.s.bodyLen * .3f, .05f, .16f);
@@ -352,6 +435,92 @@ namespace WarZone
             float rl = Reloading ? Mathf.Sin(reloadT * Mathf.PI) : 0f;
             modelRoot.localPosition = new Vector3(0, -rl * .12f - switchAnim * .25f, -kick * .05f);
             modelRoot.localRotation = Quaternion.Euler(rl * 40f + switchAnim * 50f - kick * 3f, 0, 0);
+
+            if (usedArmRig && soldier != null)
+            {
+                float gz = Mathf.Clamp(Current.s.bodyLen * .3f, .05f, .16f);
+                Vector3 rightLocal = new Vector3(0f, -.12f, gz);
+                Vector3 leftLocal = Current.s.stockLen > .01f
+                    ? new Vector3(0f, -.075f, Current.s.bodyLen * .9f + Current.s.barrelLen * .22f)
+                    : new Vector3(-.02f, -.13f, gz);
+                soldier.ApplyArmIK(modelRoot.TransformPoint(rightLocal),
+                                   modelRoot.TransformPoint(leftLocal), holder.rotation, 1f);
+            }
+
+            // أعد التسجيل عند العودة للمنظور الثالث أو عند تبديل السلاح، حتى لا تبقى قراءة قديمة.
+            if (wasFirstPerson && !rig.firstPerson) weaponAnchorDiagnosticLogged = false;
+            wasFirstPerson = rig.firstPerson;
+            if (Current.model != diagModel) { diagModel = Current.model; weaponAnchorDiagnosticLogged = false; }
+
+            if (!weaponAnchorDiagnosticLogged && !rig.firstPerson &&
+                Time.timeSinceLevelLoad > 3f && Current.model != null)
+            {
+                int weaponLayer = Current.model.layer;
+                bool rendererEnabled = false;
+                bool rendererVisible = false;
+                Renderer[] weaponRenderers = Current.model.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < weaponRenderers.Length; i++)
+                {
+                    Renderer renderer = weaponRenderers[i];
+                    if (renderer == null) continue;
+                    rendererEnabled |= renderer.enabled && renderer.gameObject.activeInHierarchy;
+                    rendererVisible |= renderer.enabled && renderer.isVisible;
+                }
+
+                bool soldierRootActive = soldier != null && soldier.gameObject.activeInHierarchy;
+                bool soldierRootHasEnabledRenderer = false;
+                if (soldier != null)
+                {
+                    Renderer[] soldierRenderers = soldier.GetComponentsInChildren<Renderer>(true);
+                    for (int i = 0; i < soldierRenderers.Length; i++)
+                    {
+                        Renderer renderer = soldierRenderers[i];
+                        if (renderer != null && renderer.enabled &&
+                            renderer.gameObject.activeInHierarchy)
+                        {
+                            soldierRootHasEnabledRenderer = true;
+                            break;
+                        }
+                    }
+                }
+
+                string parentBone = handAnchor != null && handAnchor.parent != null
+                    ? handAnchor.parent.name : "<none>";
+                Vector3 weaponWorld = Current.model.transform.position;
+                float handDistance = handAnchor != null
+                    ? Vector3.Distance(weaponWorld, handAnchor.position) : -1f;
+                bool cameraIncludesLayer = (rig.cam.cullingMask & (1 << weaponLayer)) != 0;
+                bool soldierRootHidesRenderers =
+                    !soldierRootActive || !soldierRootHasEnabledRenderer;
+
+                Debug.Log("[WEAPON-ANCHOR] anchorNull=" + (handAnchor == null) +
+                    " parentBone=" + parentBone +
+                    " weaponWorld=" + weaponWorld.ToString("F3") +
+                    " rendererEnabled=" + rendererEnabled +
+                    " rendererVisible=" + rendererVisible +
+                    " weaponLayer=" + weaponLayer +
+                    " cameraIncludesLayer=" + cameraIncludesLayer +
+                    " weaponLossyScale=" + Current.model.transform.lossyScale.ToString("F3") +
+                    " handDistance=" + handDistance.ToString("F3") +
+                    " soldierRootActive=" + soldierRootActive +
+                    " soldierRootHasEnabledRenderer=" + soldierRootHasEnabledRenderer +
+                    " soldierRootHidesRenderers=" + soldierRootHidesRenderers);
+
+                // نسخة موجزة تُعرض في لوحة DEV (الترس ثم DEV): A=المرجع فارغ، P=العظمة الأب، W=موضع السلاح،
+                // R=Renderer مفعّل، V=ظاهر للكاميرا، L=الطبقة، C=الكاميرا ترسمها، D=المسافة عن اليد، H=جسد الجندي يُرسم، S=الحجم.
+                var wInv = System.Globalization.CultureInfo.InvariantCulture;
+                string wInfo = "A" + (handAnchor == null ? "1" : "0") +
+                    " P:" + (parentBone.Length > 12 ? parentBone.Substring(0, 12) : parentBone) +
+                    " W:" + weaponWorld.x.ToString("F1", wInv) + "," + weaponWorld.y.ToString("F1", wInv) + "," + weaponWorld.z.ToString("F1", wInv) +
+                    " R" + (rendererEnabled ? "1" : "0") + "V" + (rendererVisible ? "1" : "0") +
+                    " L" + weaponLayer +
+                    " C" + (cameraIncludesLayer ? "1" : "0") +
+                    " D" + handDistance.ToString("F1", wInv) +
+                    " H" + (soldierRootHidesRenderers ? "0" : "1") +
+                    " S" + Current.model.transform.lossyScale.y.ToString("F2", wInv);
+                ErrorOverlay.WeaponInfo = wInfo.Length > 80 ? wInfo.Substring(0, 80) : wInfo;
+                weaponAnchorDiagnosticLogged = true;
+            }
         }
 
         GameObject BuildModel(WeaponStats s, out Transform muzzle)

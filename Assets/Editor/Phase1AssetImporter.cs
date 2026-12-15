@@ -13,11 +13,13 @@ namespace WarZone.EditorTools
     {
         const string SourceRoot = "Assets/WarZonePhase1/Source";
         const string ResourcesRoot = "Assets/Resources/WarZonePhase1";
+        const string MaterialsRoot = "Assets/WarZonePhase1/Materials";
 
         [MenuItem("WAR ZONE/Prepare Phase 1 Characters")]
         public static void Prepare()
         {
             Directory.CreateDirectory(ResourcesRoot);
+            LogSourceImageFiles();
             PrepareCharacter("Player", "PlayerSoldier_Humanoid", "PlayerSoldier_CoreAnimations", "PlayerSoldier_CombatStates");
             PrepareCharacter("Enemy", "EnemySoldier_Humanoid", "EnemySoldier_CoreAnimations", "EnemySoldier_CombatStates");
             // كل الازياء يجب ان تكون FBX مستقلة ذات Humanoid Avatar صالح؛ لا ننشئ Rig وهمياً.
@@ -85,6 +87,7 @@ namespace WarZone.EditorTools
                 if (animator == null) animator = instance.AddComponent<Animator>();
                 animator.avatar = avatar;
                 animator.runtimeAnimatorController = controller;
+                animator.applyRootMotion = false;
                 if (animator.avatar == null || !animator.avatar.isValid || !animator.avatar.isHuman)
                 {
                     UnityEngine.Object.DestroyImmediate(instance);
@@ -108,6 +111,8 @@ namespace WarZone.EditorTools
                 throw new FileNotFoundException("Phase 1 rig FBX not found: " + rigName);
 
             ConfigureHumanoid(rigPath, null, false);
+            LogMaterialDiagnostics(rigPath, "[PHASE1-MAT]");
+            Texture2D colorTexture = LogTextureExtraction(rigPath, rigName);
             Avatar avatar = AssetDatabase.LoadAssetAtPath<Avatar>(rigPath);
             if (avatar == null || !avatar.isValid || !avatar.isHuman)
                 throw new InvalidOperationException("Invalid Humanoid Avatar: " + rigPath);
@@ -146,14 +151,289 @@ namespace WarZone.EditorTools
             if (animator == null) animator = instance.AddComponent<Animator>();
             animator.avatar = avatar;
             animator.runtimeAnimatorController = controller;
+            animator.applyRootMotion = false;
             if (animator.avatar == null || !animator.avatar.isValid || !animator.avatar.isHuman)
                 throw new InvalidOperationException("Prefab Animator has no valid Humanoid Avatar: " + rigPath);
+            ApplyCharacterColorMaterial(instance, rigName, colorTexture);
             LogCharacterDiagnostics(key, instance, animator, clips);
             AddFirstPersonArms(instance, avatar, key + "Soldier");
             PrefabUtility.SaveAsPrefabAsset(instance, prefabPath);
             UnityEngine.Object.DestroyImmediate(instance);
+            GameObject savedPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            if (savedPrefab == null)
+                throw new InvalidOperationException("Saved character prefab could not be reloaded: " + prefabPath);
+            LogBoundCharacterMaterials(key, savedPrefab);
 
             Debug.Log("PHASE1_CHARACTER_OK " + key + " avatar=" + avatar.name + " clips=" + clips.Count + " prefab=" + prefabPath);
+        }
+
+        // List source images so extraction results can be traced to their original assets.
+        static void LogSourceImageFiles()
+        {
+            if (!Directory.Exists(SourceRoot))
+            {
+                Debug.Log("[PHASE1-FILES] count=0 root=" + SourceRoot + " missing=true");
+                return;
+            }
+
+            string[] files = Directory.GetFiles(SourceRoot, "*", SearchOption.AllDirectories);
+            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+            int imageCount = 0;
+            for (int i = 0; i < files.Length; i++)
+            {
+                if (!IsImageFile(files[i])) continue;
+                imageCount++;
+                Debug.Log("[PHASE1-FILES] path=" + files[i].Replace('\\', '/'));
+            }
+            Debug.Log("[PHASE1-FILES] count=" + imageCount + " root=" + SourceRoot);
+        }
+
+        // Compare extracted image files before and after Unity's FBX texture extraction.
+        static Texture2D LogTextureExtraction(string rigPath, string rigName)
+        {
+            ModelImporter importer = AssetImporter.GetAtPath(rigPath) as ModelImporter;
+            if (importer == null) throw new InvalidOperationException("Not a ModelImporter: " + rigPath);
+
+            string outputFolder = "Assets/WarZonePhase1/Textures/" + rigName;
+            Directory.CreateDirectory(outputFolder);
+            HashSet<string> before = new HashSet<string>(
+                GetImageFiles(outputFolder), StringComparer.OrdinalIgnoreCase);
+
+            string extractionError = "none";
+            try
+            {
+                importer.ExtractTextures(outputFolder);
+            }
+            catch (Exception e)
+            {
+                extractionError = e.GetType().Name + ": " + e.Message;
+            }
+            AssetDatabase.Refresh();
+            LogMaterialDiagnostics(rigPath, "[PHASE1-MAT-AFTER]");
+
+            string[] after = GetImageFiles(outputFolder);
+            int extractedCount;
+            string colorPath = LogExtractedColorFiles(rigName, before, after, out extractedCount);
+            Debug.Log("[PHASE1-EXTRACT] rig=" + rigName +
+                " imagesBefore=" + before.Count + " imagesAfter=" + after.Length +
+                " newlyExtracted=" + extractedCount + " extractionError=" + extractionError +
+                " folder=" + outputFolder);
+            return LoadColorTexture(colorPath, rigName);
+        }
+
+        static string LogExtractedColorFiles(string rigName, HashSet<string> before,
+            string[] after, out int extractedCount)
+        {
+            extractedCount = 0;
+            string colorPath = null;
+            for (int i = 0; i < after.Length; i++)
+            {
+                string file = after[i];
+                bool isNew = !before.Contains(file);
+                if (isNew) extractedCount++;
+                if (Path.GetFileNameWithoutExtension(file).IndexOf("Color", StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+                if (colorPath == null) colorPath = file;
+                Debug.Log("[PHASE1-EXTRACT] rig=" + rigName +
+                    " colorImage=" + Path.GetFileName(file) + " newlyExtracted=" + isNew + " path=" + file);
+            }
+            return colorPath;
+        }
+
+        static Texture2D LoadColorTexture(string colorPath, string rigName)
+        {
+            if (string.IsNullOrEmpty(colorPath))
+                throw new FileNotFoundException("Extracted Color texture not found for " + rigName);
+            TextureImporter textureImporter = AssetImporter.GetAtPath(colorPath) as TextureImporter;
+            if (textureImporter == null)
+                throw new InvalidOperationException("Extracted Color image has no TextureImporter: " + colorPath);
+
+            int sourceWidth, sourceHeight;
+            textureImporter.GetSourceTextureWidthAndHeight(out sourceWidth, out sourceHeight);
+            LimitColorTextureSize(textureImporter, sourceWidth, sourceHeight);
+            Texture2D texture = AssetDatabase.LoadAssetAtPath<Texture2D>(colorPath);
+            if (texture == null)
+                throw new InvalidOperationException("Extracted Color image could not be loaded: " + colorPath);
+            Debug.Log("[PHASE1-BIND] rig=" + rigName + " colorImage=" + Path.GetFileName(colorPath) +
+                " sourceWidth=" + sourceWidth + " sourceHeight=" + sourceHeight +
+                " importedWidth=" + texture.width + " importedHeight=" + texture.height + " path=" + colorPath);
+            return texture;
+        }
+
+        static void LimitColorTextureSize(TextureImporter importer, int width, int height)
+        {
+            if (width <= 2048 && height <= 2048) return;
+            if (importer.maxTextureSize == 1024) return;
+            importer.maxTextureSize = 1024;
+            importer.SaveAndReimport();
+        }
+
+        static void ApplyCharacterColorMaterial(GameObject instance, string rigName, Texture2D colorTexture)
+        {
+            if (instance == null) throw new ArgumentNullException("instance");
+            if (colorTexture == null) throw new ArgumentNullException("colorTexture");
+            Shader standardShader = Shader.Find("Standard");
+            if (standardShader == null)
+                throw new InvalidOperationException("Unity Standard shader is unavailable.");
+
+            Material material = GetOrCreateCharacterMaterial(instance, rigName, standardShader);
+            if (!material.HasProperty("_MainTex"))
+                throw new InvalidOperationException("Standard material has no _MainTex property: " + rigName);
+            material.SetTexture("_MainTex", colorTexture);
+            EditorUtility.SetDirty(material);
+            int assignedRenderers = AssignCharacterMaterial(instance, material);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[PHASE1-MATERIAL] rig=" + rigName + " asset=" + MaterialsRoot + "/" + rigName +
+                ".mat material=" + material.name + " assignedRenderers=" + assignedRenderers +
+                " texture=" + colorTexture.name);
+        }
+
+        static Material GetOrCreateCharacterMaterial(GameObject instance, string rigName, Shader standardShader)
+        {
+            Directory.CreateDirectory(MaterialsRoot);
+            string materialPath = MaterialsRoot + "/" + rigName + ".mat";
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+            if (material != null)
+            {
+                material.shader = standardShader;
+                return material;
+            }
+
+            Material source = FindFirstSourceMaterial(instance);
+            material = source != null ? new Material(source) : new Material(standardShader);
+            if (source == null) material.name = rigName;
+            material.shader = standardShader;
+            AssetDatabase.CreateAsset(material, materialPath);
+            return material;
+        }
+
+        static Material FindFirstSourceMaterial(GameObject instance)
+        {
+            Renderer[] renderers = instance.GetComponentsInChildren<Renderer>(true);
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                Material[] materials = renderers[r] != null ? renderers[r].sharedMaterials : null;
+                if (materials == null) continue;
+                for (int m = 0; m < materials.Length; m++)
+                    if (materials[m] != null) return materials[m];
+            }
+            return null;
+        }
+
+        static int AssignCharacterMaterial(GameObject instance, Material material)
+        {
+            Renderer[] renderers = instance.GetComponentsInChildren<Renderer>(true);
+            int assigned = 0;
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                Renderer renderer = renderers[r];
+                if (renderer == null) continue;
+                Material[] materials = renderer.sharedMaterials;
+                if (materials == null || materials.Length == 0) materials = new Material[1];
+                for (int m = 0; m < materials.Length; m++) materials[m] = material;
+                renderer.sharedMaterials = materials;
+                assigned++;
+            }
+            return assigned;
+        }
+
+        static void LogBoundCharacterMaterials(string key, GameObject savedPrefab)
+        {
+            Renderer[] renderers = savedPrefab.GetComponentsInChildren<Renderer>(true);
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                Renderer renderer = renderers[r];
+                if (renderer == null) continue;
+                Material[] materials = renderer.sharedMaterials;
+                if (materials == null || materials.Length == 0)
+                {
+                    Debug.Log("[PHASE1-BOUND] rig=" + key + " renderer=" + renderer.name +
+                        " material=none _MainTex=none size=none");
+                    continue;
+                }
+                for (int m = 0; m < materials.Length; m++) LogBoundMaterialSlot(key, renderer, materials[m]);
+            }
+        }
+
+        static void LogBoundMaterialSlot(string key, Renderer renderer, Material material)
+        {
+            Texture2D texture = material != null && material.HasProperty("_MainTex")
+                ? material.GetTexture("_MainTex") as Texture2D : null;
+            Debug.Log("[PHASE1-BOUND] rig=" + key + " renderer=" + renderer.name +
+                " material=" + (material != null ? material.name : "none") +
+                " _MainTex=" + (texture != null ? texture.name : "none") +
+                " size=" + (texture != null ? texture.width + "x" + texture.height : "none"));
+        }
+
+        static string[] GetImageFiles(string folder)
+        {
+            if (!Directory.Exists(folder)) return new string[0];
+            string[] files = Directory.GetFiles(folder, "*", SearchOption.AllDirectories);
+            List<string> images = new List<string>(files.Length);
+            for (int i = 0; i < files.Length; i++)
+                if (IsImageFile(files[i])) images.Add(files[i].Replace('\\', '/'));
+            images.Sort(StringComparer.OrdinalIgnoreCase);
+            return images.ToArray();
+        }
+
+        static bool IsImageFile(string path)
+        {
+            string extension = Path.GetExtension(path);
+            return extension.Equals(".png", StringComparison.OrdinalIgnoreCase) ||
+                   extension.Equals(".jpg", StringComparison.OrdinalIgnoreCase) ||
+                   extension.Equals(".jpeg", StringComparison.OrdinalIgnoreCase) ||
+                   extension.Equals(".tga", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Report imported material bindings and the materials assigned to the source renderers.
+        static void LogMaterialDiagnostics(string rigPath, string logTag)
+        {
+            ModelImporter importer = AssetImporter.GetAtPath(rigPath) as ModelImporter;
+            if (importer == null) throw new InvalidOperationException("Not a ModelImporter: " + rigPath);
+
+            UnityEngine.Object[] assets = AssetDatabase.LoadAllAssetsAtPath(rigPath);
+            int assetMaterialCount = 0;
+            int embeddedTextureCount = 0;
+            for (int i = 0; i < assets.Length; i++)
+            {
+                if (assets[i] is Material) assetMaterialCount++;
+                if (assets[i] is Texture2D) embeddedTextureCount++;
+            }
+
+            Debug.Log(logTag + " rig=" + Path.GetFileNameWithoutExtension(rigPath) +
+                " assetMaterials=" + assetMaterialCount +
+                " embeddedTexture2D=" + embeddedTextureCount +
+                " materialImportMode=" + importer.materialImportMode +
+                " materialLocation=" + importer.materialLocation);
+
+            GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(rigPath);
+            if (model == null) throw new InvalidOperationException("FBX model root missing: " + rigPath);
+
+            Renderer[] renderers = model.GetComponentsInChildren<Renderer>(true);
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                Renderer renderer = renderers[r];
+                if (renderer == null) continue;
+                Material[] materials = renderer.sharedMaterials;
+                if (materials == null) continue;
+
+                for (int m = 0; m < materials.Length; m++)
+                {
+                    Material material = materials[m];
+                    if (material == null) continue;
+
+                    Texture baseMap = material.HasProperty("_BaseMap") ? material.GetTexture("_BaseMap") : null;
+                    Texture mainTex = material.HasProperty("_MainTex") ? material.GetTexture("_MainTex") : null;
+                    Debug.Log("[PHASE1-MAT-R] phase=" +
+                        (logTag == "[PHASE1-MAT-AFTER]" ? "after" : "before") +
+                        " rig=" + Path.GetFileNameWithoutExtension(rigPath) +
+                        " renderer=" + renderer.name +
+                        " material=" + material.name +
+                        " shader=" + (material.shader != null ? material.shader.name : "none") +
+                        " _BaseMap=" + (baseMap != null ? baseMap.name : "none") +
+                        " _MainTex=" + (mainTex != null ? mainTex.name : "none"));
+                }
+            }
         }
 
         // Emit concrete mesh/bone/clip evidence for the next visual-rig integration pass.

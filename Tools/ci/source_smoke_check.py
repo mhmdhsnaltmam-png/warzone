@@ -103,8 +103,11 @@ checks = {
         "Reuse the parsed instance when the player returns",
         "inst.SetActive(true)", "Keep the instance cached but inactive", "inst.SetActive(false)",
     ],
+    "Assets/Scripts/UI/ScopeOverlay.cs": [
+        "class ScopeOverlay", "Optic.Scope8", "Optic.Acog", "FitMask", "raycastTarget = false",
+    ],
     "Assets/Scripts/Weapons/WeaponSystem.cs": [
-        "class WeaponSystem", "UpgradeCurrent", "ReloadRoutine", "soldier.PlayFireAnimation()",
+        "class WeaponSystem", "void UpdateScopeView()", "soldier.ApplyArmIK(", "usedArmRig", "void RestoreScopeView()", "UpgradeCurrent", "ReloadRoutine", "soldier.PlayFireAnimation()",
         "float rangeSq = range * range", "float bestDot = Mathf.Cos(maxAngle * Mathf.Deg2Rad)",
         "Vector3.Dot(forward, to) * invDist", "Compare cosine values instead of Vector3.Angle",
         "Top Picatinny rail", "Optic body with distinct front and rear glass",
@@ -131,6 +134,7 @@ checks = {
     ],
     "Assets/Scripts/Player/PlayerController.cs": [
         "class PlayerController", "void Update()",
+        "public float HorizontalSpeed => cc != null ? new Vector2(cc.velocity.x, cc.velocity.z).magnitude : 0f",
         "if (inp.sqrMagnitude < .0144f) inp = Vector2.zero",
         "Squared dead-zone check avoids a square root on every movement frame",
     ],
@@ -163,6 +167,13 @@ checks = {
         "realEnemyHasValidHumanoidSkin", "avatar.isValid && realEnemyAnimator.avatar.isHuman",
         "ENEMY_REAL_MODEL_OK", "ENEMY_REAL_MODEL_REJECTED; keeping visible procedural fallback",
         "realEnemyRoot", "realEnemyBaseRotation",
+        "void ConfigureMovementController()", "void ApplyMovement(float dt)",
+        "enemyController.Move(", "enemyController.center = Vector3.up * (EnemyCapsuleHeight * .5f)",
+        "candidate.y = IslandTerrainStreamer.SampleHeight(candidate.x, candidate.z)",
+        "desiredVelocity = Vector3.zero",
+        "float animationReferenceSpeed = state == EnemyState.Combat",
+        "Mathf.Clamp01(currentMoveSpeed / Mathf.Max(.01f, animationReferenceSpeed))",
+        "runningState ? 10f : 6f",
     ],
     "Assets/Scripts/Player/SoldierModel.cs": [
         "class SoldierModel",
@@ -172,7 +183,12 @@ checks = {
         "لا نستبدل البديل الإجرائي بمجسم GLB ثابت",
         "fallbackRenderers",
         "usingRealModel", "realModelRenderers", "ApplyRealOutfitTint",
-        "realModelRoot", "realModelBaseRotation", "visualBob",
+        "realModelRoot", "realModelBaseRotation", "realModelRoot.localRotation = realModelBaseRotation",
+        "public bool HasArmRig", "static void SolveTwoBone(", "keepMaterialColor",
+        "float stanceSpeed = pc.stance == Stance.Prone ? pc.proneSpeed :",
+        "float targetMove = Mathf.Clamp01(pc.HorizontalSpeed / maxAnimationSpeed)",
+        "realAnimator.SetFloat(MoveSpeedHash, movementBlend * (pc.sprinting ? 1f : .55f), .12f, dt)",
+        "root.localPosition = Vector3.zero",
         "void RefreshWeaponAnchor()", "WeaponAnchor = null;",
         "HumanBodyBones.RightHand", "RightHandWeaponAnchor",
         'block.SetColor("_BaseColor", tint)',
@@ -210,6 +226,22 @@ for rel, tokens in checks.items():
         errors.append(f"{rel}: missing expected markers: {', '.join(missing)}")
     else:
         print(f"PASS {rel} ({len(tokens)} system markers)")
+
+# Imported character root position is owned by CharGroundSnap only.
+for rel, forbidden in (
+    ("Assets/Scripts/Player/SoldierModel.cs", "realModelRoot.localPosition ="),
+    ("Assets/Scripts/Enemy/EnemyAI.cs", "realEnemyRoot.localPosition ="),
+):
+    source = (ROOT / rel).read_text(encoding="utf-8")
+    if forbidden in source:
+        errors.append(f"{rel}: competing imported-root position writer detected")
+
+# Enemy root movement must pass through CharacterController collision.
+enemy_source = (ROOT / "Assets/Scripts/Enemy/EnemyAI.cs").read_text(encoding="utf-8")
+if "transform.position += mv;" in enemy_source or "transform.position = position;" in enemy_source:
+    errors.append("EnemyAI.cs: direct root movement writer returned")
+if enemy_source.count("enemyController.Move(") != 1:
+    errors.append("EnemyAI.cs: expected one CharacterController movement call")
 
 # Lightweight delimiter validation catches accidental truncation/unbalanced
 # braces. Unity's own compiler remains the authoritative compile check.

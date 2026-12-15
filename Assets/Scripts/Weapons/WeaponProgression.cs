@@ -42,8 +42,10 @@ namespace WarZone
             stats.recoilSide *= 1f - step * .08f;
             stats.reloadTime *= 1f - step * .045f;
 
-            if (stats.scope)
-                stats.adsFov = Mathf.Max(7f, stats.adsFov - step * 1.25f);
+            if (stats.optic == Optic.Scope8)
+                stats.adsFov = Mathf.Max(6f, stats.adsFov - step * .6f);
+            else if (stats.optic == Optic.Acog)
+                stats.adsFov = Mathf.Max(15f, stats.adsFov - step * 1.2f);
 
             stats.mag += step * (stats.scope ? 1 : 2);
             stats.reserve += step * 10;

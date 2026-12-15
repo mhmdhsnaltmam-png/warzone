@@ -24,8 +24,8 @@ namespace WarZone
         const float RadarRange = 180f;
         const float CurrentMapHalfExtent = 2000f;
         const float CurrentMapPixels = 620f;
-        Image sprintImg, crouchImg, proneImg, aimImg, fpsImgAuto, fpsImg30, fpsImg60; Image[] qImgs, outfitImgs; Button upgradeButton; Text upgradeLabel;
-        RectTransform[] cross = new RectTransform[4]; GameObject crossRoot, hitMarker, pausePanel, deadPanel;
+        Image sprintImg, crouchImg, proneImg, aimImg, fpsImgAuto, fpsImg30, fpsImg60; Image[] qImgs, outfitImgs; Button upgradeButton; Text upgradeLabel; Image[] reticleButtonImages;
+        RectTransform[] cross = new RectTransform[4]; ScopeOverlay scopeOverlay; GameObject crossRoot, hitMarker, pausePanel, deadPanel;
         Image[] hitBars; float hitT, dmgT, lastHp = 100f; Color hitCol;
         readonly Vector3 spawn = new Vector3(0, .05f, -10f);
         static readonly Vector2 TopRightAnchor = new Vector2(1f, 1f);
@@ -151,6 +151,7 @@ namespace WarZone
             if (ammoTxt != null) ammoTxt.gameObject.SetActive(!f);
             if (nameTxt != null) nameTxt.gameObject.SetActive(!f);
             if (crossRoot != null && f) crossRoot.SetActive(false);
+            if (scopeOverlay != null) scopeOverlay.gameObject.SetActive(!f);
         }
 
         RectTransform Rt(string n, Transform parent, Vector2 amin, Vector2 amax, Vector2 pos, Vector2 size)
@@ -487,6 +488,23 @@ namespace WarZone
             PBtnAt(moreRoot.transform, "المنظور", TopRightAnchor, TRp(1625, 300), new Vector2(180, 60), () => rig.ToggleView(), out viewImage);
             upgradeButton = PBtnAt(moreRoot.transform, "ترقية السلاح", TopRightAnchor, TRp(1625, 358), new Vector2(180, 60), UpgradeSelected, out upgradeImage);
             upgradeLabel = Txt(Rt("UpgradeLevel", moreRoot.transform, TopRightAnchor, TopRightAnchor, TRp(1625, 400), new Vector2(200, 24)), "", 15, accent);
+            Txt(Rt("ReticleTitle", moreRoot.transform, TopRightAnchor, TopRightAnchor,
+                TRp(1625, 445), new Vector2(300, 34)), "شبكة التصويب", 22, accent);
+            reticleButtonImages = new Image[7];
+            PBtnAt(moreRoot.transform, "نقطة", TopRightAnchor, TRp(1540, 485),
+                new Vector2(150, 48), () => SelectReticleStyle(0), out reticleButtonImages[0]);
+            PBtnAt(moreRoot.transform, "متقاطعة", TopRightAnchor, TRp(1710, 485),
+                new Vector2(150, 48), () => SelectReticleStyle(1), out reticleButtonImages[1]);
+            PBtnAt(moreRoot.transform, "دائرة", TopRightAnchor, TRp(1540, 540),
+                new Vector2(150, 48), () => SelectReticleStyle(2), out reticleButtonImages[2]);
+            PBtnAt(moreRoot.transform, "شيفرون", TopRightAnchor, TRp(1710, 540),
+                new Vector2(150, 48), () => SelectReticleStyle(3), out reticleButtonImages[3]);
+            PBtnAt(moreRoot.transform, "ميل دوت", TopRightAnchor, TRp(1540, 595),
+                new Vector2(150, 48), () => SelectReticleStyle(4), out reticleButtonImages[4]);
+            PBtnAt(moreRoot.transform, "دقيقة", TopRightAnchor, TRp(1710, 595),
+                new Vector2(150, 48), () => SelectReticleStyle(5), out reticleButtonImages[5]);
+            PBtnAt(moreRoot.transform, "الأصلي", TopRightAnchor, TRp(1625, 650),
+                new Vector2(320, 48), () => SelectReticleStyle(-1), out reticleButtonImages[6]);
             moreRoot.SetActive(false);
 
             slotImgs = new Image[0]; slotTxt = new Text[0];
@@ -600,6 +618,7 @@ namespace WarZone
                 cross[i] = Rt("c" + i, crossRoot.transform, C, C, Vector2.zero, i < 2 ? new Vector2(4, 18) : new Vector2(18, 4));
                 Img(cross[i], new Color(1, 1, 1, .9f));
             }
+            scopeOverlay = ScopeOverlay.Create(cv, ws, rig);
             var hm = Rt("Hit", cv, C, C, Vector2.zero, new Vector2(40, 40)); hitMarker = hm.gameObject; hitBars = new Image[2];
             for (int i = 0; i < 2; i++)
             {
@@ -1078,7 +1097,11 @@ namespace WarZone
         // ---------- أحداث ----------
         void RefreshWeapon()
         {
-            var c = ws.Current; if (c == null) return;
+            var c = ws.Current; if (c == null || c.s == null) return;
+            int reticleStyle = string.IsNullOrEmpty(c.s.id) ? -1 :
+                PlayerPrefs.GetInt("reticle_style_" + c.s.id, -1);
+            if (scopeOverlay != null) scopeOverlay.SetReticleStyle(reticleStyle);
+            RefreshReticleButtons(reticleStyle);
             SetT(nameTxt, c.s.nameAr);
             var primary = c;
             if (c.s.model == "wz_pistol")
@@ -1111,6 +1134,35 @@ namespace WarZone
             }
         }
 
+        void SelectReticleStyle(int style)
+        {
+            var current = ws != null ? ws.Current : null;
+            if (current == null || current.s == null || string.IsNullOrEmpty(current.s.id)) return;
+
+            style = Mathf.Clamp(style, -1, 5);
+            PlayerPrefs.SetInt("reticle_style_" + current.s.id, style);
+            PlayerPrefs.Save();
+
+            if (scopeOverlay != null) scopeOverlay.SetReticleStyle(style);
+            RefreshReticleButtons(style);
+        }
+
+        void RefreshReticleButtons(int selected)
+        {
+            if (reticleButtonImages == null) return;
+
+            for (int i = 0; i < reticleButtonImages.Length; i++)
+            {
+                var image = reticleButtonImages[i];
+                if (image == null) continue;
+
+                int style = i == 6 ? -1 : i;
+                image.color = selected == style
+                    ? new Color(.48f, .88f, 1f, 1f)
+                    : Color.white;
+            }
+        }
+
         void UpgradeSelected()
         {
             if (ws == null || ws.Current == null) return;
@@ -1140,25 +1192,42 @@ namespace WarZone
             deadPanel.SetActive(true); pc.enabled = false; ws.PressFire(false); ws.enabled = false;
         }
 
+        float lastCrossGap = -99f;
+        int lastAlive = -1, lastWave = -1, lastSeconds = -1, lastCompassCentre = int.MinValue, lastDroneKey = -1;
+
         void Update()
         {
             ApplySafeArea();
             float dt = Time.unscaledDeltaTime;
             if (islandMapPanel != null && islandMapPanel.activeSelf) UpdateIslandMap();
             float g = 12f + ws.ComputeSpread() * 10f;
-            cross[0].anchoredPosition = new Vector2(0, g + 9); cross[1].anchoredPosition = new Vector2(0, -g - 9);
-            cross[2].anchoredPosition = new Vector2(-g - 9, 0); cross[3].anchoredPosition = new Vector2(g + 9, 0);
-            crossRoot.SetActive(!flight && !(ws.Aiming && ws.Current != null && ws.Current.s.scope));
-            SetT(statsTxt, "العدو : " + EnemyAI.AliveCount);
-            SetT(waveTxt, "المرحلة : " + EnemyDirector.Wave);
+            if (Mathf.Abs(g - lastCrossGap) > .25f)
+            {
+                lastCrossGap = g;
+                cross[0].anchoredPosition = new Vector2(0, g + 9); cross[1].anchoredPosition = new Vector2(0, -g - 9);
+                cross[2].anchoredPosition = new Vector2(-g - 9, 0); cross[3].anchoredPosition = new Vector2(g + 9, 0);
+            }
+            crossRoot.SetActive(!flight && !(ws.Aiming && ws.Current != null &&
+                (ws.Current.s.optic != Optic.Iron ||
+                (scopeOverlay != null && scopeOverlay.HasCustomReticle))));
+            // النصوص تُبنى فقط عند تغيّر القيمة: تجنّب تخصيص ذاكرة (GC) كل إطار.
+            int aliveNow = EnemyAI.AliveCount, waveNow = EnemyDirector.Wave;
+            if (aliveNow != lastAlive) { lastAlive = aliveNow; SetT(statsTxt, "العدو : " + aliveNow); }
+            if (waveNow != lastWave) { lastWave = waveNow; SetT(waveTxt, "المرحلة : " + waveNow); }
             int seconds = (int)Time.timeSinceLevelLoad;
-            timerTxt.text = (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
+            if (seconds != lastSeconds)
+            {
+                lastSeconds = seconds;
+                timerTxt.text = (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
+            }
             if (toastT > 0f) { toastT -= dt; if (toastT <= 0f) toastTxt.text = ""; }
-            if (compassTxt != null && pc != null)
+            if (compassTxt != null && pc != null &&
+                Mathf.RoundToInt(pc.transform.eulerAngles.y / 15f) * 15 != lastCompassCentre)
             {
                 float heading = pc.transform.eulerAngles.y;
                 string[] dirs = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
                 int centre = Mathf.RoundToInt(heading / 15f) * 15;
+                lastCompassCentre = centre;
                 var line = new System.Text.StringBuilder();
                 for (int k = -3; k <= 3; k++)
                 {
@@ -1170,21 +1239,31 @@ namespace WarZone
                 }
                 compassTxt.text = line.ToString();
             }
-            UpdateMiniMap();
+            // الخريطة المصغّرة والرادار بمعدّل 30 مرة/ثانية تكفي بصرياً وتوفّر عملاً كل إطار ثانٍ.
+            bool mapTick = (Time.frameCount & 1) == 0;
+            if (mapTick) UpdateMiniMap();
             if (radarRoot != null)
             {
                 bool showMap = !flight && (islandMapPanel == null || !islandMapPanel.activeSelf);
                 if (radarRoot.gameObject.activeSelf != showMap) radarRoot.gameObject.SetActive(showMap);
-                if (showMap) UpdateRadar();
+                if (showMap && mapTick) UpdateRadar();
             }
 
             if (hitT > 0f) { hitT -= dt; if (hitT <= 0f) hitMarker.SetActive(false); }
             if (dmgT > 0f) dmgT = Mathf.MoveTowards(dmgT, 0f, dt * 1.5f);
             vignette.color = new Color(.8f, 0, 0, dmgT * .45f);
             msgTxt.enabled = ws.Reloading;
-            if (miniDroneLabel != null && miniDrones != null)
-                SetT(miniDroneLabel, "مسيّرة " + miniDrones.Charges + "/" + miniDrones.MaxCharges);
-            if (droneCount != null && miniDrones != null) droneCount.text = miniDrones.Charges.ToString();
+            if (miniDrones != null)
+            {
+                int droneKey = miniDrones.Charges * 100 + miniDrones.MaxCharges;
+                if (droneKey != lastDroneKey)
+                {
+                    lastDroneKey = droneKey;
+                    if (miniDroneLabel != null)
+                        SetT(miniDroneLabel, "مسيّرة " + miniDrones.Charges + "/" + miniDrones.MaxCharges);
+                    if (droneCount != null) droneCount.text = miniDrones.Charges.ToString();
+                }
+            }
 
             Color on = new Color(.2f, 1f, .55f, 1f);
             sprintImg.color = pc.sprinting ? on : Color.clear;
