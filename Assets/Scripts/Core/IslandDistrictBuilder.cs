@@ -81,7 +81,14 @@ namespace WarZone
 
         void BuildRoadNetwork()
         {
+            var asphalt = Resources.Load<Texture2D>("Tex/road");
             var roadMat = Gfx.Mat(new Color(.105f,.115f,.12f), .12f);
+            if (asphalt != null)
+            {
+                roadMat = Gfx.NewMat(new Color(.8f,.8f,.8f), .12f);
+                roadMat.mainTexture = asphalt;
+                roadMat.mainTextureScale = new Vector2(2f, 6f);
+            }
             var lineMat = Gfx.Mat(new Color(.78f,.72f,.48f), .18f);
             Vector2 hub = Vector2.zero;
             for (int i = 1; i < Districts.Length; i++)

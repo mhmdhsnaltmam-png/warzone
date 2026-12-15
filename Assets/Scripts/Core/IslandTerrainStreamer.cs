@@ -91,13 +91,14 @@ namespace WarZone
 
         void BuildMaterials()
         {
-            terrainMaterial = Gfx.NewMat(new Color(.82f, .9f, .74f), .08f);
+            terrainMaterial = Gfx.NewMat(new Color(.93f, .98f, .86f), .08f);
             if (terrainMaterial == null) terrainMaterial = Gfx.Mat(new Color(.35f, .43f, .25f), .05f);
-            Texture2D ground = Resources.Load<Texture2D>("Tex/ground");
+            Texture2D ground = Resources.Load<Texture2D>("Tex/grass");   // Poly Haven forrest_ground_01 (CC0)
             if (terrainMaterial != null && ground != null)
             {
                 terrainMaterial.mainTexture = ground;
-                terrainMaterial.mainTextureScale = new Vector2(42f, 42f);
+                terrainMaterial.mainTextureScale = new Vector2(CellSize / 6f, CellSize / 6f);   // بلاطة كل 6 أمتار
+                ground.anisoLevel = 8;   // يبقى العشب واضحاً عند النظر بزاوية منخفضة
                 terrainMaterial.enableInstancing = true;
             }
 

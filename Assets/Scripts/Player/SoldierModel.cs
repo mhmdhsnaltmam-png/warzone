@@ -164,6 +164,10 @@ namespace WarZone
 
         // ---------- وضعية التصويب وتثبيت اليدين على السلاح (IK برمجي) ----------
         Transform boneHips, boneSpine;
+        Transform boneHead, boneLThigh, boneLCalf, boneLFoot, boneRThigh, boneRCalf, boneRFoot;
+        CharGroundSnap groundSnap;
+        bool hasAnimSpeed;
+        static readonly int AnimSpeedHash = Animator.StringToHash("AnimSpeed");
         float legYaw, legYawTarget;
         bool reverseAnim;
         Transform boneChest, boneRUpper, boneRLower, boneRHand, boneLUpper, boneLLower, boneLHand;
@@ -172,9 +176,17 @@ namespace WarZone
         {
             boneChest = boneRUpper = boneRLower = boneRHand = boneLUpper = boneLLower = boneLHand = null;
             boneHips = boneSpine = null;
+            boneHead = boneLThigh = boneLCalf = boneLFoot = boneRThigh = boneRCalf = boneRFoot = null;
             if (!usingRealModel || realAnimator == null || !realAnimator.isHuman) return;
             boneHips = realAnimator.GetBoneTransform(HumanBodyBones.Hips);
             boneSpine = realAnimator.GetBoneTransform(HumanBodyBones.Spine);
+            boneHead = realAnimator.GetBoneTransform(HumanBodyBones.Head);
+            boneLThigh = realAnimator.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+            boneLCalf = realAnimator.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
+            boneLFoot = realAnimator.GetBoneTransform(HumanBodyBones.LeftFoot);
+            boneRThigh = realAnimator.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+            boneRCalf = realAnimator.GetBoneTransform(HumanBodyBones.RightLowerLeg);
+            boneRFoot = realAnimator.GetBoneTransform(HumanBodyBones.RightFoot);
             boneChest = realAnimator.GetBoneTransform(HumanBodyBones.Chest);
             if (boneChest == null) boneChest = realAnimator.GetBoneTransform(HumanBodyBones.Spine);
             boneRUpper = realAnimator.GetBoneTransform(HumanBodyBones.RightUpperArm);
@@ -200,7 +212,9 @@ namespace WarZone
         /// يميل الصدر مع زاوية النظر حتى يتبع الجذع اتجاه التصويب (يُستدعى بعد تحديث الأنيميشن).
         public void ApplyAimPose(float pitch, float weight)
         {
-            if (pc == null) return;
+            if (pc == null || Time.deltaTime <= 0f) return;   // أثناء الإيقاف لا تتحدث العظام فلا نكرر التعديل
+            ApplyCrouchPose();
+            StraightenTorso();
             // التفاف الساقين نحو اتجاه الحركة (مثل ببجي): الجذع يبقى باتجاه الكاميرا والساقان تتجهان للحركة.
             if (boneHips != null && boneSpine != null && Mathf.Abs(legYaw) > .5f)
             {
@@ -211,6 +225,39 @@ namespace WarZone
             if (boneChest == null) return;
             float tilt = Mathf.Clamp(pitch, -60f, 60f) * .45f * weight;
             boneChest.rotation = Quaternion.AngleAxis(tilt, pc.transform.right) * boneChest.rotation;
+        }
+
+        /// حركة الركض في ملف الأنيميشن منحنية ~30 درجة فيبدو الجندي كأنه يسقط للأمام؛
+        /// نحدّ ميل الجذع (الأمامي/الخلفي) مهما كانت الحركة.
+        void StraightenTorso()
+        {
+            if (boneHips == null || boneSpine == null || boneHead == null) return;
+            if (proneBlend > .5f)
+            {
+                // منبطحاً: نرفع الصدر والرأس عن الأرض ليبدو مستنداً ومصوّباً للأمام.
+                boneSpine.rotation = Quaternion.AngleAxis(-22f * proneBlend, pc.transform.right) * boneSpine.rotation;
+                return;
+            }
+            Vector3 torso = boneHead.position - boneHips.position;
+            float forwardLean = Mathf.Atan2(Vector3.Dot(torso, pc.transform.forward), torso.y) * Mathf.Rad2Deg;
+            float maxLean = pc.stance == Stance.Crouch ? 24f : pc.sprinting ? 14f : 8f;
+            float fix = Mathf.Clamp(forwardLean, -4f, maxLean) - forwardLean;
+            if (Mathf.Abs(fix) > .1f)
+                boneSpine.rotation = Quaternion.AngleAxis(fix, pc.transform.right) * boneSpine.rotation;
+        }
+
+        /// انحناء حقيقي: ينزل الحوض وتنثني الركبتان وتبقى القدمان على الأرض (بدل ضغط المجسم كله).
+        void ApplyCrouchPose()
+        {
+            if (crouchBlend <= .001f || boneHips == null || boneLThigh == null || boneLCalf == null ||
+                boneLFoot == null || boneRThigh == null || boneRCalf == null || boneRFoot == null) return;
+            Vector3 leftFoot = boneLFoot.position, rightFoot = boneRFoot.position;
+            Quaternion leftRot = boneLFoot.rotation, rightRot = boneRFoot.rotation;
+            boneHips.position += Vector3.down * (.42f * crouchBlend);
+            SolveTwoBone(boneLThigh, boneLCalf, boneLFoot, leftFoot, pc.transform.forward, 1f);
+            SolveTwoBone(boneRThigh, boneRCalf, boneRFoot, rightFoot, pc.transform.forward, 1f);
+            boneLFoot.rotation = leftRot;
+            boneRFoot.rotation = rightRot;
         }
 
         /// يثبّت اليد اليمنى على مقبض السلاح واليسرى على الحامل الأمامي مع كوع طبيعي.
@@ -637,11 +684,13 @@ namespace WarZone
             hasHitTrigger = false;
             hasHurtTrigger = false;
             hasDeadTrigger = false;
+            hasAnimSpeed = false;
 
             if (realAnimator == null) return;
 
             foreach (AnimatorControllerParameter parameter in realAnimator.parameters)
             {
+                if (parameter.nameHash == AnimSpeedHash) hasAnimSpeed = true;
                 if (parameter.type != AnimatorControllerParameterType.Trigger)
                     continue;
 
@@ -807,7 +856,11 @@ namespace WarZone
                 // سرعة الأنيميشن تتبع السرعة الفعلية لتقليل انزلاق القدمين.
                 float animTarget = pc.HorizontalSpeed > .3f
                     ? Mathf.Clamp(pc.HorizontalSpeed / maxAnimationSpeed, .65f, 1.25f) : 1f;
-                realAnimator.speed = Mathf.Lerp(realAnimator.speed, animTarget * (reverseAnim ? -1f : 1f), 1f - Mathf.Exp(-10f * dt));
+                realAnimator.speed = Mathf.Lerp(realAnimator.speed, animTarget, 1f - Mathf.Exp(-10f * dt));
+                // المشي للخلف: معامل سرعة في الـ Controller (سرعة الـ Animator نفسها لا تقبل السالب).
+                if (hasAnimSpeed) realAnimator.SetFloat(AnimSpeedHash, reverseAnim ? -1f : 1f);
+                // لا توجد حركة زحف: نثبّت وضعية الوقوف بدل أن تركض الساقان والجندي منبطح.
+                if (pc.stance == Stance.Prone) realAnimator.SetFloat(MoveSpeedHash, 0f);
             }
 
             crouchBlend = Mathf.MoveTowards(
@@ -870,7 +923,8 @@ namespace WarZone
             );
 
             float proneAngle = 80f * proneBlend;
-            float crouchScale = 1f - .28f * crouchBlend;
+            // المجسم الحقيقي ينحني بعظامه (ApplyCrouchPose)؛ البديل الإجرائي فقط يُضغط.
+            float crouchScale = usingRealModel && HasArmRig ? 1f : 1f - .28f * crouchBlend;
 
             Quaternion targetRootRotation = Quaternion.Euler(
                 proneAngle, 0f, -lean * (1f - proneBlend)
@@ -884,6 +938,13 @@ namespace WarZone
 
             // Keep the pelvis stable; foot motion comes from the locomotion animation.
             root.localPosition = Vector3.zero;
+            // منبطحاً: نوسّط الجسم على موضع اللاعب ونرفعه قليلاً كي لا يغوص في الأرض.
+            root.localPosition += new Vector3(0f, .17f, -.85f) * proneBlend;
+            if (usingRealModel && realModelRoot != null)
+            {
+                if (groundSnap == null) groundSnap = realModelRoot.GetComponent<CharGroundSnap>();
+                if (groundSnap != null) groundSnap.suspended = proneBlend > .01f || Quaternion.Angle(root.localRotation, Quaternion.identity) > 5f;
+            }
 
             root.localScale = new Vector3(
                 1f,
