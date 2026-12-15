@@ -23,6 +23,7 @@ namespace WarZone.Net
         }
 
         static WeaponStats[] catalog;
+        static NetWeaponSync instance;
 
         readonly Dictionary<ulong, int> remoteWeapon = new Dictionary<ulong, int>();
         readonly Dictionary<ulong, Held> held = new Dictionary<ulong, Held>();
@@ -32,6 +33,21 @@ namespace WarZone.Net
         WeaponSystem localWeapons;
         RemotePlayer[] remotes = new RemotePlayer[0];
         float nextSend, nextScan;
+
+        void Awake() { instance = this; }
+
+        /// يعطي مكان سلاح لاعب آخر وبياناته، ليثبّت WeaponViewPolish يديه عليه.
+        public static bool TryGetGun(ulong id, out Transform root, out WeaponStats stats)
+        {
+            root = null; stats = null;
+            if (instance == null || catalog == null) return false;
+            Held h;
+            if (!instance.held.TryGetValue(id, out h) || h == null || h.root == null || !h.root.activeSelf) return false;
+            if (h.idx < 0 || h.idx >= catalog.Length) return false;
+            root = h.root.transform;
+            stats = catalog[h.idx];
+            return true;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()

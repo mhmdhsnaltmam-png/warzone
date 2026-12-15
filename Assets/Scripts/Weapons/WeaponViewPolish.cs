@@ -6,7 +6,7 @@ namespace WarZone
     /// تحسينات عرض السلاح واليدين، في ملف مستقل حتى لا نلمس الملفات التي تحرسها فحوص البناء.
     /// 1) منظور أول: إخفاء ذراعي الجندي الإجرائيتين الطافيتين، وتصغير السلاح عند الإطلاق من الخصر.
     /// 2) منظور ثالث: رفع السلاح واليدين قليلاً أثناء الانبطاح حتى لا يختفي داخل الأرض.
-    /// 3) اللاعبون الآخرون: يحملون سلاحاً ويمسكونه بيديهم (IK) بدل أن يظهروا فارغي اليدين.
+    /// 3) اللاعبون الآخرون: السلاح موجود أصلاً (NetWeaponSync)، ونضيف تثبيت اليدين عليه بـ IK.
     [DefaultExecutionOrder(500)]
     public class WeaponViewPolish : MonoBehaviour
     {
@@ -137,22 +137,20 @@ namespace WarZone
             nextScan = Time.unscaledTime + 1f;
             WarZone.Net.RemotePlayer[] all = FindObjectsByType<WarZone.Net.RemotePlayer>(FindObjectsSortMode.None);
             for (int i = 0; i < all.Length; i++)
-                if (all[i] != null && all[i].GetComponent<RemoteSoldierGun>() == null)
-                    all[i].gameObject.AddComponent<RemoteSoldierGun>();
+                if (all[i] != null && all[i].GetComponent<RemoteHandsIK>() == null)
+                    all[i].gameObject.AddComponent<RemoteHandsIK>();
         }
     }
 
-    /// يعطي اللاعب الآخر سلاحاً في يديه (بنفس منطق حمل اللاعب المحلي): السلاح عند الكتف
-    /// باتجاه نظره، واليدان تمسكانه بـ IK. لا يغيّر أي رسائل شبكة.
-    public class RemoteSoldierGun : MonoBehaviour
+    /// يثبّت يدي اللاعب الآخر على السلاح الذي يعرضه NetWeaponSync (اليمنى عند المقبض واليسرى عند الحامل الأمامي).
+    /// لا ينشئ أي سلاح ولا يغيّر رسائل الشبكة.
+    [DefaultExecutionOrder(600)]
+    public class RemoteHandsIK : MonoBehaviour
     {
         WarZone.Net.RemotePlayer rp;
         Animator anim;
-        Transform holder, rUp, rLo, rHand, lUp, lLo, lHand;
-        GameObject gun;
-        WeaponStats stats;
+        Transform rUp, rLo, rHand, lUp, lLo, lHand;
         float nextBind;
-        bool buildFailed;
 
         void Awake() { rp = GetComponent<WarZone.Net.RemotePlayer>(); }
 
@@ -172,45 +170,19 @@ namespace WarZone
                 anim = null;
         }
 
-        void BuildGun()
-        {
-            if (gun != null || buildFailed) return;
-            WeaponStats[] all = WeaponStats.CreateAll();
-            stats = all[0];
-            for (int i = 0; i < all.Length; i++)
-                if (all[i].id == "m4_fire") { stats = all[i]; break; }
-            Transform muzzle;
-            gun = GunModels.Build(stats, out muzzle);
-            if (gun == null) { buildFailed = true; return; }
-            holder = new GameObject("RemoteGunHolder").transform;
-            holder.SetParent(transform, false);
-            gun.transform.SetParent(holder, false);
-        }
-
-        void SetShown(bool v)
-        {
-            if (holder != null && holder.gameObject.activeSelf != v) holder.gameObject.SetActive(v);
-        }
-
         void LateUpdate()
         {
-            if (rp == null) return;
+            if (rp == null || !rp.Alive) return;
             if (anim == null)
             {
                 if (Time.unscaledTime >= nextBind) Bind();
-                if (anim == null) { SetShown(false); return; }
+                if (anim == null) return;
             }
-            if (!rp.Alive || !anim.gameObject.activeInHierarchy) { SetShown(false); return; }
-            if (gun == null)
-            {
-                BuildGun();
-                if (gun == null) return;
-            }
-            SetShown(true);
+            if (!anim.gameObject.activeInHierarchy) return;
 
-            Quaternion rot = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
-            float z0 = stats.stockLen > .01f ? .08f + stats.stockLen : .36f;
-            holder.SetPositionAndRotation(rUp.position + rot * new Vector3(-.035f, .02f, z0), rot);
+            Transform gun;
+            WeaponStats stats;
+            if (!WarZone.Net.NetWeaponSync.TryGetGun(rp.ClientId, out gun, out stats)) return;
 
             float gz = Mathf.Clamp(stats.bodyLen * .3f, .05f, .16f);
             Vector3 rightLocal = new Vector3(0f, -.12f, gz);
@@ -219,9 +191,9 @@ namespace WarZone
                 : new Vector3(-.02f, -.13f, gz);
             if (stats.hasGrip) { rightLocal = stats.gripR; leftLocal = stats.gripL; }
 
-            Vector3 side = rot * Vector3.right;
-            Solve(rUp, rLo, rHand, holder.TransformPoint(rightLocal), side * .5f + Vector3.down);
-            Solve(lUp, lLo, lHand, holder.TransformPoint(leftLocal), -side * .5f + Vector3.down);
+            Vector3 side = gun.rotation * Vector3.right;
+            Solve(rUp, rLo, rHand, gun.TransformPoint(rightLocal), side * .5f + Vector3.down);
+            Solve(lUp, lLo, lHand, gun.TransformPoint(leftLocal), -side * .5f + Vector3.down);
         }
 
         static void Solve(Transform upper, Transform lower, Transform end, Vector3 target, Vector3 poleHint)
