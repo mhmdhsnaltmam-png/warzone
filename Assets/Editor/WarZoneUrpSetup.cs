@@ -61,6 +61,7 @@ public static class WarZoneUrpSetup
         "Unlit/Color",
         "Unlit/Texture",
         "WarZone/Lit",
+        "WarZone/Weapon",
     };
 
     // Reliable way to force shaders into the player: materials stored under Resources/ are always

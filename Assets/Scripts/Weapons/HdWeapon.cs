@@ -27,7 +27,9 @@ namespace WarZone
         static Material Get(string variant)
         {
             if (mats.TryGetValue(variant, out var cached) && cached != null) return cached;
-            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            // لا نستخدم URP/Lit: مجسمات تستخدمها تختفي في هذه اللعبة.
+            var shader = Shader.Find("WarZone/Weapon");
+            if (shader == null || !shader.isSupported) shader = Shader.Find("WarZone/Lit");   // يبقى السلاح ظاهراً
             var baseMap = Resources.Load<Texture2D>("WeaponHD/m4_" + variant + "_base");
             if (shader == null || baseMap == null)
             {
@@ -39,23 +41,11 @@ namespace WarZone
             mat.SetColor("_BaseColor", Color.white);
 
             var normal = Resources.Load<Texture2D>(variant == "ice" ? "WeaponHD/m4_ice_normal" : "WeaponHD/m4_normal");
-            if (normal != null) { mat.SetTexture("_BumpMap", normal); mat.EnableKeyword("_NORMALMAP"); }
-
+            if (normal != null) mat.SetTexture("_BumpMap", normal);
             var mask = Resources.Load<Texture2D>(variant == "ice" ? "WeaponHD/m4_ice_mask" : "WeaponHD/m4_mask");
-            if (mask != null)
-            {
-                mat.SetTexture("_MetallicGlossMap", mask);
-                mat.SetFloat("_Smoothness", 1f);
-                mat.EnableKeyword("_METALLICSPECGLOSSMAP");
-            }
-
+            if (mask != null) mat.SetTexture("_MaskMap", mask);
             var glow = Resources.Load<Texture2D>("WeaponHD/m4_" + variant + "_glow");
-            if (glow != null)
-            {
-                mat.SetTexture("_EmissionMap", glow);
-                mat.SetColor("_EmissionColor", Color.white * 1.1f);
-                mat.EnableKeyword("_EMISSION");
-            }
+            if (glow != null) mat.SetTexture("_EmissionMap", glow);
             mats[variant] = mat;
             return mat;
         }
