@@ -76,22 +76,6 @@ namespace WarZone
         }
 
         // ---------------- العالم ----------------
-        static Texture2D WindowTex(bool brick)
-        {
-            const int n = 32;
-            var t = new Texture2D(n, n, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat };
-            for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++)
-                {
-                    bool win = x >= 7 && x < 25 && y >= 8 && y < 26;
-                    float noise = Mathf.PerlinNoise(x * .7f, y * .7f) * .08f;
-                    Color wall = brick && y % 8 == 0 ? new Color(.7f, .7f, .7f) : new Color(.9f, .9f, .9f) - Color.white * noise;
-                    t.SetPixel(x, y, win ? new Color(.1f, .16f, .22f) : wall);
-                }
-            t.Apply();
-            return t;
-        }
-
         static void BuildWorld(Transform root)
         {
             var rnd = new System.Random(7);
@@ -135,39 +119,8 @@ namespace WarZone
                 if (roadZ != null) { a.GetComponent<Renderer>().sharedMaterial = roadZ; b.GetComponent<Renderer>().sharedMaterial = roadX; }
             }
 
-            // مبانٍ: مجسمات حقيقية (Kenney) إن وُجدت، وإلا مكعبات
-            bool kitHouses = KitModels.Available("Buildings", "house_type01");
-            if (kitHouses) BuildKitCity(root, rnd);
-            else
-            {
-                var texA = WindowTex(false); var texB = WindowTex(true);
-                Color[] tints = { new Color(.75f, .75f, .78f), new Color(.8f, .7f, .6f), new Color(.6f, .65f, .72f), new Color(.7f, .55f, .5f) };
-                for (int gx = -3; gx <= 3; gx++)
-                    for (int gz = -3; gz <= 3; gz++)
-                    {
-                        if (gx == 0 && gz == 0) continue;
-                        float w = 22 + (float)rnd.NextDouble() * 12, d = 22 + (float)rnd.NextDouble() * 12;
-                        float h = 10 + (float)rnd.NextDouble() * (rnd.Next(4) == 0 ? 50 : 22);
-                        var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                        b.name = "Building"; b.transform.SetParent(root);
-                        b.transform.position = new Vector3(gx * 60, h / 2, gz * 60);
-                        b.transform.localScale = new Vector3(w, h, d);
-                        var tint = tints[rnd.Next(tints.Length)];
-                        var texture = rnd.Next(2) == 0 ? texA : texB;
-                        b.GetComponent<Renderer>().sharedMaterial = Gfx.TexturedMat(tint, texture);
-                    }
-            }
-
-            // أشجار حول الساحة
-            for (int i = 0; i < 14; i++)
-            {
-                float z = -24 + i * 3.5f;
-                foreach (float x in new[] { -27f, 27f })
-                {
-                    Gfx.Prim(PrimitiveType.Cylinder, root, new Vector3(x, 1.5f, z), new Vector3(.3f, 1.5f, .3f), new Color(.3f, .2f, .1f), true);
-                    Gfx.Prim(PrimitiveType.Sphere, root, new Vector3(x, 4.2f, z), Vector3.one * 3.2f, new Color(.15f, .35f, .15f));
-                }
-            }
+            // مبانٍ: مجسمات GLB الحقيقية فقط (حُذفت مباني Kenney القديمة والمكعبات الاحتياطية)
+            BuildKitCity(root);
 
             // سيارات على الطرق (ديكور — القيادة في المرحلة 3)
             if (KitModels.Available("Cars", "sedan")) BuildKitCars(root, rnd);
@@ -220,12 +173,6 @@ namespace WarZone
         // Shared by world generation and both tactical maps to prevent coordinate drift.
         public static readonly float[] RoadCoords = { -150f, -30f, 30f, 150f };
 
-        static bool OnRoad(float x, float z, float margin)
-        {
-            foreach (var r in RoadCoords) if (Mathf.Abs(x - r) < 6f + margin || Mathf.Abs(z - r) < 6f + margin) return true;
-            return false;
-        }
-
         static void PlaceProp(Transform parent, string res, float size, Vector3 pos, float yaw, float near)
         {
             var g = new GameObject("Bld_" + res); g.transform.SetParent(parent, false);
@@ -247,37 +194,22 @@ namespace WarZone
             ("Bld_Street", 110f,  0f, -190f, 0f), ("Bld_Bathroom", 12f, -190f, -190f, 0f),
         };
 
-        static void BuildKitCity(Transform root, System.Random rnd)
+        /// المباني الحقيقية (GLB) فقط. لا أشجار ولا مبانٍ من مجسمات Kenney.
+        static void BuildKitCity(Transform root)
         {
             var city = new GameObject("City").transform; city.SetParent(root, false);
-            var placed = new System.Collections.Generic.List<(Vector2 p, float r)>();
             foreach (var b in Layout)
             {
                 if (!GlbLoader.Available(b.res)) continue;
                 PlaceProp(city, b.res, b.size, new Vector3(b.x, 0, b.z), b.yaw, 130f);
-                placed.Add((new Vector2(b.x, b.z), b.size * .5f));
             }
 
             // أحياء خاصة (حلبة السباق ومبنى HK)
-            if (GlbLoader.Available("Prop_Track")) { GlbLoader.Spawn("Prop_Track", 52f, city, new Vector3(-120, .07f, 120), 0f, false); placed.Add((new Vector2(-120, 120), 26f)); }
-            if (GlbLoader.Available("Building_HK")) { GlbLoader.Spawn("Building_HK", 44f, city, new Vector3(120, 0, -120), 0f); placed.Add((new Vector2(120, -120), 22f)); }
-
-            // أشجار منتظمة على جانبي الطرق الرئيسية (كل 60 متراً)
-            foreach (float rc in RoadCoords)
-                for (float t = -180f; t <= 180f; t += 60f)
-                    foreach (var pos in new[] { new Vector2(rc + 11f, t), new Vector2(t, rc - 11f) })
-                    {
-                        if (pos.magnitude < 25f || OnRoad(pos.x, pos.y, 4f)) continue;
-                        bool ok = true;
-                        foreach (var q in placed) if (Vector2.Distance(q.p, pos) < q.r + 6f) { ok = false; break; }
-                        if (!ok) continue;
-                        string rt = "Tree_" + (rnd.Next(4) + 1);
-                        if (GlbLoader.Available(rt)) GlbLoader.Spawn(rt, 8f, city, new Vector3(pos.x, 0, pos.y), rnd.Next(360), false, true);
-                        else KitModels.Spawn("Buildings", "tree_large", 6f, city, new Vector3(pos.x, 0, pos.y), rnd.Next(360), false);
-                    }
+            if (GlbLoader.Available("Prop_Track")) GlbLoader.Spawn("Prop_Track", 52f, city, new Vector3(-120, .07f, 120), 0f, false);
+            if (GlbLoader.Available("Building_HK")) GlbLoader.Spawn("Building_HK", 44f, city, new Vector3(120, 0, -120), 0f);
         }
 
-        // مبانٍ مهجورة قابلة للدخول (تُحمَّل عند الاقتراب فقط). المفتاح: خلية الشبكة.
+        // مبانٍ مهجورة قابلة للدخول (تُحمَّل عند الاقتراب فقط). المفتاح: خلية الشبكة.
 
         static void BuildKitCars(Transform root, System.Random rnd)
         {
