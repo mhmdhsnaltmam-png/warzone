@@ -416,6 +416,9 @@ namespace WarZone
                 Vector3 t = Aiming ? new Vector3(0, -.065f, .4f) : new Vector3(.22f, -.22f, .45f);
                 fpsOffset = Vector3.Lerp(fpsOffset, t, 1f - Mathf.Exp(-14f * dt));
                 holder.SetPositionAndRotation(ct.TransformPoint(fpsOffset), ct.rotation);
+                // المنظور الأول: ذراعا الجندي تمسكان السلاح بنفس الـ IK (كانت تُترك عائمة بلا سلاح).
+                usedArmRig = soldier != null && soldier.HasArmRig;
+                if (usedArmRig) soldier.ApplyAimPose(rig.pitch, 1f);
             }
             else
             {

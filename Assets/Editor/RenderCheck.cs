@@ -36,6 +36,10 @@ namespace WarZone.EditorTools
             if (type != LogType.Log && report.Length < 40000) report.AppendLine(type + ": " + msg);
         }
 
+        static string[] FpShots = { "hip", "aim" };
+        static int fpIndex = -1, fpWait;
+        static CameraRig fpRig;
+
         static void Tick()
         {
             try
@@ -45,11 +49,24 @@ namespace WarZone.EditorTools
                 EditorApplication.QueuePlayerLoopUpdate();
                 var ws = UnityEngine.Object.FindFirstObjectByType<WeaponSystem>();
                 if (ws == null || ws.slots == null || Camera.main == null) return;
+                if (fpIndex >= 0)
+                {
+                    if (Time.frameCount < fpWait) return;
+                    Shot(Camera.main, Weapons[step] + "_fps_" + FpShots[fpIndex] + ".png");
+                    fpIndex++;
+                    if (fpIndex < FpShots.Length) { ws.SetAim(true); fpWait = Time.frameCount + 60; return; }
+                    ws.SetAim(false); fpRig.ToggleView(); fpIndex = -1;
+                    step++; waitFrame = 0;
+                    if (step >= Weapons.Length) Finish(0);
+                    return;
+                }
                 if (waitFrame == 0) { Choose(ws); waitFrame = Time.frameCount + 90; return; }
                 if (Time.frameCount < waitFrame) return;
                 Capture(ws, Weapons[step]);
-                step++; waitFrame = 0;
-                if (step >= Weapons.Length) Finish(0);
+                fpRig = Camera.main.GetComponent<CameraRig>();
+                if (fpRig == null) { report.AppendLine("no CameraRig"); Finish(1); return; }
+                fpRig.ToggleView(); ws.SetAim(false);
+                fpIndex = 0; fpWait = Time.frameCount + 60;
             }
             catch (Exception e) { report.AppendLine(e.ToString()); Finish(1); }
         }
