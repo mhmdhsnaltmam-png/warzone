@@ -20,6 +20,8 @@ namespace WarZone
         readonly System.Collections.Generic.List<Renderer> streamedRenderers = new System.Collections.Generic.List<Renderer>();
         readonly System.Collections.Generic.List<Collider> streamedColliders =
             new System.Collections.Generic.List<Collider>();
+        // Road segments (ax, az, bx, bz), recorded so trees and rocks can stay off the roads.
+        readonly System.Collections.Generic.List<Vector4> roadSegs = new System.Collections.Generic.List<Vector4>();
         Transform player;
         float nextCull;
 
@@ -104,6 +106,7 @@ namespace WarZone
             Vector2 delta=b-a;
             float length=delta.magnitude;
             if(length<1f) return;
+            roadSegs.Add(new Vector4(a.x,a.y,b.x,b.y));
             float yaw=Mathf.Atan2(delta.x,delta.y)*Mathf.Rad2Deg;
             int pieces=Mathf.Max(1,Mathf.CeilToInt(length/34f));
             float pieceLength=length/pieces;
@@ -127,59 +130,17 @@ namespace WarZone
             }
         }
 
+        /// Trees and rocks now live in IslandNature (forest clusters, trunk and rock colliders).
         void BuildNature()
         {
-            var rnd=new System.Random(2412);
-            var leafA=Gfx.Mat(new Color(.13f,.29f,.13f),.04f);
-            var leafB=Gfx.Mat(new Color(.20f,.36f,.16f),.04f);
-            var rockMat=Gfx.Mat(new Color(.34f,.35f,.33f),.06f);
-            int placed=0, attempts=0;
-            while(placed<52 && attempts<500)
+            var avoid = new System.Collections.Generic.List<Vector3>();
+            for (int i = 0; i < Districts.Length; i++)
             {
-                attempts++;
-                float x=(float)(rnd.NextDouble()*3500.0-1750.0);
-                float z=(float)(rnd.NextDouble()*3500.0-1750.0);
-                float y=IslandTerrainStreamer.SampleHeight(x,z);
-                if(y<1.2f || y>42f || (Mathf.Abs(x)<270f && Mathf.Abs(z)<270f)) continue;
-                bool nearDistrict=false;
-                for(int i=0;i<Districts.Length;i++)
-                    if(Vector2.Distance(new Vector2(x,z),Districts[i].center)<Districts[i].radius*.68f){nearDistrict=true;break;}
-                if(nearDistrict) continue;
-                float size=2.4f+(float)rnd.NextDouble()*2.2f;
-                string treeName=placed%3==0?"tree_small":"tree_large";
-                GameObject treeModel=KitModels.Spawn("Buildings",treeName,size*2.2f,transform,new Vector3(x,y,z),
-                    (float)rnd.NextDouble()*360f,false);
-                if(treeModel!=null)
-                {
-                    streamedRenderers.AddRange(treeModel.GetComponentsInChildren<Renderer>(true));
-                }
-                else
-                {
-                    var tree=new GameObject("IslandTree").transform;
-                    tree.SetParent(transform,false);
-                    tree.position=new Vector3(x,y,z);
-                    Gfx.Prim(PrimitiveType.Cylinder,tree,new Vector3(0,size*.62f,0),
-                        new Vector3(.22f,size*.62f,.22f),new Color(.25f,.16f,.09f),false);
-                    var crown=Gfx.Prim(PrimitiveType.Sphere,tree,new Vector3(0,size*1.55f,0),
-                        new Vector3(size*1.05f,size*1.35f,size*1.05f),placed%2==0?new Color(.13f,.29f,.13f):new Color(.20f,.36f,.16f),false);
-                    crown.GetComponent<Renderer>().sharedMaterial=placed%2==0?leafA:leafB;
-                    streamedRenderers.AddRange(tree.GetComponentsInChildren<Renderer>(true));
-                }
-                placed++;
+                // The airport runway extends well beyond its district radius.
+                float k = Districts[i].name == "Airport" ? 1.4f : .78f;
+                avoid.Add(new Vector3(Districts[i].center.x, Districts[i].center.y, Districts[i].radius * k));
             }
-
-            for(int i=0;i<28;i++)
-            {
-                float x=(float)(rnd.NextDouble()*3300.0-1650.0);
-                float z=(float)(rnd.NextDouble()*3300.0-1650.0);
-                float y=IslandTerrainStreamer.SampleHeight(x,z);
-                if(y<.8f || y>35f) continue;
-                float s=1.2f+(float)rnd.NextDouble()*3.5f;
-                var rock=Gfx.Prim(PrimitiveType.Sphere,transform,new Vector3(x,y+s*.22f,z),
-                    new Vector3(s*1.4f,s*.65f,s),new Color(.34f,.35f,.33f),false);
-                rock.GetComponent<Renderer>().sharedMaterial=rockMat;
-                streamedRenderers.Add(rock.GetComponent<Renderer>());
-            }
+            IslandNature.Build(transform, streamedRenderers, streamedColliders, roadSegs, avoid);
         }
 
         void BuildDistrict(District district,int seed)
