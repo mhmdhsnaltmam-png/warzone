@@ -3,11 +3,11 @@ using UnityEngine;
 
 namespace WarZone
 {
-    /// خامة PBR كاملة لنموذج M4 عالي الدقة (النارية والثلجية تشتركان في المجسم).
-    /// الصور في Resources/WeaponHD، ومجسم اللعبة بلا صور: Resources/Real/wz_m4_hd.
+    /// خامة PBR كاملة لنموذجي M4 عالي الدقة (لكل من النارية والثلجية مجسمها وصورها).
+    /// الصور في Resources/WeaponHD، ومجسما اللعبة بلا صور: Resources/Real/wz_m4_hd و wz_m4_ice_hd.
     public static class HdWeapon
     {
-        public const string Model = "wz_m4_hd";
+        public static bool IsHd(string model) { return model == "wz_m4_hd" || model == "wz_m4_ice_hd"; }
         static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
         static readonly HashSet<int> tangentsDone = new HashSet<int>();
 
@@ -38,10 +38,10 @@ namespace WarZone
             mat.SetTexture("_BaseMap", baseMap);
             mat.SetColor("_BaseColor", Color.white);
 
-            var normal = Resources.Load<Texture2D>("WeaponHD/m4_normal");
+            var normal = Resources.Load<Texture2D>(variant == "ice" ? "WeaponHD/m4_ice_normal" : "WeaponHD/m4_normal");
             if (normal != null) { mat.SetTexture("_BumpMap", normal); mat.EnableKeyword("_NORMALMAP"); }
 
-            var mask = Resources.Load<Texture2D>("WeaponHD/m4_mask");
+            var mask = Resources.Load<Texture2D>(variant == "ice" ? "WeaponHD/m4_ice_mask" : "WeaponHD/m4_mask");
             if (mask != null)
             {
                 mat.SetTexture("_MetallicGlossMap", mask);

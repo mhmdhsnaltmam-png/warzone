@@ -141,7 +141,7 @@ namespace WarZone
                 inst.transform.localScale = Vector3.one;
             }
             foreach (var c in inst.GetComponentsInChildren<Collider>()) Object.Destroy(c);
-            if (real && s.model == HdWeapon.Model) HdWeapon.Apply(inst, s.id);
+            if (real && HdWeapon.IsHd(s.model)) HdWeapon.Apply(inst, s.id);
 
             // نقاط المجسم داخل فضاء الجذر
             var pts = new List<Vector3>();

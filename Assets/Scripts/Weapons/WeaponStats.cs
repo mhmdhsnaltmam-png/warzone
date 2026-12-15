@@ -35,7 +35,7 @@ namespace WarZone
                     cls = WeaponClass.AssaultRifle,
                     nameAr = "M4 الجليدية",
                     nameEn = "M4 Ice",
-                    model = "wz_m4_hd",
+                    model = "wz_m4_ice_hd",
                     sound = "shot_rifle",
                     damage = 30f,
                     fireRate = 10f,
