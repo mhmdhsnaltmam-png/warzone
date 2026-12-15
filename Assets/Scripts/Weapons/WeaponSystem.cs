@@ -429,7 +429,7 @@ namespace WarZone
                     float lower = player.sprinting && !Aiming && !fireHeld ? 1f : 0f;
                     loweredBlend = Mathf.MoveTowards(loweredBlend, lower, dt * 4f);
                     soldier.ApplyAimPose(rig.pitch, 1f - loweredBlend * .6f);
-                    Quaternion gunRot = r * Quaternion.Euler(loweredBlend * 32f, loweredBlend * -8f, 0f);
+                    Quaternion gunRot = r * Quaternion.Euler(loweredBlend * 14f, loweredBlend * -8f, 0f);
                     float z0 = Current.s.stockLen > .01f ? .08f + Current.s.stockLen : .36f;
                     Vector3 origin = soldier.RightShoulderPosition + gunRot * new Vector3(-.035f, .02f, z0);
                     holder.SetPositionAndRotation(origin, gunRot);

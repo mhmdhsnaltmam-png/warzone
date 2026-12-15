@@ -143,6 +143,9 @@ namespace WarZone
             }
             else
             {
+                // منبطحاً أو منحنياً: لا تنزل كاميرا المنظور الثالث إلى مستوى رأس الجندي.
+                pivot.y = Mathf.Max(pivot.y, player.transform.position.y + .95f);
+
                 Vector3 desired =
                     pivot
                     + rot * Vector3.right * Mathf.Lerp(.65f, .45f, aimK)
@@ -156,6 +159,8 @@ namespace WarZone
                 {
                     direction /= distance;
 
+                    bool onGround = false;
+                    float groundY = 0f;
                     if (Physics.SphereCast(
                         pivot,
                         .2f,
@@ -165,7 +170,10 @@ namespace WarZone
                         IgnoreMask,
                         QueryTriggerInteraction.Ignore))
                     {
-                        distance = Mathf.Clamp(
+                        // الأرض ليست جداراً: لا نسحب الكاميرا إلى رأس الجندي، بل نبقيها فوق الأرض.
+                        onGround = hit.normal.y > .6f;
+                        if (onGround) groundY = hit.point.y + .25f;
+                        else distance = Mathf.Clamp(
                             hit.distance - .04f,
                             .3f,
                             distance
@@ -173,6 +181,7 @@ namespace WarZone
                     }
 
                     desiredPosition = pivot + direction * distance;
+                    if (onGround) desiredPosition.y = Mathf.Max(desiredPosition.y, groundY);
                 }
                 else
                 {

@@ -12,6 +12,9 @@ namespace WarZone
         // تعيد كتابة localPosition كل إطار (SoldierModel / EnemyAI) تضيفه من جديد،
         // وإلا كانت تلغي التثبيت وترجع الجندي للهواء.
         public Vector3 localDelta;
+        // يوقف التثبيت أثناء الانبطاح: التصحيح العمودي تحت أب مائل كان يتحول لإزاحة
+        // أفقية تبقى بعد النهوض، فيظهر الجندي (خوذته) ملاصقاً للكاميرا.
+        public bool suspended;
         Transform footL, footR;
         float groundOffset; // ارتفاع الأرض عن جذر الأب وقت التثبيت الأول
         public void Init(Animator a)
@@ -42,7 +45,16 @@ namespace WarZone
 
         void LateUpdate()
         {
-            if (done && an != null) { KeepOnGround(); return; }
+            if (done && an != null)
+            {
+                if (suspended)
+                {
+                    transform.localPosition -= localDelta;
+                    localDelta = Vector3.zero;
+                    return;
+                }
+                KeepOnGround(); return;
+            }
             if (done || an == null) return;
             if (++frames < 4) return;
             done = true;
