@@ -4,8 +4,8 @@ using UnityEngine.Rendering;
 
 namespace WarZone
 {
-    /// Populates the streamed island with six readable districts and connecting roads.
-    /// Uses supplied Kit OBJ models when present; low-poly fallback keeps the world playable.
+    /// Island roads, parked vehicles and rocks. The old low-poly houses, landmark boxes and trees
+    /// were removed on purpose; real building/tree models can be added back per district later.
     public sealed class IslandDistrictBuilder : MonoBehaviour
     {
         struct District
@@ -20,7 +20,7 @@ namespace WarZone
         readonly System.Collections.Generic.List<Renderer> streamedRenderers = new System.Collections.Generic.List<Renderer>();
         readonly System.Collections.Generic.List<Collider> streamedColliders =
             new System.Collections.Generic.List<Collider>();
-        // Road segments (ax, az, bx, bz), recorded so trees and rocks can stay off the roads.
+        // Road segments (ax, az, bx, bz), recorded so rocks can stay off the roads.
         readonly System.Collections.Generic.List<Vector4> roadSegs = new System.Collections.Generic.List<Vector4>();
         Transform player;
         float nextCull;
@@ -130,75 +130,27 @@ namespace WarZone
             }
         }
 
-        /// Trees and rocks now live in IslandNature (forest clusters, trunk and rock colliders).
+        /// Rocks live in IslandNature (no trees any more).
         void BuildNature()
         {
             var avoid = new System.Collections.Generic.List<Vector3>();
             for (int i = 0; i < Districts.Length; i++)
             {
-                // The airport runway extends well beyond its district radius.
                 float k = Districts[i].name == "Airport" ? 1.4f : .78f;
                 avoid.Add(new Vector3(Districts[i].center.x, Districts[i].center.y, Districts[i].radius * k));
             }
             IslandNature.Build(transform, streamedRenderers, streamedColliders, roadSegs, avoid);
         }
 
+        /// Districts are empty now (houses and landmark boxes removed); only parked vehicles remain.
         void BuildDistrict(District district,int seed)
         {
-            var rnd=new System.Random(700+seed*97);
             var root=new GameObject(district.name).transform;
             root.SetParent(transform,false);
             root.position=new Vector3(district.center.x,0,district.center.y);
-            var houseNames=new string[21]; for(int h=0;h<houseNames.Length;h++) houseNames[h]="house_type"+(h+1).ToString("00");
-            for(int i=0;i<district.buildings;i++)
-            {
-                float angle=(float)rnd.NextDouble()*Mathf.PI*2f;
-                float radius=Mathf.Sqrt((float)rnd.NextDouble())*district.radius;
-                float x=district.center.x+Mathf.Cos(angle)*radius;
-                float z=district.center.y+Mathf.Sin(angle)*radius;
-                // Leave a clear road corridor through each district.
-                if(Mathf.Abs(x)<22f || Mathf.Abs(z)<22f) continue;
-                float y=IslandTerrainStreamer.SampleHeight(x,z);
-                float size= district.name=="CentralCity" ? 22f+(float)rnd.NextDouble()*24f : 18f+(float)rnd.NextDouble()*15f;
-                float yaw=(float)rnd.NextDouble()*360f;
-                bool spawned=false;
-                if(KitModels.Available("Buildings",houseNames[i%houseNames.Length]))
-                    spawned=KitModels.Spawn("Buildings",houseNames[i%houseNames.Length],size,root,
-                        new Vector3(x,y,z),yaw,true)!=null;
-                if(!spawned) BuildFallback(root,x,y,z,size,district.wall,yaw,rnd);
-            }
-            BuildLandmark(root,district,seed);
             BuildDistrictVehicles(root,district,seed);
             streamedRenderers.AddRange(root.GetComponentsInChildren<Renderer>(true));
             streamedColliders.AddRange(root.GetComponentsInChildren<Collider>(true));
-        }
-
-        void BuildFallback(Transform parent,float x,float y,float z,float size,Color wall,float yaw,System.Random rnd)
-        {
-            float h=8f+(float)rnd.NextDouble()*(size>.30f?25f:10f);
-            var building=new GameObject("Building_LowPoly").transform;
-            building.SetParent(parent,false);
-            building.position=new Vector3(x,y,z);
-            building.rotation=Quaternion.Euler(0,yaw,0);
-            var body=Gfx.Prim(PrimitiveType.Cube,building,new Vector3(0,h*.5f,0),
-                new Vector3(size*.82f,h,size*.72f),wall,true,.15f);
-            body.name="Facade";
-            var roof=Gfx.Prim(PrimitiveType.Cube,building,new Vector3(0,h+.35f,0),
-                new Vector3(size*.9f,.7f,size*.8f),new Color(.18f,.2f,.22f),false,.1f);
-            roof.name="Roof";
-            var glass=new Color(.12f,.2f,.25f);
-            int floors=Mathf.Clamp(Mathf.FloorToInt(h/3.2f),2,8);
-            for(int floor=0;floor<floors;floor++)
-            {
-                float fy=1.6f+floor*3.2f;
-                for(int side=-1;side<=1;side+=2)
-                {
-                    Gfx.Prim(PrimitiveType.Cube,building,new Vector3(side*size*.414f,fy,0),
-                        new Vector3(.045f,1.25f,size*.34f),glass,false);
-                    Gfx.Prim(PrimitiveType.Cube,building,new Vector3(0,fy,side*size*.365f),
-                        new Vector3(size*.4f,1.25f,.045f),glass,false);
-                }
-            }
         }
 
         void BuildDistrictVehicles(Transform parent,District d,int seed)
@@ -217,42 +169,6 @@ namespace WarZone
                 float y=IslandTerrainStreamer.SampleHeight(x,z);
                 KitModels.Spawn("Cars",names[i],names[i]=="truck"||names[i]=="firetruck"?6.5f:5f,
                     parent,new Vector3(x,y,z),i%2==0?90f:270f,true);
-            }
-        }
-
-        void BuildLandmark(Transform parent,District d,int seed)
-        {
-            float x=0f, z=0f, y=IslandTerrainStreamer.SampleHeight(d.center.x,d.center.y);
-            Color accent=d.name=="MilitaryBase"?new Color(.25f,.34f,.24f):new Color(.25f,.32f,.38f);
-            if(d.name=="Airport")
-            {
-                Gfx.Prim(PrimitiveType.Cube,parent,new Vector3(x,y+2,z),new Vector3(150,4,48),new Color(.48f,.5f,.52f),true);
-                Gfx.Prim(PrimitiveType.Cube,parent,new Vector3(x+100,y+1,z-100),new Vector3(520,.18f,55),new Color(.16f,.17f,.18f),false);
-            }
-            else if(d.name=="Harbor")
-            {
-                Gfx.Prim(PrimitiveType.Cube,parent,new Vector3(x,y+1,z),new Vector3(180,2,90),new Color(.43f,.39f,.32f),true);
-                for(int i=0;i<5;i++) Gfx.Prim(PrimitiveType.Cube,parent,
-                    new Vector3(x-55+i*27,y+8,z-18),new Vector3(12,14,12),accent,true);
-            }
-            else if(d.name=="MilitaryBase")
-            {
-                for(int i=0;i<4;i++)
-                {
-                    float px=x-45+i*30;
-                    Gfx.Prim(PrimitiveType.Cube,parent,new Vector3(px,y+1.5f,z),new Vector3(25,3,34),accent,true);
-                    Gfx.Prim(PrimitiveType.Cube,parent,new Vector3(px,y+3.3f,z),new Vector3(26,.6f,35),new Color(.17f,.2f,.17f),false);
-                }
-                for(int i=0;i<8;i++)
-                    Gfx.Prim(PrimitiveType.Cylinder,parent,new Vector3(x-80+i*23,y+3,z+65),new Vector3(1.3f,3,1.3f),new Color(.35f,.38f,.34f),true);
-            }
-            else if(d.name=="CentralCity")
-            {
-                Gfx.Prim(PrimitiveType.Cube,parent,new Vector3(x,y+1,z),new Vector3(30,2,30),new Color(.3f,.32f,.34f),true);
-            }
-            else
-            {
-                Gfx.Prim(PrimitiveType.Cylinder,parent,new Vector3(x,y+2,z),new Vector3(5,2,5),new Color(.65f,.58f,.42f),true);
             }
         }
     }

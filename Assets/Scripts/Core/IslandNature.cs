@@ -3,22 +3,16 @@ using UnityEngine;
 
 namespace WarZone
 {
-    /// Island trees and rocks: clustered forests + scattered singles + rock clusters.
-    /// Tree trunks and rocks have colliders so players can take cover behind them.
-    /// Everything is placed away from roads and districts, on land, on gentle slopes.
+    /// Island rocks: scattered singles + small clusters, irregular low-poly shapes with colliders.
+    /// (All trees were removed on purpose: the old ones were primitive. Add real tree models later.)
+    /// Rocks are placed on land, on moderate slopes, away from roads and districts.
     public static class IslandNature
     {
         // ===== Settings (tune here) =====
-        const int ForestCount = 16;            // number of forest clusters
-        const int TreesPerForestMin = 22;
-        const int TreesPerForestMax = 42;
-        const int ScatteredTrees = 90;         // lone trees outside forests
         const int ScatteredRocks = 70;         // lone rocks
         const int RockClusters = 14;           // groups of 3-6 rocks
-        const bool TreeColliders = true;       // set false if enemies get stuck on trunks
         const bool RockColliders = true;
         const float HalfWorld = 1750f;
-        const float TreeSpacing = 4.5f;
 
         static System.Random rnd;
         static List<Vector4> roads;            // (ax, az, bx, bz)
@@ -32,38 +26,7 @@ namespace WarZone
             var root = new GameObject("IslandNature").transform;
             root.SetParent(parent, false);
 
-            var leafA = Gfx.Mat(new Color(.13f, .29f, .13f), .04f);
-            var leafB = Gfx.Mat(new Color(.20f, .36f, .16f), .04f);
-            bool kit = KitModels.Available("Buildings", "tree_large");
-            var placed = new List<Vector2>();
-            int idx = 0;
-
-            // 1) Forest clusters
-            for (int f = 0; f < ForestCount; f++)
-            {
-                Vector2 c;
-                if (!FindSpot(out c, 3f, 34f, .45f, 45f)) continue;
-                float radius = 40f + (float)rnd.NextDouble() * 70f;
-                int want = rnd.Next(TreesPerForestMin, TreesPerForestMax + 1);
-                int ok = 0;
-                for (int tries = 0; ok < want && tries < want * 6; tries++)
-                {
-                    float a = (float)rnd.NextDouble() * Mathf.PI * 2f;
-                    float r = Mathf.Sqrt((float)rnd.NextDouble()) * radius;
-                    float x = c.x + Mathf.Cos(a) * r, z = c.y + Mathf.Sin(a) * r;
-                    if (PlaceTree(root, x, z, placed, kit, idx, leafA, leafB, renderers, colliders)) { ok++; idx++; }
-                }
-            }
-
-            // 2) Scattered lone trees
-            for (int i = 0; i < ScatteredTrees; i++)
-            {
-                Vector2 p;
-                if (!FindSpot(out p, 1.5f, 40f, .6f, 14f)) continue;
-                if (PlaceTree(root, p.x, p.y, placed, kit, idx, leafA, leafB, renderers, colliders)) idx++;
-            }
-
-            // 3) Rocks: a few irregular low-poly shapes, reused with random scale/rotation
+            // A few irregular low-poly shapes, reused with random scale/rotation.
             var rockMeshes = new Mesh[5];
             for (int i = 0; i < rockMeshes.Length; i++) rockMeshes[i] = MakeRock(900 + i * 37);
             var rockMats = new[]
@@ -93,63 +56,6 @@ namespace WarZone
                     PlaceRock(root, x, z, 1.2f + (float)rnd.NextDouble() * 4.2f, rockMeshes, rockMats, renderers, colliders);
                 }
             }
-        }
-
-        // ---------- Trees ----------
-        static bool PlaceTree(Transform root, float x, float z, List<Vector2> placed, bool kit, int idx,
-            Material leafA, Material leafB, List<Renderer> renderers, List<Collider> colliders)
-        {
-            if (!Valid(x, z, 1.5f, 40f, .6f, 14f)) return false;
-            for (int i = 0; i < placed.Count; i++)
-            {
-                float dx = placed[i].x - x, dz = placed[i].y - z;
-                if (dx * dx + dz * dz < TreeSpacing * TreeSpacing) return false;
-            }
-            float y = IslandTerrainStreamer.SampleHeight(x, z);
-            float size = (2.4f + (float)rnd.NextDouble() * 2.2f) * 2.2f;      // crown width in metres
-            float yaw = (float)rnd.NextDouble() * 360f;
-
-            GameObject t = null;
-            if (kit)
-                t = KitModels.Spawn("Buildings", idx % 3 == 0 ? "tree_small" : "tree_large", size, root,
-                    new Vector3(x, y, z), yaw, false);
-
-            if (t != null)
-            {
-                renderers.AddRange(t.GetComponentsInChildren<Renderer>(true));
-                if (TreeColliders) AddTrunk(t, colliders);
-            }
-            else
-            {
-                float s = size * .45f;
-                var tree = new GameObject("IslandTree").transform;
-                tree.SetParent(root, false);
-                tree.position = new Vector3(x, y, z);
-                Gfx.Prim(PrimitiveType.Cylinder, tree, new Vector3(0, s * .62f, 0),
-                    new Vector3(.22f, s * .62f, .22f), new Color(.25f, .16f, .09f), TreeColliders);
-                var crown = Gfx.Prim(PrimitiveType.Sphere, tree, new Vector3(0, s * 1.55f, 0),
-                    new Vector3(s * 1.05f, s * 1.35f, s * 1.05f),
-                    idx % 2 == 0 ? new Color(.13f, .29f, .13f) : new Color(.20f, .36f, .16f), false);
-                crown.GetComponent<Renderer>().sharedMaterial = idx % 2 == 0 ? leafA : leafB;
-                renderers.AddRange(tree.GetComponentsInChildren<Renderer>(true));
-                colliders.AddRange(tree.GetComponentsInChildren<Collider>(true));
-            }
-            placed.Add(new Vector2(x, z));
-            return true;
-        }
-
-        static void AddTrunk(GameObject tree, List<Collider> colliders)
-        {
-            var r = tree.GetComponentInChildren<Renderer>();
-            if (r == null) return;
-            Bounds b = r.bounds;
-            float rad = Mathf.Clamp(Mathf.Max(b.size.x, b.size.z) * .05f, .22f, .55f);
-            var cap = tree.AddComponent<CapsuleCollider>();
-            cap.direction = 1;
-            cap.radius = rad;
-            cap.height = Mathf.Max(b.size.y * .9f, rad * 2.5f);
-            cap.center = new Vector3(0f, cap.height * .5f, 0f);
-            colliders.Add(cap);
         }
 
         // ---------- Rocks ----------
