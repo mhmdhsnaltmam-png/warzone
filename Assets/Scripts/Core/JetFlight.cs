@@ -4,7 +4,9 @@ namespace WarZone
 {
     /// طائرة مقاتلة YF-23: ركوب، إقلاع، طيران، هبوط، نزول.
     /// المجسم: bohmerang (Sketchfab) برخصة CC BY-NC-SA 4.0 — للاستخدام غير التجاري مع ذكر المؤلف.
-    /// العصا: يمين/يسار للتوجيه، أعلى/أسفل لرفع المقدمة وخفضها. زرا السرعة على اليمين.
+    /// العصا: يمين/يسار للتوجيه، أعلى/أسفل لرفع المقدمة وخفضها. زرا الدفع على اليمين.
+    /// لا تتحطم هذه الطائرة ولا تتوقف: العوائق تُتفادى بالانزلاق والانعطاف، والهبوط القاسي يُخفَّف تلقائياً،
+    /// وعند حدود الخريطة تعود بنفسها. وصوت المحرك حلقة متواصلة لا تنقطع طوال القيادة.
     public class JetFlight : MonoBehaviour
     {
         // ===== إعدادات الطيران =====
@@ -22,17 +24,26 @@ namespace WarZone
         PlayerController pc; CameraRig rig; WeaponSystem ws; Health hp;
         GameObject weaponHolder;
         BoxCollider body;
-        AudioSource engine;
         Renderer[] gearDown, gearUp;
-        Vector3 home; float homeYaw;
+        float homeYaw;
         float yaw, pitch, roll, speed, throttle, sink;
+        float avoidTimer, edgeTimer, prevFov, lastSay, hardLandTimer;
         bool airborne;
         string message = ""; float messageUntil;
 
+        // صوت المحرك: مصدران يتناوبان على نفس المقطع بفارق نصف مدته، فلا تُسمع نقطة التكرار ولا يسكت الصوت أبداً
+        AudioClip engineClip; AudioSource engineA, engineB; float clipLen, nextRestart;
+
         // أزرار اللمس (نقرأ اللمسات مباشرة لأن IMGUI لا يدعم إصبعين مع عصا الحركة)
-        Rect rideRect, upRect, downRect, exitRect;
-        bool ridePressed, exitPressed, upHeld, downHeld, rideWas, exitWas;
+        Rect rideRect, upRect, downRect, exitRect, gaugeRect;
+        bool ridePressed, exitPressed, upHeld, downHeld, rideWas, exitWas, exitHeld, rideHeld;
         GUIStyle text;
+
+        static readonly Color Glass = new Color(.04f, .07f, .10f, .86f);
+        static readonly Color Accent = new Color(1f, .62f, .10f, 1f);
+        static readonly Color Cyan = new Color(0f, .85f, 1f, 1f);
+        static readonly Color Good = new Color(.20f, .95f, .45f, 1f);
+        static readonly Color Danger = new Color(1f, .25f, .20f, 1f);
 
         public static JetFlight Create(Transform parent, Vector3 pos, float yawDeg)
         {
@@ -51,7 +62,6 @@ namespace WarZone
 
         void Start()
         {
-            home = transform.position;
             homeYaw = transform.eulerAngles.y;
             yaw = homeYaw;
 
@@ -75,20 +85,79 @@ namespace WarZone
             body.center = new Vector3(0f, 1.9f, 0f);
             body.size = new Vector3(3f, 2.6f, Length * .9f);
 
-            engine = gameObject.AddComponent<AudioSource>();
-            engine.clip = Resources.Load<AudioClip>("Audio/jet_engine");
-            engine.loop = true;
-            engine.playOnAwake = false;
-            engine.spatialBlend = .5f;
-            engine.minDistance = 20f;
-            engine.maxDistance = 400f;
-            engine.dopplerLevel = 0f;
+            SetupEngine();
         }
 
+        // ===================== الصوت =====================
+        void SetupEngine()
+        {
+            engineClip = Resources.Load<AudioClip>("Audio/jet_engine");
+            clipLen = engineClip != null ? engineClip.length : 0f;
+            engineA = NewEngineSource();
+            engineB = NewEngineSource();
+        }
+
+        AudioSource NewEngineSource()
+        {
+            var a = gameObject.AddComponent<AudioSource>();
+            a.clip = engineClip;
+            a.loop = true;
+            a.playOnAwake = false;
+            a.spatialBlend = .5f;
+            a.minDistance = 20f;
+            a.maxDistance = 400f;
+            a.dopplerLevel = 0f;
+            a.priority = 0;
+            a.ignoreListenerPause = true;
+            return a;
+        }
+
+        void StartEngine()
+        {
+            if (engineClip == null || engineA == null) return;
+            nextRestart = Time.unscaledTime + .5f;
+            engineA.volume = engineB.volume = 0f;   // يبدآن صامتين ثم تفتحهما UpdateEngine تدريجياً (بلا طقطقة)
+            engineA.Play(); engineA.time = 0f;
+            engineB.Play(); engineB.time = Mathf.Min(clipLen * .5f, clipLen - .05f);
+            engineA.pitch = engineB.pitch = .6f;
+        }
+
+        void StopEngine()
+        {
+            if (engineA != null) engineA.Stop();
+            if (engineB != null) engineB.Stop();
+        }
+
+        void UpdateEngine(float dt)
+        {
+            if (engineClip == null || engineA == null || clipLen < .5f) return;
+            // مراقب: إن توقف أي مصدر لأي سبب (فقدان تركيز النظام مثلاً) أعده فوراً
+            if ((!engineA.isPlaying || !engineB.isPlaying) && Time.unscaledTime >= nextRestart) StartEngine();
+
+            float load = speed / MaxSpeed;
+            float pitchTarget = .65f + load * .6f + throttle * .15f;
+            float volume = Mathf.Lerp(.45f, 1f, Mathf.Max(load, throttle));
+            float k = 1f - Mathf.Exp(-3f * dt);
+            float p = Mathf.Lerp(engineA.pitch, pitchTarget, k);
+            engineA.pitch = engineB.pitch = p;
+
+            // نافذتان sin: مجموع مربعيهما = 1 فيبقى الصوت ثابتاً ويختفي موضع القطع في كل مصدر عند صمته
+            float tA = Mathf.Repeat(engineA.time / clipLen, 1f);
+            float tB = Mathf.Repeat(engineB.time / clipLen, 1f);
+            engineA.volume = volume * Mathf.Sin(Mathf.PI * tA);
+            engineB.volume = volume * Mathf.Sin(Mathf.PI * tB);
+        }
+
+        void OnApplicationFocus(bool focus)
+        {
+            if (focus && Piloted) StartEngine();
+        }
+
+        // ===================== عام =====================
         void SetGear(bool isDown)
         {
-            foreach (var r in gearDown) r.enabled = isDown;
-            foreach (var r in gearUp) r.enabled = !isDown;
+            foreach (var r in gearDown) if (r != null) r.enabled = isDown;
+            foreach (var r in gearUp) if (r != null) r.enabled = !isDown;
         }
 
         bool FindRefs()
@@ -112,7 +181,16 @@ namespace WarZone
                 out var hit, 1000f, Mask, QueryTriggerInteraction.Ignore) ? hit.point.y : 0f;
         }
 
-        void Say(string s) { message = s; messageUntil = Time.unscaledTime + 2.5f; }
+        void Say(string s)
+        {
+            message = s; messageUntil = Time.unscaledTime + 2.5f; lastSay = Time.unscaledTime;
+        }
+
+        void SayOnce(string s, float cooldown)
+        {
+            if (Time.unscaledTime - lastSay < cooldown) return;
+            Say(s);
+        }
 
         void Board()
         {
@@ -120,6 +198,7 @@ namespace WarZone
             Piloted = true;
             body.enabled = false;
             throttle = 0f; speed = 0f; pitch = 0f; roll = 0f; sink = 0f; airborne = false;
+            avoidTimer = edgeTimer = hardLandTimer = 0f;
             yaw = transform.eulerAngles.y;
 
             pc.enabled = false;
@@ -129,16 +208,17 @@ namespace WarZone
             if (weaponHolder != null) weaponHolder.SetActive(false);
             if (rig.body != null) rig.body.gameObject.SetActive(false);
             rig.enabled = false;
+            if (rig.cam != null) prevFov = rig.cam.fieldOfView;
             var gui = Object.FindFirstObjectByType<GameUI>(); if (gui != null) gui.SetFlight(true);
 
-            if (engine.clip != null) { engine.pitch = .6f; engine.volume = .35f; engine.Play(); }
-            Say("اضغط سرعة + للإقلاع");
+            StartEngine();
+            Say("اضغط الدفع + للإقلاع");
         }
 
         void Leave(Vector3 playerPos)
         {
             Piloted = false;
-            engine.Stop();
+            StopEngine();
             body.enabled = true;
 
             if (rig.body != null) rig.body.gameObject.SetActive(true);
@@ -150,6 +230,7 @@ namespace WarZone
             if (weaponHolder != null) weaponHolder.SetActive(true);
             var gui = Object.FindFirstObjectByType<GameUI>(); if (gui != null) gui.SetFlight(false);
             rig.enabled = true; rig.yaw = yaw; rig.pitch = 0f;
+            if (rig.cam != null && prevFov > 1f) rig.cam.fieldOfView = prevFov;
             if (rig.body != null) rig.body.SetVisible(!rig.firstPerson);
         }
 
@@ -162,26 +243,21 @@ namespace WarZone
             Leave(side + Vector3.up * .3f);
         }
 
-        void Crash()
+        // ===================== اللمس =====================
+        void Layout()
         {
-            Fx.Explosion(transform.position + Vector3.up, 10f);
-            Sfx.Play("explosion", transform.position, 1f, 1f, .9f);
-            Vector3 respawn = home - Quaternion.Euler(0f, homeYaw, 0f) * Vector3.right * 8f;
-            transform.SetPositionAndRotation(home, Quaternion.Euler(0f, homeYaw, 0f));
-            yaw = homeYaw; speed = 0f; throttle = 0f; airborne = false;
-            SetGear(true);
-            Leave(respawn + Vector3.up * .3f);
-            Say("تحطمت الطائرة وعادت إلى مكانها");
+            float W = Screen.width, H = Screen.height, s = H / 1080f;
+            rideRect = new Rect(W * .5f - 235f * s, H * .60f, 470f * s, 118f * s);
+            float bx = W - 196f * s, bw = 160f * s;
+            upRect = new Rect(bx, H * .20f, bw, 120f * s);
+            gaugeRect = new Rect(bx + bw * .5f - 34f * s, upRect.yMax + 12f * s, 68f * s, 330f * s);
+            downRect = new Rect(bx, gaugeRect.yMax + 12f * s, bw, 120f * s);
+            exitRect = new Rect(36f * s, 36f * s, 230f * s, 100f * s);
         }
 
         void ReadButtons()
         {
-            float H = Screen.height, W = Screen.width;
-            rideRect = new Rect(W * .56f, H * .60f, W * .17f, H * .11f);
-            upRect = new Rect(W * .86f, H * .46f, W * .11f, H * .16f);
-            downRect = new Rect(W * .86f, H * .66f, W * .11f, H * .16f);
-            exitRect = new Rect(W * .70f, H * .80f, W * .12f, H * .12f);
-
+            Layout();
             bool ride = false, exit = false;
             upHeld = downHeld = false;
             for (int i = 0; i < Input.touchCount; i++)
@@ -191,8 +267,8 @@ namespace WarZone
                 Press(t.position, ref ride, ref exit);
             }
             if (Input.touchCount == 0 && Input.GetMouseButton(0)) Press(Input.mousePosition, ref ride, ref exit);
-            ridePressed = ride && !rideWas; rideWas = ride;
-            exitPressed = exit && !exitWas; exitWas = exit;
+            ridePressed = ride && !rideWas; rideWas = ride; rideHeld = ride;
+            exitPressed = exit && !exitWas; exitWas = exit; exitHeld = exit;
         }
 
         void Press(Vector2 screen, ref bool ride, ref bool exit)
@@ -204,6 +280,7 @@ namespace WarZone
             if (downRect.Contains(p)) downHeld = true;
         }
 
+        // ===================== الطيران =====================
         void Update()
         {
             if (!FindRefs() || Time.timeScale <= 0f) return;
@@ -214,6 +291,8 @@ namespace WarZone
                 if (ridePressed && PlayerNear && (hp == null || !hp.IsDead)) Board();
                 return;
             }
+
+            UpdateEngine(Time.deltaTime);
 
             if (hp != null && hp.IsDead) { airborne = false; speed = 0f; Leave(pc.transform.position); return; }
             if (exitPressed) { TryExit(); if (!Piloted) return; }
@@ -230,6 +309,20 @@ namespace WarZone
 
             Vector3 pos = transform.position;
             float ground = GroundHeight();
+            avoidTimer = Mathf.Max(0f, avoidTimer - dt);
+            edgeTimer = Mathf.Max(0f, edgeTimer - dt);
+            hardLandTimer = Mathf.Max(0f, hardLandTimer - dt);
+
+            // ---- العودة التلقائية قرب حدود الخريطة (لا جدار يوقف الطائرة) ----
+            float edge = Mathf.Max(Mathf.Abs(pos.x), Mathf.Abs(pos.z));
+            if (edge > WorldLimit * .86f)
+            {
+                Vector3 toCenter = new Vector3(-pos.x, 0f, -pos.z);
+                float wanted = Mathf.Atan2(toCenter.x, toCenter.z) * Mathf.Rad2Deg;
+                yaw = Mathf.MoveTowardsAngle(yaw, wanted, 70f * dt);
+                edgeTimer = .5f;
+                SayOnce("اقتربت من الحدود: عودة تلقائية", 4f);
+            }
 
             if (!airborne)
             {
@@ -245,6 +338,7 @@ namespace WarZone
                 // بدون لمس العصا تستقيم الطائرة (بعد الإقلاع تبقى صاعدة قليلاً حتى ترتفع)
                 float hold = pos.y - ground < 25f && speed > 45f && pitch > 0f ? 14f : 0f;
                 float wanted = Mathf.Abs(stick.y) > .15f ? stick.y * 35f : hold;
+                if (pos.y > Ceiling - 25f) wanted = Mathf.Min(wanted, -4f);   // سقف الارتفاع: انزل بلطف
                 pitch = Mathf.MoveTowards(pitch, wanted, 40f * dt);
                 roll = Mathf.MoveTowards(roll, -stick.x * 40f, 80f * dt);
                 sink = speed < MinAirSpeed ? Mathf.MoveTowards(sink, (MinAirSpeed - speed) * .6f, 12f * dt)
@@ -254,16 +348,29 @@ namespace WarZone
             Vector3 forward = Quaternion.Euler(-pitch, yaw, 0f) * Vector3.forward;
             Vector3 move = (forward * speed + Vector3.down * sink) * dt;
 
-            // عائق أمامنا: في الجو تحطم، وعلى الأرض توقف
+            // ---- العوائق: لا تحطم ولا توقف. تنزلق الطائرة على السطح وتنعطف مبتعدة وترتفع ----
             float step = move.magnitude;
-            if (speed > 1f && Physics.SphereCast(pos + Vector3.up * 2.2f, 1.4f, forward, out var wall,
-                    step + Length * .45f, Mask, QueryTriggerInteraction.Ignore) && wall.normal.y < .6f)
+            if (speed > 1f && Physics.SphereCast(pos + Vector3.up * 2.2f, 1.5f, forward, out var wall,
+                    step + Length * .55f, Mask, QueryTriggerInteraction.Ignore) && wall.normal.y < .6f)
             {
-                if (airborne) { Crash(); return; }
-                speed = 0f; throttle = 0f; move = Vector3.zero;
+                avoidTimer = .7f;
+                Vector3 flatN = new Vector3(wall.normal.x, 0f, wall.normal.z);
+                Vector3 flatF = new Vector3(forward.x, 0f, forward.z);
+                if (flatN.sqrMagnitude > .0001f && flatF.sqrMagnitude > .0001f)
+                {
+                    float side = Vector3.Cross(flatF.normalized, flatN.normalized).y >= 0f ? 1f : -1f;
+                    yaw += side * 80f * dt;
+                }
+                if (airborne) pitch = Mathf.MoveTowards(pitch, 30f, 70f * dt);
+                move = Vector3.ProjectOnPlane(move, wall.normal);
+                if (speed < 6f) speed = 6f;   // لا توقف تام عند التماس
             }
 
             pos += move;
+            // إن بقيت الطائرة داخل مجسم فاخرج منه صعوداً
+            if (airborne && Physics.CheckSphere(pos + Vector3.up * 2.2f, 1.2f, Mask, QueryTriggerInteraction.Ignore))
+                pos += Vector3.up * 14f * dt;
+
             pos.x = Mathf.Clamp(pos.x, -WorldLimit, WorldLimit);
             pos.z = Mathf.Clamp(pos.z, -WorldLimit, WorldLimit);
             pos.y = Mathf.Min(pos.y, Ceiling);
@@ -271,11 +378,15 @@ namespace WarZone
             if (!airborne) pos.y = Mathf.MoveTowards(pos.y, ground, 20f * dt);
             else if (pos.y <= ground + .15f)
             {
-                // هبوط سليم: مقدمة شبه مستوية وسرعة معقولة وهبوط غير عنيف
-                bool gentle = pitch > -14f && speed <= LandingMaxSpeed && sink < 14f && ground > -1f;
-                if (!gentle) { Crash(); return; }
-                airborne = false; pos.y = ground; pitch = 0f;
-                Say("هبطت. اضغط سرعة - للتوقف");
+                // هبوط دائماً سليم: نخفف العنف تلقائياً بدل التحطم
+                bool hard = pitch < -14f || speed > LandingMaxSpeed || sink >= 14f;
+                airborne = false; pos.y = ground; pitch = 0f; sink = 0f;
+                if (hard)
+                {
+                    speed *= .55f; hardLandTimer = 1.2f;
+                    Say("هبوط قاسٍ — الطائرة سليمة. اضغط الدفع - للتوقف");
+                }
+                else Say("هبطت. اضغط الدفع - للتوقف");
             }
 
             transform.SetPositionAndRotation(pos, Quaternion.Euler(-pitch, yaw, roll));
@@ -283,15 +394,12 @@ namespace WarZone
             pc.transform.position = pos;
 
             SetGear(!airborne || (pos.y - ground < 12f && speed < LandingMaxSpeed));
-
-            float load = speed / MaxSpeed;
-            engine.pitch = Mathf.Lerp(engine.pitch, .65f + load * .6f + throttle * .15f, 1f - Mathf.Exp(-3f * dt));
-            engine.volume = Mathf.Lerp(.35f, 1f, Mathf.Max(load, throttle));
         }
 
         void LateUpdate()
         {
             if (!Piloted || rig == null || rig.cam == null) return;
+            float dt = Time.deltaTime;
             var cam = rig.cam.transform;
             Quaternion look = Quaternion.Euler(-pitch * .6f, yaw, 0f);
             Vector3 want = transform.position - look * Vector3.forward * 23f + Vector3.up * 6.5f;
@@ -301,45 +409,172 @@ namespace WarZone
                 want.y = hit.point.y + 1.5f;
             cam.position = want;
             cam.rotation = Quaternion.LookRotation(transform.position + Vector3.up * 2f + look * Vector3.forward * 12f - want);
+            // زاوية رؤية أوسع مع السرعة تعطي إحساساً بالانطلاق
+            float fov = Mathf.Lerp(62f, 78f, Mathf.Clamp01(speed / MaxSpeed));
+            rig.cam.fieldOfView = Mathf.Lerp(rig.cam.fieldOfView, fov, 1f - Mathf.Exp(-4f * dt));
+        }
+
+        // ===================== الواجهة =====================
+        void MakeStyle()
+        {
+            text = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            var font = Resources.Load<Font>("Fonts/ArabicFont");
+            if (font != null) text.font = font;
+            text.normal.textColor = Color.white;
+            text.wordWrap = false;
+        }
+
+        static void Fill(Rect r, Color c, float rad)
+        {
+            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, c, 0f, rad);
+        }
+
+        static void Frame(Rect r, Color c, float w, float rad)
+        {
+            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, c, w, rad);
+        }
+
+        void Label(Rect r, string s, int size, Color c, TextAnchor a = TextAnchor.MiddleCenter)
+        {
+            text.fontSize = Mathf.Max(10, size);
+            text.alignment = a;
+            text.normal.textColor = c;
+            GUI.Label(r, ArabicText.Fix(s), text);
+        }
+
+        // زر زجاجي: ظل، جسم، إطار مضيء، لمعة علوية
+        void Button(Rect r, string label, bool pressed, Color accent, int size)
+        {
+            float s = Screen.height / 1080f, rad = 20f * s;
+            Fill(new Rect(r.x, r.y + 6f * s, r.width, r.height), new Color(0f, 0f, 0f, .45f), rad);
+            Fill(r, pressed ? Color.Lerp(Glass, accent, .6f) : Glass, rad);
+            Frame(r, pressed ? Color.white : accent, 3f * s, rad);
+            Fill(new Rect(r.x + 10f * s, r.y + 8f * s, r.width - 20f * s, r.height * .26f), new Color(1f, 1f, 1f, pressed ? .02f : .07f), rad * .6f);
+            Label(r, label, size, Color.white);
+        }
+
+        void Gauge()
+        {
+            float s = Screen.height / 1080f;
+            var g = gaugeRect;
+            Fill(g, Glass, 16f * s);
+            Frame(g, Accent, 3f * s, 16f * s);
+            float inner = g.height - 20f * s;
+            float h = Mathf.Max(0f, inner * throttle);
+            Color c = Color.Lerp(Good, Danger, Mathf.InverseLerp(.65f, 1f, throttle));
+            if (h > 2f) Fill(new Rect(g.x + 10f * s, g.yMax - 10f * s - h, g.width - 20f * s, h), c, 8f * s);
+            for (int i = 0; i <= 4; i++)
+            {
+                float y = g.yMax - 10f * s - inner * i / 4f;
+                Fill(new Rect(g.x + 4f * s, y - 1f * s, 12f * s, 2f * s), new Color(1f, 1f, 1f, .75f), 0f);
+                Fill(new Rect(g.xMax - 16f * s, y - 1f * s, 12f * s, 2f * s), new Color(1f, 1f, 1f, .75f), 0f);
+            }
+            Label(g, Mathf.RoundToInt(throttle * 100f) + "%", Mathf.RoundToInt(28f * s), Color.white);
+        }
+
+        // أفق صناعي: السماء والأرض يميلان مع الطائرة، ورمز الطائرة ثابت
+        void Horizon(Vector2 center, float size)
+        {
+            float s = Screen.height / 1080f;
+            var box = new Rect(center.x - size * .5f, center.y - size * .5f, size, size);
+            Fill(box, new Color(0f, 0f, 0f, .35f), size * .5f);
+            GUI.BeginClip(box);
+            var old = GUI.matrix;
+            var pivot = new Vector2(size * .5f, size * .5f);
+            GUIUtility.RotateAroundPivot(roll, pivot);
+            float ppd = size / 60f;
+            float hy = size * .5f + pitch * ppd;
+            Fill(new Rect(-size, hy - size * 2f, size * 3f, size * 2f), new Color(.16f, .42f, .85f, .60f), 0f);
+            Fill(new Rect(-size, hy, size * 3f, size * 2f), new Color(.42f, .28f, .14f, .70f), 0f);
+            Fill(new Rect(-size, hy - 1.5f * s, size * 3f, 3f * s), Color.white, 0f);
+            for (int d = -30; d <= 30; d += 10)
+            {
+                if (d == 0) continue;
+                float w = (d % 20 == 0 ? .36f : .22f) * size;
+                Fill(new Rect(size * .5f - w * .5f, hy - d * ppd - 1f * s, w, 2f * s), new Color(1f, 1f, 1f, .85f), 0f);
+            }
+            GUI.matrix = old;
+            Fill(new Rect(size * .5f - 34f * s, size * .5f - 2f * s, 26f * s, 4f * s), Accent, 0f);
+            Fill(new Rect(size * .5f + 8f * s, size * .5f - 2f * s, 26f * s, 4f * s), Accent, 0f);
+            Fill(new Rect(size * .5f - 3f * s, size * .5f - 3f * s, 6f * s, 6f * s), Accent, 3f * s);
+            GUI.EndClip();
+            Frame(box, Accent, 3f * s, size * .5f);
+        }
+
+        void Chip(Rect r, string s, Color c, bool on)
+        {
+            float k = Screen.height / 1080f;
+            Fill(r, new Color(c.r * .25f, c.g * .25f, c.b * .25f, on ? .92f : .55f), 14f * k);
+            Frame(r, on ? c : new Color(c.r, c.g, c.b, .35f), 2.5f * k, 14f * k);
+            Label(r, s, Mathf.RoundToInt(26f * k), on ? Color.white : new Color(1f, 1f, 1f, .5f));
         }
 
         void OnGUI()
         {
             if (pc == null || rig == null || Time.timeScale <= 0f) return;
-            if (text == null)
-            {
-                text = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-                var font = Resources.Load<Font>("Fonts/ArabicFont");
-                if (font != null) text.font = font;
-                text.normal.textColor = Color.white;
-            }
-            text.fontSize = Mathf.Max(14, Screen.height / 36);
+            if (text == null) MakeStyle();
+            Layout();
+            float W = Screen.width, H = Screen.height, s = H / 1080f;
 
             if (!Piloted)
             {
-                if (PlayerNear) Draw(rideRect, "اركب الطائرة");
+                if (PlayerNear)
+                {
+                    Button(rideRect, "اركب الطائرة", rideHeld, Accent, Mathf.RoundToInt(46f * s));
+                    Label(new Rect(rideRect.x, rideRect.yMax + 6f * s, rideRect.width, 36f * s),
+                        "YF-23  BLACK WIDOW II", Mathf.RoundToInt(24f * s), new Color(1f, 1f, 1f, .75f));
+                }
             }
             else
             {
-                Draw(upRect, "سرعة +");
-                Draw(downRect, "سرعة -");
-                Draw(exitRect, "انزل");
-                float W = Screen.width, H = Screen.height;
-                Draw(new Rect(W * .31f, H * .09f, W * .38f, H * .08f),
-                    "السرعة " + Mathf.RoundToInt(speed * 3.6f) + "    الارتفاع " +
-                    Mathf.RoundToInt(Mathf.Max(0f, transform.position.y)) + "    الدفع " +
-                    Mathf.RoundToInt(throttle * 100f) + "%");
+                // لوحة العدادات العلوية: السرعة | الارتفاع | الاتجاه
+                var panel = new Rect(W * .5f - 390f * s, 24f * s, 780f * s, 112f * s);
+                Fill(new Rect(panel.x, panel.y + 6f * s, panel.width, panel.height), new Color(0f, 0f, 0f, .4f), 22f * s);
+                Fill(panel, Glass, 22f * s);
+                Frame(panel, Accent, 3f * s, 22f * s);
+                float cw = panel.width / 3f;
+                string[] names = { "السرعة كم/س", "الارتفاع م", "الاتجاه" };
+                int hdg = Mathf.RoundToInt(Mathf.Repeat(yaw, 360f)) % 360;
+                string[] vals = {
+                    Mathf.RoundToInt(speed * 3.6f).ToString(),
+                    Mathf.RoundToInt(Mathf.Max(0f, transform.position.y)).ToString(),
+                    hdg.ToString() + "°"
+                };
+                for (int i = 0; i < 3; i++)
+                {
+                    var cell = new Rect(panel.x + cw * i, panel.y, cw, panel.height);
+                    Label(new Rect(cell.x, cell.y + 8f * s, cell.width, 34f * s), names[i], Mathf.RoundToInt(24f * s), new Color(1f, 1f, 1f, .7f));
+                    Label(new Rect(cell.x, cell.y + 40f * s, cell.width, 64f * s), vals[i], Mathf.RoundToInt(56f * s), i == 0 ? Cyan : Color.white);
+                    if (i > 0) Fill(new Rect(cell.x, cell.y + 18f * s, 2f * s, cell.height - 36f * s), new Color(1f, 1f, 1f, .15f), 0f);
+                }
+
+                // أفق صناعي يسار الوسط
+                Horizon(new Vector2(W * .5f - 460f * s, 250f * s), 190f * s);
+
+                // مؤشرات الحالة
+                float cy = panel.yMax + 18f * s, chipW = 190f * s, chipH = 52f * s, gap = 12f * s;
+                float x0 = W * .5f - (chipW * 3f + gap * 2f) * .5f;
+                bool stall = airborne && speed < MinAirSpeed + 2f;
+                bool flash = Mathf.Repeat(Time.unscaledTime, .6f) < .35f;
+                Chip(new Rect(x0, cy, chipW, chipH), "العجلات", Good, !airborne || (gearDown != null && gearDown.Length > 0 && gearDown[0] != null && gearDown[0].enabled));
+                Chip(new Rect(x0 + chipW + gap, cy, chipW, chipH), "فقدان السرعة", Danger, stall && flash);
+                Chip(new Rect(x0 + (chipW + gap) * 2f, cy, chipW, chipH), "تفادي تلقائي", Cyan, (avoidTimer > 0f || edgeTimer > 0f || hardLandTimer > 0f) && flash);
+
+                // أزرار الدفع والمقياس والنزول
+                Button(upRect, "+", upHeld, Good, Mathf.RoundToInt(72f * s));
+                Gauge();
+                Button(downRect, "-", downHeld, Danger, Mathf.RoundToInt(72f * s));
+                Label(new Rect(upRect.x, upRect.y - 40f * s, upRect.width, 36f * s), "الدفع", Mathf.RoundToInt(26f * s), new Color(1f, 1f, 1f, .75f));
+                Button(exitRect, "انزل", exitHeld, airborne ? new Color(.6f, .6f, .6f, 1f) : Accent, Mathf.RoundToInt(40f * s));
             }
 
             if (Time.unscaledTime < messageUntil)
-                Draw(new Rect(Screen.width * .3f, Screen.height * .2f, Screen.width * .4f, Screen.height * .09f), message);
-        }
-
-        // ArabicText.Fix يشكّل الحروف ويرتبها من اليمين
-        void Draw(Rect r, string s)
-        {
-            UiKit.Panel(r);
-            GUI.Label(r, ArabicText.Fix(s), text);
+            {
+                var m = new Rect(W * .5f - 360f * s, H * .30f, 720f * s, 72f * s);
+                Fill(m, new Color(0f, 0f, 0f, .6f), 18f * s);
+                Frame(m, new Color(1f, 1f, 1f, .25f), 2f * s, 18f * s);
+                Label(m, message, Mathf.RoundToInt(34f * s), Color.white);
+            }
         }
     }
 }
