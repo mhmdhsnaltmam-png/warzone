@@ -145,6 +145,8 @@ namespace WarZone
         }
 
         // ---------- Which trees stand where ----------
+        public static Vector4[] Roads { get { BuildRoads(); return roads; } }
+
         static void BuildRoads()
         {
             if (roads != null) return;
@@ -175,9 +177,20 @@ namespace WarZone
             return (x - cx) * (x - cx) + (z - cz) * (z - cz) < r * r;
         }
 
-        static bool Blocked(float x, float z)
+        /// Roads and buildings: nothing grows here.
+        public static bool HardSurface(float x, float z)
         {
-            if (InPlot(x, z, 1.5f)) return true;
+            BuildRoads();
+            foreach (var b in GameBootstrap.Layout)
+                if (Circle(x, z, b.x, b.z, b.size * .5f)) return true;
+            return NearRoad(x, z, 8f);
+        }
+
+        /// True where trees and rocks must not stand.
+        public static bool Blocked(float x, float z)
+        {
+            BuildRoads();
+            if (InPlot(x, z, 1.5f) || River.Distance(x, z) < 16f) return true;
             if (x > -30f && x < 30f && z > -30f && z < 40f) return true;      // start yard and props
             if (Mathf.Abs(x) < 24f && z > -300f && z <= -30f) return true;    // jet runway
             foreach (var b in GameBootstrap.Layout)
@@ -186,6 +199,11 @@ namespace WarZone
             // parked district vehicles
             if (Circle(x, z, -1250f, 955f, 45f) || Circle(x, z, 1450f, -995f, 45f) || Circle(x, z, -1450f, -1095f, 45f) ||
                 Circle(x, z, 1050f, 1105f, 45f) || Circle(x, z, -950f, -195f, 45f)) return true;
+            return NearRoad(x, z, RoadClear);
+        }
+
+        static bool NearRoad(float x, float z, float clear)
+        {
             for (int i = 0; i < roads.Length; i++)
             {
                 Vector4 s = roads[i];
@@ -193,28 +211,9 @@ namespace WarZone
                 float len2 = dx * dx + dz * dz;
                 float t = len2 < .0001f ? 0f : Mathf.Clamp01(((x - s.x) * dx + (z - s.y) * dz) / len2);
                 float px = s.x + dx * t - x, pz = s.y + dz * t - z;
-                if (px * px + pz * pz < RoadClear * RoadClear) return true;
+                if (px * px + pz * pz < clear * clear) return true;
             }
             return false;
-        }
-
-        /// Height of the rendered terrain triangle (not the smooth noise), so trunks never float.
-        static float GroundY(float x, float z)
-        {
-            const float step = 500f / 24f;
-            float gx = (x + 2000f) / step, gz = (z + 2000f) / step;
-            int ix = Mathf.FloorToInt(gx), iz = Mathf.FloorToInt(gz);
-            float fx = gx - ix, fz = gz - iz;
-            float x0 = ix * step - 2000f, z0 = iz * step - 2000f;
-            float h10 = IslandTerrainStreamer.SampleHeight(x0 + step, z0);
-            float h01 = IslandTerrainStreamer.SampleHeight(x0, z0 + step);
-            if (fx + fz <= 1f)
-            {
-                float h00 = IslandTerrainStreamer.SampleHeight(x0, z0);
-                return h00 + (h10 - h00) * fx + (h01 - h00) * fz;
-            }
-            float h11 = IslandTerrainStreamer.SampleHeight(x0 + step, z0 + step);
-            return h11 + (h01 - h11) * (1f - fx) + (h10 - h11) * (1f - fz);
         }
 
         void Scatter(Vector2Int key)
@@ -232,7 +231,7 @@ namespace WarZone
                     float yaw = (float)rnd.NextDouble() * 360f, shadeK = (float)rnd.NextDouble();
                     int seed = rnd.Next();
                     if (x * x + z * z > 1880f * 1880f || Blocked(x, z)) continue;
-                    float y = GroundY(x, z);
+                    float y = IslandTerrainStreamer.MeshHeight(x, z);
                     if (y < -.3f || y > 92f) continue;
                     // pines and broadleaf trees grow in patches
                     bool pine = Mathf.PerlinNoise(x * .011f + 31.7f, z * .011f + 17.3f) + (kind - .5f) * .25f > .48f || y > 30f;

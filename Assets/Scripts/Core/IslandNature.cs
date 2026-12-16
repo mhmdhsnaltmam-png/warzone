@@ -3,13 +3,12 @@ using UnityEngine;
 
 namespace WarZone
 {
-    /// Island rocks: scattered singles + small clusters, irregular low-poly shapes with colliders.
-    /// (All trees were removed on purpose: the old ones were primitive. Add real tree models later.)
+    /// Island rocks (mossy boulder model): singles, clusters, rocks near the start and along the river.
     /// Rocks are placed on land, on moderate slopes, away from roads and districts.
     public static class IslandNature
     {
         // ===== Settings (tune here) =====
-        const int ScatteredRocks = 70;         // lone rocks
+        const int ScatteredRocks = 160;        // lone rocks
         const int RockClusters = 14;           // groups of 3-6 rocks
         const bool RockColliders = true;
         const float HalfWorld = 1750f;
@@ -26,15 +25,37 @@ namespace WarZone
             var root = new GameObject("IslandNature").transform;
             root.SetParent(parent, false);
 
-            // A few irregular low-poly shapes, reused with random scale/rotation.
-            var rockMeshes = new Mesh[5];
-            for (int i = 0; i < rockMeshes.Length; i++) rockMeshes[i] = MakeRock(900 + i * 37);
-            var rockMats = new[]
+            var rockMeshes = new[] { ModelLoader.Load("rock") };
+            var shader = Resources.Load<Shader>("Shaders/ForestFoliage");
+            var albedo = Resources.Load<Texture2D>("Forest/rock_albedo");
+            if (rockMeshes[0] == null || shader == null || albedo == null) return;
+            var rockMat = new Material(shader) { name = "MossyRock" };
+            rockMat.SetTexture("_BaseMap", albedo);
+            rockMat.SetFloat("_Cutoff", 0f);
+            var rockMats = new[] { rockMat };
+
+            // rocks the player sees right away
+            for (int i = 0, placed = 0; i < 600 && placed < 70; i++)
             {
-                Gfx.Mat(new Color(.34f, .35f, .33f), .06f),
-                Gfx.Mat(new Color(.42f, .40f, .36f), .06f),
-                Gfx.Mat(new Color(.28f, .29f, .29f), .06f)
-            };
+                float x = ((float)rnd.NextDouble() * 2f - 1f) * 220f, z = ((float)rnd.NextDouble() * 2f - 1f) * 220f;
+                if (ForestField.Blocked(x, z)) continue;
+                PlaceRock(root, x, z, .35f + (float)rnd.NextDouble() * 1.1f, rockMeshes, rockMats, renderers, colliders);
+                placed++;
+            }
+
+            // boulders along both river banks
+            Vector2 side = Vector2.right;
+            foreach (var p in River.Walk(13f, v => side = v))
+            {
+                if (Mathf.Abs(p.y) > 800f) continue;
+                for (int k = -1; k <= 1; k += 2)
+                {
+                    var q = p + side * k * (9f + (float)rnd.NextDouble() * 6f);
+                    float size = .3f + (float)rnd.NextDouble() * 1.2f;
+                    if (River.Distance(q.x, q.y) < 8f || ForestField.HardSurface(q.x, q.y)) continue;
+                    PlaceRock(root, q.x, q.y, size, rockMeshes, rockMats, renderers, colliders);
+                }
+            }
 
             for (int i = 0; i < ScatteredRocks; i++)
             {
@@ -62,15 +83,15 @@ namespace WarZone
         static void PlaceRock(Transform root, float x, float z, float size, Mesh[] meshes, Material[] mats,
             List<Renderer> renderers, List<Collider> colliders)
         {
-            float y = IslandTerrainStreamer.SampleHeight(x, z);
-            if (y < .8f || y > 38f) return;
+            float y = IslandTerrainStreamer.MeshHeight(x, z);
+            if (y < -1.8f || y > 38f) return;
             var mesh = meshes[rnd.Next(meshes.Length)];
-            var sc = new Vector3(size * (1.1f + (float)rnd.NextDouble() * .5f),
-                                 size * (.7f + (float)rnd.NextDouble() * .5f),
-                                 size * (1.0f + (float)rnd.NextDouble() * .5f));
+            var sc = new Vector3(size * (.9f + (float)rnd.NextDouble() * .4f),
+                                 size * (.8f + (float)rnd.NextDouble() * .4f),
+                                 size * (.9f + (float)rnd.NextDouble() * .4f));
             var go = new GameObject("Rock");
             go.transform.SetParent(root, false);
-            go.transform.position = new Vector3(x, y + sc.y * .36f, z);      // partly buried
+            go.transform.position = new Vector3(x, y + sc.y * .4f, z);      // partly buried
             go.transform.rotation = Quaternion.Euler((float)rnd.NextDouble() * 12f - 6f,
                 (float)rnd.NextDouble() * 360f, (float)rnd.NextDouble() * 12f - 6f);
             go.transform.localScale = sc;
@@ -86,50 +107,6 @@ namespace WarZone
                 mc.convex = true;
                 colliders.Add(mc);
             }
-        }
-
-        /// Low-poly flat-shaded rock: a flattened, randomly bumped sphere (about 60 triangles).
-        static Mesh MakeRock(int seed)
-        {
-            var r = new System.Random(seed);
-            const int seg = 8, ring = 4;
-            var g = new Vector3[ring + 1, seg];
-            for (int i = 0; i <= ring; i++)
-            {
-                float lat = Mathf.Lerp(-90f, 90f, i / (float)ring) * Mathf.Deg2Rad;
-                for (int s = 0; s < seg; s++)
-                {
-                    float lon = s / (float)seg * Mathf.PI * 2f;
-                    float rad = (i == 0 || i == ring) ? .85f : .75f + (float)r.NextDouble() * .5f;
-                    var d = new Vector3(Mathf.Cos(lat) * Mathf.Cos(lon), Mathf.Sin(lat), Mathf.Cos(lat) * Mathf.Sin(lon));
-                    g[i, s] = new Vector3(d.x * rad, d.y * rad * .7f, d.z * rad);
-                }
-            }
-            var verts = new List<Vector3>(); var tris = new List<int>();
-            for (int i = 0; i < ring; i++)
-                for (int s = 0; s < seg; s++)
-                {
-                    int s1 = (s + 1) % seg;
-                    Vector3 a = g[i, s], b = g[i + 1, s], c = g[i + 1, s1], d2 = g[i, s1];
-                    AddTri(verts, tris, a, b, c);
-                    AddTri(verts, tris, a, c, d2);
-                }
-            var mesh = new Mesh { name = "Rock" + seed };
-            mesh.SetVertices(verts);
-            mesh.SetTriangles(tris, 0);
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            return mesh;
-        }
-
-        static void AddTri(List<Vector3> v, List<int> t, Vector3 a, Vector3 b, Vector3 c)
-        {
-            Vector3 n = Vector3.Cross(b - a, c - a);
-            if (n.sqrMagnitude < 1e-8f) return;                         // degenerate (at the poles)
-            if (Vector3.Dot(n, a + b + c) < 0f) { Vector3 tmp = b; b = c; c = tmp; }   // face outward
-            int i = v.Count;
-            v.Add(a); v.Add(b); v.Add(c);
-            t.Add(i); t.Add(i + 1); t.Add(i + 2);
         }
 
         // ---------- Placement helpers ----------
@@ -150,7 +127,7 @@ namespace WarZone
             float y = IslandTerrainStreamer.SampleHeight(x, z);
             if (y < minY || y > maxY) return false;
             if (Slope(x, z) > maxSlope) return false;
-            if (InAvoid(x, z)) return false;
+            if (InAvoid(x, z) || River.Distance(x, z) < 14f) return false;
             if (NearRoad(x, z, roadClear)) return false;
             return true;
         }

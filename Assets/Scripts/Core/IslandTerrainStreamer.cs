@@ -10,6 +10,7 @@ namespace WarZone
     {
         const int CellsPerAxis = 8;
         const int Segments = 24;
+        const int RiverSegments = 96;   // finer ground where the channel is carved
         const float CellSize = 500f;
         const float HalfWorld = 2000f;
         const int LoadRadius = 1;
@@ -29,6 +30,7 @@ namespace WarZone
         Material sandMaterial;
         Material rockMaterial;
         Material waterMaterial;
+        Material bankMaterial;
         int lastX = int.MinValue;
         int lastZ = int.MinValue;
         float refreshAt;
@@ -38,6 +40,7 @@ namespace WarZone
             player = GameObject.Find("Player")?.transform;
             BuildMaterials();
             BuildWater();
+            River.BuildWater(transform);
             RefreshChunks(true);
         }
 
@@ -93,14 +96,24 @@ namespace WarZone
         {
             terrainMaterial = Gfx.NewMat(new Color(.93f, .98f, .86f), .08f);
             if (terrainMaterial == null) terrainMaterial = Gfx.Mat(new Color(.35f, .43f, .25f), .05f);
-            Texture2D ground = Resources.Load<Texture2D>("Tex/grass");   // Poly Haven forrest_ground_01 (CC0)
+            Texture2D ground = Resources.Load<Texture2D>("Tex/forest_floor");
             if (terrainMaterial != null && ground != null)
             {
                 terrainMaterial.mainTexture = ground;
-                terrainMaterial.mainTextureScale = new Vector2(CellSize / 6f, CellSize / 6f);   // بلاطة كل 6 أمتار
+                terrainMaterial.mainTextureScale = new Vector2(CellSize / 5f, CellSize / 5f);   // one tile every 5 m
                 ground.anisoLevel = 8;   // يبقى العشب واضحاً عند النظر بزاوية منخفضة
                 terrainMaterial.enableInstancing = true;
             }
+
+            bankMaterial = Gfx.NewMat(new Color(.9f, .9f, .9f), .2f);
+            Texture2D bank = Resources.Load<Texture2D>("Tex/riverbank");
+            if (bankMaterial != null && bank != null)
+            {
+                bankMaterial.mainTexture = bank;
+                bankMaterial.mainTextureScale = new Vector2(CellSize / 4f, CellSize / 4f);
+                bank.anisoLevel = 4;
+            }
+            else bankMaterial = Gfx.Mat(new Color(.3f, .25f, .18f), .2f);
 
             sandMaterial = Gfx.Mat(new Color(.72f,.63f,.44f),.08f);
             rockMaterial = Gfx.Mat(new Color(.34f,.36f,.37f),.06f);
@@ -161,29 +174,31 @@ namespace WarZone
         {
             float originX = -HalfWorld + cellX * CellSize;
             float originZ = -HalfWorld + cellZ * CellSize;
-            int side = Segments + 1;
+            int segments = SegmentsFor(cellX, cellZ);
+            int side = segments + 1;
             var vertices = new Vector3[side * side];
             var uv = new Vector2[vertices.Length];
-            var grassTriangles = new List<int>(Segments * Segments * 6);
-            var sandTriangles = new List<int>(Segments * Segments * 2);
-            var rockTriangles = new List<int>(Segments * Segments * 2);
-            var allTriangles = new List<int>(Segments * Segments * 6);
-            float step = CellSize / Segments;
+            var grassTriangles = new List<int>(segments * segments * 6);
+            var bankTriangles = new List<int>();
+            var sandTriangles = new List<int>();
+            var rockTriangles = new List<int>();
+            var allTriangles = new List<int>(segments * segments * 6);
+            float step = CellSize / segments;
 
-            for (int z = 0; z <= Segments; z++)
+            for (int z = 0; z <= segments; z++)
             {
-                for (int x = 0; x <= Segments; x++)
+                for (int x = 0; x <= segments; x++)
                 {
                     int index = z * side + x;
                     float wx = originX + x * step;
                     float wz = originZ + z * step;
-                    vertices[index] = new Vector3(x * step, HeightAt(wx, wz), z * step);
-                    uv[index] = new Vector2(x / (float)Segments, z / (float)Segments);
+                    vertices[index] = new Vector3(x * step, VertexHeight(wx, wz, x, z, segments), z * step);
+                    uv[index] = new Vector2(x / (float)segments, z / (float)segments);
                 }
             }
 
-            for (int z = 0; z < Segments; z++)
-                for (int x = 0; x < Segments; x++)
+            for (int z = 0; z < segments; z++)
+                for (int x = 0; x < segments; x++)
                 {
                     int a = z * side + x;
                     int b = a + side;
@@ -192,7 +207,8 @@ namespace WarZone
                     float radius = new Vector2(wx / HalfWorld, wz / HalfWorld).magnitude;
                     float h = HeightAt(wx, wz);
                     List<int> target = radius > .965f && radius < 1.035f
-                        ? sandTriangles : h > 42f ? rockTriangles : grassTriangles;
+                        ? sandTriangles : h > 42f ? rockTriangles
+                        : River.Distance(wx, wz) < 15f ? bankTriangles : grassTriangles;
                     target.Add(a); target.Add(b); target.Add(a + 1);
                     target.Add(a + 1); target.Add(b); target.Add(b + 1);
                     allTriangles.Add(a); allTriangles.Add(b); allTriangles.Add(a + 1);
@@ -202,10 +218,11 @@ namespace WarZone
             var mesh = new Mesh { name = "IslandTerrain_" + cellX + "_" + cellZ };
             mesh.vertices = vertices;
             mesh.uv = uv;
-            mesh.subMeshCount = 3;
+            mesh.subMeshCount = 4;
             mesh.SetTriangles(grassTriangles, 0, false);
             mesh.SetTriangles(sandTriangles, 1, false);
             mesh.SetTriangles(rockTriangles, 2, false);
+            mesh.SetTriangles(bankTriangles, 3, false);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
 
@@ -220,7 +237,7 @@ namespace WarZone
             go.transform.position = new Vector3(originX, 0f, originZ);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = go.AddComponent<MeshRenderer>();
-            renderer.sharedMaterials = new[] { terrainMaterial, sandMaterial, rockMaterial };
+            renderer.sharedMaterials = new[] { terrainMaterial, sandMaterial, rockMaterial, bankMaterial };
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = true;
             go.AddComponent<MeshCollider>().sharedMesh = colliderMesh;
@@ -229,6 +246,65 @@ namespace WarZone
         }
 
         public static float SampleHeight(float x, float z) { return HeightAt(x, z); }
+
+        static readonly Dictionary<Vector2Int, int> segmentCache = new Dictionary<Vector2Int, int>();
+
+        static int SegmentsFor(int cellX, int cellZ)
+        {
+            var key = new Vector2Int(cellX, cellZ);
+            int result;
+            if (segmentCache.TryGetValue(key, out result)) return result;
+            // fine grid when the river passes through (or right next to) the cell
+            float x = -HalfWorld + (cellX + .5f) * CellSize, z = -HalfWorld + (cellZ + .5f) * CellSize;
+            result = Segments;
+            float half = CellSize * .5f + 20f;
+            for (float dz = -half; dz <= half && result == Segments; dz += 10f)
+                for (float dx = -half; dx <= half; dx += 10f)
+                    if (River.Distance(x + dx, z + dz) < 14f) { result = RiverSegments; break; }
+            segmentCache[key] = result;
+            return result;
+        }
+
+        /// Border vertices of fine cells follow the coarse neighbour so no cracks open (except at the river,
+        /// where the neighbour is fine as well).
+        static float VertexHeight(float wx, float wz, int x, int z, int segments)
+        {
+            bool edgeX = x == 0 || x == segments, edgeZ = z == 0 || z == segments;
+            int ratio = segments / Segments;
+            if (ratio > 1 && (edgeX || edgeZ) && River.Distance(wx, wz) > 35f)
+            {
+                int along = edgeX ? z : x;
+                float t = (along % ratio) / (float)ratio;
+                if (t > 0f)
+                {
+                    float back = t * (CellSize / Segments), ahead = (1f - t) * (CellSize / Segments);
+                    float a = edgeX ? HeightAt(wx, wz - back) : HeightAt(wx - back, wz);
+                    float b = edgeX ? HeightAt(wx, wz + ahead) : HeightAt(wx + ahead, wz);
+                    return Mathf.Lerp(a, b, t);
+                }
+            }
+            return HeightAt(wx, wz);
+        }
+
+        /// Height of the rendered terrain triangle (not the smooth noise), so props never float.
+        public static float MeshHeight(float x, float z)
+        {
+            int cellX = Mathf.Clamp(Mathf.FloorToInt((x + HalfWorld) / CellSize), 0, CellsPerAxis - 1);
+            int cellZ = Mathf.Clamp(Mathf.FloorToInt((z + HalfWorld) / CellSize), 0, CellsPerAxis - 1);
+            float step = CellSize / SegmentsFor(cellX, cellZ);
+            float gx = (x + HalfWorld) / step, gz = (z + HalfWorld) / step;
+            int ix = Mathf.FloorToInt(gx), iz = Mathf.FloorToInt(gz);
+            float fx = gx - ix, fz = gz - iz;
+            float x0 = ix * step - HalfWorld, z0 = iz * step - HalfWorld;
+            float h10 = HeightAt(x0 + step, z0), h01 = HeightAt(x0, z0 + step);
+            if (fx + fz <= 1f)
+            {
+                float h00 = HeightAt(x0, z0);
+                return h00 + (h10 - h00) * fx + (h01 - h00) * fz;
+            }
+            float h11 = HeightAt(x0 + step, z0 + step);
+            return h11 + (h01 - h11) * (1f - fx) + (h10 - h11) * (1f - fz);
+        }
 
         static float HeightAt(float x, float z)
         {
@@ -253,6 +329,8 @@ namespace WarZone
             height = Flatten(height, x, z, -1450f, -1150f, 330f, 6f);      // Military base
             height = Flatten(height, x, z, 1050f, 1050f, 270f, 4f);        // East village
             height = Flatten(height, x, z, -950f, -250f, 245f, 3f);        // West village
+
+            height = River.Carve(height, x, z);
 
             float land = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.91f, 1.045f, radius));
             return Mathf.Lerp(-14f, height, land);

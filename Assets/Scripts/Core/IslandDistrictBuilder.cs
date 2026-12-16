@@ -120,7 +120,7 @@ namespace WarZone
             for(int i=0;i<pieces;i++)
             {
                 Vector2 p=Vector2.Lerp(a,b,(i+.5f)/pieces);
-                float y=IslandTerrainStreamer.SampleHeight(p.x,p.y)+.16f;
+                float y=(River.Distance(p.x,p.y)<20f?0f:IslandTerrainStreamer.SampleHeight(p.x,p.y))+(River.Distance(p.x,p.y)<20f?-.06f:.16f);
                 var slab=Gfx.Prim(PrimitiveType.Cube,transform,new Vector3(p.x,y,p.y),
                     new Vector3(width,.2f,pieceLength+.65f),new Color(.11f,.12f,.13f),false,.1f);
                 slab.transform.rotation=Quaternion.Euler(0,yaw,0);
@@ -148,6 +148,8 @@ namespace WarZone
             }
             IslandNature.Build(transform, streamedRenderers, streamedColliders, roadSegs, avoid);
             gameObject.AddComponent<ForestField>();
+            gameObject.AddComponent<GrassField>();
+            River.BuildBridges(transform, ForestField.Roads);
         }
 
         /// Districts are empty now (houses and landmark boxes removed); only parked vehicles remain.
