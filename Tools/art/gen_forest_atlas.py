@@ -95,13 +95,13 @@ def pine_impostor(branch, trunk):
     tiers = 9
     for i in range(tiers):
         f = i / (tiers - 1)
-        y = o + H * (.80 - .70 * f); ln = W * .50 * (1 - .78 * f) + 20
+        y = o + H * (.54 - .44 * f); ln = W * .50 * (1 - .78 * f) + 20
         k = .72 + .4 * f
         for side in (-1, 1):
             ang = -22 if side > 0 else 202
             a = math.radians(ang)
             paste_rot(im, branch, o + W / 2 + math.cos(a) * ln * .46, y - math.sin(a) * ln * .46, ln, ln * .75, ang, k + random.uniform(-.07, .07))
-        paste_rot(im, branch, o + W / 2, y + ln * .12, ln * .8, ln * .55, 270, k * .9)
+        paste_rot(im, branch, o + W / 2, y + ln * .05, ln * .7, ln * .4, 270, k * .9)
     paste_rot(im, branch, o + W / 2, o + H * .10, H * .17, H * .11, 90, 1.1)
     return im.crop((o, o, o + W, o + H))
 
@@ -117,7 +117,7 @@ def broad_impostor(cluster, trunk):
     pts.sort(key=lambda p: -p[1])
     for px, py in pts:
         k = .95 - py / (H * .24) * .25 + random.uniform(-.07, .07)
-        paste_rot(im, cluster, o + W / 2 + px, o + H * .34 + py, 290, 290, random.uniform(0, 360), k)
+        paste_rot(im, cluster, o + W / 2 + px, o + H * .29 + py, 290, 290, random.uniform(0, 360), k)
     return im.crop((o, o, o + W, o + H))
 
 def bleed(img):

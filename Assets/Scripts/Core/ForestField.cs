@@ -239,7 +239,7 @@ namespace WarZone
                     trees.Add(new Tree
                     {
                         pos = new Vector3(x, y - .1f, z),
-                        height = pine ? 8.5f + size * 6f : 7f + size * 4.5f,
+                        height = pine ? 15f + size * 8f : 12f + size * 6f,
                         yaw = yaw, pine = pine, seed = seed,
                         tint = new Color32((byte)(v - (seed & 15)), v, (byte)(v - ((seed >> 4) & 23)), 255)
                     });
@@ -332,8 +332,8 @@ namespace WarZone
             for (int i = 0; i < tiers; i++)
             {
                 float f = i / (tiers - 1f);
-                float y = h * Mathf.Lerp(.24f, .84f, f);
-                float len = h * Mathf.Lerp(.30f, .10f, f);
+                float y = h * Mathf.Lerp(.48f, .86f, f);   // bare trunk underneath
+                float len = h * Mathf.Lerp(.21f, .08f, f);
                 int count = i < tiers - 2 ? 5 : 4;
                 float turn = t.yaw + i * 47f + (float)rnd.NextDouble() * 25f;
                 for (int j = 0; j < count; j++)
@@ -342,7 +342,7 @@ namespace WarZone
                     var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                     var side = new Vector3(-d.z, 0f, d.x) * (len * .46f);
                     var root = t.pos + Vector3.up * y;
-                    var tip = root + d * len + Vector3.down * len * .52f;
+                    var tip = root + d * len + Vector3.down * len * .34f;
                     var n = (d * .55f + Vector3.up).normalized;
                     Quad(root - side, root + side, tip + side, tip - side, n, BranchUv, t.tint);
                 }
@@ -351,7 +351,7 @@ namespace WarZone
             for (int j = 0; j < 2; j++)
             {
                 float a = (t.yaw + 45f + j * 90f) * Mathf.Deg2Rad;
-                var side = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * h * .25f;
+                var side = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * h * .17f;
                 var low = t.pos + Vector3.up * h * .05f;
                 var top = t.pos + Vector3.up * h * .93f;
                 Quad(low - side, top - side, top + side, low + side, new Vector3(0f, .85f, -.5f), PineUv, t.tint);
@@ -370,10 +370,10 @@ namespace WarZone
         void Broadleaf(Tree t)
         {
             float h = t.height;
-            Trunk(t.pos, h * .032f, h * .62f);
+            Trunk(t.pos, h * .024f, h * .72f);
             var rnd = new System.Random(t.seed);
-            var center = t.pos + Vector3.up * h * .68f;
-            var radius = new Vector3(h * .28f, h * .22f, h * .28f);
+            var center = t.pos + Vector3.up * h * .75f;
+            var radius = new Vector3(h * .22f, h * .17f, h * .22f);
             const int clusters = 18;
             for (int i = 0; i < clusters; i++)
             {
@@ -387,7 +387,7 @@ namespace WarZone
                 var face = (dir + new Vector3((float)rnd.NextDouble() - .5f, .35f, (float)rnd.NextDouble() - .5f)).normalized;
                 var right = Vector3.Cross(face, Mathf.Abs(face.y) > .95f ? Vector3.forward : Vector3.up).normalized;
                 var up = Vector3.Cross(right, face);
-                float s = h * (.17f + (float)rnd.NextDouble() * .05f);
+                float s = h * (.125f + (float)rnd.NextDouble() * .04f);
                 right *= s; up *= s;
                 var n = (dir + Vector3.up * .5f).normalized;
                 Quad(c - right - up, c - right + up, c + right + up, c + right - up, n, LeafUv, t.tint);
@@ -397,7 +397,7 @@ namespace WarZone
         void Impostor(Tree t)
         {
             float h = t.height * (t.pine ? 1.02f : 1.0f);
-            float half = h * .375f;   // the impostor image is 3:4
+            float half = h * (t.pine ? .26f : .34f);
             for (int j = 0; j < 2; j++)
             {
                 float a = (t.yaw + j * 90f) * Mathf.Deg2Rad;
@@ -426,7 +426,7 @@ namespace WarZone
                     for (int i = 0; i < trees.Count; i++)
                     {
                         var c = cell.col.AddComponent<CapsuleCollider>();
-                        c.radius = trees[i].height * (trees[i].pine ? .022f : .032f) + .08f;
+                        c.radius = trees[i].height * (trees[i].pine ? .022f : .024f) + .08f;
                         c.height = trees[i].height * .6f;
                         c.center = trees[i].pos - origin + Vector3.up * (c.height * .5f);
                     }
