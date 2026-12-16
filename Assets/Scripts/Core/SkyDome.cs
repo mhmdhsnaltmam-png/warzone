@@ -2,30 +2,45 @@ using UnityEngine;
 
 namespace WarZone
 {
-    /// قبة السماء: تتبع الكاميرا (بلا ضباب، تُرسم أولاً خلف كل شيء).
-    /// إذا وُجدت صورة HDRI في Assets/Resources/Sky/ تُستخدم بدل التدرج الأزرق،
-    /// وإلا يبقى التدرج القديم كما هو (لا يتعطل شيء إن غاب الملف).
+    /// Sky dome that follows the camera (no fog, drawn first behind everything).
+    /// Creates itself automatically after the scene loads. Uses an HDRI from Assets/Resources/Sky/
+    /// when available (see ActiveSky), otherwise the old blue gradient.
     public class SkyDome : MonoBehaviour
     {
         public static readonly Color Horizon = new Color(.74f, .83f, .92f);
         static readonly Color Zenith = new Color(.16f, .40f, .86f);
 
-        // ===== إعدادات السماء (غيّرها هنا فقط) =====
-        /// اسم ملف السماء المستخدمة، داخل Assets/Resources/Sky/ وبدون الامتداد.
-        /// للتبديل: اكتب "treetop_balcony_2k" بدل "meadow_2k".
+        // ===== Sky settings (tune here) =====
+        /// File name inside Assets/Resources/Sky/ without the extension. Try "treetop_balcony_2k".
         const string ActiveSky = "meadow_2k";
-        /// تُستخدم إذا لم يوجد ملف ActiveSky.
+        /// Used when the ActiveSky file is missing.
         const string FallbackSky = "treetop_balcony_2k";
-        /// سطوع السماء (1 = طبيعي، أكبر = أسطع، أصغر = أغمق).
+        /// Sky brightness (1 = natural, higher = brighter).
         const float Exposure = 1f;
-        /// تدوير السماء حول المحور الرأسي بالدرجات (لتغيير مكان الشمس).
+        /// Rotate the sky around the vertical axis, in degrees (moves the sun position).
         const float YawDegrees = 0f;
+
+        // Fog matched to the HDRI so distant terrain fades into the sky instead of beige.
+        static readonly Color HdriFogColor = new Color(.70f, .76f, .80f);
+        const float HdriFogDensity = .0018f;
+        // The dome has radius 450, so the camera must be able to see at least that far.
+        const float MinFarClip = 1500f;
+
+        static bool usingHdri;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void AutoCreate()
+        {
+            var root = GameObject.Find("WarZoneRoot");
+            Create(root != null ? root.transform : null);
+        }
 
         public static void Create(Transform parent)
         {
+            if (Object.FindFirstObjectByType<SkyDome>() != null) return;   // never create two
             var g = new GameObject("SkyDome"); g.transform.SetParent(parent, false);
 
-            // 1) نحاول سماء HDRI (تحتاج الصورة + الشيدر معاً، وأن يكون الشيدر مدعوماً)
+            // 1) Try the HDRI sky (needs both the image and the shader).
             Material m = null;
             var tex = LoadSky();
             if (tex != null)
@@ -39,11 +54,12 @@ namespace WarZone
                 }
             }
             bool hdri = m != null;
+            usingHdri = hdri;
 
             var mf = g.AddComponent<MeshFilter>(); mf.sharedMesh = BuildMesh(hdri);
             var mr = g.AddComponent<MeshRenderer>();
 
-            // 2) وإلا التدرج القديم كما كان
+            // 2) Otherwise the old blue gradient.
             if (m == null)
             {
                 var sh = Shader.Find("UI/Default"); if (sh == null) sh = Shader.Find("Sprites/Default"); if (sh == null) sh = Shader.Find("Unlit/Texture");
@@ -64,13 +80,13 @@ namespace WarZone
 
         static Mesh BuildMesh(bool equirect)
         {
-            // دقة أعلى عند HDRI حتى لا تتشوه الصورة على القبة
+            // Finer mesh with the HDRI so the image is not distorted on the dome.
             int seg = equirect ? 64 : 28, ring = equirect ? 24 : 14; const float R = 450f;
             var v = new Vector3[(seg + 1) * (ring + 1)]; var c = new Color[v.Length]; var uv = new Vector2[v.Length];
             float uOff = YawDegrees / 360f;
             for (int y = 0; y <= ring; y++)
             {
-                float elDeg = Mathf.Lerp(-12f, 90f, y / (float)ring);                  // من تحت الأفق قليلاً إلى القمة
+                float elDeg = Mathf.Lerp(-12f, 90f, y / (float)ring);                  // from slightly below the horizon to the zenith
                 float el = elDeg * Mathf.Deg2Rad;
                 float k = Mathf.Pow(Mathf.Clamp01(Mathf.Sin(Mathf.Max(el, 0f))), .55f);
                 var col = equirect ? Color.white : Color.Lerp(Horizon, Zenith, k);
@@ -80,7 +96,7 @@ namespace WarZone
                     int i = y * (seg + 1) + x;
                     v[i] = new Vector3(Mathf.Cos(a) * Mathf.Cos(el), Mathf.Sin(el), Mathf.Sin(a) * Mathf.Cos(el)) * R;
                     c[i] = col;
-                    // equirectangular: u يعكس الاتجاه لأن الكاميرا داخل الكرة، v من -90 إلى +90
+                    // equirectangular: u is mirrored because the camera is inside the sphere; v runs -90..+90
                     uv[i] = equirect ? new Vector2(1f - x / (float)seg + uOff, (elDeg + 90f) / 180f) : new Vector2(.5f, .5f);
                 }
             }
@@ -96,10 +112,24 @@ namespace WarZone
             return mesh;
         }
 
+        // Runs one frame after everything else is built, so these settings win over GameBootstrap's.
+        void Start()
+        {
+            if (!usingHdri) return;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Exponential;
+            RenderSettings.fogColor = HdriFogColor;
+            RenderSettings.fogDensity = HdriFogDensity;
+            var cam = Camera.main;
+            if (cam != null) cam.backgroundColor = HdriFogColor;
+        }
+
         void LateUpdate()
         {
             var cam = Camera.main;
-            if (cam != null) transform.position = cam.transform.position;
+            if (cam == null) return;
+            transform.position = cam.transform.position;
+            if (cam.farClipPlane < MinFarClip) cam.farClipPlane = MinFarClip;
         }
     }
 }
