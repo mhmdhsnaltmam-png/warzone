@@ -20,3 +20,16 @@ The project pins Unity glTFast at commit
 `Packages/manifest.json`. This importer dependency is separate from the soldier
 asset license. Review and retain the upstream package's own license and notices
 when distributing the game.
+
+## YF-23 Black Widow II (`Assets/Resources/Real/Jet_YF23.bytes`)
+
+"YF-23 Black Widow II - Fighter Jet - FREE" by bohmerang
+(https://sketchfab.com/bohmerang), licensed under CC BY-NC-SA 4.0
+(http://creativecommons.org/licenses/by-nc-sa/4.0/).
+Source: https://sketchfab.com/3d-models/yf-23-black-widow-ii-fighter-jet-free-f61b51dbfb684db6acf14435bac8cd3c
+Changes: textures reduced to one 1024px base colour map; glass made opaque.
+**Non-commercial use only.** Remove or replace before any commercial release.
+
+## Jet engine sound (`Assets/Resources/Audio/jet_engine.ogg`)
+
+Supplied by the project owner; source and licence not recorded.

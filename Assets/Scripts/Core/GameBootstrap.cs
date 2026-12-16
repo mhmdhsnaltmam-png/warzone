@@ -159,6 +159,7 @@ namespace WarZone
                 Dummy(root, p);
 
             ShowcaseProps.Build(root);
+            JetFlight.Create(root, new Vector3(0f, 0f, -48f), 180f);
 
             // براميل متفجرة
             foreach (var p in new[] { new Vector3(4, 0, 20), new Vector3(5, 0, 20.9f), new Vector3(-12, 0, 26), new Vector3(14, 0, 6) })
