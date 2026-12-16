@@ -137,7 +137,7 @@ namespace WarZone
             }
         }
 
-        /// Rocks live in IslandNature (no trees any more).
+        /// Rocks live in IslandNature; the forest is streamed by ForestField.
         void BuildNature()
         {
             var avoid = new System.Collections.Generic.List<Vector3>();
@@ -147,6 +147,7 @@ namespace WarZone
                 avoid.Add(new Vector3(Districts[i].center.x, Districts[i].center.y, Districts[i].radius * k));
             }
             IslandNature.Build(transform, streamedRenderers, streamedColliders, roadSegs, avoid);
+            gameObject.AddComponent<ForestField>();
         }
 
         /// Districts are empty now (houses and landmark boxes removed); only parked vehicles remain.

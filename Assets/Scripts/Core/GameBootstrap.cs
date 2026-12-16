@@ -183,7 +183,7 @@ namespace WarZone
         }
 
         /// تنظيم شبيه بـ PUBG: عدد قليل من المباني بمواقع ثابتة ومحاذاة منتظمة، تفصل بينها مساحات مفتوحة وأربعة طرق رئيسية.
-        static readonly (string res, float size, float x, float z, float yaw)[] Layout =
+        public static readonly (string res, float size, float x, float z, float yaw)[] Layout =
         {
             // شمال شرق: مجمع مصنع (واحد كبير + كراجان متناظران)
             ("Bld_Factory", 36f,   90f,  112f, 0f), ("Bld_Garage", 24f,  62f,  68f, 0f), ("Bld_Garage", 24f, 118f,  68f, 0f),
