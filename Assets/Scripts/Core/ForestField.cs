@@ -195,7 +195,7 @@ namespace WarZone
             if (Mathf.Abs(x) < 24f && z > -300f && z <= -30f) return true;    // jet runway
             foreach (var b in GameBootstrap.Layout)
                 if (Circle(x, z, b.x, b.z, b.size * .6f + 6f)) return true;
-            if (Circle(x, z, -120f, 120f, 36f) || Circle(x, z, 120f, -120f, 32f)) return true;   // track, HK
+            if (Circle(x, z, -120f, 120f, 36f)) return true;                   // race track
             // parked district vehicles
             if (Circle(x, z, -1250f, 955f, 45f) || Circle(x, z, 1450f, -995f, 45f) || Circle(x, z, -1450f, -1095f, 45f) ||
                 Circle(x, z, 1050f, 1105f, 45f) || Circle(x, z, -950f, -195f, 45f)) return true;

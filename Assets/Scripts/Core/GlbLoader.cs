@@ -81,6 +81,7 @@ namespace WarZone
         {
             public Dictionary<string, object> root; public byte[] bin;
             public Texture2D[] textures; public Material[] materials;
+            public Dictionary<string, Texture2D> images = new Dictionary<string, Texture2D>();
         }
 
         // ---------- قراءة الأكسسورات ----------
@@ -138,12 +139,17 @@ namespace WarZone
             if (!Has(tex, "source")) return null;
             var img = O(A(c.root["images"])[I(tex, "source")]);
             if (!Has(img, "bufferView")) return null;
+            // materials often share one image: decode it once (saves a lot of memory)
+            string key = I(tex, "source") + (linear ? "L" : "");
+            Texture2D cached;
+            if (c.images.TryGetValue(key, out cached)) return cached;
             var bv = O(A(c.root["bufferViews"])[I(img, "bufferView")]);
             int off = I(bv, "byteOffset"), len = I(bv, "byteLength");
             var bytes = new byte[len]; Buffer.BlockCopy(c.bin, off, bytes, 0, len);
             var t = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear);
             if (!t.LoadImage(bytes)) { UnityEngine.Object.Destroy(t); return null; }
             t.wrapMode = TextureWrapMode.Repeat;
+            c.images[key] = t;
             return t;
         }
 

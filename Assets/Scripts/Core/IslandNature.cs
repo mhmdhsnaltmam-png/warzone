@@ -127,7 +127,7 @@ namespace WarZone
             float y = IslandTerrainStreamer.SampleHeight(x, z);
             if (y < minY || y > maxY) return false;
             if (Slope(x, z) > maxSlope) return false;
-            if (InAvoid(x, z) || River.Distance(x, z) < 14f) return false;
+            if (InAvoid(x, z) || River.Distance(x, z) < 14f || ForestField.InPlot(x, z, 4f)) return false;
             if (NearRoad(x, z, roadClear)) return false;
             return true;
         }

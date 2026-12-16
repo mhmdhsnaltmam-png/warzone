@@ -306,7 +306,31 @@ namespace WarZone
             return h11 + (h01 - h11) * (1f - fx) + (h10 - h11) * (1f - fz);
         }
 
+        static float[] padLevels;
+
+        /// Natural terrain with a level pad under every building.
         static float HeightAt(float x, float z)
+        {
+            var sites = GameBootstrap.Layout;
+            if (padLevels == null)
+            {
+                var levels = new float[sites.Length];
+                for (int i = 0; i < sites.Length; i++) levels[i] = NaturalHeight(sites[i].x, sites[i].z);
+                padLevels = levels;
+            }
+            float height = NaturalHeight(x, z);
+            for (int i = 0; i < sites.Length; i++)
+            {
+                float dx = x - sites[i].x, dz = z - sites[i].z;
+                if (dx * dx + dz * dz >= 75f * 75f) continue;
+                // flat radius covers the building plus one coarse terrain triangle
+                float w = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(44f, 75f, Mathf.Sqrt(dx * dx + dz * dz)));
+                height = Mathf.Lerp(height, padLevels[i], w);
+            }
+            return height;
+        }
+
+        static float NaturalHeight(float x, float z)
         {
             float nx = x / HalfWorld;
             float nz = z / HalfWorld;

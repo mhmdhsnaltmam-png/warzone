@@ -18,7 +18,7 @@ namespace WarZone
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
         Image vignette; Image[] slotImgs; Text[] slotTxt;
         RectTransform radarRoot; RectTransform radarPlayer; RectTransform radarNorth; RectTransform[] radarEnemyDots = new RectTransform[24];
-        Text compassTxt; RectTransform miniMapRoot; RectTransform miniMapWorld; RectTransform miniMapPlayer; RectTransform[] miniMapLandmarks = new RectTransform[7]; RectTransform[] miniMapEnemyDots = new RectTransform[12];
+        Text compassTxt; RectTransform miniMapRoot; RectTransform miniMapWorld; RectTransform miniMapPlayer; RectTransform[] miniMapLandmarks = new RectTransform[20]; RectTransform[] miniMapEnemyDots = new RectTransform[12];
         GameObject islandMapPanel; RectTransform islandMapFrame; RectTransform islandMapPlayer;
         RectTransform[] islandMapEnemyDots = new RectTransform[24];
         const float RadarRange = 180f;
@@ -660,22 +660,6 @@ namespace WarZone
         }
 
 
-        bool HasWorldLandmark(int index)
-        {
-            if (!KitModels.Available("Buildings", "house_type01")) return false;
-            switch (index)
-            {
-                case 0:
-                case 1: return GlbLoader.Available("Bld_Factory");
-                case 2: return GlbLoader.Available("Building_HK");
-                case 3: return GlbLoader.Available("Prop_Track");
-                case 4:
-                case 5: return GlbLoader.Available("Bld_Garage");
-                case 6: return GlbLoader.Available("Bld_Street");
-                default: return false;
-            }
-        }
-
         void BuildMiniMap()
         {
             miniMapRoot = Rt("MiniMap", safe, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-122f, -125f), new Vector2(220f, 174f));
@@ -722,21 +706,14 @@ namespace WarZone
                 Img(marker,new Color(.98f,.78f,.32f,.95f),circle,false);
             }
             // Fixed POI markers share the same world coordinates as the large test-field map.
-            Vector3[] landmarkWorld =
-            {
-                new Vector3(90f, 0f, 112f), new Vector3(-90f, 0f, -112f),
-                new Vector3(120f, 0f, -120f), new Vector3(-120f, 0f, 120f),
-                new Vector3(188f, 0f, 0f), new Vector3(-188f, 0f, 0f),
-                new Vector3(0f, 0f, -190f)
-            };
-            for (int i = 0; i < landmarkWorld.Length; i++)
+            var buildings = GameBootstrap.Layout;
+            for (int i = 0; i < buildings.Length && i < miniMapLandmarks.Length; i++)
             {
                 var mark = Rt("MiniMapPOI" + i, miniMapWorld, new Vector2(.5f, .5f),
                     new Vector2(.5f, .5f),
-                    new Vector2(landmarkWorld[i].x * (68f / 225f), landmarkWorld[i].z * (68f / 225f)),
+                    new Vector2(buildings[i].x * (68f / 225f), buildings[i].z * (68f / 225f)),
                     new Vector2(9f, 9f));
                 Img(mark, new Color(.95f, .72f, .28f, .95f), circle);
-                mark.gameObject.SetActive(HasWorldLandmark(i));
                 miniMapLandmarks[i] = mark;
             }
             miniMapPlayer = Rt("MiniMapPlayer", inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(16, 16));
@@ -868,13 +845,9 @@ namespace WarZone
             AddMapDistrict("القرية الشرقية",1050f,1050f);
             AddMapDistrict("القرية الغربية",-950f,-250f);
 
-            if (HasWorldLandmark(0)) AddMapDistrict("المصنع", 90f, 112f);
-            if (HasWorldLandmark(1)) AddMapDistrict("المصنع", -90f, -112f);
-            if (HasWorldLandmark(2)) AddMapDistrict("مبنى HK", 120f, -120f);
-            if (HasWorldLandmark(3)) AddMapDistrict("مضمار", -120f, 120f);
-            if (HasWorldLandmark(4)) AddMapDistrict("الكراج", 188f, 0f);
-            if (HasWorldLandmark(5)) AddMapDistrict("الكراج", -188f, 0f);
-            if (HasWorldLandmark(6)) AddMapDistrict("الشارع المهجور", 0f, -190f);
+            foreach (var b in GameBootstrap.Layout)
+                AddMapDistrict(b.res == "Bld_Office" ? "مكتب" : b.res == "Bld_Brick" ? "عمارة" : "بيت", b.x, b.z);
+            AddMapDistrict("مضمار", -120f, 120f);
 
             islandMapPlayer = CreateMapDot("MapPlayerMarker", new Color(.2f, 1f, .72f, 1f), 18f);
             for (int i = 0; i < islandMapEnemyDots.Length; i++)

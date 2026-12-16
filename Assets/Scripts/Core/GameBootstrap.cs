@@ -182,32 +182,43 @@ namespace WarZone
             p.res = res; p.size = size; p.near = near; p.collider = true; p.enterable = true; p.yaw = yaw;
         }
 
-        /// تنظيم شبيه بـ PUBG: عدد قليل من المباني بمواقع ثابتة ومحاذاة منتظمة، تفصل بينها مساحات مفتوحة وأربعة طرق رئيسية.
+        /// Twenty buildings spread over the island, each on a forest clearing (see ForestField.PlotCenter).
         public static readonly (string res, float size, float x, float z, float yaw)[] Layout =
         {
-            // شمال شرق: مجمع مصنع (واحد كبير + كراجان متناظران)
-            ("Bld_Factory", 36f,   90f,  112f, 0f), ("Bld_Garage", 24f,  62f,  68f, 0f), ("Bld_Garage", 24f, 118f,  68f, 0f),
-            // جنوب غرب: مجمع مماثل
-            ("Bld_Factory", 36f,  -90f, -112f, 180f), ("Bld_Garage", 24f, -62f, -68f, 180f), ("Bld_Garage", 24f, -118f, -68f, 180f),
-            // كراجات الأطراف
-            ("Bld_Garage", 26f,  188f,  0f, 90f), ("Bld_Garage", 26f, -188f, 0f, 270f), ("Bld_Garage", 26f, 0f, 190f, 0f),
-            // الشارع المهجور جنوباً، والحمام في الزاوية
-            ("Bld_Street", 110f,  0f, -190f, 0f), ("Bld_Bathroom", 12f, -190f, -190f, 0f),
+            ("Bld_House1", 10f, -280f, 40f, 90f),
+            ("Bld_Brick", 20f, 120f, 200f, 180f),
+            ("Bld_House3", 10f, -200f, -200f, 45f),
+            ("Bld_Office", 19.5f, 200f, -120f, 270f),
+            ("Bld_House2", 9f, -440f, 360f, 0f),
+            ("Bld_House4", 9f, 440f, 200f, 270f),
+            ("Bld_Brick", 20f, 360f, -440f, 0f),
+            ("Bld_House1", 10f, -360f, -520f, 180f),
+            ("Bld_House3", 10f, -680f, 680f, 90f),
+            ("Bld_Office", 19.5f, 760f, 520f, 180f),
+            ("Bld_House2", 9f, -1080f, 760f, 270f),
+            ("Bld_House4", 9f, 1240f, 200f, 90f),
+            ("Bld_House1", 10f, -1240f, -600f, 0f),
+            ("Bld_House4", 9f, -760f, -840f, 90f),
+            ("Bld_House2", 9f, 680f, -760f, 180f),
+            ("Bld_House3", 10f, 1000f, -440f, 270f),
+            ("Bld_Brick", 20f, -360f, 1080f, 180f),
+            ("Bld_Office", 19.5f, -680f, 1240f, 90f),
+            ("Bld_House1", 10f, 1160f, 840f, 270f),
+            ("Bld_House2", 9f, -200f, -1240f, 0f),
         };
 
-        /// المباني الحقيقية (GLB) فقط. لا أشجار ولا مبانٍ من مجسمات Kenney.
         static void BuildKitCity(Transform root)
         {
             var city = new GameObject("City").transform; city.SetParent(root, false);
             foreach (var b in Layout)
             {
                 if (!GlbLoader.Available(b.res)) continue;
-                PlaceProp(city, b.res, b.size, new Vector3(b.x, 0, b.z), b.yaw, 130f);
+                float y = IslandTerrainStreamer.SampleHeight(b.x, b.z) + .05f;
+                PlaceProp(city, b.res, b.size, new Vector3(b.x, y, b.z), b.yaw, 260f);
             }
 
-            // أحياء خاصة (حلبة السباق ومبنى HK)
+            // حلبة السباق
             if (GlbLoader.Available("Prop_Track")) GlbLoader.Spawn("Prop_Track", 52f, city, new Vector3(-120, .07f, 120), 0f, false);
-            if (GlbLoader.Available("Building_HK")) GlbLoader.Spawn("Building_HK", 44f, city, new Vector3(120, 0, -120), 0f);
         }
 
         // مبانٍ مهجورة قابلة للدخول (تُحمَّل عند الاقتراب فقط). المفتاح: خلية الشبكة.
