@@ -20,6 +20,26 @@ namespace WarZone
         const int Mask = ~(1 << 2);
 
         public bool Piloted { get; private set; }
+        public float Yaw => yaw;
+
+        /// يفرز عجلات الهبوط (نازلة/مرفوعة) ويخفي شاشة HUD وزجاج العدادات. يستعملها الطيار ومجسم اللاعب الآخر عبر الشبكة.
+        public static void SortParts(Transform root, out Renderer[] gearDownOut, out Renderer[] gearUpOut)
+        {
+            var down = new System.Collections.Generic.List<Renderer>();
+            var up = new System.Collections.Generic.List<Renderer>();
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                for (var t = r.transform; t != null && t != root; t = t.parent)
+                {
+                    if (t.name.Contains("landingOn")) { down.Add(r); break; }
+                    if (t.name.Contains("landingOff")) { up.Add(r); break; }
+                    // شاشة HUD وزجاج العدادات شفافان في الأصل ولا يدعمهما المحمّل
+                    if (t.name.Contains("yf23-hud") || t.name.Contains("instrGlass")) { r.enabled = false; break; }
+                }
+            }
+            gearDownOut = down.ToArray();
+            gearUpOut = up.ToArray();
+        }
 
         PlayerController pc; CameraRig rig; WeaponSystem ws; Health hp;
         GameObject weaponHolder;
@@ -65,20 +85,7 @@ namespace WarZone
             homeYaw = transform.eulerAngles.y;
             yaw = homeYaw;
 
-            var down = new System.Collections.Generic.List<Renderer>();
-            var up = new System.Collections.Generic.List<Renderer>();
-            foreach (var r in GetComponentsInChildren<Renderer>(true))
-            {
-                for (var t = r.transform; t != null && t != transform; t = t.parent)
-                {
-                    if (t.name.Contains("landingOn")) { down.Add(r); break; }
-                    if (t.name.Contains("landingOff")) { up.Add(r); break; }
-                    // شاشة HUD وزجاج العدادات شفافان في الأصل ولا يدعمهما المحمّل
-                    if (t.name.Contains("yf23-hud") || t.name.Contains("instrGlass")) { r.enabled = false; break; }
-                }
-            }
-            gearDown = down.ToArray();
-            gearUp = up.ToArray();
+            SortParts(transform, out gearDown, out gearUp);
             SetGear(true);
 
             body = gameObject.AddComponent<BoxCollider>();
@@ -575,6 +582,52 @@ namespace WarZone
                 Frame(m, new Color(1f, 1f, 1f, .25f), 2f * s, 18f * s);
                 Label(m, message, Mathf.RoundToInt(34f * s), Color.white);
             }
+        }
+    }
+    /// صوت محرك الطائرة كما يسمعه اللاعب الآخر: مصدران بنافذتي sin يتناوبان فلا تُسمع نقطة التكرار.
+    public class JetEngineLoop : MonoBehaviour
+    {
+        AudioClip clip; AudioSource a, b; float len, load;
+
+        public static JetEngineLoop Attach(GameObject g)
+        {
+            var c = Resources.Load<AudioClip>("Audio/jet_engine");
+            if (c == null || g == null) return null;
+            var l = g.AddComponent<JetEngineLoop>();
+            l.Init(c);
+            return l;
+        }
+
+        void Init(AudioClip c)
+        {
+            clip = c; len = c.length;
+            a = NewSource(); b = NewSource();
+            a.volume = b.volume = 0f;
+            a.pitch = b.pitch = .65f;
+            a.Play(); a.time = 0f;
+            b.Play(); b.time = Mathf.Min(len * .5f, len - .05f);
+        }
+
+        AudioSource NewSource()
+        {
+            var s = gameObject.AddComponent<AudioSource>();
+            s.clip = clip; s.loop = true; s.playOnAwake = false;
+            s.spatialBlend = .95f; s.minDistance = 25f; s.maxDistance = 600f; s.dopplerLevel = 0f;
+            return s;
+        }
+
+        public void SetLoad(float l) { load = Mathf.Clamp01(l); }
+
+        void Update()
+        {
+            if (clip == null || a == null || b == null || len < .5f) return;
+            if (!a.isPlaying) a.Play();
+            if (!b.isPlaying) b.Play();
+            float p = Mathf.Lerp(a.pitch, .65f + load * .6f, 1f - Mathf.Exp(-3f * Time.deltaTime));
+            a.pitch = b.pitch = p;
+            float vol = Mathf.Lerp(.45f, 1f, load);
+            a.volume = vol * Mathf.Sin(Mathf.PI * Mathf.Repeat(a.time / len, 1f));
+            b.volume = vol * Mathf.Sin(Mathf.PI * Mathf.Repeat(b.time / len, 1f));
         }
     }
 }

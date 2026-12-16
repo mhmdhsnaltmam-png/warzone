@@ -27,7 +27,8 @@ namespace WarZone.Net
         const float SendInterval = .1f;
         const float PuppetTimeout = 6f;
 
-        class Puppet { public Transform t; public Vector3 pos; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>(); }
+        class Puppet { public Transform t; public Vector3 pos; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
+                             public float jYaw, jPitch, jRoll, jYawRate; public Renderer[] gDown, gUp; public bool gearIsDown = true; public JetEngineLoop jsound; }
         static readonly int MoveSpeedHash = Animator.StringToHash("MoveSpeed");
 
         readonly Dictionary<ulong, Puppet> puppets = new Dictionary<ulong, Puppet>();
@@ -218,7 +219,7 @@ namespace WarZone.Net
             }
         }
 
-        UavFlight uavRef; MiniDroneProjectile miniRef; float nextAirScan, nextReveal;
+        UavFlight uavRef; MiniDroneProjectile miniRef; JetFlight jetRef; float nextAirScan, nextReveal;
         void GetAirState(out byte mode, out Vector3 pos, out float yaw)
         {
             mode = 0; pos = pc.transform.position; yaw = pc.transform.eulerAngles.y;
@@ -227,7 +228,9 @@ namespace WarZone.Net
                 nextAirScan = Time.unscaledTime + .5f;
                 uavRef = FindFirstObjectByType<UavFlight>();
                 miniRef = FindFirstObjectByType<MiniDroneProjectile>();
+                jetRef = FindFirstObjectByType<JetFlight>();
             }
+            if (jetRef != null && jetRef.Piloted) { mode = 3; pos = jetRef.transform.position; yaw = jetRef.Yaw; return; }
             if (uavRef != null && uavRef.Flying) { mode = 2; pos = uavRef.transform.position; yaw = uavRef.transform.eulerAngles.y; return; }
             if (miniRef != null) { mode = 1; pos = miniRef.transform.position; yaw = miniRef.transform.eulerAngles.y; }
         }
@@ -389,7 +392,9 @@ namespace WarZone.Net
         {
             if (pp.air != null) Destroy(pp.air);
             pp.air = null; pp.props.Clear(); pp.airMode = mode;
+            pp.jsound = null; pp.gDown = pp.gUp = null; pp.gearIsDown = true;
             if (mode == 0) return;
+            if (mode == 3) { SetJetAir(pp); return; }
             GameObject g = null;
             if (mode == 1)
             {
@@ -423,6 +428,30 @@ namespace WarZone.Net
             au.maxDistance = mode == 1 ? 55f : 180f;
             au.dopplerLevel = .1f;
             au.Play();
+        }
+
+        // مجسم طائرة YF-23 للاعب الآخر: يميل حسب حركته ويُسمع محركه.
+        void SetJetAir(Puppet pp)
+        {
+            GameObject g = GlbLoader.Available("Jet_YF23")
+                ? GlbLoader.Spawn("Jet_YF23", 17f, pp.t, pp.t.position, 90f, false) : null;
+            if (g != null)
+            {
+                g.transform.localPosition = Vector3.zero;
+                g.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+                JetFlight.SortParts(g.transform, out pp.gDown, out pp.gUp);
+            }
+            else
+            {
+                g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                var cc = g.GetComponent<Collider>(); if (cc != null) Destroy(cc);
+                g.transform.SetParent(pp.t, false);
+                g.transform.localPosition = Vector3.zero;
+                g.transform.localScale = new Vector3(6f, 1.2f, 15f);
+            }
+            pp.air = g;
+            pp.jYaw = pp.yaw; pp.jPitch = pp.jRoll = pp.jYawRate = 0f;
+            pp.jsound = JetEngineLoop.Attach(g);
         }
 
         void ClearPuppets()
@@ -532,7 +561,37 @@ namespace WarZone.Net
                     pp.anim.SetFloat(MoveSpeedHash, Mathf.Clamp01(pp.spd / 6.6f), .12f, dtu);
                     pp.anim.speed = pp.spd > .3f ? Mathf.Clamp(pp.spd / 3.8f, .65f, 1.25f) : 1f;
                 }
-                pp.t.rotation = Quaternion.Slerp(pp.t.rotation, Quaternion.Euler(0, pp.yaw, 0), k);
+                if (pp.airMode == 3)
+                {
+                    // لا نرسل الميلان: نستنتجه من الحركة (صعود/نزول يرفع المقدمة، والانعطاف يميل الجناحين).
+                    float dtj = Mathf.Max(.0001f, Time.unscaledDeltaTime);
+                    Vector3 dvj = pp.t.position - before;
+                    float hs = new Vector2(dvj.x, dvj.z).magnitude / dtj;
+                    float vs = dvj.y / dtj;
+                    float wantP = hs > 3f ? Mathf.Clamp(Mathf.Atan2(vs, hs) * Mathf.Rad2Deg, -35f, 35f) : 0f;
+                    float newYaw = Mathf.LerpAngle(pp.jYaw, pp.yaw, k);
+                    float yr = Mathf.DeltaAngle(pp.jYaw, newYaw) / dtj;
+                    pp.jYaw = newYaw;
+                    pp.jYawRate = Mathf.Lerp(pp.jYawRate, yr, 1f - Mathf.Exp(-6f * dtj));
+                    pp.jPitch = Mathf.Lerp(pp.jPitch, wantP, 1f - Mathf.Exp(-5f * dtj));
+                    pp.jRoll = Mathf.Lerp(pp.jRoll, -Mathf.Clamp(pp.jYawRate * .9f, -40f, 40f), 1f - Mathf.Exp(-6f * dtj));
+                    pp.t.rotation = Quaternion.Euler(-pp.jPitch, pp.jYaw, pp.jRoll);
+                    if (pp.jsound != null) pp.jsound.SetLoad(hs / 90f);
+                    if (pp.gDown != null)
+                    {
+                        float h = Physics.Raycast(pp.t.position + Vector3.up * 3f, Vector3.down, out var gh, 300f, ~(1 << 2), QueryTriggerInteraction.Ignore)
+                            ? pp.t.position.y - gh.point.y : 300f;
+                        bool down = h < 12f && hs < 60f;
+                        if (down != pp.gearIsDown)
+                        {
+                            pp.gearIsDown = down;
+                            foreach (var r in pp.gDown) if (r != null) r.enabled = down;
+                            foreach (var r in pp.gUp) if (r != null) r.enabled = !down;
+                        }
+                    }
+                }
+                else
+                    pp.t.rotation = Quaternion.Slerp(pp.t.rotation, Quaternion.Euler(0, pp.yaw, 0), k);
                 for (int pi = 0; pi < pp.props.Count; pi++)
                     if (pp.props[pi] != null) pp.props[pi].Rotate(0f, 2400f * Time.unscaledDeltaTime, 0f, Space.Self);
             }
