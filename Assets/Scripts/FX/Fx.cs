@@ -153,17 +153,87 @@ namespace WarZone
 
         sealed class TracerPoolDriver : MonoBehaviour
         {
-            void Update() { UpdateTracers(Time.unscaledTime); }
+            void Update()
+            {
+                UpdateTracers(Time.unscaledTime);
+                for (int i = 0; i < lights.Length; i++)
+                    if (lights[i] != null && lights[i].enabled && Time.time >= lightExpiry[i])
+                        lights[i].enabled = false;
+            }
+        }
+
+        const int ParticleCount = 32;
+        static readonly ParticleSystem[] particles = new ParticleSystem[ParticleCount];
+        static readonly Light[] lights = new Light[4];
+        static readonly float[] lightExpiry = new float[4];
+        static int nextParticle, nextLight;
+
+        internal static void WarmUp()
+        {
+            EnsureTracerPool();
+            Sfx.WarmUp();
+        }
+
+        static void CreateParticles()
+        {
+            for (int i = 0; i < particles.Length; i++)
+            {
+                var go = new GameObject("FX " + i);
+                go.transform.SetParent(tracerRoot.transform, false);
+                var ps = go.AddComponent<ParticleSystem>();
+                ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+                var main = ps.main;
+                main.playOnAwake = false;
+                main.loop = false;
+                main.duration = .5f;
+                main.maxParticles = 64;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                var emission = ps.emission;
+                emission.rateOverTime = 0;
+                var col = ps.colorOverLifetime;
+                col.enabled = true;
+                col.color = LifetimeGradient;
+                go.GetComponent<ParticleSystemRenderer>().sharedMaterial = Mat;
+                particles[i] = ps;
+            }
+        }
+
+        static void Flash(Vector3 position, Color color, float range, float intensity, float duration)
+        {
+            if (Application.isMobilePlatform) return;
+            int i = nextLight;
+            nextLight = (i + 1) % lights.Length;
+            var light = lights[i];
+            if (light == null) return;
+            light.transform.position = position;
+            light.color = color;
+            light.range = range;
+            light.intensity = intensity;
+            lightExpiry[i] = Time.time + duration;
+            light.enabled = true;
         }
 
         static void EnsureTracerPool()
         {
-            if (tracers != null) return;
+            if (tracerRoot != null) return;
             tracerRoot = new GameObject("WAR ZONE Tracer Pool");
             Object.DontDestroyOnLoad(tracerRoot);
             tracerRoot.AddComponent<TracerPoolDriver>();
             tracers = new LineRenderer[TracerPoolSize];
             tracerExpiry = new float[TracerPoolSize];
+            for (int i = 0; i < tracers.Length; i++) CreateTracer(i);
+            CreateParticles();
+            if (Application.isMobilePlatform) return;
+            for (int i = 0; i < lights.Length; i++)
+            {
+                var go = new GameObject("FX Light " + i);
+                go.transform.SetParent(tracerRoot.transform, false);
+                var light = go.AddComponent<Light>();
+                light.enabled = false;
+                light.type = LightType.Point;
+                light.shadows = LightShadows.None;
+                lights[i] = light;
+            }
         }
 
         static LineRenderer CreateTracer(int index)
@@ -242,32 +312,32 @@ namespace WarZone
             float life, float gravity, float angle, bool grow, bool sphere = false)
         {
             if (Application.isMobilePlatform) count = Mathf.Min(count, count > 12 ? 12 : 6);
-            var go = new GameObject("FX");
-            go.transform.position = pos;
-            go.transform.rotation = Quaternion.LookRotation(dir.sqrMagnitude < .001f ? Vector3.up : dir);
-            var ps = go.AddComponent<ParticleSystem>();
-            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            EnsureTracerPool();
+            int index = nextParticle;
+            for (int offset = 0; offset < ParticleCount; offset++)
+            {
+                int candidate = (nextParticle + offset) % ParticleCount;
+                if (!particles[candidate].IsAlive(false)) { index = candidate; break; }
+            }
+            nextParticle = (index + 1) % ParticleCount;
+            var ps = particles[index];
+            ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+            ps.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(dir.sqrMagnitude < .001f ? Vector3.up : dir));
             var m = ps.main;
-            m.duration = .5f; m.loop = false; m.playOnAwake = false;
             m.startLifetime = life;
             m.startSpeed = new ParticleSystem.MinMaxCurve(speed * .5f, speed);
             m.startSize = new ParticleSystem.MinMaxCurve(size * .5f, size);
             m.startColor = new ParticleSystem.MinMaxGradient(c0, c1);
             m.gravityModifier = gravity;
-            m.simulationSpace = ParticleSystemSimulationSpace.World;
-            var e = ps.emission; e.rateOverTime = 0;
+            var e = ps.emission;
             SingleBurst[0] = new ParticleSystem.Burst(0f, (short)count);
             e.SetBursts(SingleBurst);
             var s = ps.shape;
             s.shapeType = sphere ? ParticleSystemShapeType.Sphere : ParticleSystemShapeType.Cone;
             s.angle = angle; s.radius = sphere ? .3f : .02f;
-            var col = ps.colorOverLifetime; col.enabled = true;
-            col.color = LifetimeGradient;
             var sz = ps.sizeOverLifetime; sz.enabled = true;
             sz.size = new ParticleSystem.MinMaxCurve(1f, grow ? GrowCurve : ShrinkCurve);
-            go.GetComponent<ParticleSystemRenderer>().material = Mat;
-            ps.Play();
-            Object.Destroy(go, life + 1f);
+            ps.Play(false);
         }
 
         public static void Muzzle(Transform muzzle)
@@ -283,11 +353,7 @@ namespace WarZone
 
             Burst(muzzle.position, muzzle.forward, new Color(1f, .9f, .5f), new Color(1f, .5f, .1f), 6, 6f, .14f, .07f, 0, 18, false);
             Burst(muzzle.position, muzzle.forward, new Color(.75f, .75f, .75f, .5f), new Color(.5f, .5f, .5f, .3f), 2, 1.2f, .25f, .7f, -.05f, 20, true);
-            var go = new GameObject("MuzzleLight");
-            go.transform.position = muzzle.position;
-            var l = go.AddComponent<Light>();
-            l.type = LightType.Point; l.color = new Color(1f, .7f, .3f); l.range = 6; l.intensity = 2.5f; l.shadows = LightShadows.None;
-            Object.Destroy(go, .05f);
+            Flash(muzzle.position, new Color(1f, .7f, .3f), 6f, 2.5f, .05f);
         }
 
         public static void Impact(Vector3 pos, Vector3 normal, bool flesh)
@@ -326,11 +392,7 @@ namespace WarZone
             Burst(pos, Vector3.up, new Color(1f, .8f, .3f), new Color(1f, .35f, .05f), 40, radius * 1.5f, 1.4f, .6f, 0, 180, true, true);
             Burst(pos, Vector3.up, new Color(.25f, .25f, .25f, .8f), new Color(.1f, .1f, .1f, .6f), 25, radius * .6f, 2.8f, 3f, -.06f, 180, true, true);
             Burst(pos, Vector3.up, new Color(1f, .8f, .4f), new Color(1f, .4f, .1f), 30, radius * 2.2f, .12f, 1.2f, 1.2f, 180, false, true);
-            var go = new GameObject("ExplosionLight");
-            go.transform.position = pos + Vector3.up;
-            var l = go.AddComponent<Light>();
-            l.type = LightType.Point; l.color = new Color(1f, .6f, .25f); l.range = radius * 3f; l.intensity = 8f; l.shadows = LightShadows.None;
-            Object.Destroy(go, .25f);
+            Flash(pos + Vector3.up, new Color(1f, .6f, .25f), radius * 3f, 8f, .25f);
         }
 
         public static void Tracer(Vector3 a, Vector3 b)
@@ -350,7 +412,6 @@ namespace WarZone
             if (chosen < 0) chosen = nextTracer;
 
             var line = tracers[chosen];
-            if (line == null) line = CreateTracer(chosen);
             if (line == null) return;
             line.SetPosition(0, a);
             line.SetPosition(1, b);
@@ -375,7 +436,7 @@ namespace WarZone
         // for every gunshot, reload click, and impact sound.
         static void EnsureVoicePool()
         {
-            if (voices != null) return;
+            if (voiceRoot != null) return;
             voiceRoot = new GameObject("WAR ZONE SFX Pool");
             Object.DontDestroyOnLoad(voiceRoot);
             voices = new AudioSource[VoiceCount];
@@ -392,6 +453,14 @@ namespace WarZone
                 source.dopplerLevel = 0f;
                 voices[i] = source;
             }
+        }
+
+        internal static void WarmUp()
+        {
+            EnsureVoicePool();
+            Get("shot_rifle"); Get("shot_smg"); Get("shot_pistol");
+            Get("shot_shotgun"); Get("shot_sniper"); Get("hit");
+            Get("explosion"); Get("bolt"); Get("empty"); Get("mag_in"); Get("mag_out");
         }
 
         static AudioSource AcquireVoice()

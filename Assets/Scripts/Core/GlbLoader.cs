@@ -338,9 +338,16 @@ namespace WarZone
 
         public static bool Available(string name) { return Resources.Load<TextAsset>("Real/" + name) != null; }
 
+        internal static bool Prepared(string name)
+        {
+            return templates.TryGetValue(name, out var template) && template != null;
+        }
+
+        internal static bool WarmUp(string name) => GetTemplate(name) != null;
+
         static GameObject GetTemplate(string name)
         {
-            if (!templates.TryGetValue(name, out var tpl))
+            if (!templates.TryGetValue(name, out var tpl) || (tpl == null && !ReferenceEquals(tpl, null)))
             {
                 var ta = Resources.Load<TextAsset>("Real/" + name);
                 try { tpl = ta == null ? null : Parse(ta.bytes, name); }

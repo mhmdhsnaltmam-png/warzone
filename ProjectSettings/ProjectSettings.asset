@@ -27,7 +27,7 @@ PlayerSettings:
   AndroidFilterTouchesWhenObscured: 0
   AndroidBlitType: 0
   AndroidStartInFullscreen: 1
-  AndroidUseSwappy: 0
+  AndroidUseSwappy: 1
   scriptingBackend:
     Android: 1
   activeInputHandler: 0

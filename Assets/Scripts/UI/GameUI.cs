@@ -34,6 +34,7 @@ namespace WarZone
         public void Init(PlayerController p, CameraRig r, WeaponSystem w, Health h)
         {
             Instance = this;
+            BuildCompassLabels();
             pc = p; rig = r; ws = w; hp = h;
             miniDrones = pc.GetComponent<MiniDroneSystem>();
             if (miniDrones == null) miniDrones = pc.gameObject.AddComponent<MiniDroneSystem>();
@@ -1274,6 +1275,58 @@ namespace WarZone
             deadPanel.SetActive(true); pc.enabled = false; ws.PressFire(false); ws.enabled = false;
         }
 
+        const float MapInterval = 1f / 30f;
+        float mapClock = MapInterval;
+        readonly string[] compassLabels = new string[24];
+
+        void BuildCompassLabels()
+        {
+            string[] dirs = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+            var line = new System.Text.StringBuilder(96);
+            for (int i = 0; i < compassLabels.Length; i++)
+            {
+                line.Clear();
+                for (int k = -3; k <= 3; k++)
+                {
+                    int angle = ((i + k + 24) % 24) * 15;
+                    string mark = angle % 45 == 0 ? dirs[angle / 45] : angle.ToString();
+                    if (k == 0) line.Append("<color=#FFD633>").Append(mark).Append("</color>");
+                    else line.Append(mark);
+                    if (k < 3) line.Append("     ");
+                }
+                compassLabels[i] = line.ToString();
+            }
+        }
+
+        void OnEnable() => InvokeRepeating(nameof(RefreshCounters), 0f, .1f);
+        void OnDisable() => CancelInvoke(nameof(RefreshCounters));
+
+        void RefreshCounters()
+        {
+            if (statsTxt == null || waveTxt == null || timerTxt == null) return;
+            // النصوص تُبنى فقط عند تغيّر القيمة: تجنّب تخصيص ذاكرة (GC) كل إطار.
+            int aliveNow = EnemyAI.AliveCount, waveNow = EnemyDirector.Wave;
+            if (aliveNow != lastAlive) { lastAlive = aliveNow; SetT(statsTxt, "العدو : " + aliveNow); }
+            if (waveNow != lastWave) { lastWave = waveNow; SetT(waveTxt, "المرحلة : " + waveNow); }
+            int seconds = (int)Time.timeSinceLevelLoad;
+            if (seconds != lastSeconds)
+            {
+                lastSeconds = seconds;
+                timerTxt.text = (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
+            }
+            if (miniDrones != null)
+            {
+                int droneKey = miniDrones.Charges * 100 + miniDrones.MaxCharges;
+                if (droneKey != lastDroneKey)
+                {
+                    lastDroneKey = droneKey;
+                    if (miniDroneLabel != null)
+                        SetT(miniDroneLabel, "مسيّرة " + miniDrones.Charges + "/" + miniDrones.MaxCharges);
+                    if (droneCount != null) droneCount.text = miniDrones.Charges.ToString();
+                }
+            }
+        }
+
         float lastCrossGap = -99f;
         int lastAlive = -1, lastWave = -1, lastSeconds = -1, lastCompassCentre = int.MinValue, lastDroneKey = -1;
 
@@ -1292,38 +1345,23 @@ namespace WarZone
             crossRoot.SetActive(!flight && !(ws.Aiming && ws.Current != null &&
                 (ws.Current.s.optic != Optic.Iron ||
                 (scopeOverlay != null && scopeOverlay.HasCustomReticle))));
-            // النصوص تُبنى فقط عند تغيّر القيمة: تجنّب تخصيص ذاكرة (GC) كل إطار.
-            int aliveNow = EnemyAI.AliveCount, waveNow = EnemyDirector.Wave;
-            if (aliveNow != lastAlive) { lastAlive = aliveNow; SetT(statsTxt, "العدو : " + aliveNow); }
-            if (waveNow != lastWave) { lastWave = waveNow; SetT(waveTxt, "المرحلة : " + waveNow); }
-            int seconds = (int)Time.timeSinceLevelLoad;
-            if (seconds != lastSeconds)
-            {
-                lastSeconds = seconds;
-                timerTxt.text = (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
-            }
             if (toastT > 0f) { toastT -= dt; if (toastT <= 0f) toastTxt.text = ""; }
-            if (compassTxt != null && pc != null &&
-                Mathf.RoundToInt(pc.transform.eulerAngles.y / 15f) * 15 != lastCompassCentre)
+            if (compassTxt != null && pc != null)
             {
-                float heading = pc.transform.eulerAngles.y;
-                string[] dirs = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-                int centre = Mathf.RoundToInt(heading / 15f) * 15;
-                lastCompassCentre = centre;
-                var line = new System.Text.StringBuilder();
-                for (int k = -3; k <= 3; k++)
+                int index = Mathf.RoundToInt(pc.transform.eulerAngles.y / 15f) % compassLabels.Length;
+                if (index != lastCompassCentre)
                 {
-                    int angle = ((centre + k * 15) % 360 + 360) % 360;
-                    string mark = angle % 45 == 0 ? dirs[angle / 45] : angle.ToString();
-                    if (k == 0) line.Append("<color=#FFD633>").Append(mark).Append("</color>");
-                    else line.Append(mark);
-                    if (k < 3) line.Append("     ");
+                    lastCompassCentre = index;
+                    compassTxt.text = compassLabels[index];
                 }
-                compassTxt.text = line.ToString();
             }
-            // الخريطة المصغّرة والرادار بمعدّل 30 مرة/ثانية تكفي بصرياً وتوفّر عملاً كل إطار ثانٍ.
-            bool mapTick = (Time.frameCount & 1) == 0;
-            if (mapTick) UpdateMiniMap();
+            mapClock += dt;
+            bool mapTick = mapClock >= MapInterval;
+            if (mapTick)
+            {
+                mapClock %= MapInterval;
+                UpdateMiniMap();
+            }
             if (radarRoot != null)
             {
                 bool showMap = !flight && (islandMapPanel == null || !islandMapPanel.activeSelf);
@@ -1335,18 +1373,6 @@ namespace WarZone
             if (dmgT > 0f) dmgT = Mathf.MoveTowards(dmgT, 0f, dt * 1.5f);
             vignette.color = new Color(.8f, 0, 0, dmgT * .45f);
             msgTxt.enabled = ws.Reloading;
-            if (miniDrones != null)
-            {
-                int droneKey = miniDrones.Charges * 100 + miniDrones.MaxCharges;
-                if (droneKey != lastDroneKey)
-                {
-                    lastDroneKey = droneKey;
-                    if (miniDroneLabel != null)
-                        SetT(miniDroneLabel, "مسيّرة " + miniDrones.Charges + "/" + miniDrones.MaxCharges);
-                    if (droneCount != null) droneCount.text = miniDrones.Charges.ToString();
-                }
-            }
-
             Color on = new Color(.2f, 1f, .55f, 1f);
             sprintImg.color = pc.sprinting ? on : Color.clear;
             crouchImg.color = pc.stance == Stance.Crouch ? on : Color.clear;

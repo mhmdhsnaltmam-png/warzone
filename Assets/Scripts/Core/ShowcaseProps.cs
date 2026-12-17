@@ -2,15 +2,62 @@ using UnityEngine;
 
 namespace WarZone
 {
-    /// عنصر يُحمَّل من ملف GLB فقط عندما يقترب اللاعب منه، ويُحذف عند الابتعاد (لتخفيف الأداء).
+    /// يُحمّل النموذج عند الاقتراب ويُعطّل عند الابتعاد لإعادة استخدامه.
     public class ProximityProp : MonoBehaviour
     {
         public string res; public float size = 2f; public bool useHeight; public float yaw;
         public float near = 70f; public bool collider = true, enterable;
         public float orbitRadius; public Vector3 orbitCenter; float ang;
-        GameObject inst; static Transform player;
+        GameObject inst;
 
-        void Start() { InvokeRepeating(nameof(Tick), Random.value * .5f, .5f); ang = Random.value * 6.28f; }
+        void Start() { ang = Random.value * 6.28f; }
+
+        // One world-owned scheduler. Never parse a template and cook its colliders on the same frame.
+        internal static System.Collections.IEnumerator Stream(ProximityProp[] props, Transform observer)
+        {
+            var interval = new WaitForSeconds(.15f);
+            yield return interval;
+            for (int i = 0; i < props.Length; i++)
+            {
+                var prop = props[i];
+                if (prop == null || (prop.res != "Bld_Garage" && prop.res != "Bld_Factory")
+                    || GlbLoader.Prepared(prop.res)) continue;
+                if (!GlbLoader.WarmUp(prop.res)) prop.enabled = false;
+                yield return interval;
+            }
+
+            while (observer != null)
+            {
+                ProximityProp nearest = null;
+                float best = float.MaxValue;
+                Vector3 origin = observer.position;
+                for (int i = 0; i < props.Length; i++)
+                {
+                    var prop = props[i];
+                    if (prop == null || !prop.isActiveAndEnabled) continue;
+                    float distance = (origin - prop.transform.position).sqrMagnitude;
+                    if (prop.NeedsSpawn(distance) && distance < best)
+                    {
+                        nearest = prop;
+                        best = distance;
+                    }
+                }
+                if (nearest != null) nearest.LoadStep();
+                yield return interval;
+            }
+        }
+
+        void LoadStep()
+        {
+            if (!GlbLoader.Prepared(res))
+            {
+                if (!GlbLoader.WarmUp(res)) enabled = false;
+                return;
+            }
+            inst = GlbLoader.Spawn(res, size, transform, transform.position,
+                transform.eulerAngles.y + yaw, collider, useHeight, enterable, enterable);
+            if (inst == null) enabled = false;
+        }
 
         void Update()
         {
@@ -21,26 +68,14 @@ namespace WarZone
             transform.position = p;
         }
 
-        void Tick()
+        bool NeedsSpawn(float d)
         {
-            if (player == null)
-            {
-                var pc = FindFirstObjectByType<PlayerController>();
-                if (pc == null) return;
-                player = pc.transform;
-            }
-            float d = (player.position - transform.position).sqrMagnitude;
             if (d < near * near)
             {
-                if (inst == null)
+                if (inst == null) return true;
+                // Reuse the parsed instance when the player returns.
+                if (!inst.activeSelf)
                 {
-                    inst = GlbLoader.Spawn(res, size, transform, transform.position, transform.eulerAngles.y + yaw, collider, useHeight, enterable, enterable);
-                    if (inst == null) enabled = false;   // ملف غير موجود
-                }
-                else if (!inst.activeSelf)
-                {
-                    // Reuse the parsed instance when the player returns; avoid repeated
-                    // Instantiate/Destroy spikes while traversing the same area.
                     inst.transform.position = transform.position;
                     inst.transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y + yaw, 0f);
                     inst.SetActive(true);
@@ -51,6 +86,7 @@ namespace WarZone
                 // Keep the instance cached but inactive to reduce mobile loading stutter.
                 inst.SetActive(false);
             }
+            return false;
         }
     }
 

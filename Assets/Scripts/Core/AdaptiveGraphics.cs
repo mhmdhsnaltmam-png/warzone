@@ -1,4 +1,6 @@
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace WarZone
 {
@@ -12,6 +14,11 @@ namespace WarZone
         int requestedQuality = 3;
         int activeQuality = 2;
         int targetFps = 30;
+        int requestedFps;
+        int qualityLevels;
+        UniversalRenderPipelineAsset currentAsset;
+        int originalSamples;
+        float originalDistance;
         float fpsAverage;
         float sampleClock;
         float recoveryClock;
@@ -46,12 +53,8 @@ namespace WarZone
             hardwareCeiling = DetectHardwareCeiling();
             activeQuality = Mathf.Min(requestedQuality, hardwareCeiling);
 
-            int savedFps = PlayerPrefs.GetInt("fps", 0);
-            targetFps = savedFps == 30 || savedFps == 45 || savedFps == 60
-                ? savedFps : RecommendedFps(hardwareCeiling);
-
-            QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = targetFps;
+            qualityLevels = QualitySettings.names.Length;
+            SetTargetFps(PlayerPrefs.GetInt("fps", 0));
             ApplyProfile(activeQuality);
             fpsAverage = targetFps;
         }
@@ -92,34 +95,71 @@ namespace WarZone
 
         public static void SetTargetFps(int fps)
         {
-            if (instance == null)
-            {
-                Application.targetFrameRate = fps <= 0 ? 60 : fps;
-                return;
-            }
-
-            instance.targetFps = fps == 30 || fps == 45 || fps == 60
-                ? fps : RecommendedFps(instance.hardwareCeiling);
-            Application.targetFrameRate = instance.targetFps;
+            int ceiling = instance != null ? instance.hardwareCeiling : 3;
+            int target = ResolveFps(fps, ceiling);
+            Application.targetFrameRate = target;
+            if (instance == null) return;
+            instance.requestedFps = fps;
+            instance.targetFps = target;
             instance.fpsAverage = instance.targetFps;
             instance.slowSamples = 0;
             instance.recoveryClock = 0f;
         }
 
+        static int ResolveFps(int request, int ceiling)
+        {
+            double hz = Screen.currentResolution.refreshRateRatio.value;
+            int limit = hz >= 29 && hz < 1000 ? Mathf.RoundToInt((float)hz) : 60;
+            int fps = request == 30 || request == 45 || request == 60 || request == 90 || request == 120
+                ? request : RecommendedFps(ceiling);
+            // Android rounds non-divisor targets down. Match the adaptive budget to the actual cadence.
+            if (Application.platform == RuntimePlatform.Android)
+            {
+                int divisor = Mathf.CeilToInt((float)limit / fps);
+                return limit / divisor;
+            }
+            return Mathf.Min(limit, fps);
+        }
+
+        void RestorePipeline()
+        {
+            if (currentAsset == null) return;
+            currentAsset.msaaSampleCount = originalSamples;
+            currentAsset.shadowDistance = originalDistance;
+            currentAsset = null;
+        }
+
         void ApplyProfile(int tier)
         {
             tier = Mathf.Clamp(tier, 0, 3);
-            int levels = QualitySettings.names != null ? QualitySettings.names.Length : 0;
-            if (levels > 0)
-                QualitySettings.SetQualityLevel(Mathf.RoundToInt(tier / 3f * (levels - 1)), true);
+            if (qualityLevels > 0)
+                QualitySettings.SetQualityLevel(Mathf.RoundToInt(tier / 3f * (qualityLevels - 1)), true);
+            QualitySettings.vSyncCount = 0;
+            var asset = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if (asset != currentAsset)
+            {
+                RestorePipeline();
+                currentAsset = asset;
+                if (asset != null)
+                {
+                    originalSamples = asset.msaaSampleCount;
+                    originalDistance = asset.shadowDistance;
+                }
+            }
+            float distance = tier == 3 ? 70f : tier == 2 ? 65f : tier == 1 ? 35f : 0f;
+            if (asset != null)
+            {
+                asset.msaaSampleCount = tier >= 2 ? 2 : 1;
+                asset.shadowDistance = distance;
+            }
 
             QualitySettings.shadows = tier == 0 ? ShadowQuality.Disable :
                 tier == 1 ? ShadowQuality.HardOnly : ShadowQuality.All;
-            QualitySettings.shadowResolution = tier >= 3 ? ShadowResolution.VeryHigh :
+            QualitySettings.shadowResolution = tier >= 3 ? ShadowResolution.High :
                 tier == 2 ? ShadowResolution.Medium : ShadowResolution.Low;
-            QualitySettings.shadowDistance = tier == 3 ? 100f : tier == 2 ? 65f : tier == 1 ? 35f : 18f;
+            QualitySettings.shadowDistance = distance;
             QualitySettings.pixelLightCount = tier == 3 ? 4 : tier == 2 ? 2 : tier == 1 ? 1 : 0;
-            QualitySettings.antiAliasing = tier >= 3 ? 4 : tier == 2 ? 2 : 0;
+            QualitySettings.antiAliasing = tier >= 2 ? 2 : 0;
             QualitySettings.lodBias = tier == 3 ? 2f : tier == 2 ? 1.35f : tier == 1 ? .9f : .65f;
             QualitySettings.maximumLODLevel = tier == 3 ? 0 : tier == 2 ? 1 : 2;
 
@@ -137,12 +177,18 @@ namespace WarZone
             if (dt <= 0.0001f || dt > .5f) return;
 
             float currentFps = 1f / dt;
-            // Time-based smoothing keeps the response consistent at 30, 45 and 60 FPS.
+            // Use the same time constant at every supported refresh rate.
             float smoothing = 1f - Mathf.Exp(-5f * dt);
             fpsAverage = Mathf.Lerp(fpsAverage, currentFps, smoothing);
             sampleClock += dt;
             if (sampleClock < 4f) return;
             sampleClock = 0f;
+
+            if (ResolveFps(requestedFps, hardwareCeiling) != targetFps)
+            {
+                SetTargetFps(requestedFps);
+                return;
+            }
 
             if (fpsAverage < targetFps - 8f)
             {
@@ -176,7 +222,9 @@ namespace WarZone
 
         void OnDestroy()
         {
-            if (instance == this) instance = null;
+            if (instance != this) return;
+            RestorePipeline();
+            instance = null;
         }
     }
 }

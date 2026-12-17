@@ -11,7 +11,6 @@ namespace WarZone
         {
             if (GameObject.Find("WarZoneRoot") != null) return;
             Time.timeScale = 1f;
-            Application.targetFrameRate = PlayerPrefs.GetInt("fps", 60);
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Screen.orientation = ScreenOrientation.LandscapeLeft;
 
@@ -27,13 +26,18 @@ namespace WarZone
 
             var root = new GameObject("WarZoneRoot").transform;
             root.gameObject.AddComponent<AdaptiveGraphics>();
+            Fx.WarmUp();
+#if DEVELOPMENT_BUILD
             new GameObject("ErrorOverlay").AddComponent<ErrorOverlay>().transform.SetParent(root);
+#endif
             BuildWorld(root);
             BuildPlayer(root);
+#if DEVELOPMENT_BUILD
             var cp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
             ErrorOverlay.Info = "RP=" + (cp == null ? "NONE" : cp.name) + " shader=" + Gfx.LastShaderName +
                 " renderers=" + Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length +
                 "";
+#endif
         }
 
         // ---------------- اللاعب ----------------
@@ -53,6 +57,7 @@ namespace WarZone
             pgo.transform.SetParent(root);
             pgo.transform.position = new Vector3(0, .05f, -10f);
             var pc = pgo.AddComponent<PlayerController>();
+            pc.StartCoroutine(ProximityProp.Stream(root.GetComponentsInChildren<ProximityProp>(), pgo.transform));
             var hp = pgo.AddComponent<Health>(); hp.Init(100f, 50f);
 
             var sgo = new GameObject("Soldier"); sgo.transform.SetParent(pgo.transform, false);
@@ -322,9 +327,10 @@ namespace WarZone
     /// يعرض آخر خطأ يحدث أثناء اللعب بخط صغير أحمر (للتشخيص على الجهاز).
     public class ErrorOverlay : MonoBehaviour
     {
-        string msg = "";
         public static string Info = "";
         public static string WeaponInfo = "";
+#if DEVELOPMENT_BUILD
+        string msg = "";
         string live = ""; float nextInfo;
         void OnEnable() { Application.logMessageReceived += OnLog; }
         void OnDisable() { Application.logMessageReceived -= OnLog; }
@@ -387,6 +393,7 @@ namespace WarZone
             style.normal.textColor = Color.red;
             GUI.Label(new Rect(10, Screen.height * .35f, Screen.width - 20, Screen.height * .6f), msg, style);
         }
+#endif
 
     }
 }
