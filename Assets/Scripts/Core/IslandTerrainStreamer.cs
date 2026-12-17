@@ -331,7 +331,7 @@ namespace WarZone
             return height;
         }
 
-        static float NaturalHeight(float x, float z)
+        internal static float NaturalHeight(float x, float z)
         {
             float nx = x / HalfWorld;
             float nz = z / HalfWorld;

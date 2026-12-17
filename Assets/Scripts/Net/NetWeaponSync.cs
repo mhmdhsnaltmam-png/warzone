@@ -35,14 +35,16 @@ namespace WarZone.Net
         }
 
         struct Look { public byte weapon, carried, stance; }
-        const byte None = 255;
+        const byte None = 15;
 
         class Body
         {
-            public Transform visual, hips, chest, lThigh, lCalf, lFoot, rThigh, rCalf, rFoot;
+            public Transform visual, hips, spine, chest, lThigh, lCalf, lFoot, rThigh, rCalf, rFoot;
             public CharGroundSnap snap;
             public CapsuleCollider capsule;
-            public float crouch, prone, phase, crawl;
+            public float crouch, prone, phase, crawl, aim, impact;
+            public bool seen, hitParity, jumpParity, canJump;
+            public float pitch;
             public Vector3 previous;
             public Animator animator;
         }
@@ -61,7 +63,8 @@ namespace WarZone.Net
         CustomMessagingManager registeredCmm;
         WeaponSystem localWeapons;
         readonly List<RemotePlayer> remotes = RemotePlayer.Active;
-        float nextSend, nextScan;
+        float nextSend, nextScan, nextPitch;
+        byte viewAngle;
 
         void Awake() { instance = this; }
 
@@ -115,11 +118,17 @@ namespace WarZone.Net
             if (localWeapons != null && localWeapons.index >= 0 && localPlayer != null)
             {
                 int carried = localWeapons.CarriedIndex;
+                if (Time.unscaledTime >= nextPitch)
+                {
+                    nextPitch = Time.unscaledTime + .1f;
+                    viewAngle = (byte)(Mathf.Clamp(Mathf.RoundToInt(localWeapons.AimPitch/10f),-7,7)+7);
+                }
                 var mine = new Look
                 {
-                    // Weapon IDs fit in seven bits. The high bit extends outfits without enlarging the packet.
-                    weapon = (byte)(localWeapons.index | ((localWeapons.Outfit & 8) << 4)),
-                    carried = carried < 0 ? None : (byte)carried,
+                    // Low four bits: weapon. Bits 4/5/6: jump, ADS and hit. Bit 7: fourth outfit bit.
+                    weapon = (byte)((localWeapons.index & 15) | (localWeapons.JumpParity ? 16 : 0) | (localWeapons.Aiming ? 32 : 0) |
+                        (localWeapons.HitParity ? 64 : 0) | ((localWeapons.Outfit & 8) << 4)),
+                    carried = (byte)((viewAngle << 4) | (carried < 0 ? None : carried & 15)),
                     stance = (byte)((byte)localPlayer.stance | (localWeapons.Reloading ? ReloadBit : 0) |
                         ((localWeapons.Outfit & 7) << 2) | (localWeapons.Striking ? 32 : 0) | (localPlayer.ChuteOpen ? 64 : 0))
                 };
@@ -214,9 +223,9 @@ namespace WarZone.Net
                 int poseIndex = look.stance & 3;
                 var stance = known && poseIndex <= (int)Stance.Prone ? (Stance)poseIndex : Stance.Stand;
                 rp.Prone = stance == Stance.Prone;
-                var body = Pose(rp, stance);
+                var body = Pose(rp, stance, known, look.weapon, ((look.carried >> 4)-7)*10f);
                 bool visible = known && rp.Alive && BodyVisible(rp);
-                int idx = known ? (look.weapon & 127) : -1;
+                int idx = known ? (look.weapon & 15) : -1;
                 if (!visible || !ValidIndex(idx))
                 {
                     if (h != null && h.root != null && h.root.activeSelf) h.root.SetActive(false);
@@ -225,7 +234,7 @@ namespace WarZone.Net
                 }
 
                 if (h == null) { h = new Held(); held[rp.ClientId] = h; }
-                ShowCarried(rp, h, body, look.carried);
+                ShowCarried(rp, h, body, (byte)(look.carried & 15));
                 if (h.root == null || h.idx != idx)
                 {
                     if (h.root != null) Destroy(h.root);
@@ -261,14 +270,15 @@ namespace WarZone.Net
                     (look.stance & ReloadBit) != 0 ? 1f : 0f, Time.unscaledDeltaTime * 6f);
                 rp.ReloadBlend = h.reloadBlend;
                 float strike = (look.stance & 32) != 0 ? 1f : 0f;
-                pos += yaw * Vector3.forward * (strike * .2f);
-                Quaternion tilt = Quaternion.Euler(-22f * h.reloadBlend, -strike * 24f, 32f * h.reloadBlend);
+                float aimBlend = body != null ? body.aim * (1f - h.reloadBlend) : 0f;
+                pos += yaw * new Vector3(-.055f * aimBlend, .065f * aimBlend, strike * .2f + .035f * aimBlend);
+                Quaternion tilt = Quaternion.Euler((body != null ? body.pitch : 0f) - 22f * h.reloadBlend, -strike * 24f, 32f * h.reloadBlend);
                 h.root.transform.SetPositionAndRotation(pos, yaw * tilt);
             }
         }
 
         /// يحني جسم اللاعب الآخر أو يمدده حسب وضعه، ويضبط مكان إصابته على ذلك.
-        Body Pose(RemotePlayer rp, Stance stance)
+        Body Pose(RemotePlayer rp, Stance stance, bool known, byte flags, float pitch)
         {
             Body b;
             if (!bodies.TryGetValue(rp.ClientId, out b) || b.visual == null)
@@ -281,6 +291,13 @@ namespace WarZone.Net
                 b.previous = rp.transform.position;
                 if (anim != null && anim.isHuman)
                 {
+                    rp.SupportsReverse = false;
+                    foreach (var param in anim.parameters)
+                    {
+                        if (param.name == "AnimSpeed") rp.SupportsReverse = true;
+                        if (param.name == "Jump" && param.type == AnimatorControllerParameterType.Trigger) b.canJump = true;
+                    }
+                    b.spine = anim.GetBoneTransform(HumanBodyBones.Spine);
                     b.hips = anim.GetBoneTransform(HumanBodyBones.Hips);
                     b.chest = anim.GetBoneTransform(HumanBodyBones.Chest);
                     if (b.chest == null) b.chest = anim.GetBoneTransform(HumanBodyBones.Spine);
@@ -309,6 +326,25 @@ namespace WarZone.Net
             float distance = step.magnitude;
             bool posing = rigged && b.animator != null && b.animator.isActiveAndEnabled &&
                 b.animator.speed > 0f && Time.deltaTime > 0f;
+            bool jumped = (flags & 16) != 0;
+            if (known && b.seen && b.jumpParity != jumped && posing && b.canJump && rp.Alive && rp.AirMode == 0)
+                b.animator.SetTrigger("Jump");
+            b.jumpParity = jumped;
+            b.pitch = Mathf.Lerp(b.pitch, known ? pitch : 0f, 1f-Mathf.Exp(-16f*Time.deltaTime));
+            bool hit = (flags & 64) != 0;
+            if (known && b.seen && hit != b.hitParity) b.impact = 1f;
+            b.seen = known;
+            b.hitParity = hit;
+            b.impact = Mathf.MoveTowards(b.impact, 0f, Time.deltaTime * 5f);
+            b.aim = Mathf.MoveTowards(b.aim, known && (flags & 32) != 0 ? 1f : 0f, Time.deltaTime * 8f);
+            if (posing && b.prone < .05f && b.spine != null && rp.Alive && rp.AirMode == 0)
+            {
+                Quaternion turn = Quaternion.AngleAxis(rp.LegAngle, rp.transform.up);
+                b.hips.rotation = turn * b.hips.rotation;
+                b.spine.rotation = Quaternion.Inverse(turn) * b.spine.rotation;
+                if (b.chest != null)
+                    b.chest.rotation = Quaternion.AngleAxis(Mathf.Clamp(b.pitch,-60f,60f)*.45f - 3f*b.impact, rp.transform.right) * b.chest.rotation;
+            }
             if (posing && b.prone > .05f)
             {
                 if (distance < .65f) b.phase = Mathf.Repeat(b.phase + distance * (2f * Mathf.PI), 2f * Mathf.PI);

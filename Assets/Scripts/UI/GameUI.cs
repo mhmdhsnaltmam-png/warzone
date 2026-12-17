@@ -18,7 +18,7 @@ namespace WarZone
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
         Image vignette; Image[] slotImgs; Text[] slotTxt;
         RectTransform radarRoot; RectTransform radarPlayer; RectTransform radarNorth; RectTransform[] radarEnemyDots = new RectTransform[24];
-        Text compassTxt; RectTransform miniMapRoot; RectTransform miniMapWorld; RectTransform miniMapPlayer; RectTransform[] miniMapLandmarks = new RectTransform[GameBootstrap.Layout.Length]; RectTransform[] miniMapEnemyDots = new RectTransform[12];
+        Text compassTxt; RectTransform miniMapRoot; RectTransform miniMapWorld; RectTransform miniMapPlayer; RectTransform[] miniMapEnemyDots = new RectTransform[12];
         readonly RectTransform[] vehicleDots = new RectTransform[TrainingCar.VehicleCount];
         GameObject islandMapPanel; RectTransform islandMapFrame; RectTransform islandMapPlayer;
         RectTransform[] islandMapEnemyDots = new RectTransform[24];
@@ -697,31 +697,11 @@ namespace WarZone
             // World-space island map layer: it moves and rotates beneath the fixed player marker.
             miniMapWorld = Rt("MiniMapWorld", inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
                 Vector2.zero, new Vector2(1600f, 1600f));
-            float roadScale = 68f / 225f;
-            float citySpan=450f*roadScale;
-            foreach (float road in GameBootstrap.RoadCoords)
-            {
-                float p = road * roadScale;
-                var vertical = Rt("MiniRoadZ", miniMapWorld, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                    new Vector2(p, 0), new Vector2(12f * roadScale, citySpan));
-                Img(vertical, new Color(.48f, .48f, .39f, .68f)).raycastTarget=false;
-                var horizontal = Rt("MiniRoadX", miniMapWorld, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                    new Vector2(0, p), new Vector2(citySpan, 12f * roadScale));
-                Img(horizontal, new Color(.48f, .48f, .39f, .68f)).raycastTarget=false;
-            }
-            Vector2[] districtCenters={new Vector2(-1250,900),new Vector2(1450,-1050),
-                new Vector2(-1450,-1150),new Vector2(1050,1050),new Vector2(-950,-250)};
-            for(int i=0;i<districtCenters.Length;i++)
-            {
-                Vector2 mid=new Vector2(districtCenters[i].x,0f);
-                AddMiniMapRoad(miniMapWorld,Vector2.zero,mid,5f,roadScale);
-                AddMiniMapRoad(miniMapWorld,mid,districtCenters[i],5f,roadScale);
-            }
-            Vector2[] ring={new Vector2(-1500,-1500),new Vector2(0,-1750),new Vector2(1500,-1500),
-                new Vector2(1750,0),new Vector2(1500,1500),new Vector2(0,1750),
-                new Vector2(-1500,1500),new Vector2(-1750,0)};
-            for(int i=0;i<ring.Length;i++)
-                AddMiniMapRoad(miniMapWorld,ring[i],ring[(i+1)%ring.Length],4f,roadScale);
+            float roadScale = MiniScale;
+            mapArrow = MapSymbol(true);
+            zoneLine = MapSymbol(false);
+            miniRelief = ReliefLayer(miniMapWorld, 4000f*roadScale);
+            AddAtlasRoads(miniMapWorld, roadScale);
 
             Vector2[] districtMarkers={Vector2.zero,new Vector2(-1250,900),new Vector2(1450,-1050),
                 new Vector2(-1450,-1150),new Vector2(1050,1050),new Vector2(-950,-250)};
@@ -732,18 +712,17 @@ namespace WarZone
                 Img(marker,new Color(.98f,.78f,.32f,.95f),circle,false);
             }
             // Fixed POI markers share the same world coordinates as the large test-field map.
-            var buildings = GameBootstrap.Layout;
-            for (int i = 0; i < buildings.Length && i < miniMapLandmarks.Length; i++)
+            AddFootprints(miniMapWorld, roadScale);
+            smallZone = Rt("Zone", miniMapWorld,MapCenter,MapCenter,new Vector2(0,-10f*roadScale),Vector2.zero);
+            Img(smallZone,Color.white,zoneLine);
+            for (int i=0;i<miniVehicles.Length;i++)
             {
-                var mark = Rt("MiniMapPOI" + i, miniMapWorld, new Vector2(.5f, .5f),
-                    new Vector2(.5f, .5f),
-                    new Vector2(buildings[i].x * (68f / 225f), buildings[i].z * (68f / 225f)),
-                    new Vector2(9f, 9f));
-                Img(mark, buildings[i].res == "Bld_Tower" ? new Color(.35f, .8f, 1f, .95f) : new Color(.95f, .72f, .28f, .95f), circle);
-                miniMapLandmarks[i] = mark;
+                var dot = Rt("Transport", miniMapWorld,MapCenter,MapCenter,Vector2.zero,Vector2.one*7f);
+                Img(dot,i<2 ? Color.yellow : Color.cyan,circle);
+                miniVehicles[i] = dot;
             }
             miniMapPlayer = Rt("MiniMapPlayer", inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(16, 16));
-            Img(miniMapPlayer, new Color(1f, .82f, .08f, 1f), null);
+            Img(miniMapPlayer, Color.white, mapArrow);
             for (int i = 0; i < miniMapEnemyDots.Length; i++)
             {
                 var dot = Rt("MiniEnemy" + i, inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(7, 7));
@@ -752,30 +731,21 @@ namespace WarZone
             }
         }
 
-        void AddMiniMapRoad(RectTransform parent,Vector2 a,Vector2 b,float width,float scale)
-        {
-            Vector2 delta=b-a;
-            float length=delta.magnitude;
-            if(length<1f) return;
-            Vector2 mid=(a+b)*.5f;
-            float angle=Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg;
-            var road=Rt("MiniIslandRoad",parent,new Vector2(.5f,.5f),new Vector2(.5f,.5f),
-                mid*scale,new Vector2(width,length*scale));
-            road.localRotation=Quaternion.Euler(0f,0f,angle-90f);
-            Img(road,new Color(.48f,.48f,.39f,.68f)).raycastTarget=false;
-        }
-
         void UpdateMiniMap()
         {
             if (miniMapRoot == null || pc == null || flight) return;
             Vector3 origin = pc.transform.position;
             float heading = pc.transform.eulerAngles.y;
-            float scale = 68f / 225f;
+            float scale = MiniScale;
             Vector3 rotatedOrigin = Quaternion.Euler(0f, 0f, heading) *
                 new Vector3(origin.x * scale, origin.z * scale, 0f);
             miniMapWorld.anchoredPosition = new Vector2(-rotatedOrigin.x, -rotatedOrigin.y);
             miniMapWorld.localRotation = Quaternion.Euler(0f, 0f, heading);
-            miniMapPlayer.localRotation = Quaternion.Euler(0, 0, -heading);
+            // The map rotates underneath the fixed forward marker.
+            float zone = Net.NetLobby.ZoneRadius;
+            if (smallZone.gameObject.activeSelf != (zone > 0f)) smallZone.gameObject.SetActive(zone > 0f);
+            if (zone > 0f) smallZone.sizeDelta = Vector2.one * (zone * 2f * MiniScale);
+            for (int i=0;i<miniVehicles.Length;i++) PositionVehicle(miniVehicles[i], i, MiniScale);
             int shown = 0;
             var enemies = EnemyAI.All;
             for (int i = 0; i < enemies.Count && shown < miniMapEnemyDots.Length; i++)
@@ -784,7 +754,7 @@ namespace WarZone
                 if (enemy == null || enemy.IsDead || !enemy.IsRevealedToPlayer) continue;
                 Vector3 rel = Quaternion.Euler(0, -heading, 0) * (enemy.transform.position - origin);
                 if (rel.sqrMagnitude > 225f * 225f) continue;
-                miniMapEnemyDots[shown].anchoredPosition = new Vector2(rel.x, rel.z) * (68f / 225f);
+                miniMapEnemyDots[shown].anchoredPosition = new Vector2(rel.x, rel.z) * MiniScale;
                 miniMapEnemyDots[shown].gameObject.SetActive(true); shown++;
             }
             for (int i = shown; i < miniMapEnemyDots.Length; i++) miniMapEnemyDots[i].gameObject.SetActive(false);
@@ -807,17 +777,13 @@ namespace WarZone
             PBtnAt(panel, "إغلاق", new Vector2(1f, 1f), new Vector2(-88, -52),
                 new Vector2(132, 48), () => SetIslandMap(false), out closeImage);
 
-            islandMapFrame = Rt("IslandMapSurface", panel, new Vector2(.5f, .5f),
-                new Vector2(.5f, .5f), new Vector2(0, -5), new Vector2(CurrentMapPixels, CurrentMapPixels));
+            var clip = Rt("MapViewport",panel,MapCenter,MapCenter,new Vector2(0,-5),Vector2.one*CurrentMapPixels);
+            clip.gameObject.AddComponent<RectMask2D>();
+            islandMapFrame = Rt("IslandMapSurface", clip,MapCenter,MapCenter,Vector2.zero,Vector2.one*CurrentMapPixels);
             Img(islandMapFrame, new Color(.035f,.16f,.24f,1f), null, true);
-            islandMapFrame.gameObject.AddComponent<MapPanZoom>();
-
-            var islandShore=Rt("IslandShoreline",islandMapFrame,new Vector2(.5f,.5f),
-                new Vector2(.5f,.5f),Vector2.zero,new Vector2(CurrentMapPixels*.99f,CurrentMapPixels*.99f));
-            Img(islandShore,new Color(.72f,.63f,.43f,.95f),ring,false);
-            var islandLand=Rt("IslandLandShape",islandMapFrame,new Vector2(.5f,.5f),
-                new Vector2(.5f,.5f),Vector2.zero,new Vector2(CurrentMapPixels*.95f,CurrentMapPixels*.95f));
-            Img(islandLand,new Color(.27f,.37f,.25f,1f),circle,false);
+            mapZoom = islandMapFrame.gameObject.AddComponent<MapPanZoom>();
+            fullRelief = ReliefLayer(islandMapFrame, CurrentMapPixels);
+            StartCoroutine(DrawRelief());
 
             for (int i = 1; i < 4; i++)
             {
@@ -831,41 +797,8 @@ namespace WarZone
             }
 
             float mapScale = CurrentMapPixels * .5f / CurrentMapHalfExtent;
-            float roadWidth = 12f * mapScale;
-            float citySpan = 450f * mapScale;
-            foreach (float road in GameBootstrap.RoadCoords)
-            {
-                float p = road * mapScale;
-                var vertical = Rt("CityRoadZ", islandMapFrame, new Vector2(.5f, .5f),
-                    new Vector2(.5f, .5f), new Vector2(p, 0), new Vector2(roadWidth, citySpan));
-                Img(vertical, new Color(.18f, .2f, .19f, 1f)).raycastTarget = false;
-                var horizontal = Rt("CityRoadX", islandMapFrame, new Vector2(.5f, .5f),
-                    new Vector2(.5f, .5f), new Vector2(0, p), new Vector2(citySpan, roadWidth));
-                Img(horizontal, new Color(.18f, .2f, .19f, 1f)).raycastTarget = false;
-            }
-
-            Vector2[] districts =
-            {
-                new Vector2(-1250f,900f), new Vector2(1450f,-1050f),
-                new Vector2(-1450f,-1150f), new Vector2(1050f,1050f),
-                new Vector2(-950f,-250f)
-            };
-            for(int i=0;i<districts.Length;i++)
-            {
-                Vector2 mid=new Vector2(districts[i].x,0f);
-                AddMapRoad(Vector2.zero,mid,roadWidth*1.35f);
-                AddMapRoad(mid,districts[i],roadWidth*1.35f);
-            }
-            Vector2[] islandRing =
-            {
-                new Vector2(-1500,-1500),new Vector2(0,-1750),
-                new Vector2(1500,-1500),new Vector2(1750,0),
-                new Vector2(1500,1500),new Vector2(0,1750),
-                new Vector2(-1500,1500),new Vector2(-1750,0)
-            };
-            for(int i=0;i<islandRing.Length;i++)
-                AddMapRoad(islandRing[i],islandRing[(i+1)%islandRing.Length],roadWidth);
-
+            AddAtlasRoads(islandMapFrame, mapScale);
+            AddFootprints(islandMapFrame, mapScale);
             AddMapDistrict("المدينة",0f,0f);
             AddMapDistrict("المطار",-1250f,900f);
             AddMapDistrict("الميناء",1450f,-1050f);
@@ -873,36 +806,20 @@ namespace WarZone
             AddMapDistrict("القرية الشرقية",1050f,1050f);
             AddMapDistrict("القرية الغربية",-950f,-250f);
 
-            foreach (var b in GameBootstrap.Layout)
-                AddMapDistrict(b.res == "Bld_Tower" ? "برج" : b.res == "Bld_Office" ? "مكتب" : b.res == "Bld_Brick" ? "عمارة" : "بيت", b.x, b.z);
-            AddMapDistrict("مضمار", -120f, 120f);
-
             zoneRing = Rt("SafeZone", islandMapFrame, new Vector2(.5f, .5f),
                 new Vector2(.5f, .5f), WorldToMap(0f, -10f), Vector2.zero);
-            Img(zoneRing, Color.white, ring, false);
+            Img(zoneRing, Color.white, zoneLine, false);
             for (int i = 0; i < vehicleDots.Length; i++)
                 vehicleDots[i] = CreateMapDot("Vehicle" + i, i < 2 ? Color.yellow : Color.cyan, 10f);
             islandMapPlayer = CreateMapDot("MapPlayerMarker", new Color(.2f, 1f, .72f, 1f), 18f);
+            islandMapPlayer.GetComponent<Image>().sprite = mapArrow;
             for (int i = 0; i < islandMapEnemyDots.Length; i++)
                 islandMapEnemyDots[i] = CreateMapDot("MapEnemy" + i, new Color(1f, .22f, .16f, 1f), 11f);
 
             Txt(Rt("MapLegend", panel, new Vector2(.5f, 0f), new Vector2(.5f, 0f),
                 new Vector2(0, 48), new Vector2(680, 38)),
-                "خريطة تخطيطية للجزيرة | موقعك والأعداء المكشوفون والطرق", 19, Color.white);
+                "الأصفر سيارات   •   السماوي قوارب   •   الأحمر عدو مكشوف", 19, Color.white);
             islandMapPanel.SetActive(false);
-        }
-
-        void AddMapRoad(Vector2 a,Vector2 b,float width)
-        {
-            Vector2 delta=b-a;
-            float length=delta.magnitude;
-            if(length<1f) return;
-            Vector2 mid=(a+b)*.5f;
-            float angle=Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg;
-            var rt=Rt("IslandRoad",islandMapFrame,new Vector2(.5f,.5f),
-                new Vector2(.5f,.5f),WorldToMap(mid.x,mid.y),new Vector2(width,length*mapScaleForRoad()));
-            rt.localRotation=Quaternion.Euler(0f,0f,angle-90f);
-            Img(rt,new Color(.18f,.2f,.19f,1f)).raycastTarget=false;
         }
 
         float mapScaleForRoad()
@@ -915,7 +832,11 @@ namespace WarZone
             Vector2 p = WorldToMap(worldX, worldZ);
             var rt = Rt("District_" + label, islandMapFrame, new Vector2(.5f, .5f),
                 new Vector2(.5f, .5f), p, new Vector2(130, 28));
-            Txt(rt, label, 16, new Color(1f, .86f, .55f, .95f));
+            rt.anchoredPosition += Vector2.up * 21f;
+            var text = Txt(rt, label, 16, Color.white);
+            var shadow = text.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f,0f,0f,.95f);
+            shadow.effectDistance = new Vector2(1,-1);
         }
 
         RectTransform CreateMapDot(string label, Color color, float size)
@@ -936,7 +857,7 @@ namespace WarZone
         {
             if (islandMapPanel == null) return;
             islandMapPanel.SetActive(open);
-            if (open) UpdateIslandMap();
+            if (open) { mapZoom.ResetView(); UpdateIslandMap(); }
         }
 
         void UpdateIslandMap()
@@ -947,15 +868,7 @@ namespace WarZone
             if (zoneRing.gameObject.activeSelf != (radius > 0f)) zoneRing.gameObject.SetActive(radius > 0f);
             if (radius > 0f) zoneRing.sizeDelta = Vector2.one * (2f * radius * mapScaleForRoad());
             for (int i = 0; i < vehicleDots.Length; i++)
-            {
-                var vehicle = TrainingCar.At(i);
-                bool visible = vehicle != null && vehicle.isActiveAndEnabled && vehicle != TrainingCar.Instance && Net.NetLobby.SeatFree(i);
-                var dot = vehicleDots[i];
-                if (dot.gameObject.activeSelf != visible) dot.gameObject.SetActive(visible);
-                if (!visible) continue;
-                var location = vehicle.transform.position;
-                dot.anchoredPosition = WorldToMap(location.x, location.z);
-            }
+                PositionVehicle(vehicleDots[i], i, mapScaleForRoad());
             islandMapPlayer.anchoredPosition = WorldToMap(player.x, player.z);
             islandMapPlayer.localRotation = Quaternion.Euler(0f, 0f, -pc.transform.eulerAngles.y);
 
@@ -1362,9 +1275,7 @@ namespace WarZone
                 cross[0].anchoredPosition = new Vector2(0, g + 9); cross[1].anchoredPosition = new Vector2(0, -g - 9);
                 cross[2].anchoredPosition = new Vector2(-g - 9, 0); cross[3].anchoredPosition = new Vector2(g + 9, 0);
             }
-            crossRoot.SetActive(!flight && !(ws.Aiming && ws.Current != null &&
-                (ws.Current.s.optic != Optic.Iron ||
-                (scopeOverlay != null && scopeOverlay.HasCustomReticle))));
+            crossRoot.SetActive(!flight && !(ws.Aiming && ws.Current != null && scopeOverlay != null));
             // النصوص تُبنى فقط عند تغيّر القيمة: تجنّب تخصيص ذاكرة (GC) كل إطار.
             int countdown = Net.NetLobby.ZoneSeconds;
             bool zone = countdown >= 0;
@@ -1444,6 +1355,7 @@ namespace WarZone
 
         void OnDestroy()
         {
+            FreeAtlas();
             ReleaseWardrobe();
             if (ws != null) { ws.Changed -= RefreshWeapon; ws.HitMarker -= OnHit; }
             if (hp != null) { hp.Changed -= OnHealth; hp.Died -= OnDied; }

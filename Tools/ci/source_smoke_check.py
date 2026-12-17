@@ -196,7 +196,7 @@ checks = {
         "public bool HasArmRig", "static void SolveTwoBone(", "keepMaterialColor",
         "float stanceSpeed = pc.stance == Stance.Prone ? pc.proneSpeed :",
         "float targetMove = Mathf.Clamp01(pc.HorizontalSpeed / maxAnimationSpeed)",
-        "realAnimator.SetFloat(MoveSpeedHash, gait, .065f, dt)", "Mathf.InverseLerp(walk, pc.sprintSpeed, speed)", "Vector2 mi = pc.TravelDirection;",
+        "realAnimator.SetFloat(MoveSpeedHash, gait, .065f, dt)", "Mathf.InverseLerp(walk, pc != null ? pc.sprintSpeed : 6.6f, speed)", "Vector2 mi = pc.TravelDirection;",
         "root.localPosition = Vector3.zero",
         "void RefreshWeaponAnchor()", "WeaponAnchor = null;",
         "HumanBodyBones.RightHand", "RightHandWeaponAnchor",

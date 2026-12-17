@@ -19,7 +19,8 @@ namespace WarZone.Net
         public bool Alive = true;
         public int AirMode;
         internal float ReloadBlend;
-        internal bool Prone;
+        internal bool Prone, Reverse, SupportsReverse;
+        internal float LegAngle;
         internal int Outfit;
         internal float NextOutfit;
         internal ParachuteView Canopy;
@@ -47,7 +48,7 @@ namespace WarZone.Net
 
         class Puppet { public Transform t, shell; public Vector3 shellPos; public Vector3 pos, lastGround; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
                              public float jYaw, jPitch, jRoll, jYawRate; public Renderer[] gDown, gUp; public bool gearIsDown = true; public JetEngineLoop jsound; }
-        static readonly int MoveSpeedHash = Animator.StringToHash("MoveSpeed");
+
 
         readonly Dictionary<ulong, Puppet> puppets = new Dictionary<ulong, Puppet>();
         NetworkManager nm;
@@ -800,8 +801,14 @@ namespace WarZone.Net
                     float dtu = Mathf.Max(.0001f, Time.unscaledDeltaTime);
                     Vector3 dv = pp.t.position - before; dv.y = 0f;
                     pp.spd = Mathf.Lerp(pp.spd, dv.magnitude / dtu, 1f - Mathf.Exp(-10f * dtu));
-                    pp.anim.SetFloat(MoveSpeedHash, pp.rp.Prone ? 0f : Mathf.Clamp01(pp.spd / 6.6f), .12f, dtu);
-                    pp.anim.speed = pp.spd > .3f ? Mathf.Clamp(pp.spd / 3.8f, .65f, 1.25f) : 1f;
+                    Vector3 local = pp.t.InverseTransformDirection(dv);
+                    float angle = !pp.rp.Prone && pp.airMode == 0 && pp.spd > .25f && dv.sqrMagnitude > .000001f
+                        ? Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg : 0f;
+                    pp.rp.Reverse = Mathf.Abs(angle) > (pp.rp.Reverse ? 94f : 108f);
+                    if (pp.rp.Reverse) angle -= Mathf.Sign(angle) * 180f;
+                    pp.rp.LegAngle = Mathf.LerpAngle(pp.rp.LegAngle, Mathf.Clamp(angle,-55f,55f), 1f-Mathf.Exp(-13f*dtu));
+                    SoldierModel.DriveGait(pp.anim, pc, pp.airMode == 0 ? pp.spd : 0f, pp.rp.Prone,
+                        pp.rp.Reverse, pp.rp.SupportsReverse, dtu);
                 }
                 if (pp.airMode == 3)
                 {

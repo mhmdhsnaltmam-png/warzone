@@ -239,6 +239,9 @@ namespace WarZone
         }
 
         float strikeUntil;
+        internal float AimPitch => rig != null ? rig.pitch : 0f;
+        internal bool JumpParity => soldier != null && soldier.JumpParity;
+        internal bool HitParity => soldier != null && soldier.HitParity;
         internal int Outfit => soldier != null ? soldier.CurrentOutfit : 0;
         internal bool Striking => Time.time < strikeUntil;
 
@@ -525,7 +528,7 @@ namespace WarZone
             if (Aiming && Current != null && rig != null && rig.cam != null &&
                 (Current.s.optic == Optic.Acog || Current.s.optic == Optic.Scope8))
             {
-                float t = Mathf.InverseLerp(rig.baseFov, Current.s.adsFov, rig.cam.fieldOfView);
+                float t = rig.AdsProgress;
                 want = t > .55f;
             }
             if (scopeHidden && (!want || (Current != null && Current.model != scopeModel)))

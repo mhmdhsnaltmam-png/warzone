@@ -21,6 +21,8 @@ namespace WarZone
         bool hasFireTrigger;
         bool hasJumpTrigger;
         float impact;
+        internal bool JumpParity { get; private set; }
+        internal bool HitParity { get; private set; }
         bool hasDeadTrigger;
         Health playerHealth;
         float observedHealth;
@@ -462,6 +464,7 @@ namespace WarZone
         void OnPlayerJumped()
         {
             if (playerHealth != null && playerHealth.IsDead) return;
+            JumpParity = !JumpParity;
             PlayRealTrigger("Jump", hasJumpTrigger);
         }
 
@@ -479,6 +482,7 @@ namespace WarZone
             {
                 // A full-body stagger interrupts the gait and can lift both feet.
                 impact = 1f;
+                HitParity = !HitParity;
             }
 
             observedHealth = health.health;
@@ -534,6 +538,22 @@ namespace WarZone
             }
         }
 
+        internal static void DriveGait(Animator realAnimator, PlayerController pc, float speed, bool prone,
+            bool reverseAnim, bool hasAnimSpeed, float dt)
+        {
+            float walk = Mathf.Max(.1f, pc != null ? pc.walkSpeed : 3.8f);
+            float gait = speed <= walk ? .5f * speed / walk :
+                .5f + .5f * Mathf.InverseLerp(walk, pc != null ? pc.sprintSpeed : 6.6f, speed);
+            realAnimator.SetFloat(MoveSpeedHash, gait, .065f, dt);
+            // سرعة الأنيميشن تتبع السرعة الفعلية لتقليل انزلاق القدمين.
+            float animTarget = speed > .1f ? Mathf.Lerp(.76f, 1f, Mathf.Clamp01(speed / walk)) : 1f;
+            realAnimator.speed = Mathf.Lerp(realAnimator.speed, animTarget, 1f - Mathf.Exp(-10f * dt));
+            // المشي للخلف: معامل سرعة في الـ Controller (سرعة الـ Animator نفسها لا تقبل السالب).
+            if (hasAnimSpeed) realAnimator.SetFloat(AnimSpeedHash, reverseAnim ? -1f : 1f);
+            // لا توجد حركة زحف: نثبّت وضعية الوقوف بدل أن تركض الساقان والجندي منبطح.
+            if (prone) realAnimator.SetFloat(MoveSpeedHash, 0f);
+        }
+
         void Update()
         {
             if (pc == null || root == null) return;
@@ -574,18 +594,7 @@ namespace WarZone
 
             if (realAnimator != null)
             {
-                float speed = pc.HorizontalSpeed;
-                float walk = Mathf.Max(.1f, pc.walkSpeed);
-                float gait = speed <= walk ? .5f * speed / walk :
-                    .5f + .5f * Mathf.InverseLerp(walk, pc.sprintSpeed, speed);
-                realAnimator.SetFloat(MoveSpeedHash, gait, .065f, dt);
-                // سرعة الأنيميشن تتبع السرعة الفعلية لتقليل انزلاق القدمين.
-                float animTarget = speed > .1f ? Mathf.Lerp(.76f, 1f, Mathf.Clamp01(speed / walk)) : 1f;
-                realAnimator.speed = Mathf.Lerp(realAnimator.speed, animTarget, 1f - Mathf.Exp(-10f * dt));
-                // المشي للخلف: معامل سرعة في الـ Controller (سرعة الـ Animator نفسها لا تقبل السالب).
-                if (hasAnimSpeed) realAnimator.SetFloat(AnimSpeedHash, reverseAnim ? -1f : 1f);
-                // لا توجد حركة زحف: نثبّت وضعية الوقوف بدل أن تركض الساقان والجندي منبطح.
-                if (pc.stance == Stance.Prone) realAnimator.SetFloat(MoveSpeedHash, 0f);
+                DriveGait(realAnimator, pc, pc.HorizontalSpeed, pc.stance == Stance.Prone, reverseAnim, hasAnimSpeed, dt);
             }
 
             crouchBlend = Mathf.MoveTowards(

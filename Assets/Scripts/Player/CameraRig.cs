@@ -102,10 +102,16 @@ namespace WarZone
                 I.shake = Mathf.Max(I.shake, m);
         }
 
+        internal float AdsProgress => cam == null ? 0f :
+            Mathf.InverseLerp(baseFov, adsFov, cam.fieldOfView);
+
         public void SetAim(bool a, float zoomFov, Optic optic = Optic.Iron)
         {
             aiming = a;
-            adsFov = zoomFov;
+            float magnification = optic == Optic.Scope8 ? 8f : optic == Optic.Acog ? 4f : 1f;
+            adsFov = magnification > 1f
+                ? 2f * Mathf.Rad2Deg * Mathf.Atan(Mathf.Tan(baseFov * Mathf.Deg2Rad * .5f) / magnification)
+                : Mathf.Min(zoomFov, baseFov - 1f);
             activeOptic = optic;
         }
 

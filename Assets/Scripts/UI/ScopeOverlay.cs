@@ -14,7 +14,11 @@ namespace WarZone
         RectTransform root;
 
         // قناع المنظار (فتحة دائرية + أشرطة سوداء جانبية)
-        RectTransform holeRt, leftBar, rightBar;
+        RectTransform holeRt, leftBar, rightBar, upperBar, lowerBar;
+        RectTransform pelletCircle;
+        GameObject pistolSight, smgSight, launcherSight, pelletSight;
+        string shownWeapon;
+        float sightScale;
         GameObject maskSet, dotSet, holoSet, acogSet, sniperSet;
         RectTransform acogRoot, sniperRoot;
         GameObject customReticleSet;
@@ -76,6 +80,10 @@ namespace WarZone
             leftBar = Rt("L", maskSet.transform, Vector2.zero, new Vector2(.5f, 1f), Vector2.zero, Vector2.zero);
             rightBar = Rt("R", maskSet.transform, new Vector2(.5f, 0f), Vector2.one, Vector2.zero, Vector2.zero);
             Img(leftBar, Black); Img(rightBar, Black);
+            upperBar = Rt("Top",maskSet.transform,new Vector2(0,.5f),Vector2.one,Vector2.zero,Vector2.zero);
+            lowerBar = Rt("Bottom",maskSet.transform,Vector2.zero,new Vector2(1,.5f),Vector2.zero,Vector2.zero);
+            Img(upperBar, Black); Img(lowerBar, Black);
+            BuildCloseSights();
 
             // --- نقطة حمراء ---
             dotSet = Node("RedDot", root);
@@ -115,6 +123,40 @@ namespace WarZone
         static readonly Vector2 C = new Vector2(.5f, .5f);
 
         // شبكة ACOG: شيفرون أحمر + خطوط مسافات
+        void BuildCloseSights()
+        {
+            pistolSight = Node("ThreeDot",root);
+            smgSight = Node("OpenReflex",root);
+            launcherSight = Node("LauncherLadder",root);
+            pelletSight = Node("PelletPattern",root);
+            var green = new Color(.53f,1f,.65f);
+            var amber = new Color(1f,.73f,.18f);
+            var rear = (RectTransform)pistolSight.transform;
+            var smg = (RectTransform)smgSight.transform;
+            var ladder = (RectTransform)launcherSight.transform;
+            for (int side=-1;side<=1;side+=2)
+            {
+                Line(rear,new Vector2(14*side,-12),new Vector2(36*side,-12),14,Reticle);
+                Img(Rt("Rear",rear,C,C,new Vector2(23*side,-12),Vector2.one*6),Color.white,dotSprite);
+                Line(smg,new Vector2(14*side,0),new Vector2(31*side,0),3,green);
+                Line(ladder,new Vector2(22*side,0),new Vector2(90*side,0),3,amber);
+                Line(ladder,new Vector2(54*side,-10),new Vector2(54*side,10),3,amber);
+            }
+            Line(rear,new Vector2(0,-5),new Vector2(0,-24),10,Reticle);
+            Img(Rt("Front",rear,C,C,Vector2.zero,Vector2.one*7),green,dotSprite);
+            Img(Rt("Core",smg,C,C,Vector2.zero,Vector2.one*7),green,dotSprite);
+            Line(smg,new Vector2(0,-14),new Vector2(0,-30),3,green);
+            for (int i=1;i<=4;i++)
+            {
+                float half=11+i*5;
+                Line(ladder,new Vector2(-half,-25*i),new Vector2(half,-25*i),3,amber);
+            }
+            Img(Rt("Center",ladder,C,C,Vector2.zero,Vector2.one*8),amber,dotSprite);
+            pelletCircle=Rt("Pattern",pelletSight.transform,C,C,Vector2.zero,Vector2.one*70);
+            Img(pelletCircle,amber,ringSprite);
+            Img(Rt("Bead",pelletSight.transform,C,C,Vector2.zero,Vector2.one*7),Color.white,dotSprite);
+        }
+
         void BuildAcog(RectTransform p)
         {
             // خط أفقي رفيع بفجوة بالمنتصف
@@ -122,9 +164,9 @@ namespace WarZone
             Line(p, new Vector2(34, 0), new Vector2(330, 0), 3, Reticle);
             Line(p, new Vector2(0, -330), new Vector2(0, -34), 3, Reticle);
             // شيفرون (^) أحمر
-            var a = Rt("ChevL", p, C, C, new Vector2(-20f, -8f), new Vector2(54, 5));
+            var a = Rt("ChevL", p, C, C, new Vector2(-20f, -17f), new Vector2(52, 4));
             a.localRotation = Quaternion.Euler(0, 0, 40f); Img(a, Red);
-            var b = Rt("ChevR", p, C, C, new Vector2(20f, -8f), new Vector2(54, 5));
+            var b = Rt("ChevR", p, C, C, new Vector2(20f, -17f), new Vector2(52, 4));
             b.localRotation = Quaternion.Euler(0, 0, -40f); Img(b, Red);
             Img(Rt("Dot", p, C, C, Vector2.zero, new Vector2(6, 6)), Red, dotSprite);
             // علامات سقوط الرصاصة أسفل المركز
@@ -138,7 +180,7 @@ namespace WarZone
         // شبكة القناصة: خطوط سميكة من الحافة ورفيعة قرب المركز + نقاط ميل
         void BuildSniper(RectTransform p)
         {
-            const float outer = 500f, inner = 130f, gap = 14f;
+            const float outer = 438f, inner = 130f, gap = 14f;
             // رفيع قرب المركز
             Line(p, new Vector2(-inner, 0), new Vector2(-gap, 0), 2, Reticle);
             Line(p, new Vector2(gap, 0), new Vector2(inner, 0), 2, Reticle);
@@ -153,6 +195,7 @@ namespace WarZone
             for (int i = 1; i <= 4; i++)
             {
                 float d = 28f * i + gap;
+                Img(Rt("MV+" + i, p, C, C, new Vector2(0, d + 6), new Vector2(6, 6)), Reticle, dotSprite);
                 Img(Rt("MH" + i, p, C, C, new Vector2(d + 6, 0), new Vector2(6, 6)), Reticle, dotSprite);
                 Img(Rt("MH-" + i, p, C, C, new Vector2(-d - 6, 0), new Vector2(6, 6)), Reticle, dotSprite);
                 Img(Rt("MV-" + i, p, C, C, new Vector2(0, -d - 6), new Vector2(6, 6)), Reticle, dotSprite);
@@ -174,11 +217,13 @@ namespace WarZone
             Optic want = Optic.Iron;
             float alpha = 0f;
             bool aiming = false;
+            string weapon = null;
             if (ws != null && ws.enabled && ws.Aiming && ws.Current != null && rig != null && rig.cam != null)
             {
                 aiming = true;
                 want = ws.Current.s.optic;
-                float t = Mathf.InverseLerp(rig.baseFov, ws.Current.s.adsFov, rig.cam.fieldOfView);
+                weapon = ws.Current.s.id;
+                float t = rig.AdsProgress;
                 alpha = (want == Optic.Acog || want == Optic.Scope8)
                     ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - .45f) / .5f))
                     : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / .6f));
@@ -188,8 +233,25 @@ namespace WarZone
             bool scopedOptic = want == Optic.Acog || want == Optic.Scope8;
             bool masked = aiming && (scopedOptic || (custom && ReticleLibrary.IsTinted(selectedReticleStyle)));
 
-            if (want != shown || masked != shownMasked) { shown = want; shownMasked = masked; ApplyReticleVisibility(); lastFrac = -1f; }
-            group.alpha = aiming && (want != Optic.Iron || custom) ? alpha : 0f;
+            if (weapon != shownWeapon || want != shown || masked != shownMasked) { shownWeapon = weapon; shown = want; shownMasked = masked; ApplyReticleVisibility(); lastFrac = -1f; }
+            group.alpha = aiming ? alpha : 0f;
+            if (aiming && !custom && !scopedOptic)
+            {
+                float scale = Mathf.Max(.1f,root.rect.height/1080f);
+                if (!Mathf.Approximately(scale, sightScale))
+                {
+                    sightScale = scale;
+                    Vector3 s = new Vector3(scale,scale,1);
+                    dotSet.transform.localScale = holoSet.transform.localScale = pistolSight.transform.localScale = s;
+                    smgSight.transform.localScale = launcherSight.transform.localScale = pelletSight.transform.localScale = s;
+                }
+                if (weapon == "shotgun")
+                {
+                    float spread = ws.ComputeSpread() * Mathf.Deg2Rad;
+                    float diameter = 1080f * Mathf.Tan(spread) / Mathf.Tan(rig.cam.fieldOfView * Mathf.Deg2Rad * .5f);
+                    pelletCircle.sizeDelta = Vector2.one * Mathf.Clamp(diameter,18f,460f);
+                }
+            }
 
             if (masked) FitMask(want == Optic.Scope8 ? .82f : .72f);
             else if (custom && aiming && root.rect.height > 1f)
@@ -211,6 +273,10 @@ namespace WarZone
             float half = size * .5f;
             leftBar.offsetMax = new Vector2(-half, 0f);
             rightBar.offsetMin = new Vector2(half, 0f);
+            upperBar.offsetMin = new Vector2(0f, half);
+            lowerBar.offsetMax = new Vector2(0f,-half);
+            upperBar.gameObject.SetActive(size < h);
+            lowerBar.gameObject.SetActive(size < h);
             float k = h / 1080f * glassFrac / .82f;
             Vector3 sc = new Vector3(k, k, 1f);
             sniperRoot.localScale = sc;
@@ -239,8 +305,12 @@ namespace WarZone
         {
             bool custom = selectedReticleStyle >= 0;
             maskSet.SetActive(shownMasked);
-            dotSet.SetActive(!custom && shown == Optic.RedDot);
-            holoSet.SetActive(!custom && shown == Optic.Holo);
+            pistolSight.SetActive(!custom && shownWeapon == "pistol");
+            pelletSight.SetActive(!custom && shownWeapon == "shotgun");
+            smgSight.SetActive(!custom && shownWeapon == "smg");
+            launcherSight.SetActive(!custom && shownWeapon == "launcher");
+            dotSet.SetActive(!custom && shown == Optic.RedDot && shownWeapon != "smg" && shownWeapon != "shotgun");
+            holoSet.SetActive(!custom && shown == Optic.Holo && shownWeapon != "launcher");
             acogSet.SetActive(!custom && shown == Optic.Acog);
             sniperSet.SetActive(!custom && shown == Optic.Scope8);
             customReticleSet.SetActive(custom);

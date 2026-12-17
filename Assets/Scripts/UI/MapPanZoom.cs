@@ -11,10 +11,18 @@ namespace WarZone
     {
         RectTransform rect;
         Canvas rootCanvas;
-        float minScale = 0.85f;
-        float maxScale = 2.5f;
+        const float minScale = 1f;
+        const float maxScale = 4f;
         float lastPinchDistance;
         bool pinching;
+
+        public void ResetView()
+        {
+            rect = transform as RectTransform;
+            rect.localScale = Vector3.one;
+            rect.anchoredPosition = Vector2.zero;
+            pinching = false;
+        }
 
         void Awake()
         {
@@ -30,7 +38,7 @@ namespace WarZone
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (rect == null) return;
+            if (rect == null || Input.touchCount >= 2) return;
             float scale = rootCanvas != null ? Mathf.Max(.01f, rootCanvas.scaleFactor) : 1f;
             rect.anchoredPosition += eventData.delta / scale;
             ClampPan();
@@ -38,7 +46,7 @@ namespace WarZone
 
         public void OnScroll(PointerEventData eventData)
         {
-            Zoom(1f + eventData.scrollDelta.y * .12f);
+            Zoom(1f + eventData.scrollDelta.y * .12f, eventData.position);
         }
 
         void Update()
@@ -60,24 +68,26 @@ namespace WarZone
             }
 
             if (lastPinchDistance > 1f)
-                Zoom(distance / lastPinchDistance);
+                Zoom(distance / lastPinchDistance, (a.position+b.position)*.5f);
             lastPinchDistance = distance;
         }
 
         void ClampPan()
         {
             if (rect == null) return;
-            float extraX = Mathf.Max(0f, rect.rect.width * (rect.localScale.x - 1f) * .5f) + 90f;
-            float extraY = Mathf.Max(0f, rect.rect.height * (rect.localScale.y - 1f) * .5f) + 90f;
+            float extraX = Mathf.Max(0f, rect.rect.width * (rect.localScale.x - 1f) * .5f);
+            float extraY = Mathf.Max(0f, rect.rect.height * (rect.localScale.y - 1f) * .5f);
             Vector2 p = rect.anchoredPosition;
             rect.anchoredPosition = new Vector2(Mathf.Clamp(p.x, -extraX, extraX), Mathf.Clamp(p.y, -extraY, extraY));
         }
 
-        void Zoom(float factor)
+        void Zoom(float factor, Vector2 focus)
         {
             if (rect == null || factor <= 0f) return;
             float current = rect.localScale.x;
             float next = Mathf.Clamp(current * factor, minScale, maxScale);
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rect.parent as RectTransform, focus, null, out var p)) return;
+            rect.anchoredPosition = p + (rect.anchoredPosition-p)*(next/current);
             rect.localScale = Vector3.one * next;
             ClampPan();
         }
