@@ -12,6 +12,17 @@ namespace WarZone
         public float radius = 110f;
         public Vector2 Value { get; private set; }
 
+        public bool GroundControls { get; private set; } = true;
+        public int Gesture { get; private set; }
+        public bool Held => pointerId != int.MinValue;
+
+        public void SetGroundControls(bool ground)
+        {
+            if (GroundControls == ground) return;
+            ResetInput();
+            GroundControls = ground;
+        }
+
         Vector2 center;
         Vector2 idle;
         int pointerId = int.MinValue;
@@ -49,6 +60,7 @@ namespace WarZone
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
                     zone, eventData.position, eventData.pressEventCamera, out center)) return;
 
+            Gesture++;
             pointerId = eventData.pointerId;
             baseRt.anchoredPosition = center;
             handle.anchoredPosition = Vector2.zero;
@@ -73,9 +85,31 @@ namespace WarZone
         {
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
                     zone, eventData.position, eventData.pressEventCamera, out Vector2 point)) return;
-            Vector2 delta = Vector2.ClampMagnitude(point - center, radius);
+            float r = Mathf.Max(1f, radius);
+            Vector2 offset = point - center;
+            Vector2 delta = Vector2.ClampMagnitude(offset, r);
             handle.anchoredPosition = delta;
-            Value = delta / Mathf.Max(1f, radius);
+            if (!GroundControls)
+            {
+                Value = delta / r;
+                return;
+            }
+            if (offset.sqrMagnitude > r * r)
+            {
+                center = point - delta;
+                baseRt.anchoredPosition = center;
+            }
+            float length = delta.magnitude;
+            const float deadZone = .04f;
+            if (length <= r * deadZone)
+            {
+                Value = Vector2.zero;
+                return;
+            }
+            float t = Mathf.InverseLerp(deadZone, 1f, length / r);
+            // Map onto the controller's usable range so the two dead zones do not stack.
+            float response = Mathf.Lerp(deadZone, 1f, t * (.85f + .15f * t));
+            Value = delta * (response / length);
         }
     }
 }

@@ -41,11 +41,13 @@ namespace WarZone
             font = Resources.Load<Font>("Fonts/ArabicFont");
             if (font == null) font = Font.CreateDynamicFontFromOSFont(new[] { "Noto Sans Arabic", "Noto Naskh Arabic", "Droid Arabic Naskh", "Arial", "Roboto" }, 40);
             circle = MakeCircle(); ring = MakeRing(); icePanel = MakeIcePanel();
-            if (EventSystem.current == null)
+            var events = EventSystem.current;
+            if (events == null)
             {
                 var es = new GameObject("EventSystem"); es.transform.SetParent(transform);
-                es.AddComponent<EventSystem>(); es.AddComponent<StandaloneInputModule>();
+                events = es.AddComponent<EventSystem>(); es.AddComponent<StandaloneInputModule>();
             }
+            events.pixelDragThreshold = 1;
             var go = new GameObject("Canvas"); go.transform.SetParent(transform, false);
             var c = go.AddComponent<Canvas>(); c.renderMode = RenderMode.ScreenSpaceOverlay;
             var cs = go.AddComponent<CanvasScaler>();
@@ -149,6 +151,7 @@ namespace WarZone
         public void SetFlight(bool f)
         {
             flight = f;
+            if (pc != null && pc.joystick != null) pc.joystick.SetGroundControls(!f);
             if (f && moreRoot != null) moreRoot.SetActive(false);
             foreach (var g in flightHide) if (g != null) g.SetActive(!f);
             if (ammoTxt != null) ammoTxt.gameObject.SetActive(!f);
@@ -344,11 +347,11 @@ namespace WarZone
             return b;
         }
 
-        void MakeSlider(Transform parent, string label, float y, float min, float max, float val, Action<float> cb)
+        void MakeSlider(Transform parent, string label, float y, float min, float max, float val, Action<float> cb, float x = 0f, float width = 640f)
         {
             var c = new Vector2(.5f, .5f);
-            Txt(Rt("L", parent, c, c, new Vector2(0, y + 45), new Vector2(700, 50)), label, 34, Color.white);
-            var rt = Rt("Slider", parent, c, c, new Vector2(0, y), new Vector2(640, 40));
+            Txt(Rt("L", parent, c, c, new Vector2(x, y + 45), new Vector2(width, 50)), label, 34, Color.white);
+            var rt = Rt("Slider", parent, c, c, new Vector2(x, y), new Vector2(width, 40));
             Img(rt, Color.clear, null, true);
             var bg = Rt("Bg", rt, new Vector2(0, .5f), new Vector2(1, .5f), Vector2.zero, new Vector2(0, 10)); Img(bg, light);
             var fa = Rt("FillArea", rt, new Vector2(0, .5f), new Vector2(1, .5f), Vector2.zero, new Vector2(0, 10));
@@ -406,6 +409,7 @@ namespace WarZone
             var mid = new Vector2(.5f, .5f);
             state = Img(Rt("State", image.transform, mid, mid, Vector2.zero, new Vector2(w * K, h * K)), Color.clear, ring);
             var button = image.gameObject.AddComponent<TouchButton>();
+            button.BindLayout(name);
             flightHide.Add(image.gameObject);
             return button;
         }
@@ -467,8 +471,10 @@ namespace WarZone
             Vector2 BR = new Vector2(1, 0), BL = new Vector2(0, 0);
             Image tmp;
             var fire = RBtn("fire", BR, BRp(1633, 683), 180, 180, out tmp);
-            fire.onDown = () => ws.PressFire(true); fire.onUp = () => ws.PressFire(false); fire.onDrag = d => rig.AddLook(d);
-            RBtn("aim", BR, BRp(1662, 557), 86, 86, out aimImg).onDown = () => ws.ToggleAim();
+            fire.onDown = () => { pc.CancelSprintLock(); ws.PressFire(true); };
+            fire.onUp = () => ws.PressFire(false);
+            fire.onDrag = d => rig.AddLook(d);
+            RBtn("aim", BR, BRp(1662, 557), 86, 86, out aimImg).onDown = () => { pc.CancelSprintLock(); ws.ToggleAim(); };
             var drone = RBtn("drone", BR, BRp(1568, 473), 154, 154, out tmp);
             drone.onDown = () => miniDrones.TryLaunch();
             droneCount = Label(drone.transform, c, new Vector2(52 * K, 46 * K), 40, 26, 24, Color.white);
@@ -1003,8 +1009,12 @@ namespace WarZone
             pausePanel = Stretch("Pause", cv).gameObject; Img(pausePanel.GetComponent<RectTransform>(), new Color(0, 0, 0, .8f), null, true);
             var p = pausePanel.transform; Image tmp;
             Txt(Rt("Title", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, 400), new Vector2(600, 80)), "الإعدادات", 64, accent);
-            MakeSlider(p, "حساسية الكاميرا", 280, .3f, 2.5f, CameraRig.Sens, v => CameraRig.Sens = v);
-            MakeSlider(p, "مجال الرؤية", 150, 60f, 100f, rig.baseFov, v => { rig.baseFov = v; PlayerPrefs.SetFloat("fov", v); });
+            MakeSlider(p, "حساسية الكاميرا", 280, .3f, 2.5f, CameraRig.Sens, v => CameraRig.Sens = v, -470, 390);
+            MakeSlider(p, "حساسية التصويب", 280, .2f, 2f, rig.AdsSensitivity, v => rig.AdsSensitivity = v, 0, 390);
+            MakeSlider(p, "حساسية المناظير", 280, .2f, 2f, rig.ScopeSensitivity, v => rig.ScopeSensitivity = v, 470, 390);
+            MakeSlider(p, "مجال الرؤية", 150, 60f, 100f, rig.baseFov,
+                v => { rig.baseFov = v; PlayerPrefs.SetFloat("fov", v); }, -300, 470);
+            MakeSlider(p, "نعومة النظر", 150, 0f, .1f, rig.LookSmoothing, v => rig.LookSmoothing = v, 300, 470);
             Txt(Rt("QL", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, 50), new Vector2(700, 50)), "جودة الرسومات", 34, Color.white);
             string[] qn = { "منخفضة", "متوسطة", "عالية", "فائقة" }; qImgs = new Image[4];
             for (int i = 0; i < 4; i++) { int k = i; PBtn(p, qn[i], new Vector2(-330 + i * 220, -20), new Vector2(200, 70), () => SetQuality(k), out qImgs[i]); }
@@ -1053,6 +1063,7 @@ namespace WarZone
 
         void SetPause(bool on)
         {
+            if (on) { pc.CancelSprintLock(); pc.SetPeek(0f); }
             pausePanel.SetActive(on); Time.timeScale = on ? 0f : 1f; ws.PressFire(false);
             if (on) { SetQuality(PlayerPrefs.GetInt("q", 3), false); SetFps(PlayerPrefs.GetInt("fps", 0), false); }
         }

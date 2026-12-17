@@ -24,7 +24,11 @@ namespace WarZone
         Vector2 recoil;
 
         Vector3 smoothPosition;
-        Vector3 positionVelocity;
+        Vector2 pendingLook;
+        Vector2 remainingLook;
+        float lean;
+        float adsSensitivity, scopeSensitivity, smoothing;
+        static float sensitivity = 1f;
         bool cameraReady;
 
         float bobPhase;
@@ -37,13 +41,35 @@ namespace WarZone
 
         public static float Sens
         {
-            get => PlayerPrefs.GetFloat("sens", 1f);
-            set => PlayerPrefs.SetFloat("sens", value);
+            get => sensitivity;
+            set { sensitivity = Mathf.Clamp(value, .3f, 2.5f); PlayerPrefs.SetFloat("sens", sensitivity); }
+        }
+
+        public float AdsSensitivity
+        {
+            get => adsSensitivity;
+            set { adsSensitivity = Mathf.Clamp(value, .2f, 2f); PlayerPrefs.SetFloat("ads_sens", adsSensitivity); }
+        }
+
+        public float ScopeSensitivity
+        {
+            get => scopeSensitivity;
+            set { scopeSensitivity = Mathf.Clamp(value, .2f, 2f); PlayerPrefs.SetFloat("scope_sens", scopeSensitivity); }
+        }
+
+        public float LookSmoothing
+        {
+            get => smoothing;
+            set { smoothing = Mathf.Clamp(value, 0f, .1f); PlayerPrefs.SetFloat("look_smoothing", smoothing); }
         }
 
         public void Init(PlayerController p, SoldierModel b, Camera c)
         {
             I = this;
+            sensitivity = Mathf.Clamp(PlayerPrefs.GetFloat("sens", 1f), .3f, 2.5f);
+            adsSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat("ads_sens", 1f), .2f, 2f);
+            scopeSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat("scope_sens", 1f), .2f, 2f);
+            smoothing = Mathf.Clamp(PlayerPrefs.GetFloat("look_smoothing", 0f), 0f, .1f);
             player = p;
             body = b;
             cam = c;
@@ -58,18 +84,42 @@ namespace WarZone
                 body.SetVisible(!firstPerson);
 
             cameraReady = false;
-            positionVelocity = Vector3.zero; distReady = false;
+            distReady = false;
         }
 
         /// إدخال السحب بالبكسل، مستقل عن دقة الشاشة.
         public void AddLook(Vector2 px)
         {
-            // الحساسية تتناسب مع التكبير: منظار 8x أبطأ بكثير من نقطة حمراء.
-            float zoomK = aiming ? Mathf.Clamp(adsFov / Mathf.Max(1f, baseFov), .1f, .8f) : 1f;
-            float k = 200f / Screen.height * Sens * zoomK;
+            if (isActiveAndEnabled && Time.timeScale > 0f) pendingLook += px;
+        }
 
-            yaw += px.x * k;
-            pitch = Mathf.Clamp(pitch - px.y * k, -80f, 80f);
+        void ClearLook()
+        {
+            pendingLook = remainingLook = Vector2.zero;
+            lean = 0f;
+        }
+
+        void OnDisable() => ClearLook();
+        void OnApplicationFocus(bool focused) { if (!focused) ClearLook(); }
+        void OnApplicationPause(bool paused) { if (paused) ClearLook(); }
+
+        void ApplyLook(float dt)
+        {
+            if (pendingLook.sqrMagnitude > 0f)
+            {
+                const float halfAngle = Mathf.Deg2Rad * .5f;
+                float ratio = Mathf.Tan(cam.fieldOfView * halfAngle) /
+                    Mathf.Tan(Mathf.Clamp(baseFov, 1f, 170f) * halfAngle);
+                float multiplier = aiming ? (adsFov < 25f ? scopeSensitivity : adsSensitivity) : 1f;
+                remainingLook += pendingLook * (200f * Sens * ratio * multiplier / Mathf.Max(1, Screen.height));
+                pendingLook = Vector2.zero;
+            }
+            float blend = smoothing <= 0f ? 1f : 1f - Mathf.Exp(-dt / smoothing);
+            Vector2 step = remainingLook * blend;
+            remainingLook -= step;
+            if (remainingLook.sqrMagnitude < 1e-10f) remainingLook = Vector2.zero;
+            yaw += step.x;
+            pitch = Mathf.Clamp(pitch - step.y, -80f, 80f);
         }
 
         public void AddRecoil(float up, float side)
@@ -97,7 +147,7 @@ namespace WarZone
                 body.SetVisible(!firstPerson);
 
             cameraReady = false;
-            positionVelocity = Vector3.zero; distReady = false;
+            distReady = false;
         }
 
         void LateUpdate()
@@ -106,8 +156,8 @@ namespace WarZone
                 return;
 
             float dt = Time.deltaTime;
-            if (dt <= 0f)
-                return;
+            if (dt <= 0f) { ClearLook(); return; }
+            ApplyLook(dt);
 
             // ارتداد السلاح بشكل تدريجي.
             Vector2 recoilStep = recoil * (1f - Mathf.Exp(-18f * dt));
@@ -123,6 +173,23 @@ namespace WarZone
             Vector3 pivot = player.transform.position
                             + Vector3.up * player.EyeHeight;
 
+            lean = Mathf.Lerp(lean, player.Peek, 1f - Mathf.Exp(-16f * dt));
+            if (Mathf.Abs(lean) > .001f)
+            {
+                Vector3 side = player.transform.right * Mathf.Sign(lean);
+                float shift = Mathf.Abs(lean) * .32f;
+                if (Physics.SphereCast(pivot, .1f, side, out RaycastHit wall, shift,
+                    IgnoreMask, QueryTriggerInteraction.Ignore))
+                    shift = Mathf.Max(0f, wall.distance - .02f);
+                pivot += side * shift;
+                rot *= Quaternion.Euler(0f, 0f, -lean * 7f);
+            }
+
+            // Match the scope visibility threshold before moving into the character.
+            bool scopeEye = aiming && adsFov < 25f &&
+                Mathf.InverseLerp(baseFov, adsFov, cam.fieldOfView) > .55f;
+            bool eyeView = firstPerson || scopeEye;
+
             // انتقال ناعم لدرجة التكبير عند التصويب.
             float targetFov = aiming ? adsFov : baseFov;
 
@@ -137,9 +204,9 @@ namespace WarZone
 
             Vector3 desiredPosition;
 
-            if (firstPerson)
+            if (eyeView)
             {
-                desiredPosition = pivot + GetHeadBob(rot, dt);
+                desiredPosition = scopeEye ? pivot : pivot + GetHeadBob(rot, dt);
             }
             else
             {
@@ -187,18 +254,15 @@ namespace WarZone
             if (!cameraReady)
             {
                 smoothPosition = desiredPosition;
-                positionVelocity = Vector3.zero; distReady = false;
+                distReady = false;
                 cameraReady = true;
             }
 
             // ثبات الكاميرا: لا تأخير في موضع الكاميرا حتى لا يهتز الجندي على الشاشة أثناء الحركة.
-            if (firstPerson)
+            if (eyeView)
             {
-                float ky = 1f - Mathf.Exp(-30f * dt);
-                smoothPosition = new Vector3(
-                    desiredPosition.x,
-                    Mathf.Lerp(smoothPosition.y, desiredPosition.y, ky),
-                    desiredPosition.z);
+                smoothPosition = desiredPosition;
+                distReady = false;
             }
             else
             {

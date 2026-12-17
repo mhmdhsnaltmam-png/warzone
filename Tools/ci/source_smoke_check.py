@@ -78,7 +78,7 @@ checks = {
     "Assets/Scripts/Player/CameraRig.cs": [
         "class CameraRig", "Physics.SphereCast(",
         "The desired third-person position was already sphere-cast above.",
-        "smoothDist", "aimK",
+        "smoothDist", "aimK", "ApplyLook(dt)", "player.Peek", "adsFov < 25f",
     ],
     "Assets/Scripts/Core/Phase1CharacterFactory.cs": [
         "class Phase1CharacterFactory", "Resources.Load<GameObject>(\"WarZonePhase1/\" + resourceName)",
@@ -139,8 +139,9 @@ checks = {
     "Assets/Scripts/Player/PlayerController.cs": [
         "class PlayerController", "void Update()",
         "public float HorizontalSpeed => cc != null ? new Vector2(cc.velocity.x, cc.velocity.z).magnitude : 0f",
-        "if (inp.sqrMagnitude < .0144f) inp = Vector2.zero",
+        "if (inp.sqrMagnitude < .0016f) inp = Vector2.zero",
         "Squared dead-zone check avoids a square root on every movement frame",
+        "pushTime >= .2f", "SprintLocked",
     ],
     "Assets/Scripts/Enemy/EnemyAI.cs": [
         "enum EnemySkill",

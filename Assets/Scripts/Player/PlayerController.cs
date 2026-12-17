@@ -33,6 +33,61 @@ namespace WarZone
         public event System.Action Jumped;
         public bool GroundedNow;
         public bool sprinting;
+        public float Peek { get; private set; }
+        public bool SprintLocked { get; private set; }
+        int gesture;
+        float pushTime;
+        bool lockConsumed;
+
+        public void SetPeek(float side) => Peek = Mathf.Clamp(side, -1f, 1f);
+
+        public void CancelSprintLock()
+        {
+            if (SprintLocked) sprinting = false;
+            SprintLocked = false;
+            pushTime = 0f;
+            lockConsumed = true;
+        }
+
+        void ClearControls()
+        {
+            CancelSprintLock();
+            sprinting = false;
+            Peek = 0f;
+        }
+
+        void OnDisable() => ClearControls();
+        void OnApplicationFocus(bool focused) { if (!focused) ClearControls(); }
+        void OnApplicationPause(bool paused) { if (paused) ClearControls(); }
+
+        Vector2 ReadMovement(float dt)
+        {
+            if (joystick == null || !joystick.isActiveAndEnabled || !joystick.GroundControls)
+            {
+                CancelSprintLock();
+                return Vector2.zero;
+            }
+            if (gesture != joystick.Gesture)
+            {
+                CancelSprintLock();
+                gesture = joystick.Gesture;
+                lockConsumed = false;
+            }
+            Vector2 input = joystick.Value;
+            if (SprintLocked && (!sprinting || stance != Stance.Stand || speedMultiplier < 1f ||
+                (joystick.Held && input.y < .3f))) CancelSprintLock();
+            if (!lockConsumed && joystick.Held && stance == Stance.Stand && speedMultiplier >= 1f && input.y >= .95f)
+            {
+                pushTime += dt;
+                if (pushTime >= .2f)
+                {
+                    lockConsumed = true;
+                    SprintLocked = sprinting = true;
+                }
+            }
+            else pushTime = 0f;
+            return SprintLocked && !joystick.Held ? Vector2.up : input;
+        }
 
         public Vector2 MoveInput { get; private set; }
         public bool IsMoving => MoveInput.sqrMagnitude > .01f;
@@ -154,12 +209,15 @@ namespace WarZone
 
         public void ToggleSprint()
         {
-            if (stance == Stance.Stand)
-                sprinting = !sprinting;
+            if (stance != Stance.Stand) return;
+            bool enable = !sprinting;
+            CancelSprintLock();
+            sprinting = enable;
         }
 
         public void Teleport(Vector3 p)
         {
+            ClearControls();
             cc.enabled = false;
             transform.position = p;
             cc.enabled = true;
@@ -181,8 +239,7 @@ namespace WarZone
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
 
-            Vector2 inp = joystick != null
-                ? joystick.Value : Vector2.zero;
+            Vector2 inp = ReadMovement(dt);
 
 #if ENABLE_LEGACY_INPUT_MANAGER
             if (inp.sqrMagnitude < .0001f)
@@ -191,6 +248,10 @@ namespace WarZone
                     Input.GetAxisRaw("Vertical")
                 );
 
+            if (Input.GetKeyDown(KeyCode.LeftBracket)) SetPeek(-1f);
+            if (Input.GetKeyDown(KeyCode.RightBracket)) SetPeek(1f);
+            if (Input.GetKeyUp(KeyCode.LeftBracket) || Input.GetKeyUp(KeyCode.RightBracket))
+                SetPeek(Input.GetKey(KeyCode.LeftBracket) ? -1f : Input.GetKey(KeyCode.RightBracket) ? 1f : 0f);
             if (Input.GetKeyDown(KeyCode.Space)) Jump();
             if (Input.GetKeyDown(KeyCode.C)) ToggleCrouch();
             if (Input.GetKeyDown(KeyCode.Z)) ToggleProne();
@@ -199,7 +260,7 @@ namespace WarZone
 
             inp = Vector2.ClampMagnitude(inp, 1f);
             // Squared dead-zone check avoids a square root on every movement frame.
-            if (inp.sqrMagnitude < .0144f) inp = Vector2.zero;
+            if (inp.sqrMagnitude < .0016f) inp = Vector2.zero;
 
             MoveInput = inp;
 
