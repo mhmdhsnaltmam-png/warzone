@@ -23,8 +23,7 @@ namespace WarZone.EditorTools
             PrepareCharacter("Player", "PlayerSoldier_Humanoid", "PlayerSoldier_CoreAnimations", "PlayerSoldier_CombatStates");
             PrepareCharacter("Enemy", "EnemySoldier_Humanoid", "EnemySoldier_CoreAnimations", "EnemySoldier_CombatStates");
             // كل الازياء يجب ان تكون FBX مستقلة ذات Humanoid Avatar صالح؛ لا ننشئ Rig وهمياً.
-            PrepareOutfit("PharaohOutfit");
-            PrepareOutfit("WhiteMummyOutfit");
+            if (File.Exists("Assets/WarZoneOutfits/WhiteMummyOutfit_Humanoid.fbx")) PrepareOutfit("WhiteMummyOutfit");
             PrepareOutfit("YellowMummyOutfit");
             PrepareOutfit("TacticalOutfit");
             AssetDatabase.SaveAssets();
@@ -40,6 +39,7 @@ namespace WarZone.EditorTools
                 string path = "Assets/WarZoneOutfits/" + name + "_Humanoid.fbx";
                 if (!File.Exists(path)) { Debug.LogWarning("Outfit missing: " + path); return; }
                 ConfigureHumanoid(path, null, false);
+                Texture2D outfitTexture = FindMissingOutfitTexture(path, name);
                 Avatar avatar = AssetDatabase.LoadAssetAtPath<Avatar>(path);
                 var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ResourcesRoot + "/PlayerSoldier.controller");
                 var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
@@ -95,6 +95,11 @@ namespace WarZone.EditorTools
                     return;
                 }
 
+                if (outfitTexture != null)
+                {
+                    try { ApplyCharacterColorMaterial(instance, name, outfitTexture); }
+                    catch (Exception e) { Debug.LogWarning("Outfit material unchanged " + name + ": " + e.Message); }
+                }
                 AddFirstPersonArms(instance, avatar, name);
                 PrefabUtility.SaveAsPrefabAsset(instance, ResourcesRoot + "/" + name + ".prefab");
                 UnityEngine.Object.DestroyImmediate(instance);
@@ -189,7 +194,31 @@ namespace WarZone.EditorTools
         }
 
         // Compare extracted image files before and after Unity's FBX texture extraction.
-        static Texture2D LogTextureExtraction(string rigPath, string rigName)
+        static Texture2D FindMissingOutfitTexture(string path, string name)
+        {
+            // Extract before loading the avatar. AssetDatabase.Refresh can invalidate asset references.
+            try
+            {
+                var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (model == null) return null;
+                Material source = null;
+                foreach (var renderer in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    foreach (var material in renderer.sharedMaterials)
+                    {
+                        if (material == null) continue;
+                        if (material.mainTexture != null || (source != null && source != material)) return null;
+                        source = material;
+                    }
+                return LogTextureExtraction(path, name, true);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("Outfit retains original materials: " + name + " " + e.Message);
+                return null;
+            }
+        }
+
+        static Texture2D LogTextureExtraction(string rigPath, string rigName, bool optional = false)
         {
             ModelImporter importer = AssetImporter.GetAtPath(rigPath) as ModelImporter;
             if (importer == null) throw new InvalidOperationException("Not a ModelImporter: " + rigPath);
@@ -218,6 +247,7 @@ namespace WarZone.EditorTools
                 " imagesBefore=" + before.Count + " imagesAfter=" + after.Length +
                 " newlyExtracted=" + extractedCount + " extractionError=" + extractionError +
                 " folder=" + outputFolder);
+            if (optional && string.IsNullOrEmpty(colorPath)) return null;
             return LoadColorTexture(colorPath, rigName);
         }
 

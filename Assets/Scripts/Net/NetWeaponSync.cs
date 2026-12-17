@@ -204,7 +204,7 @@ namespace WarZone.Net
                 Look look;
                 bool known = looks.TryGetValue(rp.ClientId, out look);
                 if (rp.Canopy != null) rp.Canopy.Show(known && rp.Alive && rp.AirMode == 0 && (look.stance & 64) != 0);
-                int outfit = (look.stance >> 2) & 7;
+                int outfit = SoldierModel.NormalizeOutfit((look.stance >> 2) & 7);
                 if (known && rp.Outfit != outfit && NetLobby.ChangeOutfit(rp, outfit))
                 {
                     bodies.Remove(rp.ClientId);

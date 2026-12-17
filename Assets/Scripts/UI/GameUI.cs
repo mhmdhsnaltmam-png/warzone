@@ -30,6 +30,7 @@ namespace WarZone
         readonly Vector3 spawn = new Vector3(0, .05f, -10f);
         static readonly Vector2 TopRightAnchor = new Vector2(1f, 1f);
 
+        static readonly int[] OutfitIds = { 0, 2, 3, 4 };
         public static GameUI Instance;
         public void Init(PlayerController p, CameraRig r, WeaponSystem w, Health h)
         {
@@ -1040,12 +1041,12 @@ namespace WarZone
             PBtn(p, "30", new Vector2(0, -180), new Vector2(180, 70), () => SetFps(30), out fpsImg30);
             PBtn(p, "60", new Vector2(220, -180), new Vector2(180, 70), () => SetFps(60), out fpsImg60);
             Txt(Rt("OutfitTitle", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, -255), new Vector2(700, 48)), "اختر الزي", 34, accent);
-            string[] outfitNames = { "الجندي الأصلي", "الفرعوني", "المومياء البيضاء", "المومياء الصفراء", "التكتيكي" };
-            outfitImgs = new Image[5];
-            for (int i = 0; i < 5; i++)
+            string[] outfitNames = { "الجندي الأصلي", "المومياء البيضاء", "المومياء الصفراء", "التكتيكي" };
+            outfitImgs = new Image[OutfitIds.Length];
+            for (int i = 0; i < OutfitIds.Length; i++)
             {
-                int outfitId = i;
-                PBtn(p, outfitNames[i], new Vector2(-520 + i * 260, -320), new Vector2(245, 68), () => SetOutfitSelection(outfitId), out outfitImgs[i]);
+                int outfitId = OutfitIds[i];
+                PBtn(p, outfitNames[i], new Vector2(-420 + i * 280, -320), new Vector2(265, 68), () => SetOutfitSelection(outfitId), out outfitImgs[i]);
             }
             PBtn(p, "استئناف", new Vector2(-220, -445), new Vector2(380, 80), () => SetPause(false), out tmp);
             PBtn(p, "إعادة اللعبة", new Vector2(220, -445), new Vector2(380, 80), () => { SetPause(false); Respawn(); }, out tmp);
@@ -1066,7 +1067,7 @@ namespace WarZone
             int selected = rig != null && rig.body != null ? rig.body.CurrentOutfit : PlayerPrefs.GetInt("soldier_outfit", 0);
             for (int i = 0; i < outfitImgs.Length; i++)
                 if (outfitImgs[i] != null)
-                    outfitImgs[i].color = selected == i ? new Color(accent.r, accent.g, accent.b, .9f) : Color.white;
+                    outfitImgs[i].color = SoldierModel.NormalizeOutfit(selected) == OutfitIds[i] ? new Color(accent.r, accent.g, accent.b, .9f) : Color.white;
         }
 
         void BuildDead()

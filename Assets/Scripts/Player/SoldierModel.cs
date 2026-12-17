@@ -293,11 +293,13 @@ namespace WarZone
                 WeaponAnchor = armR.Find("RightHandWeaponAnchor");
         }
 
+        // IDs 2–4 are persisted on devices and in the replicated look byte.
+        internal static int NormalizeOutfit(int id) => id >= 2 && id <= 4 ? id : 0;
+
         internal static string OutfitName(int outfit)
         {
             switch (outfit)
             {
-                case 1: return "PharaohOutfit";
                 case 2: return "WhiteMummyOutfit";
                 case 3: return "YellowMummyOutfit";
                 case 4: return "TacticalOutfit";
@@ -307,7 +309,7 @@ namespace WarZone
 
         public void SetOutfit(int outfit)
         {
-            currentOutfit = Mathf.Clamp(outfit, 0, 4);
+            currentOutfit = NormalizeOutfit(outfit);
             PlayerPrefs.SetInt("soldier_outfit", currentOutfit);
             PlayerPrefs.Save();
 
@@ -387,8 +389,7 @@ namespace WarZone
 
         internal static void TintOutfit(Renderer[] realModelRenderers, int currentOutfit)
         {
-            Color tint = currentOutfit == 1 ? new Color(1f, .82f, .58f, 1f) :
-                         currentOutfit == 2 ? new Color(1f, .98f, .9f, 1f) :
+            Color tint = currentOutfit == 2 ? new Color(1f, .98f, .9f, 1f) :
                          currentOutfit == 3 ? new Color(1f, .78f, .42f, 1f) :
                          Color.white;
             // الزي الافتراضي: لا نفرض اللون الأبيض فوق مادة الجندي (الزيتونية)؛ نمسح الـ block.

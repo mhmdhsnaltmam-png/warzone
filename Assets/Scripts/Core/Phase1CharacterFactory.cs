@@ -135,7 +135,15 @@ namespace WarZone
                     Material fresh = Gfx.NewMat(col, .35f, 0f);
                     if (fresh == null) { dst[i] = old; continue; }
                     fresh.mainTexture = tex;
-                    if (tex == null) { Color tint = resourceName.Contains("Enemy") ? new Color(0.55f,0.18f,0.15f,1f) : new Color(0.32f,0.42f,0.22f,1f); if (fresh.HasProperty("_BaseColor")) fresh.SetColor("_BaseColor", tint); if (fresh.HasProperty("_Color")) fresh.SetColor("_Color", tint); }
+                    if (tex == null)
+                    {
+                        Color tint = resourceName == "WhiteMummyOutfit" ? new Color(.96f, .94f, .86f) :
+                            resourceName == "YellowMummyOutfit" ? new Color(.88f, .62f, .18f) :
+                            resourceName.Contains("Enemy") ? new Color(.55f, .18f, .15f) :
+                            new Color(.32f, .42f, .22f);
+                        if (fresh.HasProperty("_BaseColor")) fresh.SetColor("_BaseColor", tint);
+                        if (fresh.HasProperty("_Color")) fresh.SetColor("_Color", tint);
+                    }
                     dst[i] = fresh;
                 }
                 r.sharedMaterials = dst;
@@ -152,9 +160,7 @@ namespace WarZone
             animator = null;
             GameObject prefab = Resources.Load<GameObject>("WarZonePhase1/" + resourceName);
             bool ivory = prefab == null && resourceName == "WhiteMummyOutfit";
-            bool royal = prefab == null && resourceName == "PharaohOutfit";
-            if (ivory || royal) prefab = Resources.Load<GameObject>("WarZonePhase1/YellowMummyOutfit");
-            if (royal && prefab == null) prefab = Resources.Load<GameObject>("WarZonePhase1/PlayerSoldier");
+            if (ivory) prefab = Resources.Load<GameObject>("WarZonePhase1/YellowMummyOutfit");
             if (prefab == null)
             {
                 Debug.LogWarning("[CharacterFactory] Missing Resources prefab: " + resourceName);
@@ -287,14 +293,13 @@ namespace WarZone
                 " renderers=" + renderers.Length + " height=" + measuredHeight +
                 " scale=" + scale);
             ForceVisibleMaterials(resourceName, instance);
-            if (royal) RoyalHeadcloth.Attach(animator);
             if (ivory)
             {
                 var linen = Resources.Load<Shader>("Shaders/IvoryLinen");
                 if (linen != null && linen.isSupported)
                     foreach (var skin in skinned)
                         foreach (var mat in skin.sharedMaterials)
-                            if (mat != null && mat.shader.name == "WarZone/Lit") mat.shader = linen;
+                            if (mat != null && mat.shader != null && mat.shader.name == "WarZone/Lit" && mat.mainTexture != null) mat.shader = linen;
             }
             CharGroundSnap snap = instance.AddComponent<CharGroundSnap>();
             snap.Init(animator);

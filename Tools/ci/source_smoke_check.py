@@ -22,7 +22,7 @@ checks = {
     ],
     "Assets/WarZoneOutfits/ASSET_SOURCES.md": [
         "100Avatars R1", "CC0 1.0", "WhiteMummyOutfit_Humanoid.fbx",
-        "No verified redistributable Pharaoh FBX",
+        "IvoryLinen",
         "Quaternius Universal Animation Library",
         "KayKit Adventurers Character Pack 1.0",
         "Military RTS Character candidates",
@@ -180,7 +180,7 @@ checks = {
     ],
     "Assets/Scripts/Player/SoldierModel.cs": [
         "class SoldierModel",
-        "MoveSpeedHash = Animator.StringToHash(\"MoveSpeed\")", "SetFloat(MoveSpeedHash", "TacticalOutfit", "PharaohOutfit", "PlayFireAnimation", "CacheRealAnimatorTriggers",
+        "MoveSpeedHash = Animator.StringToHash(\"MoveSpeed\")", "SetFloat(MoveSpeedHash", "TacticalOutfit", "NormalizeOutfit", "PlayFireAnimation", "CacheRealAnimatorTriggers",
         "YellowMummyOutfit", "WhiteMummyOutfit", "SetOutfit",
         'SwapRealModel("PlayerSoldier")', "SwapRealModel(requestedModel)",
         "Phase1CharacterFactory.Attach(", 'GlbLoader.Spawn("Enemy_Soldier"',
@@ -214,6 +214,13 @@ checks = {
 }
 
 errors = []
+for rel in ("Assets/Scripts/UI/GameUI.cs", "Assets/Scripts/Player/SoldierModel.cs",
+            "Assets/Scripts/Core/Phase1CharacterFactory.cs", "Assets/Editor/Phase1AssetImporter.cs"):
+    code = (ROOT / rel).read_text(encoding="utf-8")
+    if any(token in code for token in ("PharaohOutfit", "RoyalHeadcloth", "الفرعوني")):
+        errors.append(rel + ": retired costume returned")
+if (ROOT / "Assets/Scripts/Player/RoyalHeadcloth.cs").exists():
+    errors.append("Retired accessory still present")
 for script in ("Player/SoldierModel", "Enemy/EnemyAI", "Net/NetLobby", "Net/NetWeaponSync", "Weapons/WeaponSystem"):
     source = (ROOT / ("Assets/Scripts/" + script + ".cs")).read_text(encoding="utf-8")
     if "Gfx.Prim(" in source or "GameObject.CreatePrimitive(" in source:
