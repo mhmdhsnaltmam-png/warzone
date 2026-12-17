@@ -24,6 +24,9 @@ namespace WarZone.Net
         const string MsgFx = "wz_fx";
         const string MsgHit = "wz_hit";
         const string MsgRound = "wz_round";
+        const string MsgCrateUse = "wz_crate_use";     // client -> server
+        const string MsgCrate = "wz_crate";            // server -> clients
+        const byte CrateSync = 255;
         const float SendInterval = .1f;
         const float PuppetTimeout = 6f;
 
@@ -44,7 +47,7 @@ namespace WarZone.Net
         public static void Toast(string s, float t = 3f) { if (inst != null) inst.ShowBanner(s, t); }
         Text bannerText; float bannerUntil;
         bool roundEnding; float graceUntil, nextCheck;
-        bool handlersRegistered, busy;
+        bool handlersRegistered, busy, cratesSynced; float nextCrateAsk;
         float sendTimer;
         string status = "";
         string code = "";
@@ -165,6 +168,7 @@ namespace WarZone.Net
         {
             InRoom = !on; AllowRespawn = on;
             graceUntil = Time.unscaledTime + 4f; roundEnding = false;
+            WeaponCrates.ResetAll(); cratesSynced = false;
             var d = FindFirstObjectByType<EnemyDirector>();
             if (d != null) d.enabled = on;
             if (!on)
@@ -181,12 +185,14 @@ namespace WarZone.Net
             {
                 cmm.RegisterNamedMessageHandler(MsgToServer, OnServerGotPos);
                 cmm.RegisterNamedMessageHandler(MsgFire, OnServerGotFire);
+                cmm.RegisterNamedMessageHandler(MsgCrateUse, OnServerGotCrate);
             }
             else
             {
                 cmm.RegisterNamedMessageHandler(MsgToClients, OnClientGotState);
                 cmm.RegisterNamedMessageHandler(MsgFx, OnClientGotFx);
                 cmm.RegisterNamedMessageHandler(MsgRound, OnRoundMessage);
+                cmm.RegisterNamedMessageHandler(MsgCrate, OnClientGotCrate);
             }
             cmm.RegisterNamedMessageHandler(MsgHit, OnHitMessage);
             handlersRegistered = true;
@@ -494,6 +500,7 @@ namespace WarZone.Net
         void DoRoundStart()
         {
             graceUntil = Time.unscaledTime + 4f;
+            WeaponCrates.ResetAll();
             if (GameUI.Instance == null || pc == null) return;
             AllowRespawn = true;
             GameUI.Instance.RespawnNow();
@@ -521,6 +528,59 @@ namespace WarZone.Net
             if (phase == 0) ToastRoundEnd(); else DoRoundStart();
         }
 
+        // ---------------- صناديق الأسلحة ----------------
+        /// The server decides, so two players can never take the same weapon.
+        public static void UseCrate(int index, byte to)
+        {
+            var me = inst;
+            if (me == null || !InRoom || me.nm == null || !me.nm.IsListening) { WeaponCrates.Apply(index, to, true); return; }
+            if (me.nm.IsServer) me.ServerCrate(me.nm.LocalClientId, (byte)index, to);
+            else me.AskServer((byte)index, to);
+        }
+
+        void AskServer(byte index, byte to)
+        {
+            using (var w = new FastBufferWriter(8, Allocator.Temp))
+            {
+                w.WriteValueSafe(index); w.WriteValueSafe(to);
+                nm.CustomMessagingManager.SendNamedMessage(MsgCrateUse, NetworkManager.ServerClientId, w, NetworkDelivery.ReliableSequenced);
+            }
+        }
+
+        void ServerCrate(ulong by, byte index, byte to)
+        {
+            if (!WeaponCrates.CanAdvance(index, to)) return;
+            WeaponCrates.Apply(index, to, by == nm.LocalClientId);
+            foreach (var cid in nm.ConnectedClientsIds)
+                if (cid != NetworkManager.ServerClientId) SendCrate(cid, index, to, by);
+        }
+
+        void SendCrate(ulong target, byte index, byte state, ulong by)
+        {
+            using (var w = new FastBufferWriter(16, Allocator.Temp))
+            {
+                w.WriteValueSafe(index); w.WriteValueSafe(state); w.WriteValueSafe(by);
+                nm.CustomMessagingManager.SendNamedMessage(MsgCrate, target, w, NetworkDelivery.ReliableSequenced);
+            }
+        }
+
+        void OnServerGotCrate(ulong sender, FastBufferReader r)
+        {
+            r.ReadValueSafe(out byte index); r.ReadValueSafe(out byte to);
+            if (index != CrateSync) { ServerCrate(sender, index, to); return; }
+            // a player who has just joined: send what is already open or taken
+            for (int i = 0; i < WeaponCrates.Count; i++)
+                if (WeaponCrates.State(i) != WeaponCrates.Closed) SendCrate(sender, (byte)i, WeaponCrates.State(i), ulong.MaxValue);
+            SendCrate(sender, CrateSync, 0, ulong.MaxValue);
+        }
+
+        void OnClientGotCrate(ulong sender, FastBufferReader r)
+        {
+            r.ReadValueSafe(out byte index); r.ReadValueSafe(out byte state); r.ReadValueSafe(out ulong by);
+            if (index == CrateSync) cratesSynced = true;
+            else WeaponCrates.Apply(index, state, by == nm.LocalClientId);
+        }
+
         void Update()
         {
             if (puppets.Count > 0 && Time.unscaledTime > nextReveal)
@@ -540,6 +600,11 @@ namespace WarZone.Net
             if (nm != null && nm.IsListening && session != null)
             {
                 if (!handlersRegistered) RegisterHandlers();
+                if (InRoom && !cratesSynced && !nm.IsServer && nm.IsConnectedClient && Time.unscaledTime > nextCrateAsk)
+                {
+                    nextCrateAsk = Time.unscaledTime + 2f;
+                    AskServer(CrateSync, 0);
+                }
                 sendTimer += Time.unscaledDeltaTime;
                 if (sendTimer >= SendInterval) { sendTimer = 0; try { SendMyState(); } catch (Exception) { } }
             }

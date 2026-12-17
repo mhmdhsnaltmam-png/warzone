@@ -18,7 +18,7 @@ namespace WarZone
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
         Image vignette; Image[] slotImgs; Text[] slotTxt;
         RectTransform radarRoot; RectTransform radarPlayer; RectTransform radarNorth; RectTransform[] radarEnemyDots = new RectTransform[24];
-        Text compassTxt; RectTransform miniMapRoot; RectTransform miniMapWorld; RectTransform miniMapPlayer; RectTransform[] miniMapLandmarks = new RectTransform[20]; RectTransform[] miniMapEnemyDots = new RectTransform[12];
+        Text compassTxt; RectTransform miniMapRoot; RectTransform miniMapWorld; RectTransform miniMapPlayer; RectTransform[] miniMapLandmarks = new RectTransform[40]; RectTransform[] miniMapEnemyDots = new RectTransform[12];
         GameObject islandMapPanel; RectTransform islandMapFrame; RectTransform islandMapPlayer;
         RectTransform[] islandMapEnemyDots = new RectTransform[24];
         const float RadarRange = 180f;
@@ -713,7 +713,7 @@ namespace WarZone
                     new Vector2(.5f, .5f),
                     new Vector2(buildings[i].x * (68f / 225f), buildings[i].z * (68f / 225f)),
                     new Vector2(9f, 9f));
-                Img(mark, new Color(.95f, .72f, .28f, .95f), circle);
+                Img(mark, buildings[i].res == "Bld_Tower" ? new Color(.35f, .8f, 1f, .95f) : new Color(.95f, .72f, .28f, .95f), circle);
                 miniMapLandmarks[i] = mark;
             }
             miniMapPlayer = Rt("MiniMapPlayer", inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(16, 16));
@@ -846,7 +846,7 @@ namespace WarZone
             AddMapDistrict("القرية الغربية",-950f,-250f);
 
             foreach (var b in GameBootstrap.Layout)
-                AddMapDistrict(b.res == "Bld_Office" ? "مكتب" : b.res == "Bld_Brick" ? "عمارة" : "بيت", b.x, b.z);
+                AddMapDistrict(b.res == "Bld_Tower" ? "برج" : b.res == "Bld_Office" ? "مكتب" : b.res == "Bld_Brick" ? "عمارة" : "بيت", b.x, b.z);
             AddMapDistrict("مضمار", -120f, 120f);
 
             islandMapPlayer = CreateMapDot("MapPlayerMarker", new Color(.2f, 1f, .72f, 1f), 18f);
@@ -1050,6 +1050,7 @@ namespace WarZone
         void Respawn()
         {
             if (WarZone.Net.NetLobby.BlockRespawn) { WarZone.Net.NetLobby.Toast("انتظر حتى تنتهي الجولة", 3f); return; }
+            if (!WarZone.Net.NetLobby.InRoom) WeaponCrates.ResetAll();
             RespawnNow();
         }
 

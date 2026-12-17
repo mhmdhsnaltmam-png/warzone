@@ -65,6 +65,9 @@ namespace WarZone
 
             var ws = pgo.AddComponent<WeaponSystem>(); ws.Init(pc, rig);
 
+            var cgo = new GameObject("WeaponCrates"); cgo.transform.SetParent(root);
+            cgo.AddComponent<WeaponCrates>().Init(pc, hp, ws);
+
             var ugo = new GameObject("GameUI"); ugo.transform.SetParent(root);
             ugo.AddComponent<GameUI>().Init(pc, rig, ws, hp);
 
@@ -205,6 +208,27 @@ namespace WarZone
             ("Bld_Office", 19.5f, -680f, 1240f, 90f),
             ("Bld_House1", 10f, 1160f, 840f, 270f),
             ("Bld_House2", 9f, -200f, -1240f, 0f),
+            // twenty climbable control towers around the island
+            ("Bld_Tower", 10.8f, -120f, -120f, 0f),
+            ("Bld_Tower", 10.8f, 1000f, 1240f, 135f),
+            ("Bld_Tower", 10.8f, 1480f, -600f, 270f),
+            ("Bld_Tower", 10.8f, -760f, 1400f, 45f),
+            ("Bld_Tower", 10.8f, 200f, -1560f, 180f),
+            ("Bld_Tower", 10.8f, -1560f, 120f, 315f),
+            ("Bld_Tower", 10.8f, -1080f, -1160f, 90f),
+            ("Bld_Tower", 10.8f, 840f, 200f, 225f),
+            ("Bld_Tower", 10.8f, 40f, 840f, 0f),
+            ("Bld_Tower", 10.8f, 600f, -680f, 135f),
+            ("Bld_Tower", 10.8f, -760f, 520f, 270f),
+            ("Bld_Tower", 10.8f, -920f, -360f, 45f),
+            ("Bld_Tower", 10.8f, -280f, -920f, 180f),
+            ("Bld_Tower", 10.8f, 1480f, 600f, 315f),
+            ("Bld_Tower", 10.8f, 1000f, -1240f, 90f),
+            ("Bld_Tower", 10.8f, -1400f, 760f, 225f),
+            ("Bld_Tower", 10.8f, -1480f, -600f, 0f),
+            ("Bld_Tower", 10.8f, -520f, -1480f, 135f),
+            ("Bld_Tower", 10.8f, 680f, 760f, 270f),
+            ("Bld_Tower", 10.8f, 280f, 280f, 45f),
         };
 
         static void BuildKitCity(Transform root)
@@ -213,8 +237,10 @@ namespace WarZone
             foreach (var b in Layout)
             {
                 if (!GlbLoader.Available(b.res)) continue;
-                float y = IslandTerrainStreamer.SampleHeight(b.x, b.z) + .05f;
-                PlaceProp(city, b.res, b.size, new Vector3(b.x, y, b.z), b.yaw, 260f);
+                bool tower = b.res == "Bld_Tower";
+                // the tower sits a little lower so that its first step stays easy to walk onto
+                float y = IslandTerrainStreamer.SampleHeight(b.x, b.z) + (tower ? -.1f : .05f);
+                PlaceProp(city, b.res, b.size, new Vector3(b.x, y, b.z), b.yaw, tower ? 420f : 260f);
             }
 
             // حلبة السباق

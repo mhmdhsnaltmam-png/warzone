@@ -67,6 +67,22 @@ namespace WarZone
             Reloading = false; StopAllCoroutines(); Changed?.Invoke();
         }
 
+        /// سلاح من صندوق: يُجهَّز باليد بمخزن ممتلئ وذخيرة إضافية. يعيد اسم السلاح.
+        public string TakeFromCrate(string id)
+        {
+            if (slots == null) return null;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var sl = slots[i];
+                if (sl == null || sl.s == null || sl.s.id != id) continue;
+                StopAllCoroutines(); Reloading = false;
+                sl.mag = sl.s.mag; sl.reserve = sl.s.reserve + sl.s.mag * 2;
+                Select(i); Changed?.Invoke();
+                return sl.s.nameAr;
+            }
+            return null;
+        }
+
         // ---------- أوامر الإدخال ----------
         public void PressFire(bool down) { fireHeld = down; if (down) pendingUntil = Time.time + .25f; }
         public void SetAim(bool a)
