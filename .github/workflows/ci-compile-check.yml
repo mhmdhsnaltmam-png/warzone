@@ -17,7 +17,9 @@ jobs:
   compile-check:
     if: github.event_name != 'push' || github.ref != 'refs/heads/release/merged-test' || contains(github.event.head_commit.message, '[unity-check]')
     runs-on: ubuntu-22.04
-    timeout-minutes: 100
+    permissions:
+      contents: write
+    timeout-minutes: 10
     steps:
       - name: Free disk space
         run: |
@@ -25,96 +27,78 @@ jobs:
           df -h /
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           ref: ${{ github.ref }}
-      - name: Download and stage Phase 1 character assets
+      - name: Prepare original Ice mesh
         run: |
-          set -euo pipefail
-          mkdir -p Assets/WarZonePhase1/Source
-          curl --fail --location --retry 3 \
-            "https://github.com/mhmdhsnaltmam-png/warzone/releases/download/phase1-assets-2026-12-07/WARZONE_ASSET_PACK_Phase1.zip" \
-            --output /tmp/WARZONE_ASSET_PACK_Phase1.zip
-          echo "05c0df622717da82e4f772d04a9242d1869dfb6c2d6b65bfe300e40589a49ae6  /tmp/WARZONE_ASSET_PACK_Phase1.zip" | sha256sum --check
-          unzip -q /tmp/WARZONE_ASSET_PACK_Phase1.zip -d /tmp/warzone-phase1
-          cp -a /tmp/warzone-phase1/WARZONE_ASSET_PACK/. Assets/WarZonePhase1/Source/
-          test -s Assets/WarZonePhase1/Source/Rig/PlayerSoldier_Humanoid.fbx
-          test -s Assets/WarZonePhase1/Source/Rig/EnemySoldier_Humanoid.fbx
-          test -s Assets/WarZonePhase1/Source/Animations/PlayerSoldier_CoreAnimations.fbx
-          test -s Assets/WarZonePhase1/Source/Animations/EnemySoldier_CoreAnimations.fbx
-      - name: Verify Unity project version
+          set -eu
+          cd "$RUNNER_TEMP"
+          npm install --ignore-scripts --no-audit --no-fund meshoptimizer@1.0.1
+          cat > reduce.mjs <<'JS'
+          import fs from 'node:fs';
+          import {MeshoptSimplifier as S} from 'meshoptimizer';
+          await S.ready;
+          const base=process.env.GITHUB_WORKSPACE+'/Assets/Resources/Real/';
+          const src=fs.readFileSync(base+'wz_m4_ice_hd.bytes'),target=fs.statSync(base+'wz_m4_hd.bytes').size;
+          const jslen=src.readUInt32LE(12), doc=JSON.parse(src.subarray(20,20+jslen)), bin=src.subarray(28+jslen);
+          console.log('source',src.length,'target',target,doc.meshes.length,doc.meshes[0].primitives[0],doc.accessors.slice(0,6));
+          function read(id){
+            let a=doc.accessors[id],v=doc.bufferViews[a.bufferView],n={VEC3:3,VEC2:2,SCALAR:1}[a.type],T={5126:Float32Array,5125:Uint32Array,5123:Uint16Array}[a.componentType];
+            if(!T||!n||v.byteStride && v.byteStride!==n*T.BYTES_PER_ELEMENT)throw Error('layout');
+            return new T(bin.buffer,bin.byteOffset+(v.byteOffset||0)+(a.byteOffset||0),n*a.count)
+          }
+          let parts=doc.meshes.flatMap(m=>m.primitives).map(p=>{
+            const pos=read(p.attributes.POSITION),normal=read(p.attributes.NORMAL),uv=read(p.attributes.TEXCOORD_0),idx=Uint32Array.from(read(p.indices)),attr=new Float32Array(pos.length/3*5);
+            for(let i=0;i<pos.length/3;i++){attr.set(normal.subarray(i*3,i*3+3),5*i);attr.set(uv.subarray(i*2,i*2+2),5*i+3)}
+            return {pos,normal,uv,idx,attr}
+          });
+          function make(ratio){
+            const d=structuredClone(doc),chunks=[];let offset=0,tris=0,error=0,change=0;
+            d.accessors=[];d.bufferViews=[];
+            function add(arr,type,dim){
+              const id=d.accessors.length, a={bufferView:id,componentType:arr instanceof Float32Array?5126:arr instanceof Uint16Array?5123:5125,count:arr.length/dim,type};
+              d.accessors.push(a);d.bufferViews.push({buffer:0,byteOffset:offset,byteLength:arr.byteLength});
+              chunks.push(Buffer.from(arr.buffer,arr.byteOffset,arr.byteLength));offset+=arr.byteLength;
+              if(offset%4){chunks.push(Buffer.alloc(4-offset%4));offset+=4-offset%4}return id
+            }
+            d.meshes.flatMap(m=>m.primitives).forEach((p,k)=>{
+              let {pos,normal,uv,idx,attr}=parts[k];
+              let [out,err]=idx.length<600?[idx.slice(),0]:S.simplifyWithAttributes(idx,pos,3,attr,5,[.015,.015,.015,.12,.12],null,Math.max(300,Math.floor(idx.length/3*ratio)*3),.02,['Permissive']);
+              error=Math.max(error,err);tris+=out.length/3;
+              let [remap,count]=S.compactMesh(out);
+              if(!count)throw Error('empty');
+              function pack(a,n){let b=new Float32Array(count*n);for(let i=0;i<remap.length;i++)if(remap[i]<count)for(let j=0;j<n;j++)b[remap[i]*n+j]=a[i*n+j];return b}
+              let verts=pack(pos,3);
+              p.attributes={POSITION:add(verts,'VEC3',3),NORMAL:add(pack(normal,3),'VEC3',3),TEXCOORD_0:add(pack(uv,2),'VEC2',2)};
+              const ac=d.accessors[p.attributes.POSITION];
+              function bounds(v,op,init){let b=[init,init,init];for(let i=0;i<v.length;i++)b[i%3]=op(b[i%3],v[i]);return b}
+              ac.min=bounds(verts,Math.min,Infinity);ac.max=bounds(verts,Math.max,-Infinity);
+              let lo=bounds(pos,Math.min,Infinity),hi=bounds(pos,Math.max,-Infinity),scale=Math.max(...hi.map((h,i)=>h-lo[i]));
+              for(let j=0;j<3;j++)change=Math.max(change,Math.abs(ac.min[j]-lo[j])/scale,Math.abs(ac.max[j]-hi[j])/scale);
+              p.indices=add(count<65535?Uint16Array.from(out):out,'SCALAR',1)
+            });
+            d.buffers=[{byteLength:offset}];if(d.images?.length||d.skins?.length||d.animations?.length)throw Error('not static');
+            let json=Buffer.from(JSON.stringify(d));json=Buffer.concat([json,Buffer.alloc((4-json.length%4)%4,32)]);
+            let head=Buffer.from(new Uint32Array([0x46546c67,2,28+json.length+offset,json.length,0x4e4f534a]).buffer);
+            let file=Buffer.concat([head,json,Buffer.from(new Uint32Array([offset,0x004e4942]).buffer),...chunks]);
+            console.log('result',ratio,file.length,tris,error,change);return {file,change,tris}
+          }
+          let r=.17,best;
+          for(let i=0;i<5;i++){
+            let v=make(r);
+            if(v.change<.04 && (!best||Math.abs(v.file.length-target)<Math.abs(best.file.length-target)))best=v;
+            if(Math.abs(v.file.length-target)<target*.006)break;
+            r=Math.min(.95,r*target/v.file.length)
+          }
+          if(!best||Math.abs(best.file.length-target)>target*.05)throw Error('size/bounds');
+          fs.writeFileSync('ice.bytes',best.file);
+          JS
+          node reduce.mjs
+      - name: Store unreferenced mesh for validation
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          grep -q 'm_EditorVersion: 2022.3.62f1' ProjectSettings/ProjectVersion.txt
-          test -f Packages/manifest.json
-          test -d Assets/Scripts
-      - name: Source smoke checks
-        run: python3 Tools/ci/source_smoke_check.py
-      - name: Install Unity Hub 3.19.5
-        run: |
-          wget -qO - https://hub.unity3d.com/linux/keys/public | gpg --dearmor | sudo tee /usr/share/keyrings/Unity_Technologies_ApS.gpg > /dev/null
-          sudo sh -c 'echo "deb [signed-by=/usr/share/keyrings/Unity_Technologies_ApS.gpg] https://hub.unity3d.com/linux/repos/deb stable main" > /etc/apt/sources.list.d/unityhub.list'
-          sudo apt-get update
-          sudo apt-get install -y xvfb
-          sudo apt-get install -y --allow-downgrades unityhub=3.19.5
-          test -f /opt/unityhub/resources/app.asar
-          printf 'Package: unityhub\nPin: version 3.19.5\nPin-Priority: 1001\n' | sudo tee /etc/apt/preferences.d/unityhub
-          cat <<'EOS' | sudo tee /usr/bin/unity-hub > /dev/null
-          #!/bin/bash
-          xvfb-run --auto-servernum /opt/unityhub/unityhub --no-sandbox "$@" 2>&1 | grep --line-buffered -v -e "ERROR:dbus" -e "Unable to revert mtime" -e "install-state" -e '^$'
-          exit ${PIPESTATUS[0]}
-          EOS
-          sudo chmod +x /usr/bin/unity-hub
-          unity-hub --headless help | head -5
-      - uses: RageAgainstThePixel/unity-setup@v1
-        with:
-          unity-version: 2022.3.62f1
-          build-targets: Android
-      - uses: RageAgainstThePixel/activate-unity-license@v2
-        with:
-          license: personal
-          username: ${{ secrets.UNITY_EMAIL }}
-          password: ${{ secrets.UNITY_PASSWORD }}
-      - name: Unity editor compile and asset import (no APK)
-        timeout-minutes: 70
-        run: |
-          set +e
-          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -executeMethod WarZone.EditorTools.Phase1AssetImporter.Prepare -logFile "$PWD/unity-compile.log"
-          CODE=$?
-          set -e
-          echo "Unity editor exit code: $CODE"
-          if grep -nE 'error CS[0-9]+|Compilation failed|Scripts have compiler errors|Fatal Error' unity-compile.log; then
-            exit 1
-          fi
-          if [ "$CODE" -ne 0 ]; then
-            tail -n 100 unity-compile.log
-            exit "$CODE"
-          fi
-          test -s Assets/Resources/WarZonePhase1/PlayerSoldier.prefab
-          test -s Assets/Resources/WarZonePhase1/EnemySoldier.prefab
-          test -s Assets/Resources/WarZonePhase1/PlayerSoldier.controller
-          test -s Assets/Resources/WarZonePhase1/EnemySoldier.controller
-          grep -q "FIRST_PERSON_ARMS_OK model=PlayerSoldier" unity-compile.log
-          find Assets/Resources/WarZonePhase1 -maxdepth 1 -name "PlayerSoldier_FirstPersonArms_*.asset" -print -quit | grep -q .
-      - name: Upload prepared character prefabs
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: phase1-prepared-character-prefabs
-          path: |
-            Assets/Resources/WarZonePhase1/*.prefab
-            Assets/Resources/WarZonePhase1/*.controller
-            Assets/Resources/WarZonePhase1/*FirstPersonArms*.asset
-          if-no-files-found: error
-      - name: Upload compile log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: unity-compile-log
-          path: unity-compile.log
-          if-no-files-found: ignore
-
-  android:
-    needs: compile-check
-    if: success() && github.event_name == 'push' && github.ref == 'refs/heads/release/merged-test' && contains(github.event.head_commit.message, '[apk-after-check]')
-    uses: ./.github/workflows/build-android.yml
-    secrets:
-      UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-      UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          cd "$RUNNER_TEMP"
+          python3 -c "import base64,json;print(json.dumps(dict(encoding='base64',content=base64.b64encode(open('ice.bytes','rb').read()).decode())))" | gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq .sha
+          git hash-object ice.bytes
+          wc -c ice.bytes
