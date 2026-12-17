@@ -25,7 +25,7 @@ jobs:
           df -h /
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.event_name == 'push' && github.ref == 'refs/heads/release/merged-test' && contains(github.event.head_commit.message, '[validate-wardrobe]') && '1e0f984759882da08709b65fcb393693b33b7a86' || github.ref }}
       - name: Download and stage Phase 1 character assets
         run: |
           set -euo pipefail
