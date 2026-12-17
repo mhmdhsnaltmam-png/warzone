@@ -1,27 +1,18 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace WarZone
 {
-    /// تحسينات عرض السلاح واليدين، في ملف مستقل حتى لا نلمس الملفات التي تحرسها فحوص البناء.
-    /// 1) منظور أول: إخفاء ذراعي الجندي الإجرائيتين الطافيتين، وتصغير السلاح عند الإطلاق من الخصر.
-    /// 2) منظور ثالث: رفع السلاح واليدين قليلاً أثناء الانبطاح حتى لا يختفي داخل الأرض.
-    /// 3) اللاعبون الآخرون: السلاح موجود أصلاً (NetWeaponSync)، ونضيف تثبيت اليدين عليه بـ IK.
+    /// Scales the first-person weapon. Third-person positioning belongs to WeaponSystem.
     [DefaultExecutionOrder(500)]
     public class WeaponViewPolish : MonoBehaviour
     {
         // قيم قابلة للضبط بسهولة بعد التجربة على الجهاز.
-        const float ProneLift = .14f;       // ارتفاع السلاح واليدين عند الانبطاح (متر)
         const float HipScaleRef = .66f;     // طول السلاح المرجعي على الشاشة عند الإطلاق من الخصر
         const float HipScaleMin = .6f;
         const float HipScaleMax = .9f;
 
         WeaponSystem ws;
-        float nextFind, nextArmScan;
-        float aimK, proneK;
-        SoldierModel armsFor, animFor;
-        Animator bodyAnim;
-        readonly List<Renderer> procArms = new List<Renderer>();
+        float aimK;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -50,51 +41,12 @@ namespace WarZone
 
         void LateUpdate()
         {
-            float dt = Time.deltaTime;
-
-
             var rig = CameraRig.I;
-            if (rig == null || rig.cam == null) return;
-
-            if (ws == null && Time.unscaledTime >= nextFind)
-            {
-                nextFind = Time.unscaledTime + 1f;
-                ws = FindFirstObjectByType<WeaponSystem>();
-            }
-
-            Transform holder = Holder();
-            if (rig.firstPerson)
-            {
-                proneK = 0f;
-                HideProceduralArms(rig);
-                ApplyFirstPersonScale(rig, holder, dt);
-            }
-            else
-            {
-                aimK = 0f;
-                ApplyProneLift(rig, holder, dt);
-            }
-        }
-
-        // ---------- منظور أول ----------
-        void HideProceduralArms(CameraRig rig)
-        {
-            if (rig.body == null) return;
-            if (armsFor != rig.body || Time.unscaledTime >= nextArmScan)
-            {
-                armsFor = rig.body;
-                nextArmScan = Time.unscaledTime + 1f;
-                procArms.Clear();
-                Transform[] ts = rig.body.GetComponentsInChildren<Transform>(true);
-                for (int i = 0; i < ts.Length; i++)
-                {
-                    if (ts[i] == null || (ts[i].name != "ArmL" && ts[i].name != "ArmR")) continue;
-                    MeshRenderer[] rs = ts[i].GetComponentsInChildren<MeshRenderer>(true);
-                    for (int k = 0; k < rs.Length; k++) procArms.Add(rs[k]);
-                }
-            }
-            for (int i = 0; i < procArms.Count; i++)
-                if (procArms[i] != null && procArms[i].enabled) procArms[i].enabled = false;
+            if (rig == null || rig.player == null) return;
+            if (!rig.firstPerson) { aimK = 0f; return; }
+            if (ws == null || ws.gameObject != rig.player.gameObject)
+                ws = rig.player.GetComponent<WeaponSystem>();
+            ApplyFirstPersonScale(rig, Holder(), Time.deltaTime);
         }
 
         void ApplyFirstPersonScale(CameraRig rig, Transform holder, float dt)
@@ -106,28 +58,6 @@ namespace WarZone
             aimK = Mathf.MoveTowards(aimK, rig.aiming ? 1f : 0f, dt * 7f);
             float k = aimK * aimK * (3f - 2f * aimK);
             holder.localScale = Vector3.one * Mathf.Lerp(hip, 1f, k);
-        }
-
-        // ---------- منظور ثالث: الانبطاح ----------
-        void ApplyProneLift(CameraRig rig, Transform holder, float dt)
-        {
-            bool prone = rig.player != null && rig.player.stance == Stance.Prone;
-            proneK = Mathf.MoveTowards(proneK, prone ? 1f : 0f, dt * 3f);
-            if (proneK <= .001f || holder == null || rig.body == null || !rig.body.HasArmRig) return;
-
-            if (animFor != rig.body || bodyAnim == null || !bodyAnim.gameObject.activeInHierarchy)
-            {
-                animFor = rig.body;
-                bodyAnim = rig.body.GetComponentInChildren<Animator>();
-            }
-            if (bodyAnim == null || !bodyAnim.isHuman) return;
-            Transform rh = bodyAnim.GetBoneTransform(HumanBodyBones.RightHand);
-            Transform lh = bodyAnim.GetBoneTransform(HumanBodyBones.LeftHand);
-            if (rh == null || lh == null) return;
-
-            Vector3 d = Vector3.up * (ProneLift * proneK);
-            holder.position += d;
-            rig.body.ApplyArmIK(rh.position + d, lh.position + d, holder.rotation, 1f);
         }
 
     }

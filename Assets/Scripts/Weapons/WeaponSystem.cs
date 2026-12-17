@@ -532,6 +532,7 @@ namespace WarZone
             float dt = Time.deltaTime; var ct = rig.cam.transform;
             UpdateScopeView();
             UpdateSling();
+            usedArmRig = false;
             if (rig.firstPerson)
             {
                 Vector3 t = Aiming ? new Vector3(0, -.065f, .4f) : new Vector3(.22f, -.22f, .45f);
@@ -543,7 +544,6 @@ namespace WarZone
                 // حدّث مرجع اليد عند تبديل الزي/الشخصية أثناء اللعب.
                 handAnchor = soldier != null ? soldier.WeaponAnchor : null;
                 Quaternion r = Quaternion.Euler(rig.pitch, rig.yaw, 0);
-                usedArmRig = false;
                 if (soldier != null && soldier.HasArmRig)
                 {
                     // وضعية حمل احترافية: السلاح عند الكتف باتجاه التصويب، واليدان تمسكانه بـ IK.
@@ -553,6 +553,7 @@ namespace WarZone
                     Quaternion gunRot = r * Quaternion.Euler(loweredBlend * 14f, loweredBlend * -8f, 0f);
                     float z0 = Current.s.stockLen > .01f ? .08f + Current.s.stockLen : .36f;
                     Vector3 origin = soldier.RightShoulderPosition + gunRot * new Vector3(-.035f, .02f, z0);
+                    origin += Vector3.up * (.14f * soldier.ProneBlend);
                     holder.SetPositionAndRotation(origin, gunRot);
                     usedArmRig = true;
                 }

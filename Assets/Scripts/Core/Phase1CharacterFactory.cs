@@ -151,6 +151,10 @@ namespace WarZone
         {
             animator = null;
             GameObject prefab = Resources.Load<GameObject>("WarZonePhase1/" + resourceName);
+            bool ivory = prefab == null && resourceName == "WhiteMummyOutfit";
+            bool royal = prefab == null && resourceName == "PharaohOutfit";
+            if (ivory || royal) prefab = Resources.Load<GameObject>("WarZonePhase1/YellowMummyOutfit");
+            if (royal && prefab == null) prefab = Resources.Load<GameObject>("WarZonePhase1/PlayerSoldier");
             if (prefab == null)
             {
                 Debug.LogWarning("[CharacterFactory] Missing Resources prefab: " + resourceName);
@@ -283,6 +287,15 @@ namespace WarZone
                 " renderers=" + renderers.Length + " height=" + measuredHeight +
                 " scale=" + scale);
             ForceVisibleMaterials(resourceName, instance);
+            if (royal) RoyalHeadcloth.Attach(animator);
+            if (ivory)
+            {
+                var linen = Resources.Load<Shader>("Shaders/IvoryLinen");
+                if (linen != null && linen.isSupported)
+                    foreach (var skin in skinned)
+                        foreach (var mat in skin.sharedMaterials)
+                            if (mat != null && mat.shader.name == "WarZone/Lit") mat.shader = linen;
+            }
             CharGroundSnap snap = instance.AddComponent<CharGroundSnap>();
             snap.Init(animator);
             return instance;

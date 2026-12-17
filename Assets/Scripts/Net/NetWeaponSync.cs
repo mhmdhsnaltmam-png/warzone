@@ -42,7 +42,9 @@ namespace WarZone.Net
             public Transform visual, hips, chest, lThigh, lCalf, lFoot, rThigh, rCalf, rFoot;
             public CharGroundSnap snap;
             public CapsuleCollider capsule;
-            public float crouch, prone;
+            public float crouch, prone, phase, crawl;
+            public Vector3 previous;
+            public Animator animator;
         }
 
         readonly Dictionary<ulong, Body> bodies = new Dictionary<ulong, Body>();
@@ -210,6 +212,7 @@ namespace WarZone.Net
                 }
                 int poseIndex = look.stance & 3;
                 var stance = known && poseIndex <= (int)Stance.Prone ? (Stance)poseIndex : Stance.Stand;
+                rp.Prone = stance == Stance.Prone;
                 var body = Pose(rp, stance);
                 bool visible = known && rp.Alive && BodyVisible(rp);
                 int idx = known ? look.weapon : -1;
@@ -273,6 +276,8 @@ namespace WarZone.Net
                 if (visual == null) return null;
                 b = new Body { visual = visual, capsule = rp.GetComponent<CapsuleCollider>(), snap = visual.GetComponentInChildren<CharGroundSnap>(true) };
                 var anim = visual.GetComponentInChildren<Animator>(true);
+                b.animator = anim;
+                b.previous = rp.transform.position;
                 if (anim != null && anim.isHuman)
                 {
                     b.hips = anim.GetBoneTransform(HumanBodyBones.Hips);
@@ -297,7 +302,21 @@ namespace WarZone.Net
             b.visual.localRotation = Quaternion.Euler(80f * b.prone, 0f, 0f);
             b.visual.localPosition = new Vector3(0f, .17f, -.85f) * b.prone;
             b.visual.localScale = new Vector3(1f, rigged ? 1f : 1f - .28f * b.crouch, 1f);
-            if (rigged && b.crouch > .001f)
+            Vector3 step = rp.transform.position - b.previous;
+            b.previous = rp.transform.position;
+            step.y = 0f;
+            float distance = step.magnitude;
+            bool posing = rigged && b.animator != null && b.animator.isActiveAndEnabled &&
+                b.animator.speed > 0f && Time.deltaTime > 0f;
+            if (posing && b.prone > .05f)
+            {
+                if (distance < .65f) b.phase = Mathf.Repeat(b.phase + distance * (2f * Mathf.PI), 2f * Mathf.PI);
+                b.crawl = Mathf.MoveTowards(b.crawl, Mathf.Clamp01(distance / Time.deltaTime), 6f * Time.deltaTime);
+                if (b.crawl > .01f) SoldierModel.Crawl(rp.transform, b.phase, b.crawl * b.prone,
+                    b.lThigh, b.lCalf, b.lFoot, b.rThigh, b.rCalf, b.rFoot);
+            }
+            else b.crawl = 0f;
+            if (posing && b.crouch > .001f)
             {
                 Vector3 left = b.lFoot.position, right = b.rFoot.position;
                 Quaternion leftRot = b.lFoot.rotation, rightRot = b.rFoot.rotation;

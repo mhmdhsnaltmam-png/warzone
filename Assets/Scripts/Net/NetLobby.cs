@@ -19,6 +19,7 @@ namespace WarZone.Net
         public bool Alive = true;
         public int AirMode;
         internal float ReloadBlend;
+        internal bool Prone;
         internal int Outfit;
         internal float NextOutfit;
         internal ParachuteView Canopy;
@@ -794,7 +795,7 @@ namespace WarZone.Net
                     float dtu = Mathf.Max(.0001f, Time.unscaledDeltaTime);
                     Vector3 dv = pp.t.position - before; dv.y = 0f;
                     pp.spd = Mathf.Lerp(pp.spd, dv.magnitude / dtu, 1f - Mathf.Exp(-10f * dtu));
-                    pp.anim.SetFloat(MoveSpeedHash, Mathf.Clamp01(pp.spd / 6.6f), .12f, dtu);
+                    pp.anim.SetFloat(MoveSpeedHash, pp.rp.Prone ? 0f : Mathf.Clamp01(pp.spd / 6.6f), .12f, dtu);
                     pp.anim.speed = pp.spd > .3f ? Mathf.Clamp(pp.spd / 3.8f, .65f, 1.25f) : 1f;
                 }
                 if (pp.airMode == 3)

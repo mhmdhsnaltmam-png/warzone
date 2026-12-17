@@ -39,6 +39,7 @@ namespace WarZone
         float movementBlend;
         float crouchBlend;
         float proneBlend;
+        internal float ProneBlend => proneBlend;
         float lean;
 
         public void Build(PlayerController p)
@@ -160,6 +161,9 @@ namespace WarZone
         {
             if (pc == null || Time.deltaTime <= 0f) return;   // أثناء الإيقاف لا تتحدث العظام فلا نكرر التعديل
             ApplyCrouchPose();
+            if (proneBlend > .05f && movementBlend > .01f)
+                Crawl(pc.transform, phase, proneBlend * movementBlend, boneLThigh, boneLCalf,
+                    boneLFoot, boneRThigh, boneRCalf, boneRFoot);
             StraightenTorso();
             // التفاف الساقين نحو اتجاه الحركة (مثل ببجي): الجذع يبقى باتجاه الكاميرا والساقان تتجهان للحركة.
             if (boneHips != null && boneSpine != null && Mathf.Abs(legYaw) > .5f)
@@ -193,6 +197,25 @@ namespace WarZone
         }
 
         /// انحناء حقيقي: ينزل الحوض وتنثني الركبتان وتبقى القدمان على الأرض (بدل ضغط المجسم كله).
+        internal static void Crawl(Transform actor, float cycle, float weight,
+            Transform lt, Transform lc, Transform lf, Transform rt, Transform rc, Transform rf)
+        {
+            if (lt == null || lc == null || lf == null || rt == null || rc == null || rf == null) return;
+            float stride = Mathf.Sin(cycle);
+            CrawlLeg(actor, lt, lc, lf, -1f, .5f + .5f * stride, weight);
+            CrawlLeg(actor, rt, rc, rf, 1f, .5f - .5f * stride, weight);
+        }
+
+        static void CrawlLeg(Transform actor, Transform thigh, Transform calf, Transform foot,
+            float side, float pull, float weight)
+        {
+            var rotation = foot.rotation;
+            Vector3 target = foot.position + actor.forward * (.21f * pull)
+                + actor.right * (side * (.07f + .1f * pull)) + Vector3.up * (.04f * pull);
+            SolveTwoBone(thigh, calf, foot, target, actor.right * side + Vector3.up * .1f, weight);
+            foot.rotation = rotation;
+        }
+
         void ApplyCrouchPose()
         {
             if (crouchBlend <= .001f || boneHips == null || boneLThigh == null || boneLCalf == null ||
@@ -352,6 +375,7 @@ namespace WarZone
             realAnimator = animator;
             CacheRealAnimatorTriggers();
             realModelRoot = next.transform;
+            groundSnap = next.GetComponent<CharGroundSnap>();
             realModelBaseRotation = realModelRoot.localRotation;
             realModelRenderers = next.GetComponentsInChildren<Renderer>();
             CacheFirstPersonArms();
@@ -543,7 +567,7 @@ namespace WarZone
                 pc.sprinting ? 3.0f : 2.3f;
             float cycleSpeed = pc.HorizontalSpeed * (Mathf.PI * 2f / cycleLen);
 
-            phase += dt * cycleSpeed;
+            phase = Mathf.Repeat(phase + dt * cycleSpeed, 2f * Mathf.PI);
 
             if (realAnimator != null)
             {
