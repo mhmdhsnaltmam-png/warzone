@@ -4,7 +4,30 @@ namespace WarZone
 {
     public sealed class TrainingCar : MonoBehaviour
     {
+        static readonly System.Collections.Generic.List<TrainingCar> Cars = new System.Collections.Generic.List<TrainingCar>(2);
         internal static TrainingCar Instance { get; private set; }
+
+        internal static void BoardNearest(PlayerController player, CameraRig rig, WeaponSystem weapons, GameUI hud)
+        {
+            if (player == null || Instance != null) return;
+            TrainingCar closest = null;
+            float best = float.PositiveInfinity;
+            foreach (var car in Cars)
+            {
+                if (car == null || !car.isActiveAndEnabled) continue;
+                float distance = (car.transform.position - player.transform.position).sqrMagnitude;
+                if (distance < best) { closest = car; best = distance; }
+            }
+            if (closest == null) { Net.NetLobby.Toast("لا توجد سيارة متاحة"); return; }
+            if (best > 25f)
+            {
+                var at = closest.transform.position;
+                Net.NetLobby.Toast("أقرب سيارة على بعد " + Mathf.CeilToInt(Mathf.Sqrt(best)) +
+                    " م  (" + Mathf.RoundToInt(at.x) + " ، " + Mathf.RoundToInt(at.z) + ")");
+                return;
+            }
+            closest.Enter(player, rig, weapons, hud);
+        }
         const int World = ~(1 << 2);
         BoxCollider hull;
         PlayerController driver;
@@ -23,7 +46,7 @@ namespace WarZone
             hull = GetComponent<BoxCollider>();
             if (hull == null) return;
             lateral = hull.size.x > hull.size.z;
-            Instance = this;
+            Cars.Add(this);
             parked = transform.position;
             facing = transform.rotation;
             layer = gameObject.layer;
@@ -33,11 +56,7 @@ namespace WarZone
         {
             if (driver != null || !p.isActiveAndEnabled || !w.isActiveAndEnabled ||
                 !r.isActiveAndEnabled || !p.GroundedNow || Net.NetLobby.InRoom) return;
-            if ((p.transform.position - transform.position).sqrMagnitude > 25f)
-            {
-                Net.NetLobby.Toast("اقترب من بوغاتي عند العلامة 27 ، ‎-60");
-                return;
-            }
+            Instance = this;
             driver = p;
             view = r;
             guns = w;
@@ -122,8 +141,9 @@ namespace WarZone
             view.enabled = true;
             ui.DriveMode(false);
             driver = null;
+            Instance = null;
         }
 
-        void OnDestroy() { if (Instance == this) Instance = null; }
+        void OnDestroy() { Cars.Remove(this); if (Instance == this) Instance = null; }
     }
 }

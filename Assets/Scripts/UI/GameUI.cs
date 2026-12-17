@@ -18,7 +18,7 @@ namespace WarZone
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
         Image vignette; Image[] slotImgs; Text[] slotTxt;
         RectTransform radarRoot; RectTransform radarPlayer; RectTransform radarNorth; RectTransform[] radarEnemyDots = new RectTransform[24];
-        Text compassTxt; RectTransform miniMapRoot; RectTransform miniMapWorld; RectTransform miniMapPlayer; RectTransform[] miniMapLandmarks = new RectTransform[40]; RectTransform[] miniMapEnemyDots = new RectTransform[12];
+        Text compassTxt; RectTransform miniMapRoot; RectTransform miniMapWorld; RectTransform miniMapPlayer; RectTransform[] miniMapLandmarks = new RectTransform[GameBootstrap.Layout.Length]; RectTransform[] miniMapEnemyDots = new RectTransform[12];
         GameObject islandMapPanel; RectTransform islandMapFrame; RectTransform islandMapPlayer;
         RectTransform[] islandMapEnemyDots = new RectTransform[24];
         const float RadarRange = 180f;
@@ -430,12 +430,6 @@ namespace WarZone
             return button;
         }
 
-        void Soon()
-        {
-            SetT(toastTxt, "قريباً");
-            toastT = 1.5f;
-        }
-
         void CycleWeapon()
         {
             for (int step = 1; step <= ws.slots.Length; step++)
@@ -488,7 +482,7 @@ namespace WarZone
             leftFire.onUp = () => SetFireTouch(true, false);
             RBtn("aim", BR, BRp(1662, 557), 86, 86, out aimImg).onDown = () => ws.ToggleAim();
             var drone = RBtn("drone", BR, BRp(1568, 473), 154, 154, out tmp);
-            drone.onDown = () => miniDrones.TryLaunch();
+            drone.onDown = () => { if (!pc.Dropping) miniDrones.TryLaunch(); };
             droneCount = Label(drone.transform, c, new Vector2(52 * K, 46 * K), 40, 26, 24, Color.white);
             RBtn("grenade", BR, BRp(1455, 675), 122, 122, out tmp).onDown = ThrowGrenade;
             RBtn("prone", BR, BRp(1697, 793), 98, 80, out proneImg).onDown = () => pc.ToggleProne();
@@ -501,7 +495,7 @@ namespace WarZone
             // القائمة اليمنى
             RBtn("m_bag", TopRightAnchor, TRp(1783, 293), 144, 54, out tmp).onDown = OpenBag;
             RBtn("m_map", TopRightAnchor, TRp(1783, 348), 144, 52, out tmp).onDown = () => SetIslandMap(true);
-            RBtn("m_drone", TopRightAnchor, TRp(1783, 403), 144, 54, out tmp).onDown = () => miniDrones.TryLaunch();
+            RBtn("m_drone", TopRightAnchor, TRp(1783, 403), 144, 54, out tmp).onDown = () => { if (!pc.Dropping) miniDrones.TryLaunch(); };
             RBtn("m_car", TopRightAnchor, TRp(1783, 458), 144, 54, out tmp).onDown = EnterCar;
             RBtn("m_chute", TopRightAnchor, TRp(1783, 512), 144, 52, out tmp).onDown = pc.OpenChute;
             carExit = PBtnAt(safe, "نزول", new Vector2(1, 0), new Vector2(-160, 120), new Vector2(210, 80), ExitCar, out _).gameObject;
@@ -514,6 +508,14 @@ namespace WarZone
             PBtnAt(moreRoot.transform, "المنظور", TopRightAnchor, TRp(1625, 300), new Vector2(180, 60), () => rig.ToggleView(), out viewImage);
             upgradeButton = PBtnAt(moreRoot.transform, "ترقية السلاح", TopRightAnchor, TRp(1625, 358), new Vector2(180, 60), UpgradeSelected, out upgradeImage);
             upgradeLabel = Txt(Rt("UpgradeLevel", moreRoot.transform, TopRightAnchor, TopRightAnchor, TRp(1625, 400), new Vector2(200, 24)), "", 15, accent);
+            PBtnAt(moreRoot.transform, "تدريب الهبوط", TopRightAnchor, TRp(1625, 460),
+                new Vector2(180, 60), () =>
+                {
+                    moreRoot.SetActive(false);
+                    if (Net.NetLobby.InRoom || flight || hp.IsDead || !pc.isActiveAndEnabled ||
+                        !pc.GroundedNow || pc.Dropping) { Net.NetLobby.Toast("متاح على الأرض في التدريب الفردي"); return; }
+                    pc.StartDrop(pc.transform.position);
+                }, out _);
             moreRoot.SetActive(false);
 
             slotImgs = new Image[0]; slotTxt = new Text[0];
@@ -612,8 +614,8 @@ namespace WarZone
             Hit("ReloadHit", BC, BCp(795, 778), 100, 46, () => ws.Reload());
             Hit("NextWeaponHit", BC, BCp(915, 748), 140, 90, CycleWeapon);
             Hit("PistolHit", BC, BCp(1072, 755), 140, 94, SelectPistol);
-            Hit("GrenadeHit", BC, BCp(676, 756), 100, 90, Soon);
-            Hit("KnifeHit", BC, BCp(1208, 756), 100, 90, Soon);
+            Hit("GrenadeHit", BC, BCp(676, 756), 100, 90, ThrowGrenade);
+            Hit("KnifeHit", BC, BCp(1208, 756), 100, 90, ws.Melee);
             hpBarFill = RefBar(BC, BCp(942, 821), 640, 11, new Color(.15f, .75f, 1f));
             flightHide.Add(hpBarFill.parent.gameObject);
 
@@ -1080,7 +1082,7 @@ namespace WarZone
         {
             if (layoutPanel != null) Destroy(layoutPanel.gameObject);
             leftFireHeld = rightFireHeld = false;
-            pausePanel.SetActive(on); Time.timeScale = on ? 0f : 1f; ws.PressFire(false);
+            pausePanel.SetActive(on); Time.timeScale = on && !Net.NetLobby.InRoom ? 0f : 1f; ws.PressFire(false);
             if (on) { SetQuality(PlayerPrefs.GetInt("q", 3), false); SetFps(PlayerPrefs.GetInt("fps", 0), false); }
         }
 

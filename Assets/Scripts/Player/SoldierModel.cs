@@ -270,6 +270,18 @@ namespace WarZone
                 WeaponAnchor = armR.Find("RightHandWeaponAnchor");
         }
 
+        internal static string OutfitName(int outfit)
+        {
+            switch (outfit)
+            {
+                case 1: return "PharaohOutfit";
+                case 2: return "WhiteMummyOutfit";
+                case 3: return "YellowMummyOutfit";
+                case 4: return "TacticalOutfit";
+                default: return "PlayerSoldier";
+            }
+        }
+
         public void SetOutfit(int outfit)
         {
             currentOutfit = Mathf.Clamp(outfit, 0, 4);
@@ -282,10 +294,7 @@ namespace WarZone
             // عبر MaterialPropertyBlock مع إبقاء خاماته وملمسها الأصلي.
             if (usingRealModel && realModelRenderers != null)
             {
-                string requestedModel = currentOutfit == 1 ? "PharaohOutfit" :
-                                        currentOutfit == 2 ? "WhiteMummyOutfit" :
-                                        currentOutfit == 3 ? "YellowMummyOutfit" :
-                                        currentOutfit == 4 ? "TacticalOutfit" : "PlayerSoldier";
+                string requestedModel = OutfitName(currentOutfit);
                 if (!SwapRealModel(requestedModel)) SwapRealModel("PlayerSoldier");
                 if (realModelName == "PlayerSoldier") ApplyRealOutfitTint();
                 rends = realModelRenderers;
@@ -350,7 +359,9 @@ namespace WarZone
             return true;
         }
 
-        void ApplyRealOutfitTint()
+        void ApplyRealOutfitTint() => TintOutfit(realModelRenderers, currentOutfit);
+
+        internal static void TintOutfit(Renderer[] realModelRenderers, int currentOutfit)
         {
             Color tint = currentOutfit == 1 ? new Color(1f, .82f, .58f, 1f) :
                          currentOutfit == 2 ? new Color(1f, .98f, .9f, 1f) :

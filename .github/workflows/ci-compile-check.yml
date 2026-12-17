@@ -3,17 +3,19 @@ on:
   push:
     branches:
       - feature/polish-models
+      - release/merged-test
   pull_request:
     branches:
       - main
   workflow_dispatch: {}
 
 concurrency:
-  group: warzone-compile-${{ github.ref }}
+  group: warzone-compile-${{ github.ref }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/release/merged-test' && !contains(github.event.head_commit.message, '[unity-check]') && github.run_id || 'active' }}
   cancel-in-progress: true
 
 jobs:
   compile-check:
+    if: github.event_name != 'push' || github.ref != 'refs/heads/release/merged-test' || contains(github.event.head_commit.message, '[unity-check]')
     runs-on: ubuntu-22.04
     timeout-minutes: 100
     steps:

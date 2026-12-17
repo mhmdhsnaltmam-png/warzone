@@ -152,7 +152,7 @@ namespace WarZone
             p.res = res; p.size = size; p.near = near; p.collider = true; p.enterable = true; p.yaw = yaw;
         }
 
-        /// Twenty buildings spread over the island, each on a forest clearing (see ForestField.PlotCenter).
+        /// Imported buildings spread over the island, each on a forest clearing (see ForestField.PlotCenter).
         public static readonly (string res, float size, float x, float z, float yaw)[] Layout =
         {
             ("Bld_House1", 10f, -280f, 40f, 90f),
@@ -196,6 +196,27 @@ namespace WarZone
             ("Bld_Tower", 10.8f, -520f, -1480f, 135f),
             ("Bld_Tower", 10.8f, 680f, 760f, 270f),
             ("Bld_Tower", 10.8f, 280f, 280f, 45f),
+            ("Bld_House1", 10f, -120f, 200f, 0f),
+            ("Bld_Brick", 20f, 280f, 40f, 90f),
+            ("Bld_Brick", 20f, -1320f, 920f, 90f),
+            ("Bld_House3", 10f, -1160f, 920f, 180f),
+            ("Bld_Office", 19.5f, -1240f, 1080f, 270f),
+            ("Bld_House4", 9f, -1480f, 920f, 0f),
+            ("Bld_House2", 9f, -1400f, 1080f, 90f),
+            ("Bld_House3", 10f, 1400f, -1080f, 180f),
+            ("Bld_Office", 19.5f, 1480f, -920f, 270f),
+            ("Bld_House4", 9f, 1320f, -920f, 0f),
+            ("Bld_House2", 9f, 1240f, -1080f, 90f),
+            ("Bld_Office", 19.5f, -1400f, -1080f, 270f),
+            ("Bld_House4", 9f, -1240f, -1160f, 0f),
+            ("Bld_House2", 9f, -1480f, -920f, 90f),
+            ("Bld_House4", 9f, 1080f, 1080f, 0f),
+            ("Bld_House2", 9f, 920f, 1080f, 90f),
+            ("Bld_House1", 10f, 1000f, 920f, 180f),
+            ("Bld_Brick", 20f, 1240f, 1080f, 270f),
+            ("Bld_House2", 9f, -920f, -200f, 90f),
+            ("Bld_House1", 10f, -1080f, -280f, 180f),
+            ("Bld_Brick", 20f, -1080f, -120f, 270f),
         };
 
         static void BuildKitCity(Transform root)
@@ -224,7 +245,8 @@ namespace WarZone
             {
                 var driverCar = GlbLoader.Spawn("Car_Bugatti", 4.5f, cars, new Vector3(27.2f, 0, -60f), 0f);
                 if (driverCar != null) driverCar.AddComponent<TrainingCar>();
-                GlbLoader.Spawn("Car_Bugatti", 4.5f, cars, new Vector3(32.8f, 0, 60f), 180f);
+                var northCar = GlbLoader.Spawn("Car_Bugatti", 4.5f, cars, new Vector3(32.8f, 0, 60f), 180f);
+                if (northCar != null) northCar.AddComponent<TrainingCar>();
             }
         }
 

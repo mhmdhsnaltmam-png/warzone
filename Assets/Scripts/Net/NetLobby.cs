@@ -18,6 +18,10 @@ namespace WarZone.Net
         public ulong ClientId;
         public bool Alive = true;
         public int AirMode;
+        internal float ReloadBlend;
+        internal int Outfit;
+        internal float NextOutfit;
+        internal ParachuteView Canopy;
         void OnEnable() => Active.Add(this);
         void OnDisable() => Active.Remove(this);
     }
@@ -40,7 +44,7 @@ namespace WarZone.Net
         const float SendInterval = .1f;
         const float PuppetTimeout = 6f;
 
-        class Puppet { public Transform t; public Vector3 pos, lastGround; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
+        class Puppet { public Transform t, shell; public Vector3 shellPos; public Vector3 pos, lastGround; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
                              public float jYaw, jPitch, jRoll, jYawRate; public Renderer[] gDown, gUp; public bool gearIsDown = true; public JetEngineLoop jsound; }
         static readonly int MoveSpeedHash = Animator.StringToHash("MoveSpeed");
 
@@ -48,6 +52,8 @@ namespace WarZone.Net
         NetworkManager nm;
         ISession session;
         PlayerController pc;
+        ThrowableGrenade grenadeSource;
+        readonly List<ulong> expired = new List<ulong>(4);
         Health playerHp;
 
         public static bool InRoom;
@@ -194,7 +200,8 @@ namespace WarZone.Net
         // ---------------- الرسائل ----------------
         void SetAi(bool on)
         {
-            if (pc != null && pc.TryGetComponent<ThrowableGrenade>(out var grenade)) grenade.ResetRound();
+            if (pc != null) grenadeSource = pc.GetComponent<ThrowableGrenade>();
+            if (grenadeSource != null) grenadeSource.ResetRound();
             if (!on && TrainingCar.Instance != null) TrainingCar.Instance.Leave(true);
             InRoom = !on; AllowRespawn = on;
             graceUntil = Time.unscaledTime + 4f; roundEnding = false;
@@ -244,29 +251,47 @@ namespace WarZone.Net
                 (p.pos - parked).sqrMagnitude <= 144f;
         }
 
+        // The high bit indicates a single optional Vector3. Normal movement packets stay the same size.
+        static Vector3? ReadShell(FastBufferReader reader, ref byte mode)
+        {
+            if ((mode & 128) == 0) return null;
+            mode &= 127;
+            if (!reader.TryBeginRead(12)) return null;
+            reader.ReadValueSafe(out Vector3 position);
+            if (!(position.sqrMagnitude < 16000000f)) return null;
+            return position;
+        }
+
         void OnServerGotPos(ulong sender, FastBufferReader r)
         {
             r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw); r.ReadValueSafe(out bool alive); r.ReadValueSafe(out byte mode);
+            var shell = ReadShell(r, ref mode);
+            if (mode > 3 || !(p.sqrMagnitude < 16000000f) || !(Mathf.Abs(yaw) < 1000000f)) return;
             if (mode == 3 && !NetWorldSync.HasSeat(sender)) return;
-            ApplyState(sender, p, yaw, alive, mode);
-            Broadcast(sender, p, yaw, alive, mode);
+            if (mode == 0 && shell.HasValue && (shell.Value - p).sqrMagnitude > 10000f) shell = null;
+            ApplyState(sender, p, yaw, alive, mode, shell);
+            Broadcast(sender, p, yaw, alive, mode, shell);
         }
 
         void OnClientGotState(ulong sender, FastBufferReader r)
         {
+            if (sender != NetworkManager.ServerClientId) return;
             r.ReadValueSafe(out ulong id); r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw); r.ReadValueSafe(out bool alive); r.ReadValueSafe(out byte mode);
+            var shell = ReadShell(r, ref mode);
             if (id == nm.LocalClientId) return;
-            ApplyState(id, p, yaw, alive, mode);
+            ApplyState(id, p, yaw, alive, mode, shell);
         }
 
-        void Broadcast(ulong id, Vector3 p, float yaw, bool alive, byte mode)
+        void Broadcast(ulong id, Vector3 p, float yaw, bool alive, byte mode, Vector3? shell)
         {
+            if (shell.HasValue) mode |= 128;
             foreach (var cid in nm.ConnectedClientsIds)
             {
                 if (cid == NetworkManager.ServerClientId || cid == id) continue;
                 using (var w = new FastBufferWriter(64, Allocator.Temp))
                 {
                     w.WriteValueSafe(id); w.WriteValueSafe(p); w.WriteValueSafe(yaw); w.WriteValueSafe(alive); w.WriteValueSafe(mode);
+                    if (shell.HasValue) w.WriteValueSafe(shell.Value);
                     nm.CustomMessagingManager.SendNamedMessage(MsgToClients, cid, w, NetworkDelivery.UnreliableSequenced);
                 }
             }
@@ -294,10 +319,13 @@ namespace WarZone.Net
             byte mode; Vector3 p; float yaw;
             GetAirState(out mode, out p, out yaw);
             bool alive = playerHp == null || !playerHp.IsDead;
-            if (nm.IsServer) { Broadcast(nm.LocalClientId, p, yaw, alive, mode); return; }
+            var shell = grenadeSource != null ? grenadeSource.InFlight : null;
+            if (nm.IsServer) { Broadcast(nm.LocalClientId, p, yaw, alive, mode, shell); return; }
+            if (shell.HasValue) mode |= 128;
             using (var w = new FastBufferWriter(32, Allocator.Temp))
             {
                 w.WriteValueSafe(p); w.WriteValueSafe(yaw); w.WriteValueSafe(alive); w.WriteValueSafe(mode);
+                if (shell.HasValue) w.WriteValueSafe(shell.Value);
                 nm.CustomMessagingManager.SendNamedMessage(MsgToServer, NetworkManager.ServerClientId, w, NetworkDelivery.UnreliableSequenced);
             }
         }
@@ -378,7 +406,10 @@ namespace WarZone.Net
         void OnHitMessage(ulong sender, FastBufferReader r)
         {
             r.ReadValueSafe(out ulong victim); r.ReadValueSafe(out float dmg);
-            dmg = Mathf.Clamp(dmg, 0f, 200f);
+            if (roundEnding || !InRoom || !(dmg > 0f && dmg <= 200f)) return;
+            if (!nm.IsServer && sender != NetworkManager.ServerClientId) return;
+            if (nm.IsServer && (sender == victim || !puppets.TryGetValue(sender, out var attacker) ||
+                attacker.rp == null || !attacker.rp.Alive || !nm.ConnectedClients.ContainsKey(victim))) return;
             if (victim == nm.LocalClientId)
             {
                 if (playerHp != null && !playerHp.IsDead) playerHp.Damage(dmg, null);
@@ -388,7 +419,42 @@ namespace WarZone.Net
         }
 
         // ---------------- اللاعبون الآخرون ----------------
-        void ApplyState(ulong id, Vector3 p, float yaw, bool alive, byte mode)
+        static void PrepareRemote(GameObject model)
+        {
+            foreach (var col in model.GetComponentsInChildren<Collider>(true)) Destroy(col);
+            foreach (var renderer in model.GetComponentsInChildren<Renderer>(true))
+                if (renderer.name.StartsWith("FirstPersonArmsMesh_", StringComparison.Ordinal))
+                    renderer.enabled = false;
+        }
+
+        internal static bool ChangeOutfit(RemotePlayer rp, int outfit)
+        {
+            if (inst == null || rp == null || outfit < 0 || outfit > 4 || outfit == rp.Outfit ||
+                Time.unscaledTime < rp.NextOutfit || !inst.puppets.TryGetValue(rp.ClientId, out var pp) ||
+                pp.vis == null || !pp.vis.activeInHierarchy) return false;
+            rp.NextOutfit = Time.unscaledTime + 1f;
+            var next = new GameObject("NewVisual");
+            next.transform.SetParent(pp.t, false);
+            var model = Phase1CharacterFactory.Attach(SoldierModel.OutfitName(outfit), next.transform, 1.8f, out var animator);
+            if (model == null && outfit != 0)
+            {
+                model = Phase1CharacterFactory.Attach("PlayerSoldier", next.transform, 1.8f, out animator);
+                if (model != null) SoldierModel.TintOutfit(model.GetComponentsInChildren<Renderer>(true), outfit);
+            }
+            if (model == null) { Destroy(next); return false; }
+            PrepareRemote(model);
+            pp.vis.name = "Retired";
+            pp.vis.SetActive(false);
+            pp.vis.transform.SetParent(null);
+            Destroy(pp.vis);
+            next.name = "V";
+            pp.vis = next;
+            pp.anim = animator;
+            rp.Outfit = outfit;
+            return true;
+        }
+
+        void ApplyState(ulong id, Vector3 p, float yaw, bool alive, byte mode, Vector3? shell)
         {
             Puppet pp;
             if (!puppets.TryGetValue(id, out pp))
@@ -396,6 +462,7 @@ namespace WarZone.Net
                 pp = new Puppet();
                 var root = new GameObject("Player_" + id);
                 pp.rp = root.AddComponent<RemotePlayer>(); pp.rp.ClientId = id;
+                pp.rp.Canopy = root.AddComponent<ParachuteView>();
                 pp.cap = root.AddComponent<CapsuleCollider>();
                 pp.cap.center = new Vector3(0, .9f, 0); pp.cap.height = 1.8f; pp.cap.radius = .35f;
                 // يجعل اللاعب الآخر هدفاً صالحاً للقفل والانقضاض والتصوير للطائرتين (دون تشغيل ذكاء العدو).
@@ -411,23 +478,24 @@ namespace WarZone.Net
                 pp.enemy.enabled = false;
                 EnemyAI.All.Add(pp.enemy);
                 pp.vis = new GameObject("V"); pp.vis.transform.SetParent(root.transform, false);
-                Animator an;
-                var real = Phase1CharacterFactory.Attach("EnemySoldier", pp.vis.transform, 1.8f, out an);
-                if (real != null)
-                {
-                    foreach (var cc in real.GetComponentsInChildren<Collider>(true)) Destroy(cc);
-                    pp.anim = an; pp.yOff = 0f;
-                }
-                else
-                {
-                    GlbLoader.Spawn("Enemy_Soldier", 1.8f, pp.vis.transform, pp.vis.transform.position, 0f, false, true);
-                    pp.yOff = 0f;
-                }
+                var real = Phase1CharacterFactory.Attach("PlayerSoldier", pp.vis.transform, 1.8f, out pp.anim);
+                if (real == null) real = Phase1CharacterFactory.Attach("EnemySoldier", pp.vis.transform, 1.8f, out pp.anim);
+                if (real != null) PrepareRemote(real);
+                else GlbLoader.Spawn("Enemy_Soldier", 1.8f, pp.vis.transform, pp.vis.transform.position, 0f, false, true);
+                pp.yOff = 0f;
                 pp.t = root.transform; pp.pos = p;
                 pp.t.position = p + Vector3.up * pp.yOff;
                 root.AddComponent<RemoteHandsIK>();
                 puppets[id] = pp;
             }
+            if (shell.HasValue && grenadeSource != null)
+            {
+                bool first = pp.shell == null || !pp.shell.gameObject.activeSelf;
+                if (pp.shell == null) pp.shell = grenadeSource.CreateReplica(pp.t);
+                pp.shellPos = shell.Value;
+                if (first) { pp.shell.position = shell.Value; pp.shell.gameObject.SetActive(true); }
+            }
+            else if (pp.shell != null && pp.shell.gameObject.activeSelf) pp.shell.gameObject.SetActive(false);
             if (mode == 0) pp.lastGround = p;
             pp.pos = p; pp.yaw = yaw; pp.last = Time.unscaledTime;
             if (pp.rp != null) { pp.rp.Alive = alive; pp.rp.AirMode = mode; }
@@ -694,14 +762,17 @@ namespace WarZone.Net
                 sendTimer += Time.unscaledDeltaTime;
                 if (sendTimer >= SendInterval) { sendTimer = 0; try { SendMyState(); } catch (Exception) { } }
             }
-            List<ulong> dead = null;
+            expired.Clear();
+            var dead = expired;
             foreach (var kv in puppets)
             {
                 var pp = kv.Value;
-                if (pp.t == null) { (dead ?? (dead = new List<ulong>())).Add(kv.Key); continue; }
-                if (Time.unscaledTime - pp.last > PuppetTimeout) { Destroy(pp.t.gameObject); (dead ?? (dead = new List<ulong>())).Add(kv.Key); continue; }
+                if (pp.t == null) { dead.Add(kv.Key); continue; }
+                if (Time.unscaledTime - pp.last > PuppetTimeout) { Destroy(pp.t.gameObject); dead.Add(kv.Key); continue; }
                 float k = 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime);
                 Vector3 target = pp.pos + Vector3.up * pp.yOff;
+                bool showShell = pp.shell != null && pp.shell.gameObject.activeSelf;
+                Vector3 oldShell = showShell ? pp.shell.position : Vector3.zero;
                 Vector3 before = pp.t.position;
                 pp.t.position = Vector3.Lerp(pp.t.position, target, k);
                 if (pp.anim != null)
@@ -743,10 +814,15 @@ namespace WarZone.Net
                 }
                 else
                     pp.t.rotation = Quaternion.Slerp(pp.t.rotation, Quaternion.Euler(0, pp.yaw, 0), k);
+                if (showShell)
+                {
+                    if (Time.unscaledTime - pp.last > .55f) pp.shell.gameObject.SetActive(false);
+                    else pp.shell.position = Vector3.Lerp(oldShell, pp.shellPos, k);
+                }
                 for (int pi = 0; pi < pp.props.Count; pi++)
                     if (pp.props[pi] != null) pp.props[pi].Rotate(0f, 2400f * Time.unscaledDeltaTime, 0f, Space.Self);
             }
-            if (dead != null) foreach (var id in dead) puppets.Remove(id);
+            foreach (var id in dead) puppets.Remove(id);
         }
 
         // ---------------- الواجهة ----------------
@@ -781,7 +857,7 @@ namespace WarZone.Net
             codeText = MakeText(panel.transform, "", new Vector2(0, -90), new Vector2(580, 80), 60, new Color(1f, .75f, .2f));
             var create = MakeButton(panel.transform, "إنشاء غرفة", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -250), new Vector2(520, 80), new Color(.15f, .55f, .2f, 1), 36);
             create.onClick.AddListener(CreateRoom);
-            var zone = MakeButton(panel.transform, "بدء المنطقة الآمنة", new Vector2(.5f, 1f),
+            var zone = MakeButton(panel.transform, "بدء جولة هبوط", new Vector2(.5f, 1f),
                 new Vector2(.5f, 1f), new Vector2(0, -177), new Vector2(520, 60),
                 new Color(.1f, .38f, .45f, 1f), 30);
             zone.onClick.AddListener(BeginZone);

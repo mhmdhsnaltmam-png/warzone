@@ -25,6 +25,17 @@ namespace WarZone
             shell.SetActive(false);
         }
 
+        internal Vector3? InFlight => thrown && projectile != null ? (Vector3?)projectile.position : null;
+
+        internal Transform CreateReplica(Transform parent)
+        {
+            var shell = new GameObject("RemoteThrowable");
+            shell.transform.SetParent(parent, false);
+            shell.AddComponent<MeshFilter>().sharedMesh = shape;
+            shell.AddComponent<MeshRenderer>().sharedMaterial = finish;
+            return shell.transform;
+        }
+
         public void ResetRound()
         {
             Count = 2;
@@ -35,7 +46,7 @@ namespace WarZone
         public bool TryThrow(CameraRig view)
         {
             if (thrown || Count <= 0 || projectile == null || weapons == null ||
-                !weapons.isActiveAndEnabled || weapons.Reloading || Time.timeScale <= 0f ||
+                !weapons.isActiveAndEnabled || weapons.Reloading || weapons.Striking || Time.timeScale <= 0f ||
                 view == null || view.cam == null || view.player == null || !view.isActiveAndEnabled)
                 return false;
             var dir = view.cam.transform.forward;

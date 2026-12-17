@@ -181,6 +181,9 @@ namespace WarZone
                 : new Vector3(-.02f, -.13f, gz);
             if (stats.hasGrip) { rightLocal = stats.gripR; leftLocal = stats.gripL; }
 
+            if (stats.magH > 0f)
+                leftLocal = Vector3.Lerp(leftLocal, new Vector3(-.035f, -.09f - stats.magH,
+                    stats.bodyLen * .55f), rp.ReloadBlend);
             Vector3 side = gun.rotation * Vector3.right;
             Solve(rUp, rLo, rHand, gun.TransformPoint(rightLocal), side * .5f + Vector3.down);
             Solve(lUp, lLo, lHand, gun.TransformPoint(leftLocal), -side * .5f + Vector3.down);

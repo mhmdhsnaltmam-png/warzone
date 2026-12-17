@@ -39,22 +39,38 @@ namespace WarZone.Net
                 return;
             }
             if (zoneLive) { SetStatus("المنطقة نشطة"); return; }
+            if (pc == null || !pc.isActiveAndEnabled || playerHp == null || playerHp.IsDead || pc.Dropping)
+            { SetStatus("عد إلى الأرض قبل البدء"); return; }
+            foreach (var peer in puppets.Values)
+                if (peer.airMode != 0 || peer.rp == null || !peer.rp.Alive)
+                { SetStatus("انتظر عودة اللاعبين إلى الأرض"); return; }
             zoneLive = true;
             zoneStart = nm.ServerTime.Time;
+            DropIntoZone();
             nextZoneTick = Time.unscaledTime + 1f;
             foreach (var id in nm.ConnectedClientsIds)
-                if (id != NetworkManager.ServerClientId) SendZone(id);
+                if (id != NetworkManager.ServerClientId) SendZone(id, true);
             panel.SetActive(false);
             Toast("بدأت المنطقة الآمنة حول ساحة البداية");
         }
 
-        void SendZone(ulong id)
+        void DropIntoZone()
+        {
+            if (pc == null || !pc.isActiveAndEnabled || playerHp == null || playerHp.IsDead) return;
+            float angle = (nm.LocalClientId % 4) * Mathf.PI * .5f + .7853982f;
+            var point = ZoneCenter + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 167f;
+            point.y = IslandTerrainStreamer.SampleHeight(point.x, point.z);
+            pc.StartDrop(point);
+        }
+
+        void SendZone(ulong id, bool deploy = false)
         {
             if (!zoneLive || roundEnding) return;
             using (var writer = new FastBufferWriter(16, Allocator.Temp))
             {
                 writer.WriteValueSafe(roundId);
                 writer.WriteValueSafe(zoneStart);
+                writer.WriteValueSafe(deploy);
                 nm.CustomMessagingManager.SendNamedMessage(ZoneMessage, id, writer, NetworkDelivery.ReliableSequenced);
             }
         }
@@ -64,7 +80,9 @@ namespace WarZone.Net
             if (!InRoom || sender != NetworkManager.ServerClientId || nm == null || nm.IsServer) return;
             reader.ReadValueSafe(out uint epoch);
             reader.ReadValueSafe(out double start);
+            reader.ReadValueSafe(out bool deploy);
             if (epoch != roundId || roundEnding) return;
+            if (deploy && (!zoneLive || zoneStart != start)) DropIntoZone();
             zoneStart = start;
             zoneLive = true;
             Toast("المنطقة الآمنة نشطة، راجع الخريطة");

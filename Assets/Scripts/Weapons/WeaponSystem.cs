@@ -8,7 +8,7 @@ namespace WarZone
     /// نظام الأسلحة: إطلاق (Hitscan)، انتشار، ارتداد، إعادة تلقيم، تبديل، تصويب
     public class WeaponSystem : MonoBehaviour
     {
-        public class Slot { public WeaponStats s; public int mag, reserve; public GameObject model; public Transform muzzle; }
+        public class Slot { public WeaponStats s; public int mag, reserve; public GameObject model; public Transform muzzle; public bool imported; }
 
         public Slot[] slots;
         public int index = -1;
@@ -49,6 +49,7 @@ namespace WarZone
                 WeaponProgression.Apply(all[i]);
                 var sl = new Slot { s = all[i], mag = all[i].mag, reserve = all[i].reserve };
                 sl.model = BuildModel(all[i], out sl.muzzle);
+                sl.imported = sl.model.GetComponent<GunFlip>() != null;
                 sl.model.transform.SetParent(modelRoot, false);
                 sl.model.SetActive(false);
                 slots[i] = sl;
@@ -65,7 +66,7 @@ namespace WarZone
                 s.mag = s.s.mag; s.reserve = s.s.reserve;
             }
             fireHeld = false;
-            pendingUntil = nextFire = reloadT = bloom = kick = 0f;
+            strikeUntil = pendingUntil = nextFire = reloadT = bloom = kick = 0f;
             SetAim(false);
             Reloading = false; StopAllCoroutines(); Changed?.Invoke();
         }
@@ -204,10 +205,51 @@ namespace WarZone
             Changed?.Invoke();
         }
 
+        float strikeUntil;
+        internal int Outfit => soldier != null ? soldier.CurrentOutfit : 0;
+        internal bool Striking => Time.time < strikeUntil;
+
+        public void Melee()
+        {
+            if (!isActiveAndEnabled || Reloading || Time.time < nextFire || Time.timeScale <= 0f ||
+                player == null || !player.isActiveAndEnabled || rig == null || rig.cam == null) return;
+            PressFire(false);
+            pendingUntil = 0;
+            SetAim(false);
+            player.sprinting = false;
+            nextFire = Time.time + .68f;
+            strikeUntil = Time.time + .38f;
+            var eye = player.transform.position + Vector3.up * (player.EyeHeight - .12f);
+            var camera = rig.cam.transform;
+            Vector3 point = camera.position + camera.forward * 8f;
+            if (Physics.Raycast(camera.position, camera.forward, out var aimHit, 12f, IgnoreMask,
+                QueryTriggerInteraction.Ignore)) point = aimHit.point;
+            var forward = (point - eye).normalized;
+            if (Vector3.Dot(forward, camera.forward) < .2f ||
+                !Physics.SphereCast(eye, .14f, forward, out var hit, 1.65f, IgnoreMask,
+                    QueryTriggerInteraction.Ignore)) return;
+            var victim = hit.collider.GetComponentInParent<Health>();
+            if (victim == null || victim.IsDead || victim.gameObject == player.gameObject)
+            {
+                Fx.Impact(hit.point, hit.normal, false);
+                return;
+            }
+            var remote = hit.collider.GetComponentInParent<Net.RemotePlayer>();
+            if (remote != null)
+            {
+                if (!remote.Alive) return;
+                NetHit?.Invoke(remote.ClientId, 45f);
+            }
+            else victim.Damage(45f, gameObject);
+            Fx.Impact(hit.point, hit.normal, true);
+            HitMarker?.Invoke(victim.IsDead);
+            Sfx.Play2D("hit", .5f);
+        }
+
         public void Reload()
         {
             var c = Current;
-            if (c == null || Reloading || c.mag >= c.s.mag || c.reserve <= 0) return;
+            if (c == null || Striking || Reloading || c.mag >= c.s.mag || c.reserve <= 0) return;
             StartCoroutine(ReloadRoutine(c));
         }
 
@@ -385,7 +427,7 @@ namespace WarZone
             for (int k = 0; k < n; k++)
             {
                 Collider c = headHits[k].collider;
-                if (c != null && c.name == "Head" && c.transform.root == first.collider.transform.root)
+                if (c != null && c.name == "Head" && c.transform.IsChildOf(first.collider.transform))
                     return true;
             }
             return false;
@@ -527,8 +569,9 @@ namespace WarZone
                     holder.SetPositionAndRotation(player.transform.position + Vector3.up * (player.EyeHeight - .3f) + r * new Vector3(.3f, 0, .4f), r);
             }
             float rl = Reloading ? Mathf.Sin(reloadT * Mathf.PI) : 0f;
-            modelRoot.localPosition = new Vector3(0, -rl * .12f - switchAnim * .25f, -kick * .05f);
-            modelRoot.localRotation = Quaternion.Euler(rl * 40f + switchAnim * 50f - kick * 3f, 0, 0);
+            float strike = Striking ? Mathf.Sin(Mathf.PI * (strikeUntil - Time.time) / .38f) : 0f;
+            modelRoot.localPosition = new Vector3(-strike * .09f, -rl * .12f - switchAnim * .25f, strike * .23f - kick * .05f);
+            modelRoot.localRotation = Quaternion.Euler(rl * 40f + switchAnim * 50f - kick * 3f, -strike * 24f, strike * 16f);
 
             if (usedArmRig && soldier != null)
             {
@@ -537,11 +580,18 @@ namespace WarZone
                 Vector3 leftLocal = Current.s.stockLen > .01f
                     ? new Vector3(0f, -.075f, Current.s.bodyLen * .9f + Current.s.barrelLen * .22f)
                     : new Vector3(-.02f, -.13f, gz);
-                if (Current.s.hasGrip && Current.model != null && Current.model.GetComponent<GunFlip>() != null)
+                if (Current.s.hasGrip && Current.imported)
                 {
                     // مواضع محسوبة من شكل النموذج الحقيقي لكل سلاح.
                     rightLocal = Current.s.gripR;
                     leftLocal = Current.s.gripL;
+                }
+                if (Reloading && Current.s.magH > 0f)
+                {
+                    float reach = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(rl * 1.6f));
+                    float pull = Mathf.Sin(Mathf.PI * Mathf.Clamp01((reloadT - .2f) / .46f));
+                    leftLocal = Vector3.Lerp(leftLocal, new Vector3(-.035f,
+                        -.09f - Current.s.magH - pull * .15f, Current.s.bodyLen * .55f), reach);
                 }
                 soldier.ApplyArmIK(modelRoot.TransformPoint(rightLocal),
                                    modelRoot.TransformPoint(leftLocal), holder.rotation, 1f);

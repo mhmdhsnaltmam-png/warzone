@@ -44,21 +44,39 @@ namespace WarZone
         CharacterController cc;
         Vector3 hv;
         float vy;
-        bool chuteOpen;
+        bool chuteOpen, dropping;
+        ParachuteView canopy;
+        internal bool ChuteOpen => chuteOpen;
+        internal bool Dropping => dropping;
+
+        internal void StartDrop(Vector3 landing)
+        {
+            if (!isActiveAndEnabled) return;
+            Teleport(landing + Vector3.up * 115f);
+            GroundedNow = false;
+            dropping = true;
+            vy = -6f;
+        }
 
         internal void OpenChute()
         {
-            if (!isActiveAndEnabled || Net.NetLobby.InRoom || vy >= 0f ||
+            if (chuteOpen) return;
+            if (!isActiveAndEnabled || vy >= 0f ||
                 Physics.Raycast(transform.position, Vector3.down, 5f, ~(1 << 2), QueryTriggerInteraction.Ignore))
             {
-                Net.NetLobby.Toast("افتح المظلة أثناء السقوط من ارتفاع في التدريب الفردي");
+                Net.NetLobby.Toast("افتح المظلة أثناء السقوط من ارتفاع");
                 return;
             }
-            chuteOpen = true;
-            Net.NetLobby.Toast("هبوط بطيء");
+            if (canopy == null) canopy = gameObject.AddComponent<ParachuteView>();
+            canopy.Show(true);
+            chuteOpen = dropping = true;
         }
 
-        void CloseChute() { chuteOpen = false; }
+        void CloseChute()
+        {
+            if (canopy != null) canopy.Show(false);
+            chuteOpen = dropping = false;
+        }
         void OnDisable() { CloseChute(); }
         float height = 1.8f;
         float jumpBuffer;
@@ -259,11 +277,12 @@ namespace WarZone
             else
                 speed = sprinting ? sprintSpeed : walkSpeed;
 
+            if (dropping) speed = chuteOpen ? 8f : 13f;
             Vector3 wish =
                 (transform.right * inp.x + transform.forward * inp.y)
                 * speed * speedMultiplier;
 
-            bool grounded = vy <= 0f && OnGround();
+            bool grounded = !dropping && vy <= 0f && OnGround();
             GroundedNow = grounded;
 
             bool hasInput = inp.sqrMagnitude > .001f;
@@ -308,10 +327,12 @@ namespace WarZone
                 jumpBuffer = Mathf.Max(0f, jumpBuffer - dt);
             }
 
-            if (chuteOpen)
+            if (dropping)
             {
-                if (grounded || Net.NetLobby.InRoom) CloseChute();
-                else vy = Mathf.Max(vy, -4.5f);
+                if (!chuteOpen && transform.position.y -
+                    IslandTerrainStreamer.SampleHeight(transform.position.x, transform.position.z) < 46f)
+                    OpenChute();
+                vy = Mathf.Max(vy, chuteOpen ? -4.5f : -29f);
             }
             float displacement = vy * dt + .5f * gravity * dt * dt;
             vy += gravity * dt;
@@ -319,6 +340,7 @@ namespace WarZone
             if ((flags & CollisionFlags.Above) != 0 && vy > 0f) vy = 0f;
             GroundedNow = (flags & CollisionFlags.Below) != 0 && vy <= 0f;
 
+            if (dropping && GroundedNow) CloseChute();
             float targetHeight =
                 stance == Stance.Crouch ? CrouchHeight :
                 stance == Stance.Prone ? ProneHeight :

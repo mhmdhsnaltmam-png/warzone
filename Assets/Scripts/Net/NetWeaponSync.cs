@@ -117,7 +117,8 @@ namespace WarZone.Net
                 {
                     weapon = (byte)localWeapons.index,
                     carried = carried < 0 ? None : (byte)carried,
-                    stance = (byte)((byte)localPlayer.stance | (localWeapons.Reloading ? ReloadBit : 0))
+                    stance = (byte)((byte)localPlayer.stance | (localWeapons.Reloading ? ReloadBit : 0) |
+                        (localWeapons.Outfit << 2) | (localWeapons.Striking ? 32 : 0) | (localPlayer.ChuteOpen ? 64 : 0))
                 };
                 // a change goes out at once; the repeat is for players who joined later
                 bool changed = mine.weapon != lastSent.weapon || mine.carried != lastSent.carried || mine.stance != lastSent.stance;
@@ -200,7 +201,14 @@ namespace WarZone.Net
 
                 Look look;
                 bool known = looks.TryGetValue(rp.ClientId, out look);
-                int poseIndex = look.stance & 127;
+                if (rp.Canopy != null) rp.Canopy.Show(known && rp.Alive && rp.AirMode == 0 && (look.stance & 64) != 0);
+                int outfit = (look.stance >> 2) & 7;
+                if (known && rp.Outfit != outfit && NetLobby.ChangeOutfit(rp, outfit))
+                {
+                    bodies.Remove(rp.ClientId);
+                    if (h != null) { h.hand = null; h.handSearched = false; }
+                }
+                int poseIndex = look.stance & 3;
                 var stance = known && poseIndex <= (int)Stance.Prone ? (Stance)poseIndex : Stance.Stand;
                 var body = Pose(rp, stance);
                 bool visible = known && rp.Alive && BodyVisible(rp);
@@ -247,7 +255,10 @@ namespace WarZone.Net
                 }
                 h.reloadBlend = Mathf.MoveTowards(h.reloadBlend,
                     (look.stance & ReloadBit) != 0 ? 1f : 0f, Time.unscaledDeltaTime * 6f);
-                Quaternion tilt = Quaternion.Euler(-22f * h.reloadBlend, 0f, 32f * h.reloadBlend);
+                rp.ReloadBlend = h.reloadBlend;
+                float strike = (look.stance & 32) != 0 ? 1f : 0f;
+                pos += yaw * Vector3.forward * (strike * .2f);
+                Quaternion tilt = Quaternion.Euler(-22f * h.reloadBlend, -strike * 24f, 32f * h.reloadBlend);
                 h.root.transform.SetPositionAndRotation(pos, yaw * tilt);
             }
         }

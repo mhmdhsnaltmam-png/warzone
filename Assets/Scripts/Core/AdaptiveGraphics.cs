@@ -14,6 +14,7 @@ namespace WarZone
         int targetFps = 30;
         float fpsAverage;
         float sampleClock;
+        int frames;
         float recoveryClock;
         int slowSamples;
 
@@ -85,7 +86,8 @@ namespace WarZone
             if (instance == null) return;
             instance.requestedQuality = Mathf.Clamp(quality, 0, 3);
             instance.activeQuality = Mathf.Min(instance.requestedQuality, instance.hardwareCeiling);
-            instance.slowSamples = 0;
+            instance.slowSamples = instance.frames = 0;
+            instance.sampleClock = 0f;
             instance.recoveryClock = 0f;
             instance.ApplyProfile(instance.activeQuality);
         }
@@ -102,7 +104,8 @@ namespace WarZone
                 ? fps : RecommendedFps(instance.hardwareCeiling);
             Application.targetFrameRate = instance.targetFps;
             instance.fpsAverage = instance.targetFps;
-            instance.slowSamples = 0;
+            instance.slowSamples = instance.frames = 0;
+            instance.sampleClock = 0f;
             instance.recoveryClock = 0f;
         }
 
@@ -147,12 +150,13 @@ namespace WarZone
             // Ignore pause/resume and loading hitches; they are not representative gameplay samples.
             if (dt <= 0.0001f || dt > .5f) return;
 
-            float currentFps = 1f / dt;
-            // Time-based smoothing keeps the response consistent at 30, 45 and 60 FPS.
-            float smoothing = 1f - Mathf.Exp(-5f * dt);
-            fpsAverage = Mathf.Lerp(fpsAverage, currentFps, smoothing);
+            if (Time.timeScale <= 0f || !Application.isFocused) return;
+            frames++;
             sampleClock += dt;
             if (sampleClock < 4f) return;
+            // Frames per elapsed second avoids bias toward short frames during stutter.
+            fpsAverage = frames / sampleClock;
+            frames = 0;
             sampleClock = 0f;
 
             if (fpsAverage < targetFps - 8f)

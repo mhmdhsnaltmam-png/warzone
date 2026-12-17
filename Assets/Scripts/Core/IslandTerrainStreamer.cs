@@ -25,6 +25,7 @@ namespace WarZone
 
         readonly Dictionary<Vector2Int, Chunk> loaded = new Dictionary<Vector2Int, Chunk>();
         readonly HashSet<Vector2Int> wanted = new HashSet<Vector2Int>();
+        readonly List<Vector2Int> remove = new List<Vector2Int>(32);
         Transform player;
         Material terrainMaterial;
         Material sandMaterial;
@@ -152,7 +153,7 @@ namespace WarZone
                 for (int x = Mathf.Max(0, cx - LoadRadius); x <= Mathf.Min(CellsPerAxis - 1, cx + LoadRadius); x++)
                     wanted.Add(new Vector2Int(x, z));
 
-            var remove = new List<Vector2Int>();
+            remove.Clear();
             foreach (var pair in loaded)
                 if (!wanted.Contains(pair.Key)) remove.Add(pair.Key);
 
