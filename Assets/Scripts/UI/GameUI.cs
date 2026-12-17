@@ -1007,6 +1007,16 @@ namespace WarZone
                 v => { rig.holoSensitivity = v; PlayerPrefs.SetFloat("adsHolo", v); });
             MakeSlider(optics, "التصويب العادي", -180, .4f, 2f, rig.ironSensitivity,
                 v => { rig.ironSensitivity = v; PlayerPrefs.SetFloat("adsIron", v); });
+            if (SystemInfo.supportsGyroscope)
+            {
+                aimGyro = Input.gyro;
+                gyroGain = Mathf.Clamp(PlayerPrefs.GetFloat("aimGyroGain", 0f), 0f, 3f);
+                var gyroSettings = Rt("AimGyro", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                    new Vector2(-550, 55), new Vector2(640, 130));
+                gyroSettings.localScale = Vector3.one * .62f;
+                MakeSlider(gyroSettings, "جيروسكوب التصويب (صفر للإيقاف)", 0, 0f, 3f, gyroGain,
+                    value => { gyroGain = value; PlayerPrefs.SetFloat("aimGyroGain", value); });
+            }
             MakeSlider(p, "حساسية الكاميرا", 280, .3f, 2.5f, CameraRig.Sens, v => CameraRig.Sens = v);
             MakeSlider(p, "مجال الرؤية", 150, 60f, 100f, rig.baseFov, v => { rig.baseFov = v; PlayerPrefs.SetFloat("fov", v); });
             Txt(Rt("QL", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, 50), new Vector2(700, 50)), "جودة الرسومات", 34, Color.white);
@@ -1291,6 +1301,7 @@ namespace WarZone
         void Update()
         {
             ApplySafeArea();
+            UpdateAimGyro();
             float dt = Time.unscaledDeltaTime;
             if (islandMapPanel != null && islandMapPanel.activeSelf) UpdateIslandMap();
             float g = 12f + ws.ComputeSpread() * 10f;
@@ -1376,9 +1387,47 @@ namespace WarZone
 #endif
         }
 
+        UnityEngine.Gyroscope aimGyro;
+        float gyroGain;
+        bool ownsGyro, gyroPaused;
+
+        void ReleaseGyro()
+        {
+            if (ownsGyro && aimGyro != null) aimGyro.enabled = false;
+            ownsGyro = false;
+        }
+
+        void OnDisable() => ReleaseGyro();
+
+        void UpdateAimGyro()
+        {
+            if (aimGyro == null) return;
+            if (gyroGain <= 0f || gyroPaused || !Application.isFocused || flight ||
+                rig == null || !rig.isActiveAndEnabled || pc == null || !pc.isActiveAndEnabled ||
+                ws == null || !ws.isActiveAndEnabled || Time.timeScale <= 0f ||
+                (islandMapPanel != null && islandMapPanel.activeSelf))
+            {
+                ReleaseGyro();
+                return;
+            }
+            if (!aimGyro.enabled)
+            {
+                aimGyro.enabled = true;
+                ownsGyro = true;
+                return;
+            }
+            if (!ws.Aiming || Screen.height <= 0) return;
+            Vector3 rate = aimGyro.rotationRateUnbiased;
+            Vector2 delta = new Vector2(-rate.y, rate.x);
+            if (delta.sqrMagnitude < .0001f) return;
+            float seconds = Mathf.Min(Time.unscaledDeltaTime, .05f);
+            rig.AddLook(delta * (gyroGain * Mathf.Rad2Deg * seconds * Screen.height / 200f));
+        }
+
         void OnApplicationPause(bool paused)
         {
-            if (paused) PlayerPrefs.Save();
+            gyroPaused = paused;
+            if (paused) { ReleaseGyro(); PlayerPrefs.Save(); }
         }
 
         void OnApplicationQuit()
