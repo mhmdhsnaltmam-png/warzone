@@ -57,6 +57,30 @@ namespace WarZone
             Select(0);
         }
 
+        int ownedMask = -1;
+        internal bool Available(int i) => slots != null && i >= 0 && i < slots.Length && (ownedMask & (1 << i)) != 0;
+
+        internal void SetLootMode(bool limited)
+        {
+            if (!limited) { ownedMask = -1; Changed?.Invoke(); return; }
+            if (slots == null) return;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (slots[i]?.s?.id != "pistol" || slots[i].model == null) continue;
+                ownedMask = 1 << i;
+                Select(i);
+                if (carried != null && carried.model != null)
+                {
+                    carried.model.SetActive(false);
+                    carried.model.transform.SetParent(modelRoot, false);
+                }
+                carried = null;
+                if (sling != null) sling.gameObject.SetActive(false);
+                Changed?.Invoke();
+                return;
+            }
+        }
+
         public void ResetAmmo()
         {
             if (slots == null) return;
@@ -80,6 +104,7 @@ namespace WarZone
                 var sl = slots[i];
                 if (sl == null || sl.s == null || sl.s.id != id || sl.model == null) continue;
                 StopAllCoroutines(); Reloading = false;
+                ownedMask |= 1 << i;
                 sl.mag = sl.s.mag; sl.reserve = sl.s.reserve + sl.s.mag * 2;
                 if (index == i) { reloadT = 0f; Changed?.Invoke(); }
                 else Select(i);
@@ -149,7 +174,15 @@ namespace WarZone
             return level;
         }
         public void ToggleAim() => SetAim(!Aiming);
-        public void Next() { if (slots != null && slots.Length > 0) Select((index + 1) % slots.Length); }
+        public void Next()
+        {
+            if (slots == null) return;
+            for (int step = 1; step < slots.Length; step++)
+            {
+                int next = (index + step) % slots.Length;
+                if (Available(next)) { Select(next); return; }
+            }
+        }
 
         Transform sling;
         Slot carried;
@@ -194,7 +227,7 @@ namespace WarZone
 
         public void Select(int i)
         {
-            if (slots == null || i < 0 || i >= slots.Length || i == index) return;
+            if (!Available(i) || i == index) return;
             if (slots[i] == null || slots[i].s == null || slots[i].model == null) return;
             StopAllCoroutines(); Reloading = false; reloadT = 0;
             if (scopeHidden) RestoreScopeView();

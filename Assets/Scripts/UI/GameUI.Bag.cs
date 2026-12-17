@@ -43,7 +43,9 @@ namespace WarZone
                 Vector2 pos = new Vector2(i % 2 == 0 ? 280 : -280, 210 - 125 * (i / 2));
                 var b = PBtn(panel, "Slot" + i, pos, new Vector2(520, 96), () =>
                 {
-                    if (ws != null && ws.isActiveAndEnabled) ws.Select(slot);
+                    if (ws == null || !ws.isActiveAndEnabled) return;
+                    if (!ws.Available(slot)) { Net.NetLobby.Toast("اعثر عليه في صندوق"); return; }
+                    ws.Select(slot);
                     bag.SetActive(false);
                 }, out _);
                 bagLabels[i] = b.GetComponentInChildren<Text>(true);
@@ -74,6 +76,12 @@ namespace WarZone
             {
                 var item = ws.slots[i];
                 if (item == null || item.s == null) continue;
+                if (!ws.Available(i))
+                {
+                    SetT(bagLabels[i], item.s.nameAr + "   •   غير متاح");
+                    bagLabels[i].color = Color.gray;
+                    continue;
+                }
                 SetT(bagLabels[i], item.s.nameAr + "   " + item.mag + " / " + item.reserve);
                 bagLabels[i].color = ws.index == i ? accent : Color.white;
             }

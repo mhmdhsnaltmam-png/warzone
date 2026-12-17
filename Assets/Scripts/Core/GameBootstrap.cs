@@ -121,6 +121,8 @@ namespace WarZone
             BuildKitCity(root);
 
             BuildCars(root);
+            RiverLaunch.Spawn(root, 2, 66.8f, -60f, 174f);
+            RiverLaunch.Spawn(root, 3, 98f, -262f, -16f);
 
             // أهداف تدريب
             foreach (var p in new[] { new Vector3(-8, 0, 18), new Vector3(0, 0, 24), new Vector3(8, 0, 30), new Vector3(-14, 0, 32),

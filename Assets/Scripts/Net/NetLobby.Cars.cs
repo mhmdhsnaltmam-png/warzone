@@ -9,12 +9,15 @@ namespace WarZone.Net
         const string CarMessage = "wz_car_1";
         const ulong EmptySeat = ulong.MaxValue;
         const byte Board = 0, Park = 1, Snapshot = 2;
-        readonly ulong[] drivers = { EmptySeat, EmptySeat };
-        readonly float[] carTimes = new float[2];
-        readonly Vector3[] positions = new Vector3[2];
-        readonly float[] headings = new float[2];
+        readonly ulong[] drivers = { EmptySeat, EmptySeat, EmptySeat, EmptySeat };
+        readonly float[] carTimes = new float[TrainingCar.VehicleCount];
+        readonly Vector3[] positions = new Vector3[TrainingCar.VehicleCount];
+        readonly float[] headings = new float[TrainingCar.VehicleCount];
         float nextBoard;
         int pendingCar = -1;
+
+        internal static bool SeatFree(int index) => !InRoom ||
+            (inst != null && index >= 0 && index < inst.drivers.Length && inst.drivers[index] == EmptySeat);
 
         void ResetCars()
         {
@@ -35,7 +38,7 @@ namespace WarZone.Net
         {
             var me = inst;
             if (me == null || !InRoom || !me.handlersRegistered || me.nm == null ||
-                !me.nm.IsListening || me.roundEnding || index >= 2 || Time.unscaledTime < me.nextBoard) return;
+                !me.nm.IsListening || me.roundEnding || index >= me.drivers.Length || Time.unscaledTime < me.nextBoard) return;
             me.nextBoard = Time.unscaledTime + .6f;
             if (me.nm.IsServer) me.Claim(index, me.nm.LocalClientId);
             else if (me.cratesSynced)
@@ -51,7 +54,7 @@ namespace WarZone.Net
             var me = inst;
             if (!InRoom || me == null || me.nm == null || !me.nm.IsListening || !me.handlersRegistered) return;
             byte i = car.Index;
-            if (i >= 2 || me.drivers[i] != me.nm.LocalClientId) return;
+            if (i >= me.drivers.Length || me.drivers[i] != me.nm.LocalClientId) return;
             me.positions[i] = car.transform.position;
             me.headings[i] = car.transform.eulerAngles.y;
             if (me.nm.IsServer) me.Release(i);
@@ -77,16 +80,18 @@ namespace WarZone.Net
         void Claim(byte i, ulong id)
         {
             var car = TrainingCar.At(i);
+            if (car == null) return;
+            float range = car.Reach;
             bool near = id == nm.LocalClientId
                 ? pc != null && pc.isActiveAndEnabled && pc.GroundedNow && !pc.Dropping &&
-                    playerHp != null && !playerHp.IsDead && (pc.transform.position - positions[i]).sqrMagnitude <= 25f
+                    playerHp != null && !playerHp.IsDead && (pc.transform.position - positions[i]).sqrMagnitude <= range * range
                 : puppets.TryGetValue(id, out var peer) && peer.rp != null && peer.rp.Alive &&
                     peer.airMode == 0 && Time.unscaledTime - peer.last < .65f &&
-                    (peer.pos - positions[i]).sqrMagnitude <= 36f;
+                    (peer.pos - positions[i]).sqrMagnitude <= (range + 1f) * (range + 1f);
             if (roundEnding || car == null || !near || drivers[i] != EmptySeat ||
-                drivers[1-i] == id || NetWorldSync.HasSeat(id))
+                System.Array.IndexOf(drivers, id) >= 0 || NetWorldSync.HasSeat(id))
             {
-                if (id == nm.LocalClientId) Toast("السيارة غير متاحة");
+                if (id == nm.LocalClientId) Toast("المركبة غير متاحة");
                 else SendCar(id, Snapshot, i);
                 return;
             }
@@ -99,7 +104,7 @@ namespace WarZone.Net
         bool TakeWheel(TrainingCar car)
         {
             if (roundEnding || pc == null || playerHp == null || playerHp.IsDead ||
-                GameUI.Instance == null || (pc.transform.position - car.transform.position).sqrMagnitude > 36f) return false;
+                GameUI.Instance == null || (pc.transform.position - car.transform.position).sqrMagnitude > (car.Reach + 1f) * (car.Reach + 1f)) return false;
             GameUI.Instance.DriveCar(car);
             return TrainingCar.Instance == car;
         }
@@ -117,6 +122,8 @@ namespace WarZone.Net
             if (mode < 4) return true;
             int i = mode - 4;
             if (i >= drivers.Length || drivers[i] != id) return false;
+            var car = TrainingCar.At(i);
+            if (car == null || (car.Boat && !RiverLaunch.Afloat(position))) return false;
             float dt = Mathf.Clamp(Time.unscaledTime - carTimes[i], 0f, 2f);
             float bound = 2f + 18f * dt;
             if ((positions[i] - position).sqrMagnitude > bound * bound ||
@@ -151,7 +158,7 @@ namespace WarZone.Net
             if (requested)
             {
                 pendingCar = -1;
-                if (owner != nm.LocalClientId) Toast("السيارة غير متاحة");
+                if (owner != nm.LocalClientId) Toast("المركبة غير متاحة");
             }
             drivers[i] = owner;
             positions[i] = pos;

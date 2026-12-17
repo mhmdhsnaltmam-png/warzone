@@ -1,6 +1,12 @@
 name: Build Android APK
 on:
   workflow_dispatch: {}
+  workflow_call:
+    secrets:
+      UNITY_EMAIL:
+        required: true
+      UNITY_PASSWORD:
+        required: true
 
 # لا تشغّل عدة نسخ Unity متزامنة لنفس الفرع؛ الأحدث فقط يكمل.
 concurrency:
@@ -98,3 +104,4 @@ jobs:
         with:
           name: WarZone-APK
           path: build/Android/*.apk
+

@@ -17,6 +17,7 @@ namespace WarZone.Net
             if (elapsed <= 60f) return 550f;
             if (elapsed <= 180f) return Mathf.Lerp(550f, 150f, (elapsed - 60f) / 120f);
             if (elapsed <= 225f) return 150f;
+            if (elapsed > 330f) return Mathf.Lerp(6f, .5f, (elapsed - 330f) / 15f);
             return Mathf.Lerp(150f, 6f, (elapsed - 225f) / 105f);
         }
 
@@ -27,6 +28,20 @@ namespace WarZone.Net
                 if (inst == null || !InRoom || !inst.zoneLive || inst.roundEnding ||
                     inst.nm == null || !inst.nm.IsListening) return 0f;
                 return RadiusAt((float)(inst.nm.ServerTime.Time - inst.zoneStart));
+            }
+        }
+
+        internal static int ZoneSeconds => ZoneRadius > 0f ?
+            Mathf.Max(0, Mathf.CeilToInt(345f - (float)(inst.nm.ServerTime.Time - inst.zoneStart))) : -1;
+        internal static int Survivors
+        {
+            get
+            {
+                if (inst == null) return 0;
+                int count = inst.playerHp != null && !inst.playerHp.IsDead ? 1 : 0;
+                foreach (var peer in inst.puppets.Values)
+                    if (peer.rp != null && peer.rp.Alive) count++;
+                return count;
             }
         }
 
@@ -44,6 +59,10 @@ namespace WarZone.Net
             foreach (var peer in puppets.Values)
                 if (peer.airMode != 0 || peer.rp == null || !peer.rp.Alive)
                 { SetStatus("انتظر عودة اللاعبين إلى الأرض"); return; }
+            roundId++;
+            BroadcastRound(1);
+            DoRoundStart();
+            if (roomWeapons != null) roomWeapons.SetLootMode(true);
             zoneLive = true;
             zoneStart = nm.ServerTime.Time;
             DropIntoZone();
@@ -82,7 +101,9 @@ namespace WarZone.Net
             reader.ReadValueSafe(out double start);
             reader.ReadValueSafe(out bool deploy);
             if (epoch != roundId || roundEnding) return;
-            if (deploy && (!zoneLive || zoneStart != start)) DropIntoZone();
+            if (zoneLive && zoneStart == start) return;
+            if (roomWeapons != null) roomWeapons.SetLootMode(true);
+            if (deploy) DropIntoZone();
             zoneStart = start;
             zoneLive = true;
             Toast("المنطقة الآمنة نشطة، راجع الخريطة");

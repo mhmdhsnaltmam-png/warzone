@@ -110,3 +110,11 @@ jobs:
           name: unity-compile-log
           path: unity-compile.log
           if-no-files-found: ignore
+
+  android:
+    needs: compile-check
+    if: success() && github.event_name == 'push' && github.ref == 'refs/heads/release/merged-test' && contains(github.event.head_commit.message, '[apk-after-check]')
+    uses: ./.github/workflows/build-android.yml
+    secrets:
+      UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+      UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}

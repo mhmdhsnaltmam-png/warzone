@@ -54,6 +54,7 @@ namespace WarZone.Net
         ISession session;
         PlayerController pc;
         ThrowableGrenade grenadeSource;
+        WeaponSystem roomWeapons;
         readonly List<ulong> expired = new List<ulong>(4);
         Health playerHp;
 
@@ -77,6 +78,7 @@ namespace WarZone.Net
         void Start()
         {
             pc = FindFirstObjectByType<PlayerController>();
+            roomWeapons = pc != null ? pc.GetComponent<WeaponSystem>() : null;
             playerHp = pc != null ? pc.GetComponent<Health>() : null;
             inst = this;
             if (playerHp != null) playerHp.Died += OnLocalDeath;
@@ -201,6 +203,7 @@ namespace WarZone.Net
         // ---------------- الرسائل ----------------
         void SetAi(bool on)
         {
+            if (roomWeapons != null) roomWeapons.SetLootMode(false);
             if (pc != null) grenadeSource = pc.GetComponent<ThrowableGrenade>();
             if (grenadeSource != null) grenadeSource.ResetRound();
             ResetCars();
@@ -243,7 +246,7 @@ namespace WarZone.Net
 
         internal static bool CanBoardJet(ulong sender, Vector3 parked)
         {
-            if (inst == null || inst.roundEnding || !InRoom || inst.drivers[0] == sender || inst.drivers[1] == sender) return false;
+            if (inst == null || inst.roundEnding || !InRoom || Array.IndexOf(inst.drivers, sender) >= 0) return false;
             if (sender == NetworkManager.ServerClientId)
                 return inst.pc != null && inst.pc.isActiveAndEnabled &&
                     (inst.playerHp == null || !inst.playerHp.IsDead) &&
@@ -268,7 +271,7 @@ namespace WarZone.Net
         {
             r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw); r.ReadValueSafe(out bool alive); r.ReadValueSafe(out byte mode);
             var shell = ReadShell(r, ref mode);
-            if (mode > 5 || !(p.sqrMagnitude < 16000000f) || !(Mathf.Abs(yaw) < 1000000f)) return;
+            if (mode >= 4 + drivers.Length || !(p.sqrMagnitude < 16000000f) || !(Mathf.Abs(yaw) < 1000000f)) return;
             if (mode == 3 && !NetWorldSync.HasSeat(sender)) return;
             if (!AcceptDrive(mode, sender, p, yaw)) return;
             if (mode >= 4 && !alive) { Release((byte)(mode - 4)); return; }
@@ -282,7 +285,7 @@ namespace WarZone.Net
             if (sender != NetworkManager.ServerClientId) return;
             r.ReadValueSafe(out ulong id); r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw); r.ReadValueSafe(out bool alive); r.ReadValueSafe(out byte mode);
             var shell = ReadShell(r, ref mode);
-            if (id == nm.LocalClientId || mode > 5 || (mode >= 4 && drivers[mode - 4] != id)) return;
+            if (id == nm.LocalClientId || mode >= 4 + drivers.Length || (mode >= 4 && drivers[mode - 4] != id)) return;
             ApplyState(id, p, yaw, alive, mode, shell);
         }
 
@@ -589,7 +592,7 @@ namespace WarZone.Net
         void CheckRound()
         {
             int total = 1 + puppets.Count;
-            if (total < 2) return;
+            if (total < 2 && !zoneLive) return;
             int alive = (playerHp == null || !playerHp.IsDead) ? 1 : 0;
             foreach (var kv in puppets) if (kv.Value.rp != null && kv.Value.rp.Alive) alive++;
             if (alive <= 1) { roundEnding = true; roundTask = StartCoroutine(RoundEndRoutine()); }
@@ -614,6 +617,8 @@ namespace WarZone.Net
 
         void DoRoundStart()
         {
+            if (roomWeapons != null) roomWeapons.SetLootMode(false);
+            if (grenadeSource != null) grenadeSource.ResetRound();
             ResetCars();
             zoneLive = wasOutside = false;
             graceUntil = Time.unscaledTime + 4f;
@@ -829,7 +834,7 @@ namespace WarZone.Net
                 }
                 else
                     pp.t.rotation = Quaternion.Slerp(pp.t.rotation, Quaternion.Euler(0, pp.yaw, 0), k);
-                if (pp.airMode >= 4 && pp.airMode <= 5 && drivers[pp.airMode - 4] == kv.Key)
+                if (pp.airMode >= 4 && pp.airMode < 4 + drivers.Length && drivers[pp.airMode - 4] == kv.Key)
                 {
                     var car = TrainingCar.At(pp.airMode - 4);
                     if (car != null) car.Place(pp.t.position, pp.t.eulerAngles.y);

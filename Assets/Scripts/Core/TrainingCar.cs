@@ -4,7 +4,7 @@ namespace WarZone
 {
     public sealed class TrainingCar : MonoBehaviour
     {
-        static readonly System.Collections.Generic.List<TrainingCar> Cars = new System.Collections.Generic.List<TrainingCar>(2);
+        static readonly System.Collections.Generic.List<TrainingCar> Cars = new System.Collections.Generic.List<TrainingCar>(4);
         internal static TrainingCar Instance { get; private set; }
 
         internal static void BoardNearest(PlayerController player, CameraRig rig, WeaponSystem weapons, GameUI hud)
@@ -18,17 +18,20 @@ namespace WarZone
                 float distance = (car.transform.position - player.transform.position).sqrMagnitude;
                 if (distance < best) { closest = car; best = distance; }
             }
-            if (closest == null) { Net.NetLobby.Toast("لا توجد سيارة متاحة"); return; }
-            if (best > 25f)
+            if (closest == null) { Net.NetLobby.Toast("لا توجد مركبة متاحة"); return; }
+            if (best > closest.Reach * closest.Reach)
             {
                 var at = closest.transform.position;
-                Net.NetLobby.Toast("أقرب سيارة على بعد " + Mathf.CeilToInt(Mathf.Sqrt(best)) +
+                Net.NetLobby.Toast("أقرب مركبة على بعد " + Mathf.CeilToInt(Mathf.Sqrt(best)) +
                     " م  (" + Mathf.RoundToInt(at.x) + " ، " + Mathf.RoundToInt(at.z) + ")");
                 return;
             }
             if (Net.NetLobby.InRoom) Net.NetLobby.RequestCar(closest.Index);
             else closest.Enter(player, rig, weapons, hud);
         }
+        internal const int VehicleCount = 4;
+        internal bool Boat { get; private set; }
+        internal float Reach => Boat ? 7.5f : 5f;
         internal byte Index { get; private set; }
         internal static TrainingCar At(int i)
         {
@@ -65,7 +68,9 @@ namespace WarZone
             hull = GetComponent<BoxCollider>();
             if (hull == null) return;
             lateral = hull.size.x > hull.size.z;
-            Index = (byte)(transform.position.z < 0f ? 0 : 1);
+            var launch = GetComponent<RiverLaunch>();
+            Boat = launch != null;
+            Index = Boat ? launch.Slot : (byte)(transform.position.z < 0f ? 0 : 1);
             Cars.Add(this);
             parked = transform.position;
             facing = transform.rotation;
@@ -105,13 +110,22 @@ namespace WarZone
             if (driver == null) return;
             Vector2 stick = driver.joystick != null ? driver.joystick.Value : Vector2.zero;
             float dt = Mathf.Min(.05f, Time.deltaTime);
-            speed = Mathf.MoveTowards(speed, stick.y * (stick.y < 0 ? 6f : 16f), 12f * dt);
-            var turn = Quaternion.AngleAxis(stick.x * Mathf.Clamp(speed * .25f, -1f, 1f) * 85f * dt, Vector3.up);
+            speed = Mathf.MoveTowards(speed, stick.y * (stick.y < 0 ? 6f : Boat ? 12f : 16f), (Boat ? 7f : 12f) * dt);
+            var turn = Quaternion.AngleAxis(stick.x * (Boat ? .85f : Mathf.Clamp(speed * .25f, -1f, 1f)) * 85f * dt, Vector3.up);
             var rot = turn * transform.rotation;
             Vector3 next = transform.position + turn * Forward * (speed * dt);
             var half = hull.size * .5f;
             half.y = Mathf.Max(.1f, half.y - .16f);
-            if (Ground(next, out var hit) && !Physics.CheckBox(hit.point + rot * hull.center,
+            if (Boat)
+            {
+                Vector3 axis = rot * Vector3.forward * 1.85f;
+                if (RiverLaunch.Afloat(next) && RiverLaunch.Afloat(next+axis) && RiverLaunch.Afloat(next-axis)
+                    && !Physics.CheckBox(next + Vector3.up * .44f, new Vector3(.95f,.46f,2.3f),
+                        rot, World, QueryTriggerInteraction.Ignore))
+                    transform.SetPositionAndRotation(next, rot);
+                else speed = 0f;
+            }
+            else if (Ground(next, out var hit) && !Physics.CheckBox(hit.point + rot * hull.center,
                 half, rot, World, QueryTriggerInteraction.Ignore))
                 transform.SetPositionAndRotation(hit.point, rot);
             else speed = 0f;
@@ -132,20 +146,27 @@ namespace WarZone
         internal void Leave(bool force, bool notify = true)
         {
             if (driver == null) return;
-            Vector3 side = Vector3.Cross(Vector3.up, Forward) * 2.2f;
+            Vector3 side = Vector3.Cross(Vector3.up, Forward);
             Vector3 exit = entry;
             bool clear = false;
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < (Boat ? 14 : 2); i++)
             {
-                if (!Ground(transform.position + (i == 0 ? side : -side), out var hit)) continue;
+                float gap = 2.2f + (i / 2) * .85f;
+                var candidate = transform.position + (i % 2 == 0 ? side : -side) * gap;
+                if (Boat) candidate.y = 0f;
+                if (!Ground(candidate, out var hit)) continue;
+                if (Boat && (hit.point.y < River.Level + .06f ||
+                    Physics.Linecast(transform.position + Vector3.up * 1.45f, hit.point + Vector3.up * .9f,
+                        World, QueryTriggerInteraction.Ignore))) continue;
                 if (Physics.CheckCapsule(hit.point + Vector3.up * .42f, hit.point + Vector3.up * 1.55f,
                     .38f, World, QueryTriggerInteraction.Ignore)) continue;
                 exit = hit.point + Vector3.up * .05f;
                 clear = true;
                 break;
             }
-            if (!clear && !force) { Net.NetLobby.Toast("حرّك السيارة لتوفير مكان للنزول"); return; }
+            if (!clear && !force) { Net.NetLobby.Toast(Boat ? "اقترب من الضفة للنزول" : "حرّك السيارة لتوفير مكان للنزول"); return; }
             if (notify) Net.NetLobby.ParkCar(this);
+            if (!clear && Boat) exit = transform.position + Vector3.up;
             gameObject.layer = layer;
             driver.Teleport(exit);
             driver.enabled = true;

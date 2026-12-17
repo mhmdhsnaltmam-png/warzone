@@ -19,6 +19,7 @@ namespace WarZone
         Image vignette; Image[] slotImgs; Text[] slotTxt;
         RectTransform radarRoot; RectTransform radarPlayer; RectTransform radarNorth; RectTransform[] radarEnemyDots = new RectTransform[24];
         Text compassTxt; RectTransform miniMapRoot; RectTransform miniMapWorld; RectTransform miniMapPlayer; RectTransform[] miniMapLandmarks = new RectTransform[GameBootstrap.Layout.Length]; RectTransform[] miniMapEnemyDots = new RectTransform[12];
+        readonly RectTransform[] vehicleDots = new RectTransform[TrainingCar.VehicleCount];
         GameObject islandMapPanel; RectTransform islandMapFrame; RectTransform islandMapPlayer;
         RectTransform[] islandMapEnemyDots = new RectTransform[24];
         const float RadarRange = 180f;
@@ -436,7 +437,7 @@ namespace WarZone
             for (int step = 1; step <= ws.slots.Length; step++)
             {
                 int next = (ws.index + step) % ws.slots.Length;
-                if (ws.slots[next].s.model != "wz_pistol") { ws.Select(next); return; }
+                if (ws.Available(next) && ws.slots[next].s.model != "wz_pistol") { ws.Select(next); return; }
             }
         }
 
@@ -880,6 +881,8 @@ namespace WarZone
             zoneRing = Rt("SafeZone", islandMapFrame, new Vector2(.5f, .5f),
                 new Vector2(.5f, .5f), WorldToMap(0f, -10f), Vector2.zero);
             Img(zoneRing, Color.white, ring, false);
+            for (int i = 0; i < vehicleDots.Length; i++)
+                vehicleDots[i] = CreateMapDot("Vehicle" + i, i < 2 ? Color.yellow : Color.cyan, 10f);
             islandMapPlayer = CreateMapDot("MapPlayerMarker", new Color(.2f, 1f, .72f, 1f), 18f);
             for (int i = 0; i < islandMapEnemyDots.Length; i++)
                 islandMapEnemyDots[i] = CreateMapDot("MapEnemy" + i, new Color(1f, .22f, .16f, 1f), 11f);
@@ -944,6 +947,16 @@ namespace WarZone
             float radius = WarZone.Net.NetLobby.ZoneRadius;
             if (zoneRing.gameObject.activeSelf != (radius > 0f)) zoneRing.gameObject.SetActive(radius > 0f);
             if (radius > 0f) zoneRing.sizeDelta = Vector2.one * (2f * radius * mapScaleForRoad());
+            for (int i = 0; i < vehicleDots.Length; i++)
+            {
+                var vehicle = TrainingCar.At(i);
+                bool visible = vehicle != null && vehicle.isActiveAndEnabled && vehicle != TrainingCar.Instance && Net.NetLobby.SeatFree(i);
+                var dot = vehicleDots[i];
+                if (dot.gameObject.activeSelf != visible) dot.gameObject.SetActive(visible);
+                if (!visible) continue;
+                var location = vehicle.transform.position;
+                dot.anchoredPosition = WorldToMap(location.x, location.z);
+            }
             islandMapPlayer.anchoredPosition = WorldToMap(player.x, player.z);
             islandMapPlayer.localRotation = Quaternion.Euler(0f, 0f, -pc.transform.eulerAngles.y);
 
@@ -1135,8 +1148,9 @@ namespace WarZone
             var primary = c;
             if (c.s.model == "wz_pistol")
                 for (int i = 0; i < ws.slots.Length; i++)
-                    if (ws.slots[i].s.model != "wz_pistol") { primary = ws.slots[i]; break; }
-            priAmmo.text = primary.mag + " / " + primary.reserve;
+                    if (ws.Available(i) && ws.slots[i].s.model != "wz_pistol") { primary = ws.slots[i]; break; }
+            priIcon.enabled = primary.s.model != "wz_pistol";
+            priAmmo.text = !priIcon.enabled ? "–" : primary.mag + " / " + primary.reserve;
             for (int i = 0; i < ws.slots.Length; i++)
                 if (ws.slots[i].s.model == "wz_pistol") pisAmmo.text = ws.slots[i].mag + " / " + ws.slots[i].reserve;
             string gunIcon = GunIcon(primary.s.model);
@@ -1316,6 +1330,28 @@ namespace WarZone
         }
 
         float lastCrossGap = -99f;
+        static readonly string[] compassLabels = MakeCompassLabels();
+        static string[] MakeCompassLabels()
+        {
+            string[] dirs = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+            var labels = new string[24];
+            for (int centre = 0; centre < 360; centre += 15)
+            {
+                var line = new System.Text.StringBuilder();
+                for (int k = -3; k <= 3; k++)
+                {
+                    int angle = ((centre + k * 15) % 360 + 360) % 360;
+                    string mark = angle % 45 == 0 ? dirs[angle / 45] : angle.ToString();
+                    if (k == 0) line.Append("<color=#FFD633>").Append(mark).Append("</color>");
+                    else line.Append(mark);
+                    if (k < 3) line.Append("     ");
+                }
+                labels[centre / 15] = line.ToString();
+            }
+            return labels;
+        }
+
+        bool lastZone;
         int lastAlive = -1, lastWave = -1, lastSeconds = -1, lastCompassCentre = int.MinValue, lastDroneKey = -1;
 
         void Update()
@@ -1335,10 +1371,14 @@ namespace WarZone
                 (ws.Current.s.optic != Optic.Iron ||
                 (scopeOverlay != null && scopeOverlay.HasCustomReticle))));
             // النصوص تُبنى فقط عند تغيّر القيمة: تجنّب تخصيص ذاكرة (GC) كل إطار.
-            int aliveNow = EnemyAI.AliveCount, waveNow = EnemyDirector.Wave;
-            if (aliveNow != lastAlive) { lastAlive = aliveNow; SetT(statsTxt, "العدو : " + aliveNow); }
+            int countdown = Net.NetLobby.ZoneSeconds;
+            bool zone = countdown >= 0;
+            if (zone != lastZone) { lastZone = zone; lastAlive = lastWave = -1; }
+            int aliveNow = zone ? Net.NetLobby.Survivors : EnemyAI.AliveCount;
+            int waveNow = zone ? (countdown > 285 ? 1 : countdown > 165 ? 2 : countdown > 120 ? 3 : 4) : EnemyDirector.Wave;
+            if (aliveNow != lastAlive) { lastAlive = aliveNow; SetT(statsTxt, (zone ? "الباقون : " : "العدو : ") + aliveNow); }
             if (waveNow != lastWave) { lastWave = waveNow; SetT(waveTxt, "المرحلة : " + waveNow); }
-            int seconds = (int)Time.timeSinceLevelLoad;
+            int seconds = zone ? countdown : (int)Time.timeSinceLevelLoad;
             if (seconds != lastSeconds)
             {
                 lastSeconds = seconds;
@@ -1348,20 +1388,8 @@ namespace WarZone
             if (compassTxt != null && pc != null &&
                 Mathf.RoundToInt(pc.transform.eulerAngles.y / 15f) * 15 != lastCompassCentre)
             {
-                float heading = pc.transform.eulerAngles.y;
-                string[] dirs = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-                int centre = Mathf.RoundToInt(heading / 15f) * 15;
-                lastCompassCentre = centre;
-                var line = new System.Text.StringBuilder();
-                for (int k = -3; k <= 3; k++)
-                {
-                    int angle = ((centre + k * 15) % 360 + 360) % 360;
-                    string mark = angle % 45 == 0 ? dirs[angle / 45] : angle.ToString();
-                    if (k == 0) line.Append("<color=#FFD633>").Append(mark).Append("</color>");
-                    else line.Append(mark);
-                    if (k < 3) line.Append("     ");
-                }
-                compassTxt.text = line.ToString();
+                lastCompassCentre = Mathf.RoundToInt(pc.transform.eulerAngles.y / 15f) * 15;
+                compassTxt.text = compassLabels[(lastCompassCentre / 15) % 24];
             }
             // الخريطة المصغّرة والرادار بمعدّل 30 مرة/ثانية تكفي بصرياً وتوفّر عملاً كل إطار ثانٍ.
             bool mapTick = (Time.frameCount & 1) == 0;
