@@ -242,10 +242,11 @@ namespace WarZone
 
             // الاهتزاز مرتبط بالمسافة المقطوعة فعلاً: خطوة كل ~0.85م مشياً و ~1.2م جرياً.
             float stepLen = player.sprinting ? 1.2f : (player.stance == Stance.Stand ? .85f : .6f);
-            bobPhase += hs * dt * Mathf.PI / stepLen;
+            if (walking)
+                bobPhase = Mathf.Repeat(bobPhase + hs * dt * Mathf.PI / stepLen, 2f * Mathf.PI);
 
             float amount = player.sprinting ? .022f : (player.stance == Stance.Stand ? .013f : .008f);
-            if (aiming) amount *= .25f;
+            amount *= Mathf.Lerp(1f, .25f, aimEase);
 
             float vertical = -Mathf.Abs(Mathf.Sin(bobPhase)) * amount * 1.6f * bobBlend + amount * .8f * bobBlend;
             float horizontal = Mathf.Cos(bobPhase) * amount * .6f * bobBlend;
