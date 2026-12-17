@@ -134,6 +134,7 @@ namespace WarZone
                     col.a = 1f;
                     Material fresh = Gfx.NewMat(col, .35f, 0f);
                     if (fresh == null) { dst[i] = old; continue; }
+                    fresh.hideFlags = HideFlags.DontSave;
                     fresh.mainTexture = tex;
                     if (tex == null)
                     {
@@ -152,13 +153,15 @@ namespace WarZone
                 SkinnedMeshRenderer smr = r as SkinnedMeshRenderer;
                 if (smr != null) smr.updateWhenOffscreen = true;
             }
-            matFixReport += info + "\n";
+            matFixReport = info;
         }
 
         public static GameObject Attach(string resourceName, Transform parent, float targetHeight, out Animator animator)
         {
             animator = null;
-            GameObject prefab = Resources.Load<GameObject>("WarZonePhase1/" + resourceName);
+            bool custom = resourceName.StartsWith("Wardrobe/", System.StringComparison.Ordinal);
+            GameObject prefab = custom ? Resources.Load<GameObject>("WarZonePhase1/PlayerSoldier") :
+                Resources.Load<GameObject>("WarZonePhase1/" + resourceName);
             bool ivory = prefab == null && resourceName == "WhiteMummyOutfit";
             if (ivory) prefab = Resources.Load<GameObject>("WarZonePhase1/YellowMummyOutfit");
             if (prefab == null)
@@ -292,7 +295,17 @@ namespace WarZone
             Debug.Log("[CharacterFactory] Attached " + resourceName +
                 " renderers=" + renderers.Length + " height=" + measuredHeight +
                 " scale=" + scale);
-            ForceVisibleMaterials(resourceName, instance);
+            if (custom)
+            {
+                if (!WardrobeSkin.Dress(instance, animator, resourceName))
+                {
+                    instance.SetActive(false);
+                    Object.Destroy(instance);
+                    animator = null;
+                    return null;
+                }
+            }
+            else ForceVisibleMaterials(resourceName, instance);
             if (ivory)
             {
                 var linen = Resources.Load<Shader>("Shaders/IvoryLinen");

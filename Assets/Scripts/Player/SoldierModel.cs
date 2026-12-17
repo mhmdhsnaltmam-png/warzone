@@ -20,8 +20,7 @@ namespace WarZone
         Animator realAnimator;
         bool hasFireTrigger;
         bool hasJumpTrigger;
-        bool hasHitTrigger;
-        bool hasHurtTrigger;
+        float impact;
         bool hasDeadTrigger;
         Health playerHealth;
         float observedHealth;
@@ -173,7 +172,7 @@ namespace WarZone
                 boneSpine.rotation = Quaternion.Inverse(twist) * boneSpine.rotation;
             }
             if (boneChest == null) return;
-            float tilt = Mathf.Clamp(pitch, -60f, 60f) * .45f * weight;
+            float tilt = -3f * impact + Mathf.Clamp(pitch, -60f, 60f) * .45f * weight;
             boneChest.rotation = Quaternion.AngleAxis(tilt, pc.transform.right) * boneChest.rotation;
         }
 
@@ -293,11 +292,12 @@ namespace WarZone
                 WeaponAnchor = armR.Find("RightHandWeaponAnchor");
         }
 
-        // IDs 2–4 are persisted on devices and in the replicated look byte.
-        internal static int NormalizeOutfit(int id) => id >= 2 && id <= 4 ? id : 0;
+        // Keep ID 1 retired so old saves still map to the default soldier.
+        internal static int NormalizeOutfit(int id) => id >= 2 && id <= 15 ? id : 0;
 
         internal static string OutfitName(int outfit)
         {
+            if (outfit >= 5 && outfit <= 15) return "Wardrobe/" + outfit;
             switch (outfit)
             {
                 case 2: return "WhiteMummyOutfit";
@@ -320,7 +320,12 @@ namespace WarZone
             if (usingRealModel && realModelRenderers != null)
             {
                 string requestedModel = OutfitName(currentOutfit);
-                if (!SwapRealModel(requestedModel)) SwapRealModel("PlayerSoldier");
+                if (!SwapRealModel(requestedModel))
+                {
+                    currentOutfit = 0;
+                    PlayerPrefs.SetInt("soldier_outfit", 0);
+                    SwapRealModel("PlayerSoldier");
+                }
                 if (realModelName == "PlayerSoldier") ApplyRealOutfitTint();
                 rends = realModelRenderers;
                 SetVisible(visible);
@@ -419,8 +424,7 @@ namespace WarZone
         {
             hasFireTrigger = false;
             hasJumpTrigger = false;
-            hasHitTrigger = false;
-            hasHurtTrigger = false;
+
             hasDeadTrigger = false;
             hasAnimSpeed = false;
 
@@ -436,8 +440,7 @@ namespace WarZone
                 {
                     case "Fire": hasFireTrigger = true; break;
                     case "Jump": hasJumpTrigger = true; break;
-                    case "Hit": hasHitTrigger = true; break;
-                    case "Hurt": hasHurtTrigger = true; break;
+
                     case "Dead": hasDeadTrigger = true; break;
                 }
             }
@@ -474,10 +477,8 @@ namespace WarZone
             }
             if (health.health < observedHealth && !health.IsDead)
             {
-                if (hasHitTrigger)
-                    PlayRealTrigger("Hit", true);
-                else
-                    PlayRealTrigger("Hurt", hasHurtTrigger);
+                // A full-body stagger interrupts the gait and can lift both feet.
+                impact = 1f;
             }
 
             observedHealth = health.health;
@@ -540,6 +541,7 @@ namespace WarZone
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
 
+            impact = Mathf.MoveTowards(impact, 0f, dt * 5f);
             float stanceSpeed = pc.stance == Stance.Prone ? pc.proneSpeed :
                 pc.stance == Stance.Crouch ? pc.crouchSpeed :
                 pc.sprinting ? pc.sprintSpeed : pc.walkSpeed;
@@ -552,16 +554,16 @@ namespace WarZone
 
             // طول الخطوة الكاملة (م) حسب الوضعية: يطابق سرعة الرجلين مع سرعة الحركة الفعلية فلا تنزلق القدمان.
             // اتجاه الحركة بالنسبة للجذع: أمام/جانب/خلف. الخلف يُشغَّل الأنيميشن عكسياً (مشي للخلف).
-            Vector2 mi = pc.MoveInput;
+            Vector2 mi = pc.TravelDirection;
             if (movementBlend > .1f && mi.sqrMagnitude > .04f && pc.stance != Stance.Prone)
             {
                 float ang = Mathf.Atan2(mi.x, mi.y) * Mathf.Rad2Deg;
-                reverseAnim = Mathf.Abs(ang) > 105f;
+                reverseAnim = Mathf.Abs(ang) > (reverseAnim ? 94f : 108f);
                 if (reverseAnim) ang -= Mathf.Sign(ang) * 180f;
                 legYawTarget = Mathf.Clamp(ang, -55f, 55f);
             }
             else { legYawTarget = 0f; reverseAnim = false; }
-            legYaw = Mathf.MoveTowardsAngle(legYaw, legYawTarget, 420f * dt);
+            legYaw = Mathf.LerpAngle(legYaw, legYawTarget, 1f - Mathf.Exp(-13f * dt));
 
             float cycleLen = pc.stance == Stance.Prone ? 1.0f :
                 pc.stance == Stance.Crouch ? 1.5f :
@@ -572,10 +574,13 @@ namespace WarZone
 
             if (realAnimator != null)
             {
-                realAnimator.SetFloat(MoveSpeedHash, movementBlend * (pc.sprinting ? 1f : .55f), .12f, dt);
+                float speed = pc.HorizontalSpeed;
+                float walk = Mathf.Max(.1f, pc.walkSpeed);
+                float gait = speed <= walk ? .5f * speed / walk :
+                    .5f + .5f * Mathf.InverseLerp(walk, pc.sprintSpeed, speed);
+                realAnimator.SetFloat(MoveSpeedHash, gait, .065f, dt);
                 // سرعة الأنيميشن تتبع السرعة الفعلية لتقليل انزلاق القدمين.
-                float animTarget = pc.HorizontalSpeed > .3f
-                    ? Mathf.Clamp(pc.HorizontalSpeed / maxAnimationSpeed, .65f, 1.25f) : 1f;
+                float animTarget = speed > .1f ? Mathf.Lerp(.76f, 1f, Mathf.Clamp01(speed / walk)) : 1f;
                 realAnimator.speed = Mathf.Lerp(realAnimator.speed, animTarget, 1f - Mathf.Exp(-10f * dt));
                 // المشي للخلف: معامل سرعة في الـ Controller (سرعة الـ Animator نفسها لا تقبل السالب).
                 if (hasAnimSpeed) realAnimator.SetFloat(AnimSpeedHash, reverseAnim ? -1f : 1f);

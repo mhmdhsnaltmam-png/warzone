@@ -117,10 +117,11 @@ namespace WarZone.Net
                 int carried = localWeapons.CarriedIndex;
                 var mine = new Look
                 {
-                    weapon = (byte)localWeapons.index,
+                    // Weapon IDs fit in seven bits. The high bit extends outfits without enlarging the packet.
+                    weapon = (byte)(localWeapons.index | ((localWeapons.Outfit & 8) << 4)),
                     carried = carried < 0 ? None : (byte)carried,
                     stance = (byte)((byte)localPlayer.stance | (localWeapons.Reloading ? ReloadBit : 0) |
-                        (localWeapons.Outfit << 2) | (localWeapons.Striking ? 32 : 0) | (localPlayer.ChuteOpen ? 64 : 0))
+                        ((localWeapons.Outfit & 7) << 2) | (localWeapons.Striking ? 32 : 0) | (localPlayer.ChuteOpen ? 64 : 0))
                 };
                 // a change goes out at once; the repeat is for players who joined later
                 bool changed = mine.weapon != lastSent.weapon || mine.carried != lastSent.carried || mine.stance != lastSent.stance;
@@ -204,7 +205,7 @@ namespace WarZone.Net
                 Look look;
                 bool known = looks.TryGetValue(rp.ClientId, out look);
                 if (rp.Canopy != null) rp.Canopy.Show(known && rp.Alive && rp.AirMode == 0 && (look.stance & 64) != 0);
-                int outfit = SoldierModel.NormalizeOutfit((look.stance >> 2) & 7);
+                int outfit = SoldierModel.NormalizeOutfit(((look.stance >> 2) & 7) | ((look.weapon & 128) >> 4));
                 if (known && rp.Outfit != outfit && NetLobby.ChangeOutfit(rp, outfit))
                 {
                     bodies.Remove(rp.ClientId);
@@ -215,7 +216,7 @@ namespace WarZone.Net
                 rp.Prone = stance == Stance.Prone;
                 var body = Pose(rp, stance);
                 bool visible = known && rp.Alive && BodyVisible(rp);
-                int idx = known ? look.weapon : -1;
+                int idx = known ? (look.weapon & 127) : -1;
                 if (!visible || !ValidIndex(idx))
                 {
                     if (h != null && h.root != null && h.root.activeSelf) h.root.SetActive(false);

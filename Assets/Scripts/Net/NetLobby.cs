@@ -444,7 +444,7 @@ namespace WarZone.Net
 
         internal static bool ChangeOutfit(RemotePlayer rp, int outfit)
         {
-            if (inst == null || rp == null || outfit < 0 || outfit > 4 || outfit == rp.Outfit ||
+            if (inst == null || rp == null || outfit != SoldierModel.NormalizeOutfit(outfit) || outfit == rp.Outfit ||
                 Time.unscaledTime < rp.NextOutfit || !inst.puppets.TryGetValue(rp.ClientId, out var pp) ||
                 pp.vis == null || !pp.vis.activeInHierarchy) return false;
             rp.NextOutfit = Time.unscaledTime + 1f;

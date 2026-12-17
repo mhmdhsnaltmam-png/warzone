@@ -17,8 +17,8 @@ namespace WarZone
         public float speedMultiplier = 1f;
 
         [Header("Movement Response")]
-        public float groundAcceleration = 17f;
-        public float groundDeceleration = 24f;
+        public float groundAcceleration = 24f;
+        public float groundDeceleration = 32f;
         public float airAcceleration = 7f;
         public float airDeceleration = 4f;
 
@@ -36,6 +36,15 @@ namespace WarZone
         bool previousGesture;
 
         public Vector2 MoveInput { get; private set; }
+        internal Vector2 TravelDirection
+        {
+            get
+            {
+                if (cc == null || !cc.enabled) return Vector2.zero;
+                Vector3 local = transform.InverseTransformDirection(cc.velocity);
+                return new Vector2(local.x, local.z);
+            }
+        }
         public bool IsMoving => MoveInput.sqrMagnitude > .01f;
         public bool Grounded => cc != null && cc.isGrounded;
         public float HorizontalSpeed => cc != null ? new Vector2(cc.velocity.x, cc.velocity.z).magnitude : 0f;
@@ -286,7 +295,7 @@ namespace WarZone
             GroundedNow = grounded;
 
             bool hasInput = inp.sqrMagnitude > .001f;
-            bool accelerating = hasInput;
+            bool accelerating = hasInput && wish.sqrMagnitude > hv.sqrMagnitude;
 
             float response;
 
@@ -297,7 +306,7 @@ namespace WarZone
                 response = accelerating
                     ? airAcceleration : airDeceleration;
             if (grounded && hasInput && Vector3.Dot(hv, wish) < 0f)
-                response = Mathf.Max(response, groundDeceleration * 1.5f);
+                response = Mathf.Max(response, groundDeceleration * 1.25f);
             hv = Vector3.MoveTowards(
                 hv, wish, response * dt
             );

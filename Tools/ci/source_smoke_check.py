@@ -178,6 +178,13 @@ checks = {
         "Mathf.Clamp01(currentMoveSpeed / Mathf.Max(.01f, animationReferenceSpeed))",
         "runningState ? 10f : 6f",
     ],
+    "Assets/Scripts/Player/WardrobeSkin.cs": [
+        "class WardrobeSkin", "bones[i].worldToLocalMatrix", "boneWeights = weights",
+        "skin.rootBone = bones[0]", "Destroy(mesh)", "Destroy(material)",
+    ],
+    "Assets/Scripts/UI/GameUI.Wardrobe.cs": [
+        "ShowWardrobe()", "Wardrobe/Card", "LoadOriginalPortraits()", "SetOutfitSelection(id)",
+    ],
     "Assets/Scripts/Player/SoldierModel.cs": [
         "class SoldierModel",
         "MoveSpeedHash = Animator.StringToHash(\"MoveSpeed\")", "SetFloat(MoveSpeedHash", "TacticalOutfit", "NormalizeOutfit", "PlayFireAnimation", "CacheRealAnimatorTriggers",
@@ -189,7 +196,7 @@ checks = {
         "public bool HasArmRig", "static void SolveTwoBone(", "keepMaterialColor",
         "float stanceSpeed = pc.stance == Stance.Prone ? pc.proneSpeed :",
         "float targetMove = Mathf.Clamp01(pc.HorizontalSpeed / maxAnimationSpeed)",
-        "realAnimator.SetFloat(MoveSpeedHash, movementBlend * (pc.sprinting ? 1f : .55f), .12f, dt)",
+        "realAnimator.SetFloat(MoveSpeedHash, gait, .065f, dt)", "Mathf.InverseLerp(walk, pc.sprintSpeed, speed)", "Vector2 mi = pc.TravelDirection;",
         "root.localPosition = Vector3.zero",
         "void RefreshWeaponAnchor()", "WeaponAnchor = null;",
         "HumanBodyBones.RightHand", "RightHandWeaponAnchor",
