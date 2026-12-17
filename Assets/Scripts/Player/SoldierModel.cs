@@ -10,6 +10,9 @@ namespace WarZone
 
         Transform root, legL, legR, armL, armR;
         public Transform WeaponAnchor { get; private set; }
+        public Transform CarryBone => boneChest != null ? boneChest : boneSpine;
+        public Transform CarryHips => boneHips;
+        public bool BodyVisible => visible;
         Renderer[] rends;
         Renderer[] realModelRenderers;
         SkinnedMeshRenderer[] firstPersonArmsRenderers;

@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace WarZone
 {
     /// الواجهة بالكامل تُبنى من الكود: أزرار لمس، HUD، إعدادات، شاشة الموت — بالعربية
-    public class GameUI : MonoBehaviour
+    public partial class GameUI : MonoBehaviour
     {
         PlayerController pc; CameraRig rig; WeaponSystem ws; Health hp; MiniDroneSystem miniDrones; Text miniDroneLabel;
         Font font; Sprite circle, ring, icePanel; Transform cv; RectTransform safe;
@@ -402,6 +402,13 @@ namespace WarZone
             var image = Pic(safe, name, anchor, pos, w, h, true);
             var mid = new Vector2(.5f, .5f);
             state = Img(Rt("State", image.transform, mid, mid, Vector2.zero, new Vector2(w * K, h * K)), Color.clear, ring);
+            if (name != "gear" && !name.StartsWith("m_", StringComparison.Ordinal))
+            {
+                RegisterControl(image, name == "fire" && anchor.x == 0f ? "fireLeft" : name);
+                state.rectTransform.anchorMin = Vector2.zero;
+                state.rectTransform.anchorMax = Vector2.one;
+                state.rectTransform.sizeDelta = Vector2.zero;
+            }
             var button = image.gameObject.AddComponent<TouchButton>();
             flightHide.Add(image.gameObject);
             return button;
@@ -443,6 +450,14 @@ namespace WarZone
                 if (ws.slots[i].s.model == "wz_pistol") { ws.Select(i); return; }
         }
 
+        bool leftFireHeld, rightFireHeld;
+        void SetFireTouch(bool left, bool down)
+        {
+            bool held = leftFireHeld || rightFireHeld;
+            if (left) leftFireHeld = down; else rightFireHeld = down;
+            if (ws != null && held != (leftFireHeld || rightFireHeld))
+                ws.PressFire(leftFireHeld || rightFireHeld);
+        }
         // ---------- أزرار اللمس ----------
         void BuildControls()
         {
@@ -464,7 +479,12 @@ namespace WarZone
             Vector2 BR = new Vector2(1, 0), BL = new Vector2(0, 0);
             Image tmp;
             var fire = RBtn("fire", BR, BRp(1633, 683), 180, 180, out tmp);
-            fire.onDown = () => ws.PressFire(true); fire.onUp = () => ws.PressFire(false); fire.onDrag = d => rig.AddLook(d);
+            fire.onDown = () => SetFireTouch(false, true);
+            fire.onUp = () => SetFireTouch(false, false);
+            fire.onDrag = d => rig.AddLook(d);
+            var leftFire = RBtn("fire", new Vector2(0, 1), TLp(105, 179), 126, 126, out tmp);
+            leftFire.onDown = () => SetFireTouch(true, true);
+            leftFire.onUp = () => SetFireTouch(true, false);
             RBtn("aim", BR, BRp(1662, 557), 86, 86, out aimImg).onDown = () => ws.ToggleAim();
             var drone = RBtn("drone", BR, BRp(1568, 473), 154, 154, out tmp);
             drone.onDown = () => miniDrones.TryLaunch();
@@ -972,7 +992,17 @@ namespace WarZone
         {
             pausePanel = Stretch("Pause", cv).gameObject; Img(pausePanel.GetComponent<RectTransform>(), new Color(0, 0, 0, .8f), null, true);
             var p = pausePanel.transform; Image tmp;
+            PBtn(p, "تخصيص الأزرار", new Vector2(-590, 280), new Vector2(360, 80), EditControls, out tmp);
             Txt(Rt("Title", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, 400), new Vector2(600, 80)), "الإعدادات", 64, accent);
+            var optics = Rt("Optics", p, new Vector2(.5f,.5f), new Vector2(.5f,.5f),
+                new Vector2(590, 0), new Vector2(640, 900));
+            optics.localScale = Vector3.one * .65f;
+            MakeSlider(optics, "النقطة والهولو", 380, .4f, 2f, rig.reflexSensitivity,
+                v => { rig.reflexSensitivity = v; PlayerPrefs.SetFloat("adsReflex", v); });
+            MakeSlider(optics, "منظار متوسط", 200, .4f, 2f, rig.mediumSensitivity,
+                v => { rig.mediumSensitivity = v; PlayerPrefs.SetFloat("adsMedium", v); });
+            MakeSlider(optics, "منظار القنص", 20, .4f, 2f, rig.sniperSensitivity,
+                v => { rig.sniperSensitivity = v; PlayerPrefs.SetFloat("adsSniper", v); });
             MakeSlider(p, "حساسية الكاميرا", 280, .3f, 2.5f, CameraRig.Sens, v => CameraRig.Sens = v);
             MakeSlider(p, "مجال الرؤية", 150, 60f, 100f, rig.baseFov, v => { rig.baseFov = v; PlayerPrefs.SetFloat("fov", v); });
             Txt(Rt("QL", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, 50), new Vector2(700, 50)), "جودة الرسومات", 34, Color.white);
@@ -1023,6 +1053,8 @@ namespace WarZone
 
         void SetPause(bool on)
         {
+            if (layoutPanel != null) Destroy(layoutPanel.gameObject);
+            leftFireHeld = rightFireHeld = false;
             pausePanel.SetActive(on); Time.timeScale = on ? 0f : 1f; ws.PressFire(false);
             if (on) { SetQuality(PlayerPrefs.GetInt("q", 3), false); SetFps(PlayerPrefs.GetInt("fps", 0), false); }
         }
@@ -1245,6 +1277,7 @@ namespace WarZone
 
         void OnDied(Health h, GameObject src)
         {
+            leftFireHeld = rightFireHeld = false;
             deadPanel.SetActive(true); pc.enabled = false; ws.PressFire(false); ws.enabled = false;
         }
 

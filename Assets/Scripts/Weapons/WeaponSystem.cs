@@ -74,10 +74,11 @@ namespace WarZone
             for (int i = 0; i < slots.Length; i++)
             {
                 var sl = slots[i];
-                if (sl == null || sl.s == null || sl.s.id != id) continue;
+                if (sl == null || sl.s == null || sl.s.id != id || sl.model == null) continue;
                 StopAllCoroutines(); Reloading = false;
                 sl.mag = sl.s.mag; sl.reserve = sl.s.reserve + sl.s.mag * 2;
-                Select(i); Changed?.Invoke();
+                if (index == i) { reloadT = 0f; Changed?.Invoke(); }
+                else Select(i);
                 return sl.s.nameAr;
             }
             return null;
@@ -145,13 +146,52 @@ namespace WarZone
         public void ToggleAim() => SetAim(!Aiming);
         public void Next() { if (slots != null && slots.Length > 0) Select((index + 1) % slots.Length); }
 
+        Transform sling;
+        Slot carried;
+        void StowPrevious()
+        {
+            if (carried != null && carried.model != null)
+            {
+                carried.model.SetActive(false);
+                carried.model.transform.SetParent(modelRoot, false);
+            }
+            carried = Current;
+            if (carried == null || carried.model == null) return;
+            if (sling == null)
+            {
+                sling = new GameObject("BackWeapon").transform;
+                sling.SetParent(player.transform, false);
+                sling.gameObject.SetActive(false);
+            }
+            carried.model.transform.SetParent(sling, false);
+        }
+
+        void UpdateSling()
+        {
+            if (sling == null) return;
+            bool show = !rig.firstPerson && !scopeHidden && soldier != null &&
+                soldier.BodyVisible && soldier.isActiveAndEnabled && player.isActiveAndEnabled;
+            if (sling.gameObject.activeSelf != show) sling.gameObject.SetActive(show);
+            if (!show) return;
+            Transform bone = soldier.CarryBone;
+            Transform body = player.transform;
+            Vector3 pivot = bone != null ? bone.position : body.position + Vector3.up * (player.EyeHeight - .35f);
+            Vector3 up = bone != null && soldier.CarryHips != null ? (bone.position - soldier.CarryHips.position).normalized : body.up;
+            if (up.sqrMagnitude < .1f) up = body.up;
+            Vector3 right = body.right;
+            Vector3 forward = Vector3.Cross(right, up).normalized;
+            if (forward.sqrMagnitude < .1f) forward = body.forward;
+            sling.SetPositionAndRotation(pivot - forward * .24f - up * .18f + right * .10f,
+                Quaternion.LookRotation(up - right * .48f, -forward));
+        }
+
         public void Select(int i)
         {
             if (slots == null || i < 0 || i >= slots.Length || i == index) return;
             if (slots[i] == null || slots[i].s == null || slots[i].model == null) return;
             StopAllCoroutines(); Reloading = false; reloadT = 0;
-            if (index >= 0 && index < slots.Length && slots[index] != null && slots[index].model != null)
-                slots[index].model.SetActive(false);
+            if (scopeHidden) RestoreScopeView();
+            StowPrevious();
             index = i; slots[i].model.SetActive(true); switchAnim = 1f; pendingUntil = 0;
             if (rig != null) rig.SetAim(Aiming, Current.s.adsFov);
             Sfx.Play2D("bolt", .5f);
@@ -380,7 +420,13 @@ namespace WarZone
         readonly System.Collections.Generic.List<Renderer> scopeHiddenRenderers =
             new System.Collections.Generic.List<Renderer>();
 
-        void OnDisable() { if (scopeHidden) RestoreScopeView(); }
+        void OnDisable()
+        {
+            if (scopeHidden) RestoreScopeView();
+            if (sling != null) sling.gameObject.SetActive(false);
+            fireHeld = false;
+            pendingUntil = 0f;
+        }
 
         void UpdateScopeView()
         {
@@ -427,6 +473,7 @@ namespace WarZone
                 holder == null || modelRoot == null) return;
             float dt = Time.deltaTime; var ct = rig.cam.transform;
             UpdateScopeView();
+            UpdateSling();
             if (rig.firstPerson)
             {
                 Vector3 t = Aiming ? new Vector3(0, -.065f, .4f) : new Vector3(.22f, -.22f, .45f);

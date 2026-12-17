@@ -34,6 +34,30 @@ namespace WarZone
         PlayerController pc; Health hp; WeaponSystem weapons;
         int near = -1; float nextScan;
         GUIStyle style; Rect button;
+        string openLabel, takeLabel;
+        readonly RaycastHit[] obstacles = new RaycastHit[16];
+        readonly List<int> moving = new List<int>(40);
+
+        public static bool Reachable(int i, Vector3 position, Transform actor, float tolerance = 0f)
+        {
+            if (inst == null || i < 0 || i >= inst.crates.Count || actor == null) return false;
+            var crate = inst.crates[i];
+            Vector3 d = crate.pos - position;
+            float range = UseRange + tolerance;
+            if (!(Mathf.Abs(d.y) < 1.6f && d.x*d.x + d.z*d.z < range*range)) return false;
+            Vector3 start = position + Vector3.up * .85f;
+            Vector3 ray = crate.pos + Vector3.up * .32f - start;
+            int count = Physics.RaycastNonAlloc(start, ray.normalized, inst.obstacles, ray.magnitude,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (count == inst.obstacles.Length) return false;
+            for (int j = 0; j < count; j++)
+            {
+                Transform hit = inst.obstacles[j].transform;
+                if (hit.IsChildOf(actor) || (crate.root != null && hit.IsChildOf(crate.root.transform))) continue;
+                return false;
+            }
+            return true;
+        }
 
         public static int Count { get { return states.Length; } }
         public static byte State(int i) { return i >= 0 && i < states.Length ? states[i] : Closed; }
@@ -42,6 +66,8 @@ namespace WarZone
         public void Init(PlayerController player, Health health, WeaponSystem ws)
         {
             inst = this; pc = player; hp = health; weapons = ws;
+            openLabel = ArabicText.Fix("افتح الصندوق");
+            takeLabel = ArabicText.Fix("خذ السلاح");
             var all = WeaponStats.CreateAll();
             foreach (var b in GameBootstrap.Layout)
             {
@@ -69,6 +95,9 @@ namespace WarZone
         {
             for (int i = 0; i < states.Length; i++) states[i] = Closed;
             if (inst == null) return;
+            inst.moving.Clear();
+            inst.near = -1;
+            inst.nextScan = 0;
             foreach (var c in inst.crates)
             {
                 c.angle = 0f;
@@ -81,8 +110,14 @@ namespace WarZone
         public static void Apply(int i, byte state, bool mine)
         {
             if (inst == null || i < 0 || i >= states.Length || state > Taken) return;
+            if (state <= states[i]) return;
             states[i] = state;
-            Show(inst.crates[i], state);
+            var crate = inst.crates[i];
+            if (crate.root != null && crate.root.activeSelf)
+            {
+                inst.Refresh(crate, state);
+                if (crate.lid != null && !inst.moving.Contains(i)) inst.moving.Add(i);
+            }
             if (mine && state == Taken && inst.weapons != null)
             {
                 string name = inst.weapons.TakeFromCrate(inst.crates[i].weapon);
@@ -95,20 +130,28 @@ namespace WarZone
             if (c.gun != null) c.gun.SetActive(state == Open);
         }
 
+        void Refresh(Crate c, byte state)
+        {
+            if (state == Open && c.gun == null) c.gun = BuildGun(c);
+            Show(c, state);
+        }
+
         void Update()
         {
             if (pc == null) return;
             if (Time.unscaledTime >= nextScan) { nextScan = Time.unscaledTime + .25f; Scan(); }
-            for (int i = 0; i < crates.Count; i++)
+            for (int j = moving.Count - 1; j >= 0; --j)
             {
-                var c = crates[i];
-                if (c.lid == null || !c.root.activeSelf) continue;
-                float want = states[i] == Closed ? 0f : -105f;
-                c.angle = Mathf.MoveTowards(c.angle, want, 220f * Time.deltaTime);
+                var c = crates[moving[j]];
+                if (c.lid == null || !c.root.activeSelf) { moving.RemoveAt(j); continue; }
+                c.angle = Mathf.MoveTowards(c.angle, -105f, 220f * Time.deltaTime);
                 c.lid.localRotation = Quaternion.Euler(c.angle, 0f, 0f);
+                if (c.angle == -105f) moving.RemoveAt(j);
             }
             // the last scan may be a quarter of a second old: check the state again
-            if (near >= 0 && states[near] < Taken && Pressed()) Net.NetLobby.UseCrate(near, (byte)(states[near] + 1));
+            if (near >= 0 && states[near] < Taken && Pressed() && pc.isActiveAndEnabled &&
+                Time.timeScale > 0f && (hp == null || !hp.IsDead) && Reachable(near, pc.transform.position, pc.transform))
+                Net.NetLobby.UseCrate(near, (byte)(states[near] + 1));
         }
 
         bool Pressed()
@@ -135,8 +178,18 @@ namespace WarZone
                 float flat = d.x * d.x + d.z * d.z;
                 bool visible = flat < ShowRange * ShowRange;
                 if (visible && c.root == null) Build(i);
-                if (c.root != null && c.root.activeSelf != visible) c.root.SetActive(visible);
-                if (able && states[i] != Taken && flat < best && Mathf.Abs(d.y) < 1.6f) { best = flat; near = i; }
+                if (c.root != null && c.root.activeSelf != visible)
+                {
+                    c.root.SetActive(visible);
+                    if (visible)
+                    {
+                        c.angle = states[i] == Closed ? 0f : -105f;
+                        if (c.lid != null) c.lid.localRotation = Quaternion.Euler(c.angle, 0f, 0f);
+                        Refresh(c, states[i]);
+                    }
+                }
+                if (able && states[i] != Taken && flat < best && Reachable(i, p, pc.transform))
+                { best = flat; near = i; }
             }
         }
 
@@ -152,12 +205,11 @@ namespace WarZone
             var box = c.root.AddComponent<BoxCollider>();
             box.center = new Vector3(0f, .12f, 0f);
             box.size = new Vector3(c.model == 4 ? 1.3f : .94f, .24f, .5f);
-            c.gun = BuildGun(c);
             c.root.transform.position = c.pos;
             c.root.transform.rotation = Quaternion.Euler(0f, c.yaw, 0f);
             c.angle = states[i] == Closed ? 0f : -105f;
             if (c.lid != null) c.lid.localRotation = Quaternion.Euler(c.angle, 0f, 0f);
-            Show(c, states[i]);
+            Refresh(c, states[i]);
         }
 
         /// A copy of the weapon model lying flat inside the crate.
@@ -198,8 +250,7 @@ namespace WarZone
             if (style == null) style = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
             style.fontSize = Mathf.RoundToInt(40f * s);
             style.normal.textColor = Color.white;
-            string label = states[near] == Closed ? "افتح الصندوق" : "خذ السلاح";
-            GUI.Box(button, ArabicText.Fix(label), style);
+            GUI.Box(button, states[near] == Closed ? openLabel : takeLabel, style);
         }
     }
 }

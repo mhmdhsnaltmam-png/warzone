@@ -33,6 +33,7 @@ namespace WarZone
         public event System.Action Jumped;
         public bool GroundedNow;
         public bool sprinting;
+        bool previousGesture;
 
         public Vector2 MoveInput { get; private set; }
         public bool IsMoving => MoveInput.sqrMagnitude > .01f;
@@ -200,11 +201,15 @@ namespace WarZone
             inp = Vector2.ClampMagnitude(inp, 1f);
             // Squared dead-zone check avoids a square root on every movement frame.
             if (inp.sqrMagnitude < .0144f) inp = Vector2.zero;
+            else inp *= Mathf.SmoothStep(0f, 1f, (inp.sqrMagnitude - .0144f) / .0756f);
 
             MoveInput = inp;
 
-            if (stance != Stance.Stand || inp.y < .3f)
+            if (stance != Stance.Stand || inp.y < .12f)
                 sprinting = false;
+            else if (!previousGesture && joystick != null && joystick.SprintGesture && inp.y > .72f && speedMultiplier >= 1f)
+                sprinting = true;
+            previousGesture = joystick != null && joystick.SprintGesture;
 
             float speed;
 
@@ -219,7 +224,7 @@ namespace WarZone
                 (transform.right * inp.x + transform.forward * inp.y)
                 * speed * speedMultiplier;
 
-            bool grounded = OnGround();
+            bool grounded = vy <= 0f && OnGround();
             GroundedNow = grounded;
 
             bool hasInput = inp.sqrMagnitude > .001f;
@@ -233,7 +238,8 @@ namespace WarZone
             else
                 response = accelerating
                     ? airAcceleration : airDeceleration;
-
+            if (grounded && hasInput && Vector3.Dot(hv, wish) < 0f)
+                response = Mathf.Max(response, groundDeceleration * 1.5f);
             hv = Vector3.MoveTowards(
                 hv, wish, response * dt
             );
@@ -262,11 +268,11 @@ namespace WarZone
                 jumpBuffer = Mathf.Max(0f, jumpBuffer - dt);
             }
 
+            float displacement = vy * dt + .5f * gravity * dt * dt;
             vy += gravity * dt;
-
-            cc.Move(
-                (hv + Vector3.up * vy) * dt
-            );
+            var flags = cc.Move(hv * dt + Vector3.up * displacement);
+            if ((flags & CollisionFlags.Above) != 0 && vy > 0f) vy = 0f;
+            GroundedNow = (flags & CollisionFlags.Below) != 0 && vy <= 0f;
 
             float targetHeight =
                 stance == Stance.Crouch ? CrouchHeight :

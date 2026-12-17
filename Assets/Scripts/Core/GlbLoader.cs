@@ -392,6 +392,9 @@ namespace WarZone
             // Decorative GLB props (trees, distant landmarks, track pieces) do not
             // need realtime shadow maps. Keep their materials and visibility intact,
             // but remove shadow caster/receiver work when no gameplay collider is requested.
+            if (collider && name == "Bld_Tower" && AdaptiveGraphics.ActiveQuality <= 1)
+                foreach (var towerPart in rs)
+                    if (towerPart != null) towerPart.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             if (!collider)
                 for (int i = 0; i < rs.Length; i++)
                 {
@@ -444,3 +447,4 @@ namespace WarZone
         }
     }
 }
+
