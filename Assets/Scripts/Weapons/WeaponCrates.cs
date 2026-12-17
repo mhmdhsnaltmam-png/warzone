@@ -121,7 +121,10 @@ namespace WarZone
             if (mine && state == Taken && inst.weapons != null)
             {
                 string name = inst.weapons.TakeFromCrate(inst.crates[i].weapon);
-                if (name != null) Net.NetLobby.Toast("أخذت " + name, 2f);
+                if (name == null) return;
+                bool heal = inst.hp != null && !inst.hp.IsDead && inst.hp.health < inst.hp.maxHealth;
+                if (heal) inst.hp.Heal(25f);
+                Net.NetLobby.Toast("أخذت " + name + (heal ? " مع إسعاف" : ""), 2f);
             }
         }
 

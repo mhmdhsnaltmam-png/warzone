@@ -1,0 +1,102 @@
+using Unity.Collections;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace WarZone.Net
+{
+    public partial class NetLobby
+    {
+        const string ZoneMessage = "wz_zone_1";
+        double zoneStart;
+        float nextZoneTick;
+        bool zoneLive, wasOutside;
+        static readonly Vector3 ZoneCenter = new Vector3(0f, 0f, -10f);
+
+        static float RadiusAt(float elapsed)
+        {
+            if (elapsed <= 60f) return 550f;
+            if (elapsed <= 180f) return Mathf.Lerp(550f, 150f, (elapsed - 60f) / 120f);
+            if (elapsed <= 225f) return 150f;
+            return Mathf.Lerp(150f, 6f, (elapsed - 225f) / 105f);
+        }
+
+        public static float ZoneRadius
+        {
+            get
+            {
+                if (inst == null || !InRoom || !inst.zoneLive || inst.roundEnding ||
+                    inst.nm == null || !inst.nm.IsListening) return 0f;
+                return RadiusAt((float)(inst.nm.ServerTime.Time - inst.zoneStart));
+            }
+        }
+
+        void BeginZone()
+        {
+            if (!InRoom || nm == null || !nm.IsListening || !nm.IsServer || roundEnding ||
+                puppets.Count == 0 || !handlersRegistered)
+            {
+                SetStatus("يبدأ المضيف المنطقة بعد انضمام لاعب");
+                return;
+            }
+            if (zoneLive) { SetStatus("المنطقة نشطة"); return; }
+            zoneLive = true;
+            zoneStart = nm.ServerTime.Time;
+            nextZoneTick = Time.unscaledTime + 1f;
+            foreach (var id in nm.ConnectedClientsIds)
+                if (id != NetworkManager.ServerClientId) SendZone(id);
+            panel.SetActive(false);
+            Toast("بدأت المنطقة الآمنة حول ساحة البداية");
+        }
+
+        void SendZone(ulong id)
+        {
+            if (!zoneLive || roundEnding) return;
+            using (var writer = new FastBufferWriter(16, Allocator.Temp))
+            {
+                writer.WriteValueSafe(roundId);
+                writer.WriteValueSafe(zoneStart);
+                nm.CustomMessagingManager.SendNamedMessage(ZoneMessage, id, writer, NetworkDelivery.ReliableSequenced);
+            }
+        }
+
+        void ReceiveZone(ulong sender, FastBufferReader reader)
+        {
+            if (!InRoom || sender != NetworkManager.ServerClientId || nm == null || nm.IsServer) return;
+            reader.ReadValueSafe(out uint epoch);
+            reader.ReadValueSafe(out double start);
+            if (epoch != roundId || roundEnding) return;
+            zoneStart = start;
+            zoneLive = true;
+            Toast("المنطقة الآمنة نشطة، راجع الخريطة");
+        }
+
+        static bool Outside(Vector3 pos, float radius)
+        {
+            var delta = pos - ZoneCenter;
+            return delta.x * delta.x + delta.z * delta.z > radius * radius;
+        }
+
+        void TickZone()
+        {
+            if (!zoneLive || roundEnding || pc == null || Time.unscaledTime < nextZoneTick) return;
+            nextZoneTick = Time.unscaledTime + 1f;
+            float radius = ZoneRadius;
+            if (radius <= 0f) return;
+            var jet = JetFlight.Instance;
+            Vector3 pos = jet != null && jet.Piloted ? jet.transform.position : pc.transform.position;
+            bool outside = Outside(pos, radius);
+            if (outside && !wasOutside) Toast("خارج المنطقة الآمنة، عد إلى الدائرة");
+            wasOutside = outside;
+            if (!nm.IsServer) return;
+            float damage = radius > 150f ? 3f : radius > 35f ? 6f : 12f;
+            if (outside && playerHp != null && !playerHp.IsDead) playerHp.Damage(damage);
+            foreach (var item in puppets)
+            {
+                var p = item.Value;
+                if (p.rp == null || !p.rp.Alive || Time.unscaledTime - p.last > 1f) continue;
+                var at = p.airMode == 1 || p.airMode == 2 ? p.lastGround : p.pos;
+                if (Outside(at, radius)) SendHit(item.Key, damage);
+            }
+        }
+    }
+}

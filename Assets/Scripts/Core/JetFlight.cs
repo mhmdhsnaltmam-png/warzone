@@ -225,6 +225,15 @@ namespace WarZone
             Say(s);
         }
 
+        internal bool AcceptSeat()
+        {
+            if (Piloted) return true;
+            if (!isActiveAndEnabled || !FindRefs() || !PlayerNear || (hp != null && hp.IsDead) ||
+                Time.timeScale <= 0f) return false;
+            Board();
+            return Piloted;
+        }
+
         void Board()
         {
             if (!FindRefs()) return;
@@ -246,6 +255,11 @@ namespace WarZone
 
             StartEngine();
             Say("اضغط الدفع + للإقلاع");
+        }
+
+        internal void FinishRound()
+        {
+            if (Piloted && pc != null) Leave(pc.transform.position);
         }
 
         void Leave(Vector3 playerPos)
@@ -323,7 +337,11 @@ namespace WarZone
 
             if (!Piloted)
             {
-                if (ridePressed && PlayerNear && (hp == null || !hp.IsDead)) Board();
+                if (ridePressed && PlayerNear && (hp == null || !hp.IsDead))
+                {
+                    if (Net.NetLobby.InRoom) Net.NetWorldSync.RequestSeat();
+                    else Board();
+                }
                 return;
             }
 
@@ -336,6 +354,8 @@ namespace WarZone
                 transform.SetPositionAndRotation(new Vector3(transform.position.x, GroundHeight(), transform.position.z),
                     Quaternion.Euler(0f, yaw, 0f));
                 Leave(pc.transform.position);
+                pc.enabled = false;
+                if (ws != null) ws.enabled = false;
                 return;
             }
             if (exitPressed) { TryExit(); if (!Piloted) return; }

@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 namespace WarZone
 {
-    /// Island roads, parked vehicles and rocks. The old low-poly houses, landmark boxes and trees
+    /// Island roads and rocks. The old low-poly houses, landmark boxes and trees
     /// were removed on purpose; real building/tree models can be added back per district later.
     public sealed class IslandDistrictBuilder : MonoBehaviour
     {
@@ -40,7 +40,6 @@ namespace WarZone
             player = GameObject.Find("Player")?.transform;
             BuildRoadNetwork();
             BuildNature();
-            for (int i = 0; i < Districts.Length; i++) BuildDistrict(Districts[i], i);
             UpdateStreaming();
         }
 
@@ -150,36 +149,6 @@ namespace WarZone
             gameObject.AddComponent<ForestField>();
             gameObject.AddComponent<GrassField>();
             River.BuildBridges(transform, ForestField.Roads);
-        }
-
-        /// Districts are empty now (houses and landmark boxes removed); only parked vehicles remain.
-        void BuildDistrict(District district,int seed)
-        {
-            var root=new GameObject(district.name).transform;
-            root.SetParent(transform,false);
-            root.position=new Vector3(district.center.x,0,district.center.y);
-            BuildDistrictVehicles(root,district,seed);
-            streamedRenderers.AddRange(root.GetComponentsInChildren<Renderer>(true));
-            streamedColliders.AddRange(root.GetComponentsInChildren<Collider>(true));
-        }
-
-        void BuildDistrictVehicles(Transform parent,District d,int seed)
-        {
-            string[] names;
-            if(d.name=="Airport") names=new[]{"ambulance","firetruck","van","truck"};
-            else if(d.name=="Harbor") names=new[]{"truck","delivery","van","suv"};
-            else if(d.name=="MilitaryBase") names=new[]{"suv","police","truck","van"};
-            else if(d.name=="CentralCity") names=new[]{"sedan","taxi","police"};
-            else names=new[]{"sedan","hatchback-sports"};
-            for(int i=0;i<names.Length;i++)
-            {
-                if(!KitModels.Available("Cars",names[i])) continue;
-                float x=d.center.x+(i%2==0?-28f:28f);
-                float z=d.center.y+34f+i*13f;
-                float y=IslandTerrainStreamer.SampleHeight(x,z);
-                KitModels.Spawn("Cars",names[i],names[i]=="truck"||names[i]=="firetruck"?6.5f:5f,
-                    parent,new Vector3(x,y,z),i%2==0?90f:270f,true);
-            }
         }
     }
 }

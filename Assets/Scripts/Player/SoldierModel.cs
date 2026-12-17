@@ -16,7 +16,6 @@ namespace WarZone
         Renderer[] rends;
         Renderer[] realModelRenderers;
         SkinnedMeshRenderer[] firstPersonArmsRenderers;
-        Renderer[] fallbackFirstPersonArmRenderers;
         Transform realModelRoot;
         Animator realAnimator;
         bool hasFireTrigger;
@@ -31,11 +30,8 @@ namespace WarZone
         bool usingRealModel;
         string realModelName = "PlayerSoldier";
         bool visible = true;
-        readonly System.Collections.Generic.List<GameObject> outfitParts =
-            new System.Collections.Generic.List<GameObject>();
-        readonly System.Collections.Generic.List<GameObject> tacticalParts =
-            new System.Collections.Generic.List<GameObject>();
         int currentOutfit;
+        public int CurrentOutfit => currentOutfit;
 
 
         Quaternion armLBase, armRBase;
@@ -60,51 +56,11 @@ namespace WarZone
             root = new GameObject("Rig").transform;
             root.SetParent(transform, false);
 
-            var olive = new Color(.27f, .31f, .2f);
-            var dark = new Color(.12f, .13f, .1f);
-            var skin = new Color(.82f, .62f, .5f);
-            var helm = new Color(.2f, .25f, .17f);
-            var boot = new Color(.06f, .06f, .06f);
-
-            Gfx.Prim(PrimitiveType.Cube, root,
-                new Vector3(0, 1.2f, 0),
-                new Vector3(.46f, .55f, .26f), olive);
-
-            Gfx.Prim(PrimitiveType.Cube, root,
-                new Vector3(0, 1.25f, .02f),
-                new Vector3(.5f, .38f, .3f), dark);
-
-            Gfx.Prim(PrimitiveType.Sphere, root,
-                new Vector3(0, 1.62f, 0),
-                new Vector3(.22f, .25f, .23f), skin);
-
-            Gfx.Prim(PrimitiveType.Sphere, root,
-                new Vector3(0, 1.7f, 0),
-                new Vector3(.29f, .2f, .29f), helm);
-
             legL = Pivot("LegL", new Vector3(-.12f, .9f, 0));
             legR = Pivot("LegR", new Vector3(.12f, .9f, 0));
 
-            foreach (var leg in new[] { legL, legR })
-            {
-                Gfx.Prim(PrimitiveType.Cube, leg,
-                    new Vector3(0, -.45f, 0),
-                    new Vector3(.18f, .9f, .2f), olive);
-
-                Gfx.Prim(PrimitiveType.Cube, leg,
-                    new Vector3(0, -.86f, .04f),
-                    new Vector3(.2f, .12f, .28f), boot);
-            }
-
             armL = Pivot("ArmL", new Vector3(-.3f, 1.42f, 0));
             armR = Pivot("ArmR", new Vector3(.3f, 1.42f, 0));
-
-            foreach (var arm in new[] { armL, armR })
-            {
-                Gfx.Prim(PrimitiveType.Cube, arm,
-                    new Vector3(0, -.25f, 0),
-                    new Vector3(.12f, .5f, .12f), olive);
-            }
 
             armLBase = Quaternion.Euler(-75f, 0f, 20f);
             armRBase = Quaternion.Euler(-80f, 0f, 0f);
@@ -118,15 +74,9 @@ namespace WarZone
             WeaponAnchor.localPosition = new Vector3(0f, -.48f, .08f);
             WeaponAnchor.localRotation = Quaternion.identity;
 
-            // ابنِ البديل أولاً ليبقى جاهزاً إذا تعذر تحميل النموذج الحقيقي.
-            BuildTacticalGear();
-            CacheFallbackFirstPersonArms();
-            Renderer[] fallbackRenderers = root.GetComponentsInChildren<Renderer>();
             GameObject realSoldier = Phase1CharacterFactory.Attach(
                 "PlayerSoldier", root, 1.8f, out realAnimator
             );
-            // لا نستبدل البديل الإجرائي بمجسم GLB ثابت؛ لا يُخفى البديل
-            // إلا عندما يعيد المستورد شخصية Humanoid ذات SkinnedMeshRenderer صالحة.
             if (realSoldier != null)
             {
                 usingRealModel = true;
@@ -136,19 +86,12 @@ namespace WarZone
                 realModelRenderers = realSoldier.GetComponentsInChildren<Renderer>();
                 CacheFirstPersonArms();
                 RefreshWeaponAnchor();
-                for (int i = 0; i < fallbackRenderers.Length; i++)
-                    if (fallbackRenderers[i] != null)
-                        fallbackRenderers[i].enabled = false;
+            }
+            else
+            {
+                GlbLoader.Spawn("Enemy_Soldier", 1.8f, root, root.position, root.eulerAngles.y, false, true);
             }
             SetOutfit(PlayerPrefs.GetInt("soldier_outfit", 0));
-        }
-
-        void CacheFallbackFirstPersonArms()
-        {
-            var found = new System.Collections.Generic.List<Renderer>();
-            if (armL != null) found.AddRange(armL.GetComponentsInChildren<Renderer>(true));
-            if (armR != null) found.AddRange(armR.GetComponentsInChildren<Renderer>(true));
-            fallbackFirstPersonArmRenderers = found.ToArray();
         }
 
         void CacheFirstPersonArms()
@@ -327,78 +270,11 @@ namespace WarZone
                 WeaponAnchor = armR.Find("RightHandWeaponAnchor");
         }
 
-        void TacticalPart(PrimitiveType type, Transform parent, Vector3 pos,
-            Vector3 scale, Color color, Vector3 rotation = default)
-        {
-            var part = Gfx.Prim(type, parent, pos, scale, color, false, .55f, .25f);
-            part.transform.localRotation = Quaternion.Euler(rotation);
-            tacticalParts.Add(part);
-        }
-
-        // تفاصيل معدات خفيفة للمظهر العسكري؛ تُفعّل فقط مع الزي الأصلي.
-        void BuildTacticalGear()
-        {
-            Color armor = new Color(.075f, .105f, .085f);
-            Color edge = new Color(.24f, .29f, .21f);
-            Color pouch = new Color(.19f, .22f, .15f);
-            Color black = new Color(.025f, .032f, .03f);
-            Color glass = new Color(.12f, .34f, .42f);
-
-            // سترة واقية ولوح صدر أمامي
-            TacticalPart(PrimitiveType.Cube, root, new Vector3(0, 1.27f, .166f),
-                new Vector3(.355f, .34f, .055f), armor);
-            TacticalPart(PrimitiveType.Cube, root, new Vector3(0, 1.43f, .145f),
-                new Vector3(.37f, .075f, .07f), edge);
-            TacticalPart(PrimitiveType.Cube, root, new Vector3(0, 1.08f, .035f),
-                new Vector3(.43f, .085f, .29f), black);
-
-            // ثلاث حقائب ذخيرة صغيرة على الصدر
-            for (int i = -1; i <= 1; i++)
-                TacticalPart(PrimitiveType.Cube, root,
-                    new Vector3(i * .115f, 1.12f, .205f),
-                    new Vector3(.09f, .12f, .065f), pouch);
-
-            // حقيبة ظهر مدمجة
-            TacticalPart(PrimitiveType.Cube, root, new Vector3(0, 1.27f, -.19f),
-                new Vector3(.31f, .39f, .14f), armor);
-            TacticalPart(PrimitiveType.Cube, root, new Vector3(0, 1.08f, -.19f),
-                new Vector3(.25f, .12f, .15f), edge);
-
-            // واقيات الكتفين والركبتين
-            TacticalPart(PrimitiveType.Sphere, root, new Vector3(-.29f, 1.42f, 0),
-                new Vector3(.19f, .14f, .2f), edge);
-            TacticalPart(PrimitiveType.Sphere, root, new Vector3(.29f, 1.42f, 0),
-                new Vector3(.19f, .14f, .2f), edge);
-            TacticalPart(PrimitiveType.Cube, legL, new Vector3(0, -.52f, .115f),
-                new Vector3(.205f, .16f, .065f), armor);
-            TacticalPart(PrimitiveType.Cube, legR, new Vector3(0, -.52f, .115f),
-                new Vector3(.205f, .16f, .065f), armor);
-
-            // خوذة مع نظارات حماية وحزام جانبي
-            TacticalPart(PrimitiveType.Cube, root, new Vector3(0, 1.655f, .145f),
-                new Vector3(.29f, .045f, .23f), edge);
-            TacticalPart(PrimitiveType.Cube, root, new Vector3(0, 1.665f, .228f),
-                new Vector3(.22f, .065f, .035f), black);
-            TacticalPart(PrimitiveType.Cube, root, new Vector3(-.052f, 1.665f, .25f),
-                new Vector3(.075f, .043f, .012f), glass);
-            TacticalPart(PrimitiveType.Cube, root, new Vector3(.052f, 1.665f, .25f),
-                new Vector3(.075f, .043f, .012f), glass);
-        }
-
-        public int CurrentOutfit => currentOutfit;
-
         public void SetOutfit(int outfit)
         {
             currentOutfit = Mathf.Clamp(outfit, 0, 4);
-            for (int i = 0; i < tacticalParts.Count; i++)
-                if (tacticalParts[i] != null)
-                    tacticalParts[i].SetActive(currentOutfit == 0);
             PlayerPrefs.SetInt("soldier_outfit", currentOutfit);
             PlayerPrefs.Save();
-
-            foreach (var part in outfitParts)
-                if (part != null) Destroy(part);
-            outfitParts.Clear();
 
             if (root == null) return;
 
@@ -406,38 +282,17 @@ namespace WarZone
             // عبر MaterialPropertyBlock مع إبقاء خاماته وملمسها الأصلي.
             if (usingRealModel && realModelRenderers != null)
             {
-                for (int i = 0; i < tacticalParts.Count; i++)
-                    if (tacticalParts[i] != null) tacticalParts[i].SetActive(false);
                 string requestedModel = currentOutfit == 1 ? "PharaohOutfit" :
                                         currentOutfit == 2 ? "WhiteMummyOutfit" :
                                         currentOutfit == 3 ? "YellowMummyOutfit" :
                                         currentOutfit == 4 ? "TacticalOutfit" : "PlayerSoldier";
-                // إذا لم يتوفر ملف الزي الحقيقي، ارجع إلى جندي اللاعب وأضف
-                // تفاصيل إجرائية للفرعوني والمومياء بدلاً من الاكتفاء بتغيير اللون.
-                bool requestedModelLoaded = SwapRealModel(requestedModel);
-                if (!requestedModelLoaded && SwapRealModel("PlayerSoldier"))
-                {
-                    if (currentOutfit == 1) BuildPharaoh();
-                    else if (currentOutfit == 2)
-                        BuildMummy(new Color(.88f, .86f, .76f), new Color(.99f, .96f, .87f));
-                    else if (currentOutfit == 3)
-                        BuildMummy(new Color(.72f, .48f, .18f), new Color(.96f, .73f, .36f));
-                    else if (currentOutfit == 4)
-                        for (int i = 0; i < tacticalParts.Count; i++)
-                            if (tacticalParts[i] != null) tacticalParts[i].SetActive(true);
-                }
+                if (!SwapRealModel(requestedModel)) SwapRealModel("PlayerSoldier");
                 if (realModelName == "PlayerSoldier") ApplyRealOutfitTint();
-                CacheRealModelAndOutfitRenderers();
+                rends = realModelRenderers;
                 SetVisible(visible);
                 LogOutfitApplied();
                 return;
             }
-
-            if (currentOutfit == 1) BuildPharaoh();
-            else if (currentOutfit == 2)
-                BuildMummy(new Color(.88f, .86f, .76f), new Color(.99f, .96f, .87f));
-            else if (currentOutfit == 3)
-                BuildMummy(new Color(.72f, .48f, .18f), new Color(.96f, .73f, .36f));
 
             rends = GetComponentsInChildren<Renderer>();
             SetVisible(visible);
@@ -461,41 +316,18 @@ namespace WarZone
 
             int firstPersonArms = firstPersonArmsRenderers != null
                 ? firstPersonArmsRenderers.Length
-                : (fallbackFirstPersonArmRenderers != null ? fallbackFirstPersonArmRenderers.Length : 0);
-            int proceduralParts = outfitParts.Count +
-                (currentOutfit == 4 ? tacticalParts.Count : 0);
+                : 0;
 
             Debug.Log("[SoldierModel] OUTFIT_APPLIED id=" + currentOutfit +
                 " model=" + realModelName +
                 " enabledRenderers=" + enabledRenderers +
                 " skinned=" + skinnedRenderers +
-                " firstPersonArms=" + firstPersonArms +
-                " proceduralParts=" + proceduralParts);
+                " firstPersonArms=" + firstPersonArms);
 
             if (enabledRenderers == 0)
                 Debug.LogError("[SoldierModel] OUTFIT_HAS_NO_ENABLED_RENDERERS id=" + currentOutfit);
         }
 
-        // Include procedural outfit details in the same visibility pass as the imported body.
-        // This keeps fallback costume pieces visible in third-person and hidden in first-person.
-        void CacheRealModelAndOutfitRenderers()
-        {
-            var all = new System.Collections.Generic.List<Renderer>();
-            if (realModelRenderers != null) all.AddRange(realModelRenderers);
-            for (int i = 0; i < outfitParts.Count; i++)
-                if (outfitParts[i] != null)
-                    all.AddRange(outfitParts[i].GetComponentsInChildren<Renderer>(true));
-            if (currentOutfit == 4)
-                for (int i = 0; i < tacticalParts.Count; i++)
-                    if (tacticalParts[i] != null)
-                    {
-                        Renderer renderer = tacticalParts[i].GetComponent<Renderer>();
-                        if (renderer != null) all.Add(renderer);
-                    }
-            rends = all.ToArray();
-        }
-
-        // يبدّل الجسم كاملاً بزي له عظام؛ إذا لم يوجد يبقى النموذج الحالي.
         bool SwapRealModel(string name)
         {
             if (name == realModelName) return true;
@@ -537,139 +369,6 @@ namespace WarZone
                 block.SetColor("_Color", tint);
                 renderer.SetPropertyBlock(block);
             }
-        }
-
-        void OutfitPart(PrimitiveType type, Transform parent, Vector3 pos,
-            Vector3 scale, Color color, Vector3 rotation = default)
-        {
-            var part = Gfx.Prim(type, parent, pos, scale, color, false, .55f, .2f);
-            part.transform.localRotation = Quaternion.Euler(rotation);
-            outfitParts.Add(part);
-        }
-
-        void BuildPharaoh()
-        {
-            Color gold = new Color(.88f, .58f, .12f);
-            Color bright = new Color(1f, .78f, .3f);
-            Color blue = new Color(.035f, .2f, .42f);
-            Color deepBlue = new Color(.018f, .075f, .18f);
-            Color turquoise = new Color(.08f, .62f, .68f);
-
-            // Nemes royal headdress: crown, striped side flaps and rear cloth.
-            OutfitPart(PrimitiveType.Sphere, root, new Vector3(0, 1.72f, 0),
-                new Vector3(.31f, .22f, .31f), gold);
-            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.79f, -.025f),
-                new Vector3(.43f, .16f, .32f), deepBlue, new Vector3(-5f, 0, 0));
-            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.58f, -.19f),
-                new Vector3(.34f, .35f, .09f), blue, new Vector3(-8f, 0, 0));
-            OutfitPart(PrimitiveType.Cube, root, new Vector3(-.225f, 1.48f, -.015f),
-                new Vector3(.15f, .43f, .2f), blue, new Vector3(0, 0, -10f));
-            OutfitPart(PrimitiveType.Cube, root, new Vector3(.225f, 1.48f, -.015f),
-                new Vector3(.15f, .43f, .2f), blue, new Vector3(0, 0, 10f));
-            for (int i = -1; i <= 1; i++)
-            {
-                OutfitPart(PrimitiveType.Cube, root, new Vector3(i * .105f, 1.48f, .092f),
-                    new Vector3(.035f, .36f, .018f), i == 0 ? bright : turquoise,
-                    new Vector3(0, 0, i * 3f));
-            }
-            // Cobra uraeus and brow ornament.
-            OutfitPart(PrimitiveType.Sphere, root, new Vector3(0, 1.89f, .12f),
-                new Vector3(.075f, .12f, .055f), bright);
-            OutfitPart(PrimitiveType.Cylinder, root, new Vector3(0, 1.96f, .12f),
-                new Vector3(.045f, .08f, .045f), turquoise);
-            OutfitPart(PrimitiveType.Sphere, root, new Vector3(0, 1.64f, .247f),
-                new Vector3(.2f, .045f, .025f), bright);
-
-            // Broad ceremonial collar with layered gold / lapis bands.
-            for (int i = 0; i < 5; i++)
-            {
-                float y = 1.49f - i * .055f;
-                OutfitPart(PrimitiveType.Cube, root, new Vector3(0, y, .19f - i * .008f),
-                    new Vector3(.43f - i * .035f, .045f, .055f),
-                    i % 2 == 0 ? gold : blue, new Vector3(0, 0, i % 2 == 0 ? 2f : -2f));
-            }
-            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.19f, .205f),
-                new Vector3(.39f, .23f, .045f), bright);
-            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.19f, .235f),
-                new Vector3(.19f, .17f, .025f), deepBlue);
-            OutfitPart(PrimitiveType.Sphere, root, new Vector3(0, 1.18f, .258f),
-                new Vector3(.075f, .09f, .025f), turquoise);
-            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.02f, .15f),
-                new Vector3(.48f, .075f, .06f), gold);
-
-            // Gold bracers, shoulder plates and royal belt.
-            foreach (var arm in new[] { armL, armR })
-            {
-                OutfitPart(PrimitiveType.Sphere, arm, new Vector3(0, -.07f, 0),
-                    new Vector3(.19f, .14f, .18f), gold);
-                OutfitPart(PrimitiveType.Cube, arm, new Vector3(0, -.36f, 0),
-                    new Vector3(.15f, .09f, .15f), bright);
-                OutfitPart(PrimitiveType.Cube, arm, new Vector3(0, -.18f, .015f),
-                    new Vector3(.145f, .035f, .15f), turquoise);
-            }
-            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, .96f, .17f),
-                new Vector3(.49f, .09f, .065f), bright);
-            OutfitPart(PrimitiveType.Sphere, root, new Vector3(0, .96f, .21f),
-                new Vector3(.11f, .09f, .035f), blue);
-            foreach (var leg in new[] { legL, legR })
-            {
-                OutfitPart(PrimitiveType.Cube, leg, new Vector3(0, -.12f, 0),
-                    new Vector3(.2f, .09f, .21f), gold);
-                OutfitPart(PrimitiveType.Cube, leg, new Vector3(0, -.48f, .015f),
-                    new Vector3(.21f, .075f, .22f), blue);
-            }
-        }
-
-        void BuildMummy(Color bandage, Color highlight)
-        {
-            OutfitPart(PrimitiveType.Sphere, root, new Vector3(0, 1.7f, 0),
-                new Vector3(.305f, .215f, .305f), bandage);
-
-            // Layered linen wraps cover the front, flanks and back instead of a flat chest decal.
-            for (int i = 0; i < 6; i++)
-            {
-                float y = 1.08f + i * .072f;
-                Color stripe = i % 2 == 0 ? highlight : bandage;
-                float tilt = i % 2 == 0 ? 7f : -7f;
-                OutfitPart(PrimitiveType.Cube, root, new Vector3(0, y, .178f),
-                    new Vector3(.44f, .045f, .04f), stripe, new Vector3(0, 0, tilt));
-                OutfitPart(PrimitiveType.Cube, root, new Vector3(-.222f, y, 0),
-                    new Vector3(.04f, .045f, .31f), stripe, new Vector3(tilt, 0, 0));
-                OutfitPart(PrimitiveType.Cube, root, new Vector3(.222f, y, 0),
-                    new Vector3(.04f, .045f, .31f), stripe, new Vector3(-tilt, 0, 0));
-                OutfitPart(PrimitiveType.Cube, root, new Vector3(0, y, -.16f),
-                    new Vector3(.42f, .045f, .035f), stripe, new Vector3(0, 0, -tilt));
-            }
-
-            // Wrapped skull cap and layered face bands with a visible eye opening.
-            for (int i = 0; i < 4; i++)
-            {
-                float y = 1.58f + i * .045f;
-                OutfitPart(PrimitiveType.Cube, root, new Vector3(0, y, .205f),
-                    new Vector3(.27f - i * .018f, .035f, .035f),
-                    i % 2 == 0 ? highlight : bandage,
-                    new Vector3(0, 0, i % 2 == 0 ? 5f : -5f));
-            }
-            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.66f, .238f),
-                new Vector3(.205f, .035f, .018f), new Color(.025f, .035f, .04f));
-            OutfitPart(PrimitiveType.Cube, root, new Vector3(0, 1.74f, -.02f),
-                new Vector3(.31f, .09f, .27f), bandage);
-
-            foreach (var arm in new[] { armL, armR })
-                for (int i = 0; i < 5; i++)
-                    OutfitPart(PrimitiveType.Cube, arm,
-                        new Vector3(0, -.08f - i * .075f, .015f),
-                        new Vector3(.145f, .045f, .145f),
-                        i % 2 == 0 ? highlight : bandage,
-                        new Vector3(0, 0, i % 2 == 0 ? 8f : -8f));
-
-            foreach (var leg in new[] { legL, legR })
-                for (int i = 0; i < 7; i++)
-                    OutfitPart(PrimitiveType.Cube, leg,
-                        new Vector3(0, -.12f - i * .095f, .012f),
-                        new Vector3(.205f, .05f, .22f),
-                        i % 2 == 0 ? highlight : bandage,
-                        new Vector3(0, 0, i % 2 == 0 ? 7f : -7f));
         }
 
         Transform Pivot(string n, Vector3 lp)
@@ -731,6 +430,12 @@ namespace WarZone
         {
             if (health == null) return;
 
+            if (playerDeathAnimationPlayed && !health.IsDead)
+            {
+                playerDeathAnimationPlayed = false;
+                if (realAnimator != null && realAnimator.isActiveAndEnabled &&
+                    realAnimator.runtimeAnimatorController != null) realAnimator.Rebind();
+            }
             if (health.health < observedHealth && !health.IsDead)
             {
                 if (hasHitTrigger)
@@ -766,25 +471,6 @@ namespace WarZone
         public void SetVisible(bool v)
         {
             visible = v;
-            // If the imported character has no extracted arm mesh, show only the
-            // procedural forearms in first-person instead of leaving the player weapon floating.
-            if (fallbackFirstPersonArmRenderers != null)
-            {
-                // The procedural character is also the only visible body when the
-                // imported Humanoid prefab is unavailable. Keep its arms visible
-                // in first-person in that fallback path as well.
-                bool useFallbackArms = !v &&
-                    (!usingRealModel || firstPersonArmsRenderers == null ||
-                     firstPersonArmsRenderers.Length == 0);
-                for (int i = 0; i < fallbackFirstPersonArmRenderers.Length; i++)
-                    if (fallbackFirstPersonArmRenderers[i] != null)
-                    {
-                        fallbackFirstPersonArmRenderers[i].enabled = useFallbackArms;
-                        fallbackFirstPersonArmRenderers[i].shadowCastingMode =
-                            UnityEngine.Rendering.ShadowCastingMode.Off;
-                        fallbackFirstPersonArmRenderers[i].receiveShadows = false;
-                    }
-            }
             if (rends == null) return;
 
             for (int i = 0; i < rends.Length; i++)
@@ -795,12 +481,7 @@ namespace WarZone
                 if (firstPersonArmsRenderers != null)
                     for (int a = 0; a < firstPersonArmsRenderers.Length; a++)
                         if (r == firstPersonArmsRenderers[a]) { isFirstPersonArm = true; break; }
-                bool isFallbackFirstPersonArm = false;
-                if (fallbackFirstPersonArmRenderers != null)
-                    for (int a = 0; a < fallbackFirstPersonArmRenderers.Length; a++)
-                        if (r == fallbackFirstPersonArmRenderers[a]) { isFallbackFirstPersonArm = true; break; }
-
-                if (isFirstPersonArm || isFallbackFirstPersonArm)
+                if (isFirstPersonArm)
                 {
                     r.enabled = !v;
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

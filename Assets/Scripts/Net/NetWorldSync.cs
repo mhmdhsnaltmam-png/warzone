@@ -13,6 +13,40 @@ namespace WarZone.Net
         const string MsgToClients = "wz_ev_s";
         const byte Blast = 0, Barrel = 1, JetPark = 2, Hello = 3;
 
+        const byte TrainingDrop = 8;
+        internal static void TargetDown(Vector3 pos) => Send(TrainingDrop, pos, 4.4f);
+
+        const byte SeatRequest = 4, SeatGrant = 5, SeatDenied = 6, SeatCancel = 7;
+        ulong? pilot;
+        float nextSeatRequest;
+
+        internal static bool HasSeat(ulong id) => instance != null && instance.pilot == id;
+
+        internal static void RequestSeat()
+        {
+            var nm = NetworkManager.Singleton;
+            if (instance == null || nm == null || !nm.IsListening || !NetLobby.InRoom ||
+                Time.unscaledTime < instance.nextSeatRequest || instance.registeredCmm == null) return;
+            instance.nextSeatRequest = Time.unscaledTime + .65f;
+            if (nm.IsServer) instance.GrantSeat(nm, nm.LocalClientId);
+            else Send(SeatRequest, Vector3.zero, 0f);
+        }
+
+        void GrantSeat(NetworkManager nm, ulong id)
+        {
+            var jet = JetFlight.Instance;
+            bool free = !pilot.HasValue && jet != null && !jet.Piloted &&
+                NetLobby.CanBoardJet(id, jet.ParkedPosition);
+            if (id == nm.LocalClientId)
+            {
+                if (free && jet.AcceptSeat()) pilot = id;
+                else NetLobby.Toast("الطائرة غير متاحة");
+                return;
+            }
+            if (free) pilot = id;
+            SendTo(nm, MsgToClients, id, free ? SeatGrant : SeatDenied, Vector3.zero, 0f);
+        }
+
         static NetWorldSync instance;
         // barrels never come back during a session, so a late joiner is told about all of them
         static readonly List<Vector3> blownBarrels = new List<Vector3>();
@@ -41,7 +75,13 @@ namespace WarZone.Net
             Send(Barrel, pos, 0f);
         }
 
-        public static void JetParked(Vector3 pos, float yaw) { Send(JetPark, pos, yaw); }
+        public static void JetParked(Vector3 pos, float yaw)
+        {
+            var nm = NetworkManager.Singleton;
+            if (instance != null && nm != null && nm.IsServer && instance.pilot == nm.LocalClientId)
+                instance.pilot = null;
+            Send(JetPark, pos, yaw);
+        }
 
         static void Send(byte kind, Vector3 pos, float value)
         {
@@ -76,8 +116,31 @@ namespace WarZone.Net
             r.ReadValueSafe(out byte kind); r.ReadValueSafe(out Vector3 pos); r.ReadValueSafe(out float value);
             var nm = NetworkManager.Singleton;
             if (nm == null || !NetLobby.InRoom) return;
+            if (kind == TrainingDrop)
+            {
+                var target = Target.At(pos);
+                if (target == null || target.DownUntil > Time.unscaledTime) return;
+                target.DropFromRoom(4.4f);
+                SendToOthers(nm, sender, TrainingDrop, target.transform.position, 4.4f);
+                return;
+            }
+            if (kind == SeatRequest) { GrantSeat(nm, sender); return; }
+            if (kind == SeatCancel || kind == JetPark)
+            {
+                if (pilot != sender) return;
+                if (kind == JetPark && (!(pos.sqrMagnitude < 25000000f) || !(Mathf.Abs(value) < 100000f))) return;
+                pilot = null;
+                if (kind == SeatCancel) return;
+            }
+            else if (kind != Blast && kind != Barrel && kind != Hello) return;
             if (kind == Hello)
             {
+                foreach (var target in Target.Active)
+                {
+                    float remaining = target.DownUntil - Time.unscaledTime;
+                    if (remaining > 0f) SendTo(nm, MsgToClients, sender, TrainingDrop,
+                        target.transform.position, Mathf.Min(4.4f, remaining));
+                }
                 foreach (var b in blownBarrels) SendTo(nm, MsgToClients, sender, Barrel, b, 0f);
                 var jet = JetFlight.Instance;
                 if (jet != null) SendTo(nm, MsgToClients, sender, JetPark, jet.ParkedPosition, jet.ParkedYaw);
@@ -92,6 +155,19 @@ namespace WarZone.Net
         {
             if (sender != NetworkManager.ServerClientId || !NetLobby.InRoom) return;
             r.ReadValueSafe(out byte kind); r.ReadValueSafe(out Vector3 pos); r.ReadValueSafe(out float value);
+            if (kind == TrainingDrop)
+            {
+                var target = Target.At(pos);
+                if (target != null) target.DropFromRoom(value);
+                return;
+            }
+            if (kind == SeatDenied) { NetLobby.Toast("الطائرة غير متاحة"); return; }
+            if (kind == SeatGrant)
+            {
+                if (JetFlight.Instance == null || !JetFlight.Instance.AcceptSeat())
+                    Send(SeatCancel, Vector3.zero, 0f);
+                return;
+            }
             if (kind == Hello) { synced = true; return; }
             // while catching up, barrels that are already gone disappear without a bang
             Apply(kind, pos, value, synced);
@@ -129,7 +205,7 @@ namespace WarZone.Net
             var jet = JetFlight.Instance;
             if (nm == null || !nm.IsListening || !NetLobby.InRoom)
             {
-                registeredCmm = null; synced = false; nextHello = 0f;
+                pilot = null; registeredCmm = null; synced = false; nextHello = 0f;
                 if (jet != null) jet.SetTaken(false);
                 return;
             }
@@ -153,8 +229,10 @@ namespace WarZone.Net
             if (jet != null && Time.unscaledTime >= nextScan)
             {
                 nextScan = Time.unscaledTime + .3f;
-                bool taken = false;
-                foreach (var p in FindObjectsByType<RemotePlayer>(FindObjectsSortMode.None))
+                if (nm.IsServer && pilot.HasValue && !nm.ConnectedClients.ContainsKey(pilot.Value))
+                    pilot = null;
+                bool taken = nm.IsServer && pilot.HasValue && pilot.Value != nm.LocalClientId;
+                foreach (var p in RemotePlayer.Active)
                     if (p.Alive && p.AirMode == 3) taken = true;
                 jet.SetTaken(taken);
             }

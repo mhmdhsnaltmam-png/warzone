@@ -17,7 +17,7 @@ namespace WarZone
         const float HipScaleMax = .9f;
 
         WeaponSystem ws;
-        float nextFind, nextScan, nextArmScan;
+        float nextFind, nextArmScan;
         float aimK, proneK;
         SoldierModel armsFor, animFor;
         Animator bodyAnim;
@@ -51,7 +51,7 @@ namespace WarZone
         void LateUpdate()
         {
             float dt = Time.deltaTime;
-            ScanRemotes();
+
 
             var rig = CameraRig.I;
             if (rig == null || rig.cam == null) return;
@@ -130,16 +130,6 @@ namespace WarZone
             rig.body.ApplyArmIK(rh.position + d, lh.position + d, holder.rotation, 1f);
         }
 
-        // ---------- اللاعبون الآخرون ----------
-        void ScanRemotes()
-        {
-            if (Time.unscaledTime < nextScan) return;
-            nextScan = Time.unscaledTime + 1f;
-            WarZone.Net.RemotePlayer[] all = FindObjectsByType<WarZone.Net.RemotePlayer>(FindObjectsSortMode.None);
-            for (int i = 0; i < all.Length; i++)
-                if (all[i] != null && all[i].GetComponent<RemoteHandsIK>() == null)
-                    all[i].gameObject.AddComponent<RemoteHandsIK>();
-        }
     }
 
     /// يثبّت يدي اللاعب الآخر على السلاح الذي يعرضه NetWeaponSync (اليمنى عند المقبض واليسرى عند الحامل الأمامي).

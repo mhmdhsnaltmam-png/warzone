@@ -145,35 +145,18 @@ namespace WarZone
         void BuildModel()
         {
             body = new GameObject("Body").transform; body.SetParent(transform, false);
-            Color cloth = skill == EnemySkill.Rookie ? new Color(.36f, .38f, .22f) : skill == EnemySkill.Regular ? new Color(.45f, .36f, .24f) : new Color(.2f, .2f, .26f);
-            Color vest = new Color(.15f, .17f, .14f), skin = new Color(.85f, .68f, .52f), dark = new Color(.08f, .08f, .08f);
-
             legL = Pivot("LegL", new Vector3(-.12f, .85f, 0)); legR = Pivot("LegR", new Vector3(.12f, .85f, 0));
-            Gfx.Prim(PrimitiveType.Cube, legL, new Vector3(0, -.4f, 0), new Vector3(.17f, .8f, .2f), cloth, true);
-            Gfx.Prim(PrimitiveType.Cube, legR, new Vector3(0, -.4f, 0), new Vector3(.17f, .8f, .2f), cloth, true);
-            Gfx.Prim(PrimitiveType.Cube, body, new Vector3(0, 1.15f, 0), new Vector3(.5f, .6f, .28f), vest, true);
-            Gfx.Prim(PrimitiveType.Cube, body, new Vector3(-.33f, 1.15f, .05f), new Vector3(.12f, .5f, .14f), cloth, false);
-            Gfx.Prim(PrimitiveType.Cube, body, new Vector3(.3f, 1.2f, .22f), new Vector3(.12f, .12f, .4f), cloth, false);
-            var head = Gfx.Prim(PrimitiveType.Sphere, body, new Vector3(0, 1.6f, 0), Vector3.one * .26f, skin, true);
-            head.name = "Head";
-            Gfx.Prim(PrimitiveType.Cube, body, new Vector3(0, 1.72f, 0), new Vector3(.3f, .12f, .3f), dark, false);
-            Gfx.Prim(PrimitiveType.Cube, body, new Vector3(0, 1.15f, -.22f), new Vector3(.38f, .5f, .2f), vest, false);
-            Gfx.Prim(PrimitiveType.Cube, body, new Vector3(.2f, 1.12f, .4f), new Vector3(.06f, .08f, .7f), dark, false);
+            var head = Pivot("Head", Vector3.up * 1.6f);
+            head.gameObject.AddComponent<SphereCollider>().radius = .13f;
             var m = new GameObject("Muzzle").transform; m.SetParent(body, false);
             m.localPosition = new Vector3(.2f, 1.14f, .78f);
             muzzle = m;
 
-            // استبدال العرض البدائي بنموذج عدو ثلاثي الأبعاد؛ تبقى مصادمات الرأس والجسم الأصلية للقتال.
-            Renderer[] fallbackRenderers = body.GetComponentsInChildren<Renderer>();
             GameObject realEnemy = Phase1CharacterFactory.Attach(
                 "EnemySoldier", body, 1.8f, out realEnemyAnimator
             );
-            // لا نُخفي نموذج العدو الإجرائي لصالح GLB ثابت بلا هيكل عظمي.
-            // لا نستبدله إلا بعد نجاح استيراد Humanoid مع SkinnedMeshRenderer صالح.
             if (realEnemy != null)
             {
-                // Never hide the procedural soldier until the imported character is proven renderable.
-                // A non-null prefab can still contain a missing/invalid skin or a non-Humanoid rig.
                 SkinnedMeshRenderer[] importedSkins =
                     realEnemy.GetComponentsInChildren<SkinnedMeshRenderer>(true);
                 bool hasValidSkin = false;
@@ -208,9 +191,6 @@ namespace WarZone
                         else if (parameter.name == "Dead") hasDeadTrigger = true;
                     }
                     realEnemyBaseRotation = realEnemyRoot.localRotation;
-                    for (int i = 0; i < fallbackRenderers.Length; i++)
-                        if (fallbackRenderers[i] != null)
-                            fallbackRenderers[i].enabled = false;
                     Debug.Log("[EnemyAI] ENEMY_REAL_MODEL_OK skinned=" + importedSkins.Length);
                 }
                 else
@@ -218,9 +198,11 @@ namespace WarZone
                     realEnemy.SetActive(false);
                     realEnemyAnimator = null;
                     realEnemyRoot = null;
-                    Debug.LogWarning("[EnemyAI] ENEMY_REAL_MODEL_REJECTED; keeping visible procedural fallback");
+                    Debug.LogWarning("[EnemyAI] ENEMY_REAL_MODEL_REJECTED; using imported static soldier");
                 }
             }
+            if (realEnemyRoot == null)
+                GlbLoader.Spawn("Enemy_Soldier", 1.8f, body, body.position, body.eulerAngles.y, false, true);
         }
 
         // ---------------- أدوات ----------------
@@ -780,3 +762,4 @@ namespace WarZone
         }
     }
 }
+

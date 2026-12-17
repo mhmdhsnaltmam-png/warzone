@@ -114,7 +114,7 @@ checks = {
         "class WeaponSystem", "void UpdateScopeView()", "soldier.ApplyArmIK(", "usedArmRig", "void RestoreScopeView()", "UpgradeCurrent", "ReloadRoutine", "soldier.PlayFireAnimation()",
         "float rangeSq = range * range", "float bestDot = Mathf.Cos(maxAngle * Mathf.Deg2Rad)",
         "Vector3.Dot(forward, to) * invDist", "Compare cosine values instead of Vector3.Angle",
-        "Top Picatinny rail", "Optic body with distinct front and rear glass",
+        "GunModels.Build(s, out muzzle)", "return real;",
         "FindAssist", 'hit.collider.name == "Head"', "EnemyAI.All",
         "index < slots.Length ? slots[index] : null", "if (slots == null) return;",
         "c == null || c.s == null || c.muzzle == null",
@@ -166,10 +166,9 @@ checks = {
         "class EnemyDirector", "SpawnWave",
         "FindEncounterPoint", "IsEncounterPointClear", "minDistance = 26f", "maxDistance = 42f",
         "No clear spawn point found; skipped enemy",
-        "لا نُخفي نموذج العدو الإجرائي لصالح GLB ثابت",
-        "fallbackRenderers",
+        "Phase1CharacterFactory.Attach(", 'GlbLoader.Spawn("Enemy_Soldier"', 'Pivot("Head"',
         "realEnemyHasValidHumanoidSkin", "avatar.isValid && realEnemyAnimator.avatar.isHuman",
-        "ENEMY_REAL_MODEL_OK", "ENEMY_REAL_MODEL_REJECTED; keeping visible procedural fallback",
+        "ENEMY_REAL_MODEL_OK", "ENEMY_REAL_MODEL_REJECTED; using imported static soldier",
         "realEnemyRoot", "realEnemyBaseRotation",
         "void ConfigureMovementController()", "void ApplyMovement(float dt)",
         "enemyController.Move(", "enemyController.center = Vector3.up * (EnemyCapsuleHeight * .5f)",
@@ -181,11 +180,10 @@ checks = {
     ],
     "Assets/Scripts/Player/SoldierModel.cs": [
         "class SoldierModel",
-        "MoveSpeedHash = Animator.StringToHash(\"MoveSpeed\")", "SetFloat(MoveSpeedHash", "BuildTacticalGear", "BuildPharaoh", "PlayFireAnimation", "CacheRealAnimatorTriggers",
-        "BuildMummy", "BuildPharaoh", "Layered linen wraps cover the front, flanks and back",
-        "Nemes royal headdress", "SetOutfit",
-        "لا نستبدل البديل الإجرائي بمجسم GLB ثابت",
-        "fallbackRenderers",
+        "MoveSpeedHash = Animator.StringToHash(\"MoveSpeed\")", "SetFloat(MoveSpeedHash", "TacticalOutfit", "PharaohOutfit", "PlayFireAnimation", "CacheRealAnimatorTriggers",
+        "YellowMummyOutfit", "WhiteMummyOutfit", "SetOutfit",
+        'SwapRealModel("PlayerSoldier")', "SwapRealModel(requestedModel)",
+        "Phase1CharacterFactory.Attach(", 'GlbLoader.Spawn("Enemy_Soldier"',
         "usingRealModel", "realModelRenderers", "ApplyRealOutfitTint",
         "realModelRoot", "realModelBaseRotation", "realModelRoot.localRotation = realModelBaseRotation",
         "public bool HasArmRig", "static void SolveTwoBone(", "keepMaterialColor",
@@ -197,10 +195,9 @@ checks = {
         "HumanBodyBones.RightHand", "RightHandWeaponAnchor",
         'block.SetColor("_BaseColor", tint)',
         "CacheFirstPersonArms", "FirstPersonArmsMesh_", "r.enabled = !v",
-        "CacheFallbackFirstPersonArms", "fallbackFirstPersonArmRenderers",
-        "useFallbackArms = !v",
+        "firstPersonArmsRenderers", "if (isFirstPersonArm)",
         "void LogOutfitApplied()", "OUTFIT_APPLIED id=", "enabledRenderers=",
-        "firstPersonArms=", "proceduralParts=", "OUTFIT_HAS_NO_ENABLED_RENDERERS",
+        "firstPersonArms=", "OUTFIT_HAS_NO_ENABLED_RENDERERS",
     ],
     "Assets/Scripts/Core/UavFlight.cs": [
         "class UavFlight", "missileAmmo = 80", "bombAmmo = 60",
@@ -217,6 +214,16 @@ checks = {
 }
 
 errors = []
+for script in ("Player/SoldierModel", "Enemy/EnemyAI", "Net/NetLobby", "Net/NetWeaponSync", "Weapons/WeaponSystem"):
+    source = (ROOT / ("Assets/Scripts/" + script + ".cs")).read_text(encoding="utf-8")
+    if "Gfx.Prim(" in source or "GameObject.CreatePrimitive(" in source:
+        errors.append(script + ": placeholder model returned")
+for script in ("GameBootstrap", "IslandDistrictBuilder"):
+    source = (ROOT / ("Assets/Scripts/Core/" + script + ".cs")).read_text(encoding="utf-8")
+    if "KitModels." in source or "carC[" in source or "BuildDistrictVehicles(" in source:
+        errors.append(script + ": old vehicles returned")
+if (ROOT / "Assets/Resources/Kit/Cars").exists() or (ROOT / "Assets/Resources/Kit/Buildings").exists():
+    errors.append("Old vehicle or building pack under Resources")
 print("WAR ZONE SOURCE SMOKE CHECK")
 print("===========================")
 for rel, tokens in checks.items():
@@ -319,3 +326,4 @@ if errors:
     sys.exit(1)
 
 print("\nRESULT: PASS — source structure only; Unity compilation and device gameplay require separate validation.")
+

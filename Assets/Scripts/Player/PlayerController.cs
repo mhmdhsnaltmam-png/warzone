@@ -44,6 +44,22 @@ namespace WarZone
         CharacterController cc;
         Vector3 hv;
         float vy;
+        bool chuteOpen;
+
+        internal void OpenChute()
+        {
+            if (!isActiveAndEnabled || Net.NetLobby.InRoom || vy >= 0f ||
+                Physics.Raycast(transform.position, Vector3.down, 5f, ~(1 << 2), QueryTriggerInteraction.Ignore))
+            {
+                Net.NetLobby.Toast("افتح المظلة أثناء السقوط من ارتفاع في التدريب الفردي");
+                return;
+            }
+            chuteOpen = true;
+            Net.NetLobby.Toast("هبوط بطيء");
+        }
+
+        void CloseChute() { chuteOpen = false; }
+        void OnDisable() { CloseChute(); }
         float height = 1.8f;
         float jumpBuffer;
         float coyote;
@@ -161,6 +177,7 @@ namespace WarZone
 
         public void Teleport(Vector3 p)
         {
+            CloseChute();
             cc.enabled = false;
             transform.position = p;
             cc.enabled = true;
@@ -175,6 +192,28 @@ namespace WarZone
             cc.height = height;
             cc.center = new Vector3(0, height * .5f, 0);
             EyeHeight = height - .15f;
+        }
+
+        // Only probe on a grounded jump request. The controller still resolves every contact.
+        float AssistedJumpHeight(Vector3 wish)
+        {
+            if (wish.sqrMagnitude < 1f || height < StandHeight - .03f) return jumpHeight;
+            Vector3 origin = transform.position;
+            Vector3 direction = wish.normalized;
+            int mask = ~((1 << 2) | (1 << EnemyAI.EnemyLayer));
+            if (!Physics.Raycast(origin + Vector3.up * .8f, direction, out var face,
+                    1.05f, mask, QueryTriggerInteraction.Ignore) || face.normal.y > .25f ||
+                    face.rigidbody != null || face.transform.IsChildOf(transform)) return jumpHeight;
+            Vector3 probe = origin + direction * (face.distance + .18f) + Vector3.up * 1.65f;
+            if (!Physics.Raycast(probe, Vector3.down, out var top, 1f, mask, QueryTriggerInteraction.Ignore) ||
+                    top.collider != face.collider || top.normal.y < .85f) return jumpHeight;
+            float rise = top.point.y - origin.y;
+            if (rise < jumpHeight - .1f || rise > 1.4f) return jumpHeight;
+            Vector3 feet = top.point + Vector3.up * .06f;
+            if (Physics.CheckCapsule(feet + Vector3.up * cc.radius,
+                    feet + Vector3.up * (StandHeight - cc.radius), cc.radius, mask,
+                    QueryTriggerInteraction.Ignore)) return jumpHeight;
+            return Mathf.Max(jumpHeight, rise + .22f);
         }
 
         void Update()
@@ -255,7 +294,8 @@ namespace WarZone
             if (jumpBuffer > 0f && coyote > 0f
                 && stance == Stance.Stand)
             {
-                vy = Mathf.Sqrt(jumpHeight * -2f * gravity);
+                float lift = grounded ? AssistedJumpHeight(wish) : jumpHeight;
+                vy = Mathf.Sqrt(lift * -2f * gravity);
                 jumpBuffer = 0f;
                 coyote = 0f;
                 grounded = false;
@@ -268,6 +308,11 @@ namespace WarZone
                 jumpBuffer = Mathf.Max(0f, jumpBuffer - dt);
             }
 
+            if (chuteOpen)
+            {
+                if (grounded || Net.NetLobby.InRoom) CloseChute();
+                else vy = Mathf.Max(vy, -4.5f);
+            }
             float displacement = vy * dt + .5f * gravity * dt * dt;
             vy += gravity * dt;
             var flags = cc.Move(hv * dt + Vector3.up * displacement);

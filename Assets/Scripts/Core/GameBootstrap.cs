@@ -27,13 +27,8 @@ namespace WarZone
 
             var root = new GameObject("WarZoneRoot").transform;
             root.gameObject.AddComponent<AdaptiveGraphics>();
-            new GameObject("ErrorOverlay").AddComponent<ErrorOverlay>().transform.SetParent(root);
             BuildWorld(root);
             BuildPlayer(root);
-            var cp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
-            ErrorOverlay.Info = "RP=" + (cp == null ? "NONE" : cp.name) + " shader=" + Gfx.LastShaderName +
-                " renderers=" + Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length +
-                "";
         }
 
         // ---------------- اللاعب ----------------
@@ -81,7 +76,7 @@ namespace WarZone
         // ---------------- العالم ----------------
         static void BuildWorld(Transform root)
         {
-            var rnd = new System.Random(7);
+
 
             Light sun = null;
             foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
@@ -125,36 +120,7 @@ namespace WarZone
             // مبانٍ: مجسمات GLB الحقيقية فقط (حُذفت مباني Kenney القديمة والمكعبات الاحتياطية)
             BuildKitCity(root);
 
-            // سيارات على الطرق (ديكور — القيادة في المرحلة 3)
-            if (KitModels.Available("Cars", "sedan")) BuildKitCars(root, rnd);
-            else
-            {
-                Color[] carC = { new Color(.7f, .1f, .1f), new Color(.1f, .2f, .6f), new Color(.8f, .8f, .8f), new Color(.1f, .1f, .1f) };
-                float[] cz = { -50f, -95f, 70f, 115f };
-                for (int i = 0; i < cz.Length; i++)
-                {
-                    var car = new GameObject("Car").transform; car.SetParent(root); car.position = new Vector3(30 + (i % 2 == 0 ? -2.5f : 2.5f), 0, cz[i]);
-                    Gfx.Prim(PrimitiveType.Cube, car, new Vector3(0, .6f, 0), new Vector3(1.9f, .7f, 4.4f), carC[i], true, .7f, .4f);
-                    Gfx.Prim(PrimitiveType.Cube, car, new Vector3(0, 1.2f, -.2f), new Vector3(1.6f, .6f, 2.2f), new Color(.1f, .15f, .2f), false, .9f);
-                    foreach (var p in new[] { new Vector2(-.95f, 1.4f), new Vector2(.95f, 1.4f), new Vector2(-.95f, -1.4f), new Vector2(.95f, -1.4f) })
-                    {
-                        var wh = Gfx.Prim(PrimitiveType.Cylinder, car, new Vector3(p.x, .35f, p.y), new Vector3(.7f, .15f, .7f), Color.black);
-                        wh.transform.localRotation = Quaternion.Euler(0, 0, 90);
-                    }
-                }
-
-            }
-
-            // غطاء: صناديق وجدران
-            var crate = new Color(.45f, .32f, .18f); var conc = new Color(.55f, .55f, .52f);
-            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(-10, .5f, 14), Vector3.one, crate, true);
-            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(-10, 1.5f, 14), Vector3.one, crate, true);
-            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(12, .5f, 16), Vector3.one, crate, true);
-            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(0, .6f, 8), new Vector3(6, 1.2f, .5f), conc, true);
-            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(-8, .6f, -2), new Vector3(.5f, 1.2f, 6), conc, true);
-            for (int k = 0; k < 6; k++)   // درج + منصة للقفز والاختباء
-                Gfx.Prim(PrimitiveType.Cube, root, new Vector3(-18, .2f * (k + 1), -10 + k * .8f), new Vector3(3, .4f * (k + 1), .8f), conc, true);
-            Gfx.Prim(PrimitiveType.Cube, root, new Vector3(-18, 1.2f, -2.4f), new Vector3(3, 2.4f, 5), conc, true);
+            BuildCars(root);
 
             // أهداف تدريب
             foreach (var p in new[] { new Vector3(-8, 0, 18), new Vector3(0, 0, 24), new Vector3(8, 0, 30), new Vector3(-14, 0, 32),
@@ -167,7 +133,8 @@ namespace WarZone
             // براميل متفجرة
             foreach (var p in new[] { new Vector3(4, 0, 20), new Vector3(5, 0, 20.9f), new Vector3(-12, 0, 26), new Vector3(14, 0, 6) })
             {
-                var bar = Gfx.Prim(PrimitiveType.Cylinder, root, p + Vector3.up * .5f, new Vector3(.6f, .5f, .6f), new Color(.75f, .1f, .08f), true, .5f, .3f);
+                var bar = GlbLoader.Spawn("Crate_4", .9f, root, p, 0f);
+                if (bar == null) continue;
                 bar.name = "Barrel";
                 bar.AddComponent<Health>().Init(30f, 0f);
                 bar.AddComponent<ExplosiveBarrel>();
@@ -249,42 +216,30 @@ namespace WarZone
 
         // مبانٍ مهجورة قابلة للدخول (تُحمَّل عند الاقتراب فقط). المفتاح: خلية الشبكة.
 
-        static void BuildKitCars(Transform root, System.Random rnd)
+        static void BuildCars(Transform root)
         {
-            var cars = new GameObject("Cars").transform; cars.SetParent(root, false);
-            string[] names = { "sedan", "suv", "taxi", "police", "van", "truck", "delivery", "hatchback-sports",
-                               "firetruck", "ambulance", "garbage-truck", "suv-luxury", "sedan-sports", "race" };
-            int placed = 0, tries = 0;
-            while (placed < 22 && tries++ < 400)
-            {
-                float rc = RoadCoords[rnd.Next(RoadCoords.Length)];
-                float along = -200f + (float)rnd.NextDouble() * 400f;
-                                bool alongZ = rnd.Next(2) == 0;
-                float lane = (rnd.Next(2) == 0 ? -2.8f : 2.8f);
-                float fix = rc + lane;
-                var pos = alongZ ? new Vector3(fix, 0, along) : new Vector3(along, 0, fix);
-                if (pos.magnitude < 22f) continue;   // ساحة البداية
-                string n = names[rnd.Next(names.Length)];
-                float len = (n == "truck" || n == "firetruck" || n == "garbage-truck" || n == "delivery") ? 6.6f
-                          : (n == "van" || n == "ambulance") ? 5.4f : 4.6f;
-                float yaw = (alongZ ? (lane > 0 ? 0f : 180f) : (lane > 0 ? 90f : 270f)) + ((float)rnd.NextDouble() - .5f) * 10f;
-                if (KitModels.Spawn("Cars", n, len, cars, pos, yaw) != null) placed++;
-            }
+            var cars = new GameObject("Cars").transform;
+            cars.SetParent(root, false);
             if (GlbLoader.Available("Car_Bugatti"))
             {
-                GlbLoader.Spawn("Car_Bugatti", 4.5f, cars, new Vector3(27.2f, 0, -60f), 0f);
+                var driverCar = GlbLoader.Spawn("Car_Bugatti", 4.5f, cars, new Vector3(27.2f, 0, -60f), 0f);
+                if (driverCar != null) driverCar.AddComponent<TrainingCar>();
                 GlbLoader.Spawn("Car_Bugatti", 4.5f, cars, new Vector3(32.8f, 0, 60f), 180f);
             }
         }
 
         static void Dummy(Transform root, Vector3 pos)
         {
-            var g = new GameObject("Dummy"); g.transform.SetParent(root); g.transform.position = pos;
+            var g = GlbLoader.Spawn("Enemy_Soldier2", 1.78f, root, pos, 180f, false, true);
+            if (g == null) return;
             g.AddComponent<Health>().Init(100f, 0f);
-            Gfx.Prim(PrimitiveType.Cube, g.transform, new Vector3(0, 1.05f, 0), new Vector3(.5f, .8f, .25f), new Color(.9f, .45f, .1f), true);
-            Gfx.Prim(PrimitiveType.Cube, g.transform, new Vector3(0, .35f, 0), new Vector3(.4f, .7f, .2f), new Color(.25f, .25f, .3f), true);
-            var head = Gfx.Prim(PrimitiveType.Sphere, g.transform, new Vector3(0, 1.62f, 0), Vector3.one * .28f, new Color(.95f, .8f, .6f), true);
-            head.name = "Head";
+            var hit = g.AddComponent<BoxCollider>();
+            hit.center = Vector3.up * .74f;
+            hit.size = new Vector3(.52f, 1.48f, .32f);
+            var head = new GameObject("Head").transform;
+            head.SetParent(g.transform, false);
+            head.localPosition = Vector3.up * 1.62f;
+            head.gameObject.AddComponent<SphereCollider>().radius = .15f;
             g.AddComponent<Target>();
         }
     }

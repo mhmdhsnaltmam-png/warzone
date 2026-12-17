@@ -238,15 +238,36 @@ namespace WarZone
             return t;
         }
 
+        static readonly ParticleSystem[] bursts = new ParticleSystem[32];
+        static int nextBurst;
+
+        static ParticleSystem AcquireBurst()
+        {
+            int slot = nextBurst;
+            nextBurst = (nextBurst + 1) % bursts.Length;
+            var ps = bursts[slot];
+            if (ps == null)
+            {
+                EnsureTracerPool();
+                var go = new GameObject("Pooled burst");
+                go.transform.SetParent(tracerRoot.transform, false);
+                ps = go.AddComponent<ParticleSystem>();
+                go.GetComponent<ParticleSystemRenderer>().sharedMaterial = Mat;
+                bursts[slot] = ps;
+            }
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            return ps;
+        }
+
         public static void Burst(Vector3 pos, Vector3 dir, Color c0, Color c1, int count, float speed, float size,
             float life, float gravity, float angle, bool grow, bool sphere = false)
         {
             if (Application.isMobilePlatform) count = Mathf.Min(count, count > 12 ? 12 : 6);
-            var go = new GameObject("FX");
+            var ps = AcquireBurst();
+            var go = ps.gameObject;
             go.transform.position = pos;
             go.transform.rotation = Quaternion.LookRotation(dir.sqrMagnitude < .001f ? Vector3.up : dir);
-            var ps = go.AddComponent<ParticleSystem>();
-            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
             var m = ps.main;
             m.duration = .5f; m.loop = false; m.playOnAwake = false;
             m.startLifetime = life;
@@ -265,9 +286,7 @@ namespace WarZone
             col.color = LifetimeGradient;
             var sz = ps.sizeOverLifetime; sz.enabled = true;
             sz.size = new ParticleSystem.MinMaxCurve(1f, grow ? GrowCurve : ShrinkCurve);
-            go.GetComponent<ParticleSystemRenderer>().material = Mat;
             ps.Play();
-            Object.Destroy(go, life + 1f);
         }
 
         public static void Muzzle(Transform muzzle)

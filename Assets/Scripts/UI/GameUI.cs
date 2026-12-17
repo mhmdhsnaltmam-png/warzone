@@ -51,7 +51,7 @@ namespace WarZone
             cs.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; cs.referenceResolution = new Vector2(1920, 1080); cs.matchWidthOrHeight = .5f;
             go.AddComponent<GraphicRaycaster>(); cv = go.transform;
 
-            BuildControls(); BuildHud(); BuildIslandMap(); BuildPause(); BuildDead();
+            BuildControls(); BuildHud(); BuildIslandMap(); BuildBag(); BuildPause(); BuildDead();
             ws.Changed += RefreshWeapon; ws.HitMarker += OnHit; hp.Changed += OnHealth; hp.Died += OnDied;
             ApplySettings(); RefreshWeapon(); OnHealth(hp);
         }
@@ -147,6 +147,7 @@ namespace WarZone
         /// وضع الطيران: إخفاء أزرار القتال الأرضي (تبقى عصا الحركة وسحب الكاميرا)
         public void SetFlight(bool f)
         {
+            if (f && bag != null) bag.SetActive(false);
             flight = f;
             if (f && moreRoot != null) moreRoot.SetActive(false);
             foreach (var g in flightHide) if (g != null) g.SetActive(!f);
@@ -489,7 +490,7 @@ namespace WarZone
             var drone = RBtn("drone", BR, BRp(1568, 473), 154, 154, out tmp);
             drone.onDown = () => miniDrones.TryLaunch();
             droneCount = Label(drone.transform, c, new Vector2(52 * K, 46 * K), 40, 26, 24, Color.white);
-            RBtn("grenade", BR, BRp(1455, 675), 122, 122, out tmp).onDown = Soon;
+            RBtn("grenade", BR, BRp(1455, 675), 122, 122, out tmp).onDown = ThrowGrenade;
             RBtn("prone", BR, BRp(1697, 793), 98, 80, out proneImg).onDown = () => pc.ToggleProne();
             RBtn("jump", BR, BRp(1800, 763), 104, 104, out tmp).onDown = () => pc.Jump();
             RBtn("sprint", BL, BLp(356, 444), 122, 122, out sprintImg).onDown = () => pc.ToggleSprint();
@@ -498,11 +499,13 @@ namespace WarZone
             BuildReticleButton();
 
             // القائمة اليمنى
-            RBtn("m_bag", TopRightAnchor, TRp(1783, 293), 144, 54, out tmp).onDown = Soon;
+            RBtn("m_bag", TopRightAnchor, TRp(1783, 293), 144, 54, out tmp).onDown = OpenBag;
             RBtn("m_map", TopRightAnchor, TRp(1783, 348), 144, 52, out tmp).onDown = () => SetIslandMap(true);
             RBtn("m_drone", TopRightAnchor, TRp(1783, 403), 144, 54, out tmp).onDown = () => miniDrones.TryLaunch();
-            RBtn("m_car", TopRightAnchor, TRp(1783, 458), 144, 54, out tmp).onDown = Soon;
-            RBtn("m_chute", TopRightAnchor, TRp(1783, 512), 144, 52, out tmp).onDown = Soon;
+            RBtn("m_car", TopRightAnchor, TRp(1783, 458), 144, 54, out tmp).onDown = EnterCar;
+            RBtn("m_chute", TopRightAnchor, TRp(1783, 512), 144, 52, out tmp).onDown = pc.OpenChute;
+            carExit = PBtnAt(safe, "نزول", new Vector2(1, 0), new Vector2(-160, 120), new Vector2(210, 80), ExitCar, out _).gameObject;
+            carExit.SetActive(false);
             RBtn("m_more", TopRightAnchor, TRp(1783, 563.5f), 144, 49, out tmp).onDown = () => moreRoot.SetActive(!moreRoot.activeSelf);
 
             // "المزيد": المنظور وترقية السلاح
@@ -786,6 +789,8 @@ namespace WarZone
 
         // ---------- خريطة الجزيرة التكتيكية ----------
         // خريطة تخطيطية بمقياس الجزيرة 4×4 كم، مع تكبير/تحريك باللمس.
+        RectTransform zoneRing;
+
         void BuildIslandMap()
         {
             islandMapPanel = Stretch("IslandMapOverlay", cv).gameObject;
@@ -869,6 +874,9 @@ namespace WarZone
                 AddMapDistrict(b.res == "Bld_Tower" ? "برج" : b.res == "Bld_Office" ? "مكتب" : b.res == "Bld_Brick" ? "عمارة" : "بيت", b.x, b.z);
             AddMapDistrict("مضمار", -120f, 120f);
 
+            zoneRing = Rt("SafeZone", islandMapFrame, new Vector2(.5f, .5f),
+                new Vector2(.5f, .5f), WorldToMap(0f, -10f), Vector2.zero);
+            Img(zoneRing, Color.white, ring, false);
             islandMapPlayer = CreateMapDot("MapPlayerMarker", new Color(.2f, 1f, .72f, 1f), 18f);
             for (int i = 0; i < islandMapEnemyDots.Length; i++)
                 islandMapEnemyDots[i] = CreateMapDot("MapEnemy" + i, new Color(1f, .22f, .16f, 1f), 11f);
@@ -930,6 +938,9 @@ namespace WarZone
         {
             if (islandMapFrame == null || pc == null) return;
             Vector3 player = pc.transform.position;
+            float radius = WarZone.Net.NetLobby.ZoneRadius;
+            if (zoneRing.gameObject.activeSelf != (radius > 0f)) zoneRing.gameObject.SetActive(radius > 0f);
+            if (radius > 0f) zoneRing.sizeDelta = Vector2.one * (2f * radius * mapScaleForRoad());
             islandMapPlayer.anchoredPosition = WorldToMap(player.x, player.z);
             islandMapPlayer.localRotation = Quaternion.Euler(0f, 0f, -pc.transform.eulerAngles.y);
 
@@ -1102,6 +1113,8 @@ namespace WarZone
 
         public void RespawnNow()
         {
+            if (grenade != null) grenade.ResetRound();
+            if (bag != null) bag.SetActive(false);
             deadPanel.SetActive(false); pc.enabled = true; ws.enabled = true;
             hp.Init(100f, 50f); ws.ResetAmmo(); if (miniDrones != null) miniDrones.ResetCharges(); pc.Teleport(spawn); rig.yaw = 0; rig.pitch = 0;
         }
@@ -1109,6 +1122,7 @@ namespace WarZone
         // ---------- أحداث ----------
         void RefreshWeapon()
         {
+            RefreshBag();
             var c = ws.Current; if (c == null || c.s == null) return;
             int reticleStyle = string.IsNullOrEmpty(c.s.id) ? -1 :
                 PlayerPrefs.GetInt("reticle_style_" + c.s.id, -1);
@@ -1274,6 +1288,7 @@ namespace WarZone
 
         void OnHealth(Health h)
         {
+            RefreshBag();
             if (h.health < lastHp) dmgT = 1f;
             lastHp = h.health;
             healthFill.anchorMax = new Vector2(Mathf.Clamp01(h.health / h.maxHealth), 1);
@@ -1291,7 +1306,9 @@ namespace WarZone
 
         void OnDied(Health h, GameObject src)
         {
+            if (TrainingCar.Instance != null) TrainingCar.Instance.Leave(true);
             leftFireHeld = rightFireHeld = false;
+            if (bag != null) bag.SetActive(false);
             deadPanel.SetActive(true); pc.enabled = false; ws.PressFire(false); ws.enabled = false;
         }
 
@@ -1381,7 +1398,7 @@ namespace WarZone
             if (Input.GetKeyDown(KeyCode.R)) ws.Reload();
             if (Input.GetKeyDown(KeyCode.Q)) ws.ToggleAim();
             if (Input.GetKeyDown(KeyCode.V)) rig.ToggleView();
-            if (Input.GetKeyDown(KeyCode.Escape)) { if (islandMapPanel != null && islandMapPanel.activeSelf) SetIslandMap(false); else SetPause(!pausePanel.activeSelf); }
+            if (Input.GetKeyDown(KeyCode.Escape)) { if (bag != null && bag.activeSelf) bag.SetActive(false); else if (islandMapPanel != null && islandMapPanel.activeSelf) SetIslandMap(false); else SetPause(!pausePanel.activeSelf); }
             for (int i = 0; i < ws.slots.Length; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) ws.Select(i);
 #endif
@@ -1399,13 +1416,20 @@ namespace WarZone
 
         void OnDisable() => ReleaseGyro();
 
+        void OnDestroy()
+        {
+            if (ws != null) { ws.Changed -= RefreshWeapon; ws.HitMarker -= OnHit; }
+            if (hp != null) { hp.Changed -= OnHealth; hp.Died -= OnDied; }
+            if (Instance == this) Instance = null;
+        }
+
         void UpdateAimGyro()
         {
             if (aimGyro == null) return;
             if (gyroGain <= 0f || gyroPaused || !Application.isFocused || flight ||
                 rig == null || !rig.isActiveAndEnabled || pc == null || !pc.isActiveAndEnabled ||
                 ws == null || !ws.isActiveAndEnabled || Time.timeScale <= 0f ||
-                (islandMapPanel != null && islandMapPanel.activeSelf))
+                (bag != null && bag.activeSelf) || (islandMapPanel != null && islandMapPanel.activeSelf))
             {
                 ReleaseGyro();
                 return;

@@ -18,10 +18,20 @@ namespace WarZone.Net
         {
             public GameObject root;
             public int idx = -1;
-            public Transform hand;
+            public Transform hand, muzzle;
+            public float reloadBlend;
             public bool handSearched;
             public GameObject back;
             public int backIdx = -1;
+        }
+
+        const byte ReloadBit = 128;
+
+        public static void Flash(ulong id)
+        {
+            if (instance == null || !instance.held.TryGetValue(id, out var h) ||
+                h.muzzle == null || !h.muzzle.gameObject.activeInHierarchy) return;
+            Fx.Muzzle(h.muzzle);
         }
 
         struct Look { public byte weapon, carried, stance; }
@@ -48,7 +58,7 @@ namespace WarZone.Net
         readonly List<ulong> stale = new List<ulong>();
         CustomMessagingManager registeredCmm;
         WeaponSystem localWeapons;
-        RemotePlayer[] remotes = new RemotePlayer[0];
+        readonly List<RemotePlayer> remotes = RemotePlayer.Active;
         float nextSend, nextScan;
 
         void Awake() { instance = this; }
@@ -107,7 +117,7 @@ namespace WarZone.Net
                 {
                     weapon = (byte)localWeapons.index,
                     carried = carried < 0 ? None : (byte)carried,
-                    stance = (byte)localPlayer.stance
+                    stance = (byte)((byte)localPlayer.stance | (localWeapons.Reloading ? ReloadBit : 0))
                 };
                 // a change goes out at once; the repeat is for players who joined later
                 bool changed = mine.weapon != lastSent.weapon || mine.carried != lastSent.carried || mine.stance != lastSent.stance;
@@ -122,9 +132,8 @@ namespace WarZone.Net
             if (Time.unscaledTime >= nextScan)
             {
                 nextScan = Time.unscaledTime + ScanInterval;
-                remotes = FindObjectsByType<RemotePlayer>(FindObjectsSortMode.None);
                 present.Clear();
-                for (int i = 0; i < remotes.Length; i++)
+                for (int i = 0; i < remotes.Count; i++)
                     if (remotes[i] != null) present.Add(remotes[i].ClientId);
                 stale.Clear();
                 foreach (var kv in held) if (!present.Contains(kv.Key)) stale.Add(kv.Key);
@@ -170,6 +179,7 @@ namespace WarZone.Net
 
         void OnClientGot(ulong sender, FastBufferReader r)
         {
+            if (sender != NetworkManager.ServerClientId) return;
             var look = new Look();
             r.ReadValueSafe(out ulong id);
             r.ReadValueSafe(out look.weapon); r.ReadValueSafe(out look.carried); r.ReadValueSafe(out look.stance);
@@ -181,7 +191,7 @@ namespace WarZone.Net
         // ---------------- العرض ----------------
         void LateUpdate()
         {
-            for (int i = 0; i < remotes.Length; i++)
+            for (int i = 0; i < remotes.Count; i++)
             {
                 var rp = remotes[i];
                 if (rp == null) continue;
@@ -190,7 +200,8 @@ namespace WarZone.Net
 
                 Look look;
                 bool known = looks.TryGetValue(rp.ClientId, out look);
-                var stance = known ? (Stance)look.stance : Stance.Stand;
+                int poseIndex = look.stance & 127;
+                var stance = known && poseIndex <= (int)Stance.Prone ? (Stance)poseIndex : Stance.Stand;
                 var body = Pose(rp, stance);
                 bool visible = known && rp.Alive && BodyVisible(rp);
                 int idx = known ? look.weapon : -1;
@@ -206,7 +217,8 @@ namespace WarZone.Net
                 if (h.root == null || h.idx != idx)
                 {
                     if (h.root != null) Destroy(h.root);
-                    h.root = BuildGun(idx);
+                    h.root = BuildGun(idx, out h.muzzle);
+                    h.reloadBlend = 0f;
                     h.idx = idx;
                     if (h.root == null) continue;
                 }
@@ -233,7 +245,10 @@ namespace WarZone.Net
                         pos = h.hand.position + yaw * new Vector3(0f, .12f, -gripZ);
                     }
                 }
-                h.root.transform.SetPositionAndRotation(pos, yaw);
+                h.reloadBlend = Mathf.MoveTowards(h.reloadBlend,
+                    (look.stance & ReloadBit) != 0 ? 1f : 0f, Time.unscaledDeltaTime * 6f);
+                Quaternion tilt = Quaternion.Euler(-22f * h.reloadBlend, 0f, 32f * h.reloadBlend);
+                h.root.transform.SetPositionAndRotation(pos, yaw * tilt);
             }
         }
 
@@ -304,7 +319,7 @@ namespace WarZone.Net
             if (h.back == null || h.backIdx != idx)
             {
                 if (h.back != null) Destroy(h.back);
-                h.back = BuildGun(idx);
+                h.back = BuildGun(idx, out _);
                 h.backIdx = idx;
                 if (h.back == null) return;
             }
@@ -335,20 +350,18 @@ namespace WarZone.Net
             return idx >= 0 && idx < catalog.Length;
         }
 
-        static GameObject BuildGun(int idx)
+        static GameObject BuildGun(int idx, out Transform muzzle)
         {
+            muzzle = null;
             if (!ValidIndex(idx)) return null;
             var s = catalog[idx];
             var root = new GameObject("RemoteGun_" + s.nameEn);
-            Transform muzzle = null;
+
             GameObject model = null;
             try { model = GunModels.Build(s, out muzzle); } catch (System.Exception) { model = null; }
             if (model == null)
             {
-                model = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                float len = Mathf.Max(.3f, s.bodyLen + s.barrelLen);
-                model.transform.localScale = new Vector3(.06f, .1f, len);
-                model.transform.localPosition = new Vector3(0f, 0f, len * .5f);
+                return root;
             }
             model.transform.SetParent(root.transform, false);
             // لا نريد أن تعترض أجزاء السلاح الرصاص أو الاصطدام.

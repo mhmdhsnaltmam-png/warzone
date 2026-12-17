@@ -12,11 +12,19 @@ using UnityEngine.UI;
 
 namespace WarZone.Net
 {
-    public class RemotePlayer : MonoBehaviour { public ulong ClientId; public bool Alive = true; public int AirMode; }
+    public class RemotePlayer : MonoBehaviour
+    {
+        internal static readonly List<RemotePlayer> Active = new List<RemotePlayer>(4);
+        public ulong ClientId;
+        public bool Alive = true;
+        public int AirMode;
+        void OnEnable() => Active.Add(this);
+        void OnDisable() => Active.Remove(this);
+    }
 
     /// أونلاين المرحلة 1: غرفة برمز عبر Unity Relay، ويرى اللاعبون بعضهم وهم يتحركون.
     /// لا توجد NetworkObjects: الحالة تُرسل برسائل مسماة خفيفة (10 مرات بالثانية).
-    public class NetLobby : MonoBehaviour
+    public partial class NetLobby : MonoBehaviour
     {
         const string MsgToServer = "wz_pos";
         const string MsgToClients = "wz_state";
@@ -32,7 +40,7 @@ namespace WarZone.Net
         const float SendInterval = .1f;
         const float PuppetTimeout = 6f;
 
-        class Puppet { public Transform t; public Vector3 pos; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
+        class Puppet { public Transform t; public Vector3 pos, lastGround; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
                              public float jYaw, jPitch, jRoll, jYawRate; public Renderer[] gDown, gUp; public bool gearIsDown = true; public JetEngineLoop jsound; }
         static readonly int MoveSpeedHash = Animator.StringToHash("MoveSpeed");
 
@@ -64,10 +72,26 @@ namespace WarZone.Net
             pc = FindFirstObjectByType<PlayerController>();
             playerHp = pc != null ? pc.GetComponent<Health>() : null;
             inst = this;
-            if (playerHp != null) playerHp.Died += (hh, src) => { if (InRoom) Toast("متّ! انتظر حتى تنتهي الجولة", 6f); };
+            if (playerHp != null) playerHp.Died += OnLocalDeath;
             WeaponSystem.NetShot = OnLocalShot;
             WeaponSystem.NetHit = OnLocalHit;
             BuildUi();
+        }
+
+        void OnLocalDeath(Health health, GameObject source)
+        {
+            if (InRoom) Toast("متّ! انتظر حتى تنتهي الجولة", 6f);
+        }
+
+        void OnDestroy()
+        {
+            if (playerHp != null) playerHp.Died -= OnLocalDeath;
+            if (inst != this) return;
+            WeaponSystem.NetShot -= OnLocalShot;
+            WeaponSystem.NetHit -= OnLocalHit;
+            inst = null;
+            InRoom = false;
+            AllowRespawn = true;
         }
 
         // ---------------- الشبكة ----------------
@@ -170,8 +194,11 @@ namespace WarZone.Net
         // ---------------- الرسائل ----------------
         void SetAi(bool on)
         {
+            if (pc != null && pc.TryGetComponent<ThrowableGrenade>(out var grenade)) grenade.ResetRound();
+            if (!on && TrainingCar.Instance != null) TrainingCar.Instance.Leave(true);
             InRoom = !on; AllowRespawn = on;
             graceUntil = Time.unscaledTime + 4f; roundEnding = false;
+            zoneLive = wasOutside = false;
             roundId = 0;
             nextCrateAsk = 0;
             WeaponCrates.ResetAll(); cratesSynced = false;
@@ -198,15 +225,29 @@ namespace WarZone.Net
                 cmm.RegisterNamedMessageHandler(MsgToClients, OnClientGotState);
                 cmm.RegisterNamedMessageHandler(MsgFx, OnClientGotFx);
                 cmm.RegisterNamedMessageHandler(MsgRound, OnRoundMessage);
+                cmm.RegisterNamedMessageHandler(ZoneMessage, ReceiveZone);
                 cmm.RegisterNamedMessageHandler(MsgCrate, OnClientGotCrate);
             }
             cmm.RegisterNamedMessageHandler(MsgHit, OnHitMessage);
             handlersRegistered = true;
         }
 
+        internal static bool CanBoardJet(ulong sender, Vector3 parked)
+        {
+            if (inst == null || inst.roundEnding || !InRoom) return false;
+            if (sender == NetworkManager.ServerClientId)
+                return inst.pc != null && inst.pc.isActiveAndEnabled &&
+                    (inst.playerHp == null || !inst.playerHp.IsDead) &&
+                    (inst.pc.transform.position - parked).sqrMagnitude <= 121f;
+            return inst.puppets.TryGetValue(sender, out var p) && p.rp != null && p.rp.Alive &&
+                p.airMode == 0 && Time.unscaledTime - p.last <= .6f &&
+                (p.pos - parked).sqrMagnitude <= 144f;
+        }
+
         void OnServerGotPos(ulong sender, FastBufferReader r)
         {
             r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw); r.ReadValueSafe(out bool alive); r.ReadValueSafe(out byte mode);
+            if (mode == 3 && !NetWorldSync.HasSeat(sender)) return;
             ApplyState(sender, p, yaw, alive, mode);
             Broadcast(sender, p, yaw, alive, mode);
         }
@@ -280,7 +321,7 @@ namespace WarZone.Net
         void OnServerGotFire(ulong sender, FastBufferReader r)
         {
             r.ReadValueSafe(out Vector3 a); r.ReadValueSafe(out Vector3 b); r.ReadValueSafe(out string snd);
-            PlayFx(a, b, snd);
+            PlayFx(sender, a, b, snd);
             BroadcastFx(sender, a, b, snd);
         }
 
@@ -301,11 +342,13 @@ namespace WarZone.Net
         {
             r.ReadValueSafe(out ulong id); r.ReadValueSafe(out Vector3 a); r.ReadValueSafe(out Vector3 b); r.ReadValueSafe(out string snd);
             if (id == nm.LocalClientId) return;
-            PlayFx(a, b, snd);
+            PlayFx(id, a, b, snd);
         }
 
-        void PlayFx(Vector3 a, Vector3 b, string snd)
+        void PlayFx(ulong id, Vector3 a, Vector3 b, string snd)
         {
+            if (puppets.TryGetValue(id, out var shooter) && shooter.airMode == 0 &&
+                shooter.rp != null && shooter.rp.Alive) NetWeaponSync.Flash(id);
             Fx.Tracer(a, b);
             if (!string.IsNullOrEmpty(snd)) Sfx.Play(snd, a, 1f, UnityEngine.Random.Range(.96f, 1.04f));
         }
@@ -377,19 +420,15 @@ namespace WarZone.Net
                 }
                 else
                 {
-                    var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                    body.transform.SetParent(pp.vis.transform, false);
-                    body.transform.localPosition = new Vector3(0, .9f, 0);
-                    var col = body.GetComponent<Collider>(); if (col != null) Destroy(col);
-                    body.transform.localScale = new Vector3(.6f, .9f, .6f);
-                    var rend = body.GetComponent<Renderer>();
-                    if (rend != null) rend.material.color = new Color(1f, .55f, .1f);
+                    GlbLoader.Spawn("Enemy_Soldier", 1.8f, pp.vis.transform, pp.vis.transform.position, 0f, false, true);
                     pp.yOff = 0f;
                 }
                 pp.t = root.transform; pp.pos = p;
                 pp.t.position = p + Vector3.up * pp.yOff;
+                root.AddComponent<RemoteHandsIK>();
                 puppets[id] = pp;
             }
+            if (mode == 0) pp.lastGround = p;
             pp.pos = p; pp.yaw = yaw; pp.last = Time.unscaledTime;
             if (pp.rp != null) { pp.rp.Alive = alive; pp.rp.AirMode = mode; }
             if (pp.enemy != null) pp.enemy.state = alive ? EnemyState.Patrol : EnemyState.Dead;
@@ -421,13 +460,7 @@ namespace WarZone.Net
                 g = GlbLoader.Spawn("Prop_UAV", 7f, pp.t, pp.t.position, 0f, false, false);
                 if (g != null) g.transform.localPosition = Vector3.zero;
             }
-            if (g == null)
-            {
-                g = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                var cc = g.GetComponent<Collider>(); if (cc != null) Destroy(cc);
-                g.transform.SetParent(pp.t, false);
-                g.transform.localScale = mode == 1 ? new Vector3(1f, .25f, 1f) : new Vector3(6f, .6f, 6f);
-            }
+            if (g == null) return;
             pp.air = g;
             foreach (var tr in g.GetComponentsInChildren<Transform>(true))
                 if (tr.name.StartsWith("Prop") && tr != g.transform) pp.props.Add(tr);
@@ -453,14 +486,7 @@ namespace WarZone.Net
                 g.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
                 JetFlight.SortParts(g.transform, out pp.gDown, out pp.gUp);
             }
-            else
-            {
-                g = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                var cc = g.GetComponent<Collider>(); if (cc != null) Destroy(cc);
-                g.transform.SetParent(pp.t, false);
-                g.transform.localPosition = Vector3.zero;
-                g.transform.localScale = new Vector3(6f, 1.2f, 15f);
-            }
+            else return;
             pp.air = g;
             pp.jYaw = pp.yaw; pp.jPitch = pp.jRoll = pp.jYawRate = 0f;
             pp.jsound = JetEngineLoop.Attach(g);
@@ -508,10 +534,12 @@ namespace WarZone.Net
 
         void DoRoundStart()
         {
+            zoneLive = wasOutside = false;
             graceUntil = Time.unscaledTime + 4f;
             WeaponCrates.ResetAll();
             if (GameUI.Instance == null || pc == null) return;
             AllowRespawn = true;
+            if (JetFlight.Instance != null) JetFlight.Instance.FinishRound();
             GameUI.Instance.RespawnNow();
             AllowRespawn = false;
             pc.Teleport(pc.transform.position + new Vector3((int)(nm.LocalClientId % 4) * 5f - 7.5f, 0f, 0f));
@@ -610,6 +638,7 @@ namespace WarZone.Net
                 for (int i = 0; i < WeaponCrates.Count; i++) w.WriteValueSafe(WeaponCrates.State(i));
                 nm.CustomMessagingManager.SendNamedMessage(MsgCrate, sender, w, NetworkDelivery.ReliableSequenced);
             }
+            SendZone(sender);
         }
 
         void OnClientGotCrate(ulong sender, FastBufferReader r)
@@ -639,6 +668,7 @@ namespace WarZone.Net
 
         void Update()
         {
+            TickZone();
             if (puppets.Count > 0 && Time.unscaledTime > nextReveal)
             {
                 nextReveal = Time.unscaledTime + .3f;
@@ -751,6 +781,10 @@ namespace WarZone.Net
             codeText = MakeText(panel.transform, "", new Vector2(0, -90), new Vector2(580, 80), 60, new Color(1f, .75f, .2f));
             var create = MakeButton(panel.transform, "إنشاء غرفة", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -250), new Vector2(520, 80), new Color(.15f, .55f, .2f, 1), 36);
             create.onClick.AddListener(CreateRoom);
+            var zone = MakeButton(panel.transform, "بدء المنطقة الآمنة", new Vector2(.5f, 1f),
+                new Vector2(.5f, 1f), new Vector2(0, -177), new Vector2(520, 60),
+                new Color(.1f, .38f, .45f, 1f), 30);
+            zone.onClick.AddListener(BeginZone);
 
             var igo = new GameObject("Input"); igo.transform.SetParent(panel.transform, false);
             var irt = igo.AddComponent<RectTransform>();
