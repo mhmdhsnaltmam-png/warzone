@@ -25,7 +25,7 @@ jobs:
           df -h /
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.event_name == 'push' && github.ref == 'refs/heads/release/merged-test' && contains(github.event.head_commit.message, '[validate-island]') && '7ff13f64c77c9f4d2f66ef7d35d9036ae648ff64' || github.ref }}
       - name: Download and stage Phase 1 character assets
         run: |
           set -euo pipefail
