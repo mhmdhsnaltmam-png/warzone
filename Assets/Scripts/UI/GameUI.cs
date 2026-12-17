@@ -363,6 +363,8 @@ namespace WarZone
 
         // ---------- واجهة مطابقة لصورة التصميم (إحداثيات بكسل من صورة 1870×841) ----------
         const float K = 1.148f;
+        Text fpsTitle;
+        int displayedTarget = -1;
         Text waveTxt, lvTxt, timerTxt, toastTxt, priAmmo, pisAmmo, droneCount;
         Image priIcon;
         RectTransform hpBarFill;
@@ -1006,7 +1008,7 @@ namespace WarZone
             Txt(Rt("QL", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, 50), new Vector2(700, 50)), "جودة الرسومات", 34, Color.white);
             string[] qn = { "منخفضة", "متوسطة", "عالية", "فائقة" }; qImgs = new Image[4];
             for (int i = 0; i < 4; i++) { int k = i; PBtn(p, qn[i], new Vector2(-330 + i * 220, -20), new Vector2(200, 70), () => SetQuality(k), out qImgs[i]); }
-            Txt(Rt("FL", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, -110), new Vector2(700, 50)), "معدل الإطارات", 34, Color.white);
+            fpsTitle = Txt(Rt("FL", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, -110), new Vector2(700, 50)), "معدل الإطارات", 34, Color.white);
             PBtn(p, "تلقائي", new Vector2(-220, -180), new Vector2(180, 70), () => SetFps(0), out fpsImgAuto);
             PBtn(p, "30", new Vector2(0, -180), new Vector2(180, 70), () => SetFps(30), out fpsImg30);
             PBtn(p, "60", new Vector2(220, -180), new Vector2(180, 70), () => SetFps(60), out fpsImg60);
@@ -1068,11 +1070,24 @@ namespace WarZone
 
         void SetFps(int v, bool apply = true)
         {
-            PlayerPrefs.SetInt("fps", v);
+            if (apply)
+            {
+                PlayerPrefs.SetInt("fps", v);
+                AdaptiveGraphics.SetTargetFps(v);
+            }
+            RefreshFpsTitle();
+            if (v != 0) v = AdaptiveGraphics.TargetFps;
             if (fpsImgAuto != null) fpsImgAuto.color = v == 0 ? accent : new Color(1, 1, 1, .2f);
             if (fpsImg30 != null) fpsImg30.color = v == 30 ? accent : new Color(1, 1, 1, .2f);
             if (fpsImg60 != null) fpsImg60.color = v == 60 ? accent : new Color(1, 1, 1, .2f);
-            if (apply) AdaptiveGraphics.SetTargetFps(v);
+        }
+
+        void RefreshFpsTitle()
+        {
+            int target = AdaptiveGraphics.TargetFps;
+            if (fpsTitle == null || displayedTarget == target) return;
+            displayedTarget = target;
+            SetT(fpsTitle, "معدل الإطارات (" + target + ")");
         }
 
         void Respawn()

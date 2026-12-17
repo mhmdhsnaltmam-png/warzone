@@ -25,11 +25,10 @@ namespace WarZone
             }
 
             var root = new GameObject("WarZoneRoot").transform;
-            root.gameObject.AddComponent<AdaptiveGraphics>();
+            var graphics = root.gameObject.AddComponent<AdaptiveGraphics>();
             Fx.WarmUp();
-#if DEVELOPMENT_BUILD
-            new GameObject("ErrorOverlay").AddComponent<ErrorOverlay>().transform.SetParent(root);
-#endif
+            graphics.StartCoroutine(Sfx.WarmUp());
+            root.gameObject.AddComponent<OverlayToggle>();
             BuildWorld(root);
             BuildPlayer(root);
 #if DEVELOPMENT_BUILD
@@ -57,7 +56,7 @@ namespace WarZone
             pgo.transform.SetParent(root);
             pgo.transform.position = new Vector3(0, .05f, -10f);
             var pc = pgo.AddComponent<PlayerController>();
-            pc.StartCoroutine(ProximityProp.Stream(root.GetComponentsInChildren<ProximityProp>(), pgo.transform));
+            pc.StartCoroutine(ProximityProp.Stream(root.GetComponentsInChildren<ProximityProp>(true), pgo.transform));
             var hp = pgo.AddComponent<Health>(); hp.Init(100f, 50f);
 
             var sgo = new GameObject("Soldier"); sgo.transform.SetParent(pgo.transform, false);
@@ -324,12 +323,55 @@ namespace WarZone
         }
     }
 
+    internal sealed class OverlayToggle : MonoBehaviour
+    {
+        const string Key = "debug_overlay";
+        ErrorOverlay overlay;
+        int taps;
+        float deadline;
+
+        void Awake()
+        {
+            var panel = new GameObject("ErrorOverlay");
+            panel.SetActive(false);
+            panel.transform.SetParent(transform, false);
+            overlay = panel.AddComponent<ErrorOverlay>();
+            panel.SetActive(PlayerPrefs.GetInt(Key, 0) == 1);
+        }
+
+        void Update()
+        {
+            if (overlay == null || Input.touchCount == 0) return;
+            Touch touch = Input.GetTouch(0);
+            if (touch.phase != TouchPhase.Began) return;
+            Rect area = Screen.safeArea;
+            float side = Mathf.Min(area.width, area.height) * .09f;
+            if (!area.Contains(touch.position) || touch.position.x > area.xMin + side ||
+                touch.position.y < area.yMax - side || Input.touchCount != 1)
+            {
+                taps = 0;
+                return;
+            }
+            float now = Time.unscaledTime;
+            if (taps == 0 || now > deadline)
+            {
+                taps = 0;
+                deadline = now + 2f;
+            }
+            if (++taps < 5) return;
+            taps = 0;
+            bool visible = !overlay.gameObject.activeSelf;
+            overlay.gameObject.SetActive(visible);
+            PlayerPrefs.SetInt(Key, visible ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+    }
+
     /// يعرض آخر خطأ يحدث أثناء اللعب بخط صغير أحمر (للتشخيص على الجهاز).
     public class ErrorOverlay : MonoBehaviour
     {
         public static string Info = "";
         public static string WeaponInfo = "";
-#if DEVELOPMENT_BUILD
         string msg = "";
         string live = ""; float nextInfo;
         void OnEnable() { Application.logMessageReceived += OnLog; }
@@ -339,10 +381,13 @@ namespace WarZone
             if (t == LogType.Error || t == LogType.Exception || t == LogType.Assert)
                 msg = c + "\n" + (st.Length > 300 ? st.Substring(0, 300) : st);
         }
+#if DEVELOPMENT_BUILD
         bool dev;
+#endif
         void OnGUI()
         {
             float W = Screen.width, H = Screen.height;
+#if DEVELOPMENT_BUILD
             // زر صغير لفتح أدوات المطوّر (الانتقال/الشادر/قلب السلاح) — مخفية افتراضياً لتبقى الشاشة نظيفة
             if ((Time.timeScale == 0f || dev) && UiKit.Button(new Rect(W * .012f, H * .46f, W * .055f, H * .07f), dev ? "X" : "DEV", dev)) dev = !dev;
             if (dev)
@@ -388,12 +433,20 @@ namespace WarZone
                 y += bh + gap;
                 UiKit.Label(new Rect(px, y, lw, bh), WeaponInfo.Length == 0 ? "WPN: -" : WeaponInfo, Color.cyan);
             }
+#else
+            if (Time.unscaledTime >= nextInfo || live.Length == 0)
+            {
+                nextInfo = Time.unscaledTime + .5f;
+                live = "FPS " + AdaptiveGraphics.AverageFps + "/" + AdaptiveGraphics.TargetFps +
+                    " Q " + AdaptiveGraphics.ActiveQuality;
+            }
+            UiKit.Label(new Rect(W * .1f, H * .04f, W * .4f, H * .06f), live, Color.green);
+#endif
             if (msg.Length == 0) return;
             var style = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(14, Screen.height / 45), wordWrap = true };
             style.normal.textColor = Color.red;
             GUI.Label(new Rect(10, Screen.height * .35f, Screen.width - 20, Screen.height * .6f), msg, style);
         }
-#endif
 
     }
 }

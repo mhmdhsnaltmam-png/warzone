@@ -171,7 +171,6 @@ namespace WarZone
         internal static void WarmUp()
         {
             EnsureTracerPool();
-            Sfx.WarmUp();
         }
 
         static void CreateParticles()
@@ -455,12 +454,21 @@ namespace WarZone
             }
         }
 
-        internal static void WarmUp()
+        static readonly string[] WarmClips =
+        {
+            "shot_rifle", "hit", "shot_smg", "shot_pistol", "shot_shotgun", "shot_sniper",
+            "explosion", "bolt", "empty", "mag_in", "mag_out",
+            "drone_start", "drone_motor", "uav_large_motor"
+        };
+
+        internal static System.Collections.IEnumerator WarmUp()
         {
             EnsureVoicePool();
-            Get("shot_rifle"); Get("shot_smg"); Get("shot_pistol");
-            Get("shot_shotgun"); Get("shot_sniper"); Get("hit");
-            Get("explosion"); Get("bolt"); Get("empty"); Get("mag_in"); Get("mag_out");
+            for (int i = 0; i < WarmClips.Length; i++)
+            {
+                yield return null;
+                Get(WarmClips[i]);
+            }
         }
 
         static AudioSource AcquireVoice()
