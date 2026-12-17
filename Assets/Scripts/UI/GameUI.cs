@@ -366,6 +366,7 @@ namespace WarZone
 
         // ---------- واجهة مطابقة لصورة التصميم (إحداثيات بكسل من صورة 1870×841) ----------
         const float K = 1.148f;
+        Text autoSprintLabel;
         Text fpsTitle;
         int displayedTarget = -1;
         Text waveTxt, lvTxt, timerTxt, toastTxt, priAmmo, pisAmmo, droneCount;
@@ -1004,6 +1005,18 @@ namespace WarZone
         }
 
         // ---------- الإعدادات ----------
+        void ToggleAutoSprintLock()
+        {
+            pc.SetAutoSprintLock(!pc.AutoSprintLock);
+            RefreshAutoSprintLabel();
+        }
+
+        void RefreshAutoSprintLabel()
+        {
+            if (autoSprintLabel != null)
+                SetT(autoSprintLabel, pc.AutoSprintLock ? "قفل الجري التلقائي (مفعّل)" : "قفل الجري التلقائي (مغلق)");
+        }
+
         void BuildPause()
         {
             pausePanel = Stretch("Pause", cv).gameObject; Img(pausePanel.GetComponent<RectTransform>(), new Color(0, 0, 0, .8f), null, true);
@@ -1018,6 +1031,12 @@ namespace WarZone
             Txt(Rt("QL", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, 50), new Vector2(700, 50)), "جودة الرسومات", 34, Color.white);
             string[] qn = { "منخفضة", "متوسطة", "عالية", "فائقة" }; qImgs = new Image[4];
             for (int i = 0; i < 4; i++) { int k = i; PBtn(p, qn[i], new Vector2(-330 + i * 220, -20), new Vector2(200, 70), () => SetQuality(k), out qImgs[i]); }
+            var autoSprint = PBtn(p, "قفل الجري التلقائي", new Vector2(-550, -165),
+                new Vector2(400, 76), ToggleAutoSprintLock, out tmp);
+            autoSprintLabel = autoSprint.GetComponentInChildren<Text>();
+            RefreshAutoSprintLabel();
+            MakeSlider(p, "المنطقة الميتة للعصا", -185, TouchJoystick.MinDeadZone,
+                TouchJoystick.MaxDeadZone, pc.joystick.DeadZone, v => pc.joystick.DeadZone = v, 550, 320);
             fpsTitle = Txt(Rt("FL", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, -110), new Vector2(700, 50)), "معدل الإطارات", 34, Color.white);
             PBtn(p, "تلقائي", new Vector2(-220, -180), new Vector2(180, 70), () => SetFps(0), out fpsImgAuto);
             PBtn(p, "30", new Vector2(0, -180), new Vector2(180, 70), () => SetFps(30), out fpsImg30);
@@ -1064,6 +1083,7 @@ namespace WarZone
         void SetPause(bool on)
         {
             if (on) { pc.CancelSprintLock(); pc.SetPeek(0f); }
+            if (!on) PlayerPrefs.Save();
             pausePanel.SetActive(on); Time.timeScale = on ? 0f : 1f; ws.PressFire(false);
             if (on) { SetQuality(PlayerPrefs.GetInt("q", 3), false); SetFps(PlayerPrefs.GetInt("fps", 0), false); }
         }

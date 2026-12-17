@@ -27,7 +27,7 @@ namespace WarZone
         Vector2 pendingLook;
         Vector2 remainingLook;
         float lean;
-        float adsSensitivity, scopeSensitivity, smoothing;
+        float adsSensitivity = 1f, scopeSensitivity = 1f, smoothing = 0f;
         static float sensitivity = 1f;
         bool cameraReady;
 

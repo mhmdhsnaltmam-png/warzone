@@ -35,6 +35,15 @@ namespace WarZone
         public bool sprinting;
         public float Peek { get; private set; }
         public bool SprintLocked { get; private set; }
+        public bool AutoSprintLock { get; private set; }
+
+        public void SetAutoSprintLock(bool enabled)
+        {
+            AutoSprintLock = enabled;
+            if (!enabled) CancelSprintLock();
+            PlayerPrefs.SetInt("auto_sprint_lock", enabled ? 1 : 0);
+        }
+
         int gesture;
         float pushTime;
         bool lockConsumed;
@@ -67,6 +76,7 @@ namespace WarZone
                 CancelSprintLock();
                 return Vector2.zero;
             }
+            if (!AutoSprintLock) return joystick.Value;
             if (gesture != joystick.Gesture)
             {
                 CancelSprintLock();
@@ -109,6 +119,7 @@ namespace WarZone
 
         void Awake()
         {
+            AutoSprintLock = PlayerPrefs.GetInt("auto_sprint_lock", 0) == 1;
             cc = GetComponent<CharacterController>();
             cc.radius = .3f;
             cc.height = StandHeight;

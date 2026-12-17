@@ -10,6 +10,24 @@ namespace WarZone
         public RectTransform baseRt;
         public RectTransform handle;
         public float radius = 110f;
+        public const float MinDeadZone = .02f, MaxDeadZone = .15f;
+        float deadZone = .04f;
+
+        public float DeadZone
+        {
+            get => deadZone;
+            set
+            {
+                deadZone = Mathf.Clamp(value, MinDeadZone, MaxDeadZone);
+                PlayerPrefs.SetFloat("stick_dead_zone", deadZone);
+            }
+        }
+
+        void Awake()
+        {
+            deadZone = Mathf.Clamp(PlayerPrefs.GetFloat("stick_dead_zone", .04f), MinDeadZone, MaxDeadZone);
+        }
+
         public Vector2 Value { get; private set; }
 
         public bool GroundControls { get; private set; } = true;
@@ -100,7 +118,6 @@ namespace WarZone
                 baseRt.anchoredPosition = center;
             }
             float length = delta.magnitude;
-            const float deadZone = .04f;
             if (length <= r * deadZone)
             {
                 Value = Vector2.zero;
@@ -108,7 +125,7 @@ namespace WarZone
             }
             float t = Mathf.InverseLerp(deadZone, 1f, length / r);
             // Map onto the controller's usable range so the two dead zones do not stack.
-            float response = Mathf.Lerp(deadZone, 1f, t * (.85f + .15f * t));
+            float response = Mathf.Lerp(.04f, 1f, t * (.85f + .15f * t));
             Value = delta * (response / length);
         }
     }
