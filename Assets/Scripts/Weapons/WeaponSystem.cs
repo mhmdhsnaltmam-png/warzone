@@ -67,13 +67,30 @@ namespace WarZone
             Reloading = false; StopAllCoroutines(); Changed?.Invoke();
         }
 
+        /// سلاح من صندوق: يُجهَّز باليد بمخزن ممتلئ وذخيرة إضافية. يعيد اسم السلاح.
+        public string TakeFromCrate(string id)
+        {
+            if (slots == null) return null;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var sl = slots[i];
+                if (sl == null || sl.s == null || sl.s.id != id || sl.model == null) continue;
+                StopAllCoroutines(); Reloading = false;
+                sl.mag = sl.s.mag; sl.reserve = sl.s.reserve + sl.s.mag * 2;
+                if (index == i) { reloadT = 0f; Changed?.Invoke(); }
+                else Select(i);
+                return sl.s.nameAr;
+            }
+            return null;
+        }
+
         // ---------- أوامر الإدخال ----------
         public void PressFire(bool down) { fireHeld = down; if (down) pendingUntil = Time.time + .25f; }
         public void SetAim(bool a)
         {
             Aiming = a;
-            float zoom = Current != null ? Current.s.adsFov : 60f;
-            if (rig != null) rig.SetAim(a, zoom);
+            var stats = Current != null ? Current.s : null;
+            if (rig != null) rig.SetAim(a, stats != null ? stats.adsFov : 60f, stats != null ? stats.optic : Optic.Iron);
             if (player != null) player.speedMultiplier = a ? .6f : 1f;
         }
 
@@ -121,7 +138,7 @@ namespace WarZone
                 0, oldReserve + (newReserveCapacity - oldReserveCapacity));
 
             if (Aiming && rig != null)
-                rig.SetAim(true, Current.s.adsFov);
+                rig.SetAim(true, Current.s.adsFov, Current.s.optic);
 
             Changed?.Invoke();
             return level;
@@ -129,15 +146,56 @@ namespace WarZone
         public void ToggleAim() => SetAim(!Aiming);
         public void Next() { if (slots != null && slots.Length > 0) Select((index + 1) % slots.Length); }
 
+        Transform sling;
+        Slot carried;
+        /// السلاح المحمول على الظهر (-1 لا يوجد)، ليراه الآخرون.
+        public int CarriedIndex => slots == null || carried == null ? -1 : System.Array.IndexOf(slots, carried);
+        void StowPrevious()
+        {
+            if (carried != null && carried.model != null)
+            {
+                carried.model.SetActive(false);
+                carried.model.transform.SetParent(modelRoot, false);
+            }
+            carried = Current;
+            if (carried == null || carried.model == null) return;
+            if (sling == null)
+            {
+                sling = new GameObject("BackWeapon").transform;
+                sling.SetParent(player.transform, false);
+                sling.gameObject.SetActive(false);
+            }
+            carried.model.transform.SetParent(sling, false);
+        }
+
+        void UpdateSling()
+        {
+            if (sling == null) return;
+            bool show = !rig.firstPerson && !scopeHidden && soldier != null &&
+                soldier.BodyVisible && soldier.isActiveAndEnabled && player.isActiveAndEnabled;
+            if (sling.gameObject.activeSelf != show) sling.gameObject.SetActive(show);
+            if (!show) return;
+            Transform bone = soldier.CarryBone;
+            Transform body = player.transform;
+            Vector3 pivot = bone != null ? bone.position : body.position + Vector3.up * (player.EyeHeight - .35f);
+            Vector3 up = bone != null && soldier.CarryHips != null ? (bone.position - soldier.CarryHips.position).normalized : body.up;
+            if (up.sqrMagnitude < .1f) up = body.up;
+            Vector3 right = body.right;
+            Vector3 forward = Vector3.Cross(right, up).normalized;
+            if (forward.sqrMagnitude < .1f) forward = body.forward;
+            sling.SetPositionAndRotation(pivot - forward * .24f - up * .18f + right * .10f,
+                Quaternion.LookRotation(up - right * .48f, -forward));
+        }
+
         public void Select(int i)
         {
             if (slots == null || i < 0 || i >= slots.Length || i == index) return;
             if (slots[i] == null || slots[i].s == null || slots[i].model == null) return;
             StopAllCoroutines(); Reloading = false; reloadT = 0;
-            if (index >= 0 && index < slots.Length && slots[index] != null && slots[index].model != null)
-                slots[index].model.SetActive(false);
+            if (scopeHidden) RestoreScopeView();
+            StowPrevious();
             index = i; slots[i].model.SetActive(true); switchAnim = 1f; pendingUntil = 0;
-            if (rig != null) rig.SetAim(Aiming, Current.s.adsFov);
+            if (rig != null) rig.SetAim(Aiming, Current.s.adsFov, Current.s.optic);
             Sfx.Play2D("bolt", .5f);
             Changed?.Invoke();
         }
@@ -332,6 +390,7 @@ namespace WarZone
         void Explode(Vector3 pos, WeaponStats s, ref bool anyHit, ref bool kill)
         {
             Fx.Explosion(pos, s.blast);
+            Net.NetWorldSync.Explosion(pos, s.blast);
             Sfx.Play("explosion", pos, 1f, 1f, .9f);
             explosionSeen.Clear();
             int count = Physics.OverlapSphereNonAlloc(pos, s.blast, explosionHits, ~0,
@@ -364,7 +423,13 @@ namespace WarZone
         readonly System.Collections.Generic.List<Renderer> scopeHiddenRenderers =
             new System.Collections.Generic.List<Renderer>();
 
-        void OnDisable() { if (scopeHidden) RestoreScopeView(); }
+        void OnDisable()
+        {
+            if (scopeHidden) RestoreScopeView();
+            if (sling != null) sling.gameObject.SetActive(false);
+            fireHeld = false;
+            pendingUntil = 0f;
+        }
 
         void UpdateScopeView()
         {
@@ -411,6 +476,7 @@ namespace WarZone
                 holder == null || modelRoot == null) return;
             float dt = Time.deltaTime; var ct = rig.cam.transform;
             UpdateScopeView();
+            UpdateSling();
             if (rig.firstPerson)
             {
                 Vector3 t = Aiming ? new Vector3(0, -.065f, .4f) : new Vector3(.22f, -.22f, .45f);
@@ -429,7 +495,7 @@ namespace WarZone
                     float lower = player.sprinting && !Aiming && !fireHeld ? 1f : 0f;
                     loweredBlend = Mathf.MoveTowards(loweredBlend, lower, dt * 4f);
                     soldier.ApplyAimPose(rig.pitch, 1f - loweredBlend * .6f);
-                    Quaternion gunRot = r * Quaternion.Euler(loweredBlend * 32f, loweredBlend * -8f, 0f);
+                    Quaternion gunRot = r * Quaternion.Euler(loweredBlend * 14f, loweredBlend * -8f, 0f);
                     float z0 = Current.s.stockLen > .01f ? .08f + Current.s.stockLen : .36f;
                     Vector3 origin = soldier.RightShoulderPosition + gunRot * new Vector3(-.035f, .02f, z0);
                     holder.SetPositionAndRotation(origin, gunRot);

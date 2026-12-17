@@ -35,7 +35,7 @@ namespace WarZone
                     cls = WeaponClass.AssaultRifle,
                     nameAr = "M4 الجليدية",
                     nameEn = "M4 Ice",
-                    model = "wz_m4_snow",
+                    model = "wz_m4_ice_hd",
                     sound = "shot_rifle",
                     damage = 30f,
                     fireRate = 10f,
@@ -87,7 +87,7 @@ namespace WarZone
                 new WeaponStats
                 {
                     id = "m4_fire", hasGrip = true, gripR = new Vector3(0f, -.12f, .07f), gripL = new Vector3(0f, -.10f, .36f), cls = WeaponClass.AssaultRifle, nameAr = "M4 النارية", nameEn = "M4 Fire",
-                    model = "wz_m4_fire", sound = "shot_rifle",
+                    model = "wz_m4_hd", sound = "shot_rifle",
                     damage = 32f, fireRate = 9f, reloadTime = 2.2f, range = 170f,
                     spreadHip = 2.2f, spreadAds = 0.45f, recoilUp = 0.55f, recoilSide = 0.18f,
                     adsFov = 52f, optic = Optic.RedDot, mag = 30, reserve = 150, auto = true,

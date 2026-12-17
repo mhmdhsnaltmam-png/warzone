@@ -758,6 +758,10 @@ namespace WarZone.EditorTools
 
             AnimatorState locomotionState = machine.AddState("Locomotion");
             locomotionState.motion = locomotion;
+            controller.AddParameter(new AnimatorControllerParameter
+                { name = "AnimSpeed", type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
+            locomotionState.speedParameter = "AnimSpeed";
+            locomotionState.speedParameterActive = true;
             machine.defaultState = locomotionState;
 
             foreach (AnimationClip clip in clips)

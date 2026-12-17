@@ -5,12 +5,12 @@ using UnityEngine;
 
 namespace WarZone.Net
 {
-    /// يزامن السلاح الحالي لكل لاعب ويعرضه عند اللاعب الآخر.
+    /// يزامن شكل كل لاعب: السلاح في اليد، السلاح على الظهر، والوقوف/الانحناء/الانبطاح.
     /// مستقل عن NetLobby: رسائل مسماة خاصة به، ويجد اللاعبين الآخرين عبر RemotePlayer.
     public class NetWeaponSync : MonoBehaviour
     {
-        const string MsgToServer = "wz_wpn_c";
-        const string MsgToClients = "wz_wpn_s";
+        const string MsgToServer = "wz_look_c";
+        const string MsgToClients = "wz_look_s";
         const float SendInterval = .5f;
         const float ScanInterval = .5f;
 
@@ -20,11 +20,29 @@ namespace WarZone.Net
             public int idx = -1;
             public Transform hand;
             public bool handSearched;
+            public GameObject back;
+            public int backIdx = -1;
         }
 
-        static WeaponStats[] catalog;
+        struct Look { public byte weapon, carried, stance; }
+        const byte None = 255;
 
-        readonly Dictionary<ulong, int> remoteWeapon = new Dictionary<ulong, int>();
+        class Body
+        {
+            public Transform visual, hips, chest, lThigh, lCalf, lFoot, rThigh, rCalf, rFoot;
+            public CharGroundSnap snap;
+            public CapsuleCollider capsule;
+            public float crouch, prone;
+        }
+
+        readonly Dictionary<ulong, Body> bodies = new Dictionary<ulong, Body>();
+        PlayerController localPlayer;
+        Look lastSent;
+
+        static WeaponStats[] catalog;
+        static NetWeaponSync instance;
+
+        readonly Dictionary<ulong, Look> looks = new Dictionary<ulong, Look>();
         readonly Dictionary<ulong, Held> held = new Dictionary<ulong, Held>();
         readonly HashSet<ulong> present = new HashSet<ulong>();
         readonly List<ulong> stale = new List<ulong>();
@@ -32,6 +50,21 @@ namespace WarZone.Net
         WeaponSystem localWeapons;
         RemotePlayer[] remotes = new RemotePlayer[0];
         float nextSend, nextScan;
+
+        void Awake() { instance = this; }
+
+        /// يعطي مكان سلاح لاعب آخر وبياناته، ليثبّت WeaponViewPolish يديه عليه.
+        public static bool TryGetGun(ulong id, out Transform root, out WeaponStats stats)
+        {
+            root = null; stats = null;
+            if (instance == null || catalog == null) return false;
+            Held h;
+            if (!instance.held.TryGetValue(id, out h) || h == null || h.root == null || !h.root.activeSelf) return false;
+            if (h.idx < 0 || h.idx >= catalog.Length) return false;
+            root = h.root.transform;
+            stats = catalog[h.idx];
+            return true;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -49,7 +82,7 @@ namespace WarZone.Net
             if (nm == null || !nm.IsListening || !NetLobby.InRoom)
             {
                 if (held.Count > 0) ClearAll();
-                remoteWeapon.Clear();
+                looks.Clear();
                 registeredCmm = null;
                 return;
             }
@@ -62,12 +95,28 @@ namespace WarZone.Net
                 registeredCmm = cmm;
             }
 
-            if (Time.unscaledTime >= nextSend)
+            if (localWeapons == null)
             {
-                nextSend = Time.unscaledTime + SendInterval;
-                if (localWeapons == null) localWeapons = FindFirstObjectByType<WeaponSystem>();
-                if (localWeapons != null && localWeapons.index >= 0)
-                    SendMine(nm, (byte)localWeapons.index);
+                localWeapons = FindFirstObjectByType<WeaponSystem>();
+                if (localWeapons != null) localPlayer = localWeapons.GetComponent<PlayerController>();
+            }
+            if (localWeapons != null && localWeapons.index >= 0 && localPlayer != null)
+            {
+                int carried = localWeapons.CarriedIndex;
+                var mine = new Look
+                {
+                    weapon = (byte)localWeapons.index,
+                    carried = carried < 0 ? None : (byte)carried,
+                    stance = (byte)localPlayer.stance
+                };
+                // a change goes out at once; the repeat is for players who joined later
+                bool changed = mine.weapon != lastSent.weapon || mine.carried != lastSent.carried || mine.stance != lastSent.stance;
+                if (changed || Time.unscaledTime >= nextSend)
+                {
+                    nextSend = Time.unscaledTime + SendInterval;
+                    lastSent = mine;
+                    SendMine(nm, mine);
+                }
             }
 
             if (Time.unscaledTime >= nextScan)
@@ -83,28 +132,28 @@ namespace WarZone.Net
             }
         }
 
-        void SendMine(NetworkManager nm, byte idx)
+        void SendMine(NetworkManager nm, Look look)
         {
             try
             {
-                if (nm.IsServer) { BroadcastTo(nm, nm.LocalClientId, idx); return; }
+                if (nm.IsServer) { BroadcastTo(nm, nm.LocalClientId, look); return; }
                 using (var w = new FastBufferWriter(8, Allocator.Temp))
                 {
-                    w.WriteValueSafe(idx);
+                    w.WriteValueSafe(look.weapon); w.WriteValueSafe(look.carried); w.WriteValueSafe(look.stance);
                     nm.CustomMessagingManager.SendNamedMessage(MsgToServer, NetworkManager.ServerClientId, w, NetworkDelivery.ReliableSequenced);
                 }
             }
             catch (System.Exception) { }
         }
 
-        static void BroadcastTo(NetworkManager nm, ulong id, byte idx)
+        static void BroadcastTo(NetworkManager nm, ulong id, Look look)
         {
             foreach (var cid in nm.ConnectedClientsIds)
             {
                 if (cid == NetworkManager.ServerClientId || cid == id) continue;
                 using (var w = new FastBufferWriter(16, Allocator.Temp))
                 {
-                    w.WriteValueSafe(id); w.WriteValueSafe(idx);
+                    w.WriteValueSafe(id); w.WriteValueSafe(look.weapon); w.WriteValueSafe(look.carried); w.WriteValueSafe(look.stance);
                     nm.CustomMessagingManager.SendNamedMessage(MsgToClients, cid, w, NetworkDelivery.ReliableSequenced);
                 }
             }
@@ -112,18 +161,21 @@ namespace WarZone.Net
 
         void OnServerGot(ulong sender, FastBufferReader r)
         {
-            r.ReadValueSafe(out byte idx);
-            remoteWeapon[sender] = idx;
+            var look = new Look();
+            r.ReadValueSafe(out look.weapon); r.ReadValueSafe(out look.carried); r.ReadValueSafe(out look.stance);
+            looks[sender] = look;
             var nm = NetworkManager.Singleton;
-            if (nm != null) BroadcastTo(nm, sender, idx);
+            if (nm != null) BroadcastTo(nm, sender, look);
         }
 
         void OnClientGot(ulong sender, FastBufferReader r)
         {
-            r.ReadValueSafe(out ulong id); r.ReadValueSafe(out byte idx);
+            var look = new Look();
+            r.ReadValueSafe(out ulong id);
+            r.ReadValueSafe(out look.weapon); r.ReadValueSafe(out look.carried); r.ReadValueSafe(out look.stance);
             var nm = NetworkManager.Singleton;
             if (nm != null && id == nm.LocalClientId) return;
-            remoteWeapon[id] = idx;
+            looks[id] = look;
         }
 
         // ---------------- العرض ----------------
@@ -136,16 +188,21 @@ namespace WarZone.Net
                 Held h;
                 held.TryGetValue(rp.ClientId, out h);
 
-                int idx;
-                bool show = rp.Alive && BodyVisible(rp) && remoteWeapon.TryGetValue(rp.ClientId, out idx) && ValidIndex(idx);
-                if (!show)
+                Look look;
+                bool known = looks.TryGetValue(rp.ClientId, out look);
+                var stance = known ? (Stance)look.stance : Stance.Stand;
+                var body = Pose(rp, stance);
+                bool visible = known && rp.Alive && BodyVisible(rp);
+                int idx = known ? look.weapon : -1;
+                if (!visible || !ValidIndex(idx))
                 {
                     if (h != null && h.root != null && h.root.activeSelf) h.root.SetActive(false);
+                    if (h != null && h.back != null) h.back.SetActive(false);
                     continue;
                 }
-                idx = remoteWeapon[rp.ClientId];
 
                 if (h == null) { h = new Held(); held[rp.ClientId] = h; }
+                ShowCarried(rp, h, body, look.carried);
                 if (h.root == null || h.idx != idx)
                 {
                     if (h.root != null) Destroy(h.root);
@@ -165,11 +222,12 @@ namespace WarZone.Net
                 var s = catalog[idx];
                 Quaternion yaw = Quaternion.Euler(0f, rp.transform.eulerAngles.y, 0f);
                 Vector3 basePos = rp.transform.position;
-                Vector3 pos = basePos + yaw * new Vector3(.18f, 1.2f, .25f);
+                float standHeight = stance == Stance.Prone ? .35f : stance == Stance.Crouch ? .8f : 1.2f;
+                Vector3 pos = basePos + yaw * new Vector3(.18f, standHeight, stance == Stance.Prone ? .5f : .25f);
                 if (h.hand != null)
                 {
                     float rel = h.hand.position.y - basePos.y;
-                    if (rel > .8f && rel < 1.6f)
+                    if (rel > (stance == Stance.Stand ? .8f : .1f) && rel < 1.6f)
                     {
                         float gripZ = Mathf.Clamp(s.bodyLen * .3f, .05f, .16f);
                         pos = h.hand.position + yaw * new Vector3(0f, .12f, -gripZ);
@@ -177,6 +235,92 @@ namespace WarZone.Net
                 }
                 h.root.transform.SetPositionAndRotation(pos, yaw);
             }
+        }
+
+        /// يحني جسم اللاعب الآخر أو يمدده حسب وضعه، ويضبط مكان إصابته على ذلك.
+        Body Pose(RemotePlayer rp, Stance stance)
+        {
+            Body b;
+            if (!bodies.TryGetValue(rp.ClientId, out b) || b.visual == null)
+            {
+                var visual = rp.transform.Find("V");
+                if (visual == null) return null;
+                b = new Body { visual = visual, capsule = rp.GetComponent<CapsuleCollider>(), snap = visual.GetComponentInChildren<CharGroundSnap>(true) };
+                var anim = visual.GetComponentInChildren<Animator>(true);
+                if (anim != null && anim.isHuman)
+                {
+                    b.hips = anim.GetBoneTransform(HumanBodyBones.Hips);
+                    b.chest = anim.GetBoneTransform(HumanBodyBones.Chest);
+                    if (b.chest == null) b.chest = anim.GetBoneTransform(HumanBodyBones.Spine);
+                    b.lThigh = anim.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+                    b.lCalf = anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
+                    b.lFoot = anim.GetBoneTransform(HumanBodyBones.LeftFoot);
+                    b.rThigh = anim.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+                    b.rCalf = anim.GetBoneTransform(HumanBodyBones.RightLowerLeg);
+                    b.rFoot = anim.GetBoneTransform(HumanBodyBones.RightFoot);
+                }
+                bodies[rp.ClientId] = b;
+            }
+
+            b.crouch = Mathf.MoveTowards(b.crouch, stance == Stance.Crouch ? 1f : 0f, Time.deltaTime * 3.5f);
+            b.prone = Mathf.MoveTowards(b.prone, stance == Stance.Prone ? 1f : 0f, Time.deltaTime * 2.8f);
+            if (b.snap != null) b.snap.suspended = b.prone > .01f;
+
+            bool rigged = b.hips != null && b.lThigh != null && b.lCalf != null && b.lFoot != null &&
+                          b.rThigh != null && b.rCalf != null && b.rFoot != null;
+            b.visual.localRotation = Quaternion.Euler(80f * b.prone, 0f, 0f);
+            b.visual.localPosition = new Vector3(0f, .17f, -.85f) * b.prone;
+            b.visual.localScale = new Vector3(1f, rigged ? 1f : 1f - .28f * b.crouch, 1f);
+            if (rigged && b.crouch > .001f)
+            {
+                Vector3 left = b.lFoot.position, right = b.rFoot.position;
+                Quaternion leftRot = b.lFoot.rotation, rightRot = b.rFoot.rotation;
+                b.hips.position += Vector3.down * (.42f * b.crouch);
+                SoldierModel.SolveTwoBone(b.lThigh, b.lCalf, b.lFoot, left, rp.transform.forward, 1f);
+                SoldierModel.SolveTwoBone(b.rThigh, b.rCalf, b.rFoot, right, rp.transform.forward, 1f);
+                b.lFoot.rotation = leftRot;
+                b.rFoot.rotation = rightRot;
+            }
+
+            if (b.capsule != null)
+            {
+                bool lying = stance == Stance.Prone;
+                float height = stance == Stance.Crouch ? 1.2f : 1.8f;
+                b.capsule.direction = lying ? 2 : 1;
+                b.capsule.height = height;
+                b.capsule.radius = lying ? .3f : .35f;
+                b.capsule.center = new Vector3(0f, lying ? .3f : height * .5f, 0f);
+            }
+            return b;
+        }
+
+        void ShowCarried(RemotePlayer rp, Held h, Body body, int idx)
+        {
+            if (idx == None || !ValidIndex(idx))
+            {
+                if (h.back != null) h.back.SetActive(false);
+                return;
+            }
+            if (h.back == null || h.backIdx != idx)
+            {
+                if (h.back != null) Destroy(h.back);
+                h.back = BuildGun(idx);
+                h.backIdx = idx;
+                if (h.back == null) return;
+            }
+            if (!h.back.activeSelf) h.back.SetActive(true);
+
+            // same place on the back as the player sees on his own soldier
+            Transform t = rp.transform;
+            Vector3 pivot = body != null && body.chest != null ? body.chest.position : t.position + Vector3.up * 1.3f;
+            Vector3 up = body != null && body.chest != null && body.hips != null
+                ? (body.chest.position - body.hips.position).normalized : t.up;
+            if (up.sqrMagnitude < .1f) up = t.up;
+            Vector3 right = t.right;
+            Vector3 forward = Vector3.Cross(right, up).normalized;
+            if (forward.sqrMagnitude < .1f) forward = t.forward;
+            h.back.transform.SetPositionAndRotation(pivot - forward * .24f - up * .18f + right * .10f,
+                Quaternion.LookRotation(up - right * .48f, -forward));
         }
 
         static bool BodyVisible(RemotePlayer rp)
@@ -216,14 +360,26 @@ namespace WarZone.Net
         void DestroyHeld(ulong id)
         {
             Held h;
-            if (held.TryGetValue(id, out h) && h.root != null) Destroy(h.root);
+            if (held.TryGetValue(id, out h))
+            {
+                if (h.root != null) Destroy(h.root);
+                if (h.back != null) Destroy(h.back);
+            }
             held.Remove(id);
+            bodies.Remove(id);
+            looks.Remove(id);
         }
 
         void ClearAll()
         {
-            foreach (var kv in held) if (kv.Value.root != null) Destroy(kv.Value.root);
+            foreach (var kv in held)
+            {
+                if (kv.Value.root != null) Destroy(kv.Value.root);
+                if (kv.Value.back != null) Destroy(kv.Value.back);
+            }
             held.Clear();
+            bodies.Clear();
+            lastSent = new Look();
         }
     }
 }

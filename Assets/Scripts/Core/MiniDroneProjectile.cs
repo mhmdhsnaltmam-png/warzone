@@ -766,6 +766,7 @@ namespace WarZone
             const float minDamage = 160f;
 
             Fx.Explosion(point, radius);
+            Net.NetWorldSync.Explosion(point, radius);
             Sfx.Play("explosion", point, 1.2f, .9f, .35f);
 
             damagedHealth.Clear();

@@ -180,7 +180,7 @@ namespace WarZone
                     yaw += 12f;
                     Fx.Impact(hit.point, hit.normal, false);
                     Sfx.Play("hit", hit.point, .7f, .6f, .9f);
-                    if (hp <= 0f) { Fx.Explosion(transform.position, 8f); Exit(true); return; }
+                    if (hp <= 0f) { Fx.Explosion(transform.position, 8f); Net.NetWorldSync.Explosion(transform.position, 8f); Exit(true); return; }
                 }
                 return;
             }
@@ -215,6 +215,7 @@ namespace WarZone
             }
             Fx.Tracer(o, end);
             Sfx.Play("shot_rifle", o, .7f, 1.1f, .8f);
+            WeaponSystem.NetShot?.Invoke(o, end, "shot_rifle");
         }
 
         Vector3 CurFwd() => Quaternion.Euler(-pitch, yaw, 0) * Vector3.forward;
@@ -448,6 +449,7 @@ namespace WarZone
             {
                 endPoint = end;
                 Fx.Explosion(end, radius);
+                Net.NetWorldSync.Explosion(end, radius);
                 Sfx.Play("explosion", end, 1f, 1f, .9f);
                 damagedHealth.Clear();
                 int count = Physics.OverlapSphereNonAlloc(
@@ -604,6 +606,7 @@ namespace WarZone
 
             if (!Flying)
             {
+                if (!pc.enabled) return;   // اللاعب داخل مركبة أخرى
                 if ((pc.transform.position - transform.position).sqrMagnitude < 14f * 14f)
                 {
                     // زر الركوب على الحافة اليمنى السفلية؛ يترك مركز الرؤية خالياً.

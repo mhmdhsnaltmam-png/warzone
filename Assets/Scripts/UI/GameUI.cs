@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace WarZone
 {
     /// الواجهة بالكامل تُبنى من الكود: أزرار لمس، HUD، إعدادات، شاشة الموت — بالعربية
-    public class GameUI : MonoBehaviour
+    public partial class GameUI : MonoBehaviour
     {
         PlayerController pc; CameraRig rig; WeaponSystem ws; Health hp; MiniDroneSystem miniDrones; Text miniDroneLabel;
         Font font; Sprite circle, ring, icePanel; Transform cv; RectTransform safe;
@@ -18,7 +18,7 @@ namespace WarZone
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
         Image vignette; Image[] slotImgs; Text[] slotTxt;
         RectTransform radarRoot; RectTransform radarPlayer; RectTransform radarNorth; RectTransform[] radarEnemyDots = new RectTransform[24];
-        Text compassTxt; RectTransform miniMapRoot; RectTransform miniMapWorld; RectTransform miniMapPlayer; RectTransform[] miniMapLandmarks = new RectTransform[7]; RectTransform[] miniMapEnemyDots = new RectTransform[12];
+        Text compassTxt; RectTransform miniMapRoot; RectTransform miniMapWorld; RectTransform miniMapPlayer; RectTransform[] miniMapLandmarks = new RectTransform[40]; RectTransform[] miniMapEnemyDots = new RectTransform[12];
         GameObject islandMapPanel; RectTransform islandMapFrame; RectTransform islandMapPlayer;
         RectTransform[] islandMapEnemyDots = new RectTransform[24];
         const float RadarRange = 180f;
@@ -402,6 +402,13 @@ namespace WarZone
             var image = Pic(safe, name, anchor, pos, w, h, true);
             var mid = new Vector2(.5f, .5f);
             state = Img(Rt("State", image.transform, mid, mid, Vector2.zero, new Vector2(w * K, h * K)), Color.clear, ring);
+            if (name != "gear" && !name.StartsWith("m_", StringComparison.Ordinal))
+            {
+                RegisterControl(image, name == "fire" && anchor.x == 0f ? "fireLeft" : name);
+                state.rectTransform.anchorMin = Vector2.zero;
+                state.rectTransform.anchorMax = Vector2.one;
+                state.rectTransform.sizeDelta = Vector2.zero;
+            }
             var button = image.gameObject.AddComponent<TouchButton>();
             flightHide.Add(image.gameObject);
             return button;
@@ -443,6 +450,14 @@ namespace WarZone
                 if (ws.slots[i].s.model == "wz_pistol") { ws.Select(i); return; }
         }
 
+        bool leftFireHeld, rightFireHeld;
+        void SetFireTouch(bool left, bool down)
+        {
+            bool held = leftFireHeld || rightFireHeld;
+            if (left) leftFireHeld = down; else rightFireHeld = down;
+            if (ws != null && held != (leftFireHeld || rightFireHeld))
+                ws.PressFire(leftFireHeld || rightFireHeld);
+        }
         // ---------- أزرار اللمس ----------
         void BuildControls()
         {
@@ -464,7 +479,12 @@ namespace WarZone
             Vector2 BR = new Vector2(1, 0), BL = new Vector2(0, 0);
             Image tmp;
             var fire = RBtn("fire", BR, BRp(1633, 683), 180, 180, out tmp);
-            fire.onDown = () => ws.PressFire(true); fire.onUp = () => ws.PressFire(false); fire.onDrag = d => rig.AddLook(d);
+            fire.onDown = () => SetFireTouch(false, true);
+            fire.onUp = () => SetFireTouch(false, false);
+            fire.onDrag = d => rig.AddLook(d);
+            var leftFire = RBtn("fire", new Vector2(0, 1), TLp(105, 179), 126, 126, out tmp);
+            leftFire.onDown = () => SetFireTouch(true, true);
+            leftFire.onUp = () => SetFireTouch(true, false);
             RBtn("aim", BR, BRp(1662, 557), 86, 86, out aimImg).onDown = () => ws.ToggleAim();
             var drone = RBtn("drone", BR, BRp(1568, 473), 154, 154, out tmp);
             drone.onDown = () => miniDrones.TryLaunch();
@@ -660,22 +680,6 @@ namespace WarZone
         }
 
 
-        bool HasWorldLandmark(int index)
-        {
-            if (!KitModels.Available("Buildings", "house_type01")) return false;
-            switch (index)
-            {
-                case 0:
-                case 1: return GlbLoader.Available("Bld_Factory");
-                case 2: return GlbLoader.Available("Building_HK");
-                case 3: return GlbLoader.Available("Prop_Track");
-                case 4:
-                case 5: return GlbLoader.Available("Bld_Garage");
-                case 6: return GlbLoader.Available("Bld_Street");
-                default: return false;
-            }
-        }
-
         void BuildMiniMap()
         {
             miniMapRoot = Rt("MiniMap", safe, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-122f, -125f), new Vector2(220f, 174f));
@@ -722,21 +726,14 @@ namespace WarZone
                 Img(marker,new Color(.98f,.78f,.32f,.95f),circle,false);
             }
             // Fixed POI markers share the same world coordinates as the large test-field map.
-            Vector3[] landmarkWorld =
-            {
-                new Vector3(90f, 0f, 112f), new Vector3(-90f, 0f, -112f),
-                new Vector3(120f, 0f, -120f), new Vector3(-120f, 0f, 120f),
-                new Vector3(188f, 0f, 0f), new Vector3(-188f, 0f, 0f),
-                new Vector3(0f, 0f, -190f)
-            };
-            for (int i = 0; i < landmarkWorld.Length; i++)
+            var buildings = GameBootstrap.Layout;
+            for (int i = 0; i < buildings.Length && i < miniMapLandmarks.Length; i++)
             {
                 var mark = Rt("MiniMapPOI" + i, miniMapWorld, new Vector2(.5f, .5f),
                     new Vector2(.5f, .5f),
-                    new Vector2(landmarkWorld[i].x * (68f / 225f), landmarkWorld[i].z * (68f / 225f)),
+                    new Vector2(buildings[i].x * (68f / 225f), buildings[i].z * (68f / 225f)),
                     new Vector2(9f, 9f));
-                Img(mark, new Color(.95f, .72f, .28f, .95f), circle);
-                mark.gameObject.SetActive(HasWorldLandmark(i));
+                Img(mark, buildings[i].res == "Bld_Tower" ? new Color(.35f, .8f, 1f, .95f) : new Color(.95f, .72f, .28f, .95f), circle);
                 miniMapLandmarks[i] = mark;
             }
             miniMapPlayer = Rt("MiniMapPlayer", inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(16, 16));
@@ -868,13 +865,9 @@ namespace WarZone
             AddMapDistrict("القرية الشرقية",1050f,1050f);
             AddMapDistrict("القرية الغربية",-950f,-250f);
 
-            if (HasWorldLandmark(0)) AddMapDistrict("المصنع", 90f, 112f);
-            if (HasWorldLandmark(1)) AddMapDistrict("المصنع", -90f, -112f);
-            if (HasWorldLandmark(2)) AddMapDistrict("مبنى HK", 120f, -120f);
-            if (HasWorldLandmark(3)) AddMapDistrict("مضمار", -120f, 120f);
-            if (HasWorldLandmark(4)) AddMapDistrict("الكراج", 188f, 0f);
-            if (HasWorldLandmark(5)) AddMapDistrict("الكراج", -188f, 0f);
-            if (HasWorldLandmark(6)) AddMapDistrict("الشارع المهجور", 0f, -190f);
+            foreach (var b in GameBootstrap.Layout)
+                AddMapDistrict(b.res == "Bld_Tower" ? "برج" : b.res == "Bld_Office" ? "مكتب" : b.res == "Bld_Brick" ? "عمارة" : "بيت", b.x, b.z);
+            AddMapDistrict("مضمار", -120f, 120f);
 
             islandMapPlayer = CreateMapDot("MapPlayerMarker", new Color(.2f, 1f, .72f, 1f), 18f);
             for (int i = 0; i < islandMapEnemyDots.Length; i++)
@@ -999,7 +992,21 @@ namespace WarZone
         {
             pausePanel = Stretch("Pause", cv).gameObject; Img(pausePanel.GetComponent<RectTransform>(), new Color(0, 0, 0, .8f), null, true);
             var p = pausePanel.transform; Image tmp;
+            PBtn(p, "تخصيص الأزرار", new Vector2(-590, 280), new Vector2(360, 80), EditControls, out tmp);
             Txt(Rt("Title", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, 400), new Vector2(600, 80)), "الإعدادات", 64, accent);
+            var optics = Rt("Optics", p, new Vector2(.5f,.5f), new Vector2(.5f,.5f),
+                new Vector2(590, 0), new Vector2(640, 900));
+            optics.localScale = Vector3.one * .65f;
+            MakeSlider(optics, "النقطة الحمراء", 380, .4f, 2f, rig.reflexSensitivity,
+                v => { rig.reflexSensitivity = v; PlayerPrefs.SetFloat("adsReflex", v); });
+            MakeSlider(optics, "منظار 4x", 240, .4f, 2f, rig.mediumSensitivity,
+                v => { rig.mediumSensitivity = v; PlayerPrefs.SetFloat("adsMedium", v); });
+            MakeSlider(optics, "منظار 8x", 100, .4f, 2f, rig.sniperSensitivity,
+                v => { rig.sniperSensitivity = v; PlayerPrefs.SetFloat("adsSniper", v); });
+            MakeSlider(optics, "هولو", -40, .4f, 2f, rig.holoSensitivity,
+                v => { rig.holoSensitivity = v; PlayerPrefs.SetFloat("adsHolo", v); });
+            MakeSlider(optics, "التصويب العادي", -180, .4f, 2f, rig.ironSensitivity,
+                v => { rig.ironSensitivity = v; PlayerPrefs.SetFloat("adsIron", v); });
             MakeSlider(p, "حساسية الكاميرا", 280, .3f, 2.5f, CameraRig.Sens, v => CameraRig.Sens = v);
             MakeSlider(p, "مجال الرؤية", 150, 60f, 100f, rig.baseFov, v => { rig.baseFov = v; PlayerPrefs.SetFloat("fov", v); });
             Txt(Rt("QL", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, 50), new Vector2(700, 50)), "جودة الرسومات", 34, Color.white);
@@ -1050,6 +1057,8 @@ namespace WarZone
 
         void SetPause(bool on)
         {
+            if (layoutPanel != null) Destroy(layoutPanel.gameObject);
+            leftFireHeld = rightFireHeld = false;
             pausePanel.SetActive(on); Time.timeScale = on ? 0f : 1f; ws.PressFire(false);
             if (on) { SetQuality(PlayerPrefs.GetInt("q", 3), false); SetFps(PlayerPrefs.GetInt("fps", 0), false); }
         }
@@ -1077,6 +1086,7 @@ namespace WarZone
         void Respawn()
         {
             if (WarZone.Net.NetLobby.BlockRespawn) { WarZone.Net.NetLobby.Toast("انتظر حتى تنتهي الجولة", 3f); return; }
+            if (!WarZone.Net.NetLobby.InRoom) WeaponCrates.ResetAll();
             RespawnNow();
         }
 
@@ -1271,6 +1281,7 @@ namespace WarZone
 
         void OnDied(Health h, GameObject src)
         {
+            leftFireHeld = rightFireHeld = false;
             deadPanel.SetActive(true); pc.enabled = false; ws.PressFire(false); ws.enabled = false;
         }
 

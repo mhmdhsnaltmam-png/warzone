@@ -123,9 +123,20 @@ namespace WarZone
             QualitySettings.lodBias = tier == 3 ? 2f : tier == 2 ? 1.35f : tier == 1 ? .9f : .65f;
             QualitySettings.maximumLODLevel = tier == 3 ? 0 : tier == 2 ? 1 : 2;
 
+            QualitySettings.anisotropicFiltering = tier >= 2 ? AnisotropicFiltering.ForceEnable : AnisotropicFiltering.Enable;
+            QualitySettings.globalTextureMipmapLimit = 0;   // full-resolution textures on every tier
+
+            // URP ignores QualitySettings.antiAliasing; resolution and MSAA live on the pipeline asset.
+            var urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            if (urp != null)
+            {
+                urp.renderScale = tier >= 2 ? 1f : tier == 1 ? .9f : .8f;
+                urp.msaaSampleCount = tier >= 3 ? 4 : tier == 2 ? 2 : 1;
+            }
+
             if (Application.platform == RuntimePlatform.Android)
                 QualitySettings.resolutionScalingFixedDPIFactor =
-                    tier == 3 ? 1f : tier == 2 ? .9f : tier == 1 ? .8f : .7f;
+                    tier >= 2 ? 1f : tier == 1 ? .85f : .75f;
         }
 
         int downgrades;

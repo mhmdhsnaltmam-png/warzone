@@ -11,7 +11,7 @@ namespace WarZone
         public RectTransform handle;
         public float radius = 110f;
         public Vector2 Value { get; private set; }
-
+        public bool SprintGesture { get; private set; }
         Vector2 center;
         Vector2 idle;
         int pointerId = int.MinValue;
@@ -23,6 +23,7 @@ namespace WarZone
 
         void ResetInput()
         {
+            SprintGesture = false;
             Value = Vector2.zero;
             pointerId = int.MinValue;
             if (handle != null) handle.anchoredPosition = Vector2.zero;
@@ -49,6 +50,7 @@ namespace WarZone
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
                     zone, eventData.position, eventData.pressEventCamera, out center)) return;
 
+            eventData.useDragThreshold = false;
             pointerId = eventData.pointerId;
             baseRt.anchoredPosition = center;
             handle.anchoredPosition = Vector2.zero;
@@ -63,6 +65,7 @@ namespace WarZone
         public void OnPointerUp(PointerEventData eventData)
         {
             if (eventData.pointerId != pointerId) return;
+            SprintGesture = false;
             pointerId = int.MinValue;
             Value = Vector2.zero;
             handle.anchoredPosition = Vector2.zero;
@@ -73,6 +76,7 @@ namespace WarZone
         {
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
                     zone, eventData.position, eventData.pressEventCamera, out Vector2 point)) return;
+            SprintGesture = point.y - center.y > radius * 1.25f;
             Vector2 delta = Vector2.ClampMagnitude(point - center, radius);
             handle.anchoredPosition = delta;
             Value = delta / Mathf.Max(1f, radius);

@@ -34,11 +34,13 @@ namespace WarZone
         bool distReady;
 
         const int IgnoreMask = ~(1 << 2);
-
+        static float sensitivity = 1f;
+        Optic activeOptic;
+        public float ironSensitivity, holoSensitivity, reflexSensitivity, mediumSensitivity, sniperSensitivity;
         public static float Sens
         {
-            get => PlayerPrefs.GetFloat("sens", 1f);
-            set => PlayerPrefs.SetFloat("sens", value);
+            get => sensitivity;
+            set { sensitivity = Mathf.Clamp(value, .3f, 2.5f); PlayerPrefs.SetFloat("sens", sensitivity); }
         }
 
         public void Init(PlayerController p, SoldierModel b, Camera c)
@@ -47,7 +49,12 @@ namespace WarZone
             player = p;
             body = b;
             cam = c;
-
+            sensitivity = PlayerPrefs.GetFloat("sens", 1f);
+            reflexSensitivity = PlayerPrefs.GetFloat("adsReflex", 1f);
+            ironSensitivity = PlayerPrefs.GetFloat("adsIron", reflexSensitivity);
+            holoSensitivity = PlayerPrefs.GetFloat("adsHolo", reflexSensitivity);
+            mediumSensitivity = PlayerPrefs.GetFloat("adsMedium", 1f);
+            sniperSensitivity = PlayerPrefs.GetFloat("adsSniper", 1f);
             baseFov = PlayerPrefs.GetFloat("fov", 70f);
 
             cam.fieldOfView = baseFov;
@@ -65,8 +72,20 @@ namespace WarZone
         public void AddLook(Vector2 px)
         {
             // الحساسية تتناسب مع التكبير: منظار 8x أبطأ بكثير من نقطة حمراء.
-            float zoomK = aiming ? Mathf.Clamp(adsFov / Mathf.Max(1f, baseFov), .1f, .8f) : 1f;
-            float k = 200f / Screen.height * Sens * zoomK;
+            if (Time.timeScale <= 0f || Screen.height <= 0) return;
+            float current = cam != null ? cam.fieldOfView : baseFov;
+            float zoomK = Mathf.Clamp(Mathf.Tan(current * Mathf.Deg2Rad * .5f) /
+                Mathf.Tan(Mathf.Max(1f, baseFov) * Mathf.Deg2Rad * .5f), .06f, 1f);
+            float gain;
+            switch (activeOptic)
+            {
+                case Optic.Scope8: gain = sniperSensitivity; break;
+                case Optic.Acog: gain = mediumSensitivity; break;
+                case Optic.Holo: gain = holoSensitivity; break;
+                case Optic.RedDot: gain = reflexSensitivity; break;
+                default: gain = ironSensitivity; break;
+            }
+            float k = 200f / Screen.height * Sens * zoomK * Mathf.Lerp(1f, gain, aimEase);
 
             yaw += px.x * k;
             pitch = Mathf.Clamp(pitch - px.y * k, -80f, 80f);
@@ -83,10 +102,11 @@ namespace WarZone
                 I.shake = Mathf.Max(I.shake, m);
         }
 
-        public void SetAim(bool a, float zoomFov)
+        public void SetAim(bool a, float zoomFov, Optic optic = Optic.Iron)
         {
             aiming = a;
             adsFov = zoomFov;
+            activeOptic = optic;
         }
 
         public void ToggleView()
@@ -143,6 +163,9 @@ namespace WarZone
             }
             else
             {
+                // منبطحاً أو منحنياً: لا تنزل كاميرا المنظور الثالث إلى مستوى رأس الجندي.
+                pivot.y = Mathf.Max(pivot.y, player.transform.position.y + .95f);
+
                 Vector3 desired =
                     pivot
                     + rot * Vector3.right * Mathf.Lerp(.65f, .45f, aimK)
@@ -156,6 +179,8 @@ namespace WarZone
                 {
                     direction /= distance;
 
+                    bool onGround = false;
+                    float groundY = 0f;
                     if (Physics.SphereCast(
                         pivot,
                         .2f,
@@ -165,7 +190,10 @@ namespace WarZone
                         IgnoreMask,
                         QueryTriggerInteraction.Ignore))
                     {
-                        distance = Mathf.Clamp(
+                        // الأرض ليست جداراً: لا نسحب الكاميرا إلى رأس الجندي، بل نبقيها فوق الأرض.
+                        onGround = hit.normal.y > .6f;
+                        if (onGround) groundY = hit.point.y + .25f;
+                        else distance = Mathf.Clamp(
                             hit.distance - .04f,
                             .3f,
                             distance
@@ -173,6 +201,7 @@ namespace WarZone
                     }
 
                     desiredPosition = pivot + direction * distance;
+                    if (onGround) desiredPosition.y = Mathf.Max(desiredPosition.y, groundY);
                 }
                 else
                 {
@@ -221,7 +250,7 @@ namespace WarZone
             if (aiming && adsFov < 30f)
             {
                 float steady = player.stance == Stance.Prone ? .25f : player.stance == Stance.Crouch ? .55f : 1f;
-                float amp = Mathf.InverseLerp(30f, 8f, adsFov) * .16f * steady;
+                float amp = Mathf.InverseLerp(30f, 8f, adsFov) * .09f * steady * aimK;
                 float t = Time.time;
                 rot *= Quaternion.Euler(Mathf.Sin(t * 1.3f) * amp, Mathf.Sin(t * .9f + 1.7f) * amp, 0f);
             }

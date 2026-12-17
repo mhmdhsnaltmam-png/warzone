@@ -16,6 +16,7 @@ namespace WarZone
         public void OnPointerDown(PointerEventData eventData)
         {
             if (!activePointers.Add(eventData.pointerId)) return;
+            if (onDrag != null) eventData.useDragThreshold = false;
             if (activePointers.Count == 1)
             {
                 transform.localScale = Vector3.one * .92f;
