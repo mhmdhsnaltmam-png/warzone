@@ -21,7 +21,7 @@ namespace WarZone
         Text compassTxt; RectTransform miniMapRoot; RectTransform miniMapWorld; RectTransform miniMapPlayer; RectTransform[] miniMapEnemyDots = new RectTransform[12];
         readonly RectTransform[] vehicleDots = new RectTransform[TrainingCar.VehicleCount];
         GameObject islandMapPanel; RectTransform islandMapFrame; RectTransform islandMapPlayer;
-        RectTransform[] islandMapEnemyDots = new RectTransform[24];
+        RectTransform[] islandMapEnemyDots = new RectTransform[44];
         const float RadarRange = 180f;
         const float CurrentMapHalfExtent = 2000f;
         const float CurrentMapPixels = 620f;
@@ -146,12 +146,21 @@ namespace WarZone
         }
 
         /// وضع الطيران: إخفاء أزرار القتال الأرضي (تبقى عصا الحركة وسحب الكاميرا)
-        public void SetFlight(bool f)
+        TouchButton islandButton;
+        UavFlight scanSource;
+        internal bool IslandMapOpen => islandMapPanel != null && islandMapPanel.activeSelf;
+
+        public void SetFlight(bool f) => SetFlight(f, null);
+
+        internal void SetFlight(bool f, UavFlight uav)
         {
+            if (uav != null) scanSource = uav;
+            if (!f && flight && IslandMapOpen) SetIslandMap(false);
             if (f && bag != null) bag.SetActive(false);
             flight = f;
             if (f && moreRoot != null) moreRoot.SetActive(false);
             foreach (var g in flightHide) if (g != null) g.SetActive(!f);
+            if (f && uav != null && islandButton != null) islandButton.gameObject.SetActive(true);
             if (ammoTxt != null) ammoTxt.gameObject.SetActive(!f);
             if (nameTxt != null) nameTxt.gameObject.SetActive(!f);
             if (crossRoot != null && f) crossRoot.SetActive(false);
@@ -497,7 +506,8 @@ namespace WarZone
 
             // القائمة اليمنى
             RBtn("m_bag", TopRightAnchor, TRp(1783, 293), 144, 54, out tmp).onDown = OpenBag;
-            RBtn("m_map", TopRightAnchor, TRp(1783, 348), 144, 52, out tmp).onDown = () => SetIslandMap(true);
+            islandButton = RBtn("m_map", TopRightAnchor, TRp(1783, 348), 144, 52, out tmp);
+            islandButton.onDown = () => SetIslandMap(true);
             RBtn("m_drone", TopRightAnchor, TRp(1783, 403), 144, 54, out tmp).onDown = () => { if (!pc.Dropping) miniDrones.TryLaunch(); };
             RBtn("m_car", TopRightAnchor, TRp(1783, 458), 144, 54, out tmp).onDown = EnterCar;
             RBtn("m_chute", TopRightAnchor, TRp(1783, 512), 144, 52, out tmp).onDown = pc.OpenChute;
@@ -735,7 +745,7 @@ namespace WarZone
 
         void UpdateMiniMap()
         {
-            if (miniMapRoot == null || pc == null || flight) return;
+            if (miniMapRoot == null || pc == null || (flight && (scanSource == null || !scanSource.Flying))) return;
             Vector3 origin = pc.transform.position;
             float heading = pc.transform.eulerAngles.y;
             float scale = MiniScale;
@@ -755,7 +765,7 @@ namespace WarZone
                 EnemyAI enemy = enemies[i];
                 if (enemy == null || enemy.IsDead || !enemy.IsRevealedToPlayer) continue;
                 Vector3 rel = Quaternion.Euler(0, -heading, 0) * (enemy.transform.position - origin);
-                if (rel.sqrMagnitude > 225f * 225f) continue;
+                if (rel.x * rel.x + rel.z * rel.z > 225f * 225f) continue;
                 miniMapEnemyDots[shown].anchoredPosition = new Vector2(rel.x, rel.z) * MiniScale;
                 miniMapEnemyDots[shown].gameObject.SetActive(true); shown++;
             }
@@ -881,7 +891,8 @@ namespace WarZone
                 EnemyAI enemy = enemies[i];
                 if (enemy == null || enemy.IsDead || !enemy.IsRevealedToPlayer) continue;
                 Vector3 pos = enemy.transform.position;
-                if ((pos - player).sqrMagnitude > RadarRange * RadarRange) continue;
+                if ((pos - player).sqrMagnitude > RadarRange * RadarRange &&
+                    (scanSource == null || !scanSource.HasContact(enemy))) continue;
                 islandMapEnemyDots[shown].anchoredPosition = WorldToMap(pos.x, pos.z);
                 islandMapEnemyDots[shown].gameObject.SetActive(true);
                 shown++;

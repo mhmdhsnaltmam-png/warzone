@@ -19,7 +19,7 @@ namespace WarZone
         int bombAmmo = 60;
         EnemyAI lockedTarget;
         bool camFpv; float scanUntil, nextScan, flashUntil, nextBomb;
-        readonly System.Collections.Generic.List<EnemyAI> scanned = new System.Collections.Generic.List<EnemyAI>();
+        readonly System.Collections.Generic.List<EnemyAI> scanned = new System.Collections.Generic.List<EnemyAI>(44);
         GUIStyle sBtn, sBtnBig, sHud, sTag;
         Vector3 home; GameObject weaponHolder;
         Collider[] cols;
@@ -110,7 +110,8 @@ namespace WarZone
             pc.enabled = false;
             if (ws != null) ws.enabled = false;
             if (weaponHolder != null) weaponHolder.SetActive(false);
-            var gui = Object.FindFirstObjectByType<GameUI>(); if (gui != null) gui.SetFlight(true);
+            flightUI = Object.FindFirstObjectByType<GameUI>();
+            if (flightUI != null) flightUI.SetFlight(true, this);
             if (rig.body != null) rig.body.SetVisible(false);
             rig.enabled = false;
             yaw = transform.eulerAngles.y; pitch = 6f; roll = 0f; yawRate = 0f; hp = 150f; curSpeed = speed;
@@ -136,7 +137,8 @@ namespace WarZone
             }
             if (ws != null) ws.enabled = true;
             if (weaponHolder != null) weaponHolder.SetActive(true);
-            var gui2 = Object.FindFirstObjectByType<GameUI>(); if (gui2 != null) gui2.SetFlight(false);
+            if (flightUI != null) flightUI.SetFlight(false);
+            flightUI = null;
             if (rig != null)
             {
                 rig.enabled = true; rig.yaw = yaw; rig.pitch = 0f;
@@ -333,13 +335,17 @@ namespace WarZone
         }
 
         // مسح المنطقة: يكشف الأعداء القريبين لمدة 20 ثانية (علامات حمراء على الشاشة حتى خلف الجدران)
+        GameUI flightUI;
+        internal bool HasContact(EnemyAI enemy) =>
+            Time.time < scanUntil && scanned.Contains(enemy);
+
         void Scan()
         {
             if (Time.time < nextScan) return;
             nextScan = Time.time + 25f; scanUntil = Time.time + 20f; flashUntil = Time.time + .25f;
             scanned.Clear();
             foreach (var e in EnemyAI.All)
-                if (e != null && !e.IsDead && (e.transform.position - transform.position).sqrMagnitude < 1000f * 1000f)
+                if (e != null && !e.IsDead)
                 {
                     e.RevealFor(20f);
                     scanned.Add(e);
@@ -599,7 +605,7 @@ namespace WarZone
         void OnGUI()
         {
             FindRefs();
-            if (pc == null) return;
+            if (pc == null || (Flying && flightUI != null && flightUI.IslandMapOpen)) return;
             MakeStyles();
             float H = Screen.height, W = Screen.width;
             float bw = W * .10f, bh = H * .085f, gap = H * .012f;

@@ -16,7 +16,7 @@ namespace WarZone
         const float MinAirSpeed = 30f;     // أقل من هذه تهبط الطائرة تدريجياً
         const float LandingMaxSpeed = 60f;
         const float Ceiling = 450f;
-        const float WorldLimit = 1850f;
+        const float WorldLimit = 2000f;
         const int Mask = ~(1 << 2);
 
         public bool Piloted { get; private set; }
@@ -398,7 +398,7 @@ namespace WarZone
 
             // ---- العودة التلقائية قرب حدود الخريطة (لا جدار يوقف الطائرة) ----
             float edge = Mathf.Max(Mathf.Abs(pos.x), Mathf.Abs(pos.z));
-            if (edge > WorldLimit * .86f)
+            if (edge >= WorldLimit)
             {
                 Vector3 toCenter = new Vector3(-pos.x, 0f, -pos.z);
                 float wanted = Mathf.Atan2(toCenter.x, toCenter.z) * Mathf.Rad2Deg;
