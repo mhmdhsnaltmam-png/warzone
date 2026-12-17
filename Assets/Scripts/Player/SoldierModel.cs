@@ -272,7 +272,7 @@ namespace WarZone
             SolveTwoBone(boneLUpper, boneLLower, boneLHand, leftGrip, -right * .5f + Vector3.down, weight);
         }
 
-        static void SolveTwoBone(Transform upper, Transform lower, Transform end,
+        internal static void SolveTwoBone(Transform upper, Transform lower, Transform end,
             Vector3 target, Vector3 poleHint, float weight)
         {
             Quaternion upper0 = upper.rotation, lower0 = lower.rotation;

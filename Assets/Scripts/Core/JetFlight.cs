@@ -20,6 +20,32 @@ namespace WarZone
         const int Mask = ~(1 << 2);
 
         public bool Piloted { get; private set; }
+        public static JetFlight Instance { get; private set; }
+        public Vector3 ParkedPosition { get; private set; }
+        public float ParkedYaw { get; private set; }
+        bool taken;   // another player in the room is flying it
+
+        void Awake()
+        {
+            Instance = this;
+            ParkedPosition = transform.position; ParkedYaw = transform.eulerAngles.y;
+        }
+
+        /// Another player left the jet here.
+        public void Park(Vector3 position, float yawDeg)
+        {
+            ParkedPosition = position; ParkedYaw = yawDeg;
+            if (Piloted) return;
+            transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yawDeg, 0f));
+        }
+
+        public void SetTaken(bool value)
+        {
+            if (value == taken || Piloted) return;
+            taken = value;
+            if (transform.childCount > 0) transform.GetChild(0).gameObject.SetActive(!value);
+            if (body != null) body.enabled = !value;
+        }
         public float Yaw => yaw;
 
         /// يفرز عجلات الهبوط (نازلة/مرفوعة) ويخفي شاشة HUD وزجاج العدادات. يستعملها الطيار ومجسم اللاعب الآخر عبر الشبكة.
@@ -178,7 +204,7 @@ namespace WarZone
             return true;
         }
 
-        bool PlayerNear => pc.enabled &&
+        bool PlayerNear => !taken && pc.enabled &&
             Vector3.Distance(pc.transform.position, transform.position) < 11f;
 
         float GroundHeight()
@@ -226,6 +252,8 @@ namespace WarZone
         {
             Piloted = false;
             StopEngine();
+            ParkedPosition = transform.position; ParkedYaw = yaw;
+            Net.NetWorldSync.JetParked(ParkedPosition, ParkedYaw);
             body.enabled = true;
 
             if (rig.body != null) rig.body.gameObject.SetActive(true);
@@ -301,7 +329,15 @@ namespace WarZone
 
             UpdateEngine(Time.deltaTime);
 
-            if (hp != null && hp.IsDead) { airborne = false; speed = 0f; Leave(pc.transform.position); return; }
+            if (hp != null && hp.IsDead)
+            {
+                airborne = false; speed = 0f;
+                // the empty jet must not stay hanging in the air
+                transform.SetPositionAndRotation(new Vector3(transform.position.x, GroundHeight(), transform.position.z),
+                    Quaternion.Euler(0f, yaw, 0f));
+                Leave(pc.transform.position);
+                return;
+            }
             if (exitPressed) { TryExit(); if (!Piloted) return; }
 
             float dt = Time.deltaTime;

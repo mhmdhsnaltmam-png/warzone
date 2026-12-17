@@ -1,0 +1,163 @@
+using System.Collections.Generic;
+using Unity.Collections;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace WarZone.Net
+{
+    /// أحداث العالم التي يجب أن يراها كل من في الغرفة: الانفجارات، البراميل المنفجرة، ومكان الطائرة.
+    /// اللاعب الذي يصنع الحدث يرسله للمضيف، والمضيف يوزعه على الباقين. الضرر لا يُرسل من هنا.
+    public class NetWorldSync : MonoBehaviour
+    {
+        const string MsgToServer = "wz_ev_c";
+        const string MsgToClients = "wz_ev_s";
+        const byte Blast = 0, Barrel = 1, JetPark = 2, Hello = 3;
+
+        static NetWorldSync instance;
+        // barrels never come back during a session, so a late joiner is told about all of them
+        static readonly List<Vector3> blownBarrels = new List<Vector3>();
+
+        CustomMessagingManager registeredCmm;
+        bool synced; float nextHello, nextScan;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot()
+        {
+            blownBarrels.Clear();
+            if (FindFirstObjectByType<NetWorldSync>() != null) return;
+            var go = new GameObject("NetWorldSync");
+            DontDestroyOnLoad(go);
+            go.AddComponent<NetWorldSync>();
+        }
+
+        void Awake() { instance = this; }
+
+        // ---------------- ما يرسله اللاعب ----------------
+        public static void Explosion(Vector3 pos, float radius) { Send(Blast, pos, radius); }
+
+        public static void BarrelBlown(Vector3 pos)
+        {
+            blownBarrels.Add(pos);
+            Send(Barrel, pos, 0f);
+        }
+
+        public static void JetParked(Vector3 pos, float yaw) { Send(JetPark, pos, yaw); }
+
+        static void Send(byte kind, Vector3 pos, float value)
+        {
+            var nm = NetworkManager.Singleton;
+            if (instance == null || !NetLobby.InRoom || nm == null || !nm.IsListening) return;
+            try
+            {
+                if (nm.IsServer) SendToOthers(nm, nm.LocalClientId, kind, pos, value);
+                else SendTo(nm, MsgToServer, NetworkManager.ServerClientId, kind, pos, value);
+            }
+            catch (System.Exception) { }
+        }
+
+        static void SendTo(NetworkManager nm, string msg, ulong target, byte kind, Vector3 pos, float value)
+        {
+            using (var w = new FastBufferWriter(32, Allocator.Temp))
+            {
+                w.WriteValueSafe(kind); w.WriteValueSafe(pos); w.WriteValueSafe(value);
+                nm.CustomMessagingManager.SendNamedMessage(msg, target, w, NetworkDelivery.ReliableSequenced);
+            }
+        }
+
+        static void SendToOthers(NetworkManager nm, ulong from, byte kind, Vector3 pos, float value)
+        {
+            foreach (var cid in nm.ConnectedClientsIds)
+                if (cid != NetworkManager.ServerClientId && cid != from) SendTo(nm, MsgToClients, cid, kind, pos, value);
+        }
+
+        // ---------------- الاستقبال ----------------
+        void OnServerGot(ulong sender, FastBufferReader r)
+        {
+            r.ReadValueSafe(out byte kind); r.ReadValueSafe(out Vector3 pos); r.ReadValueSafe(out float value);
+            var nm = NetworkManager.Singleton;
+            if (nm == null || !NetLobby.InRoom) return;
+            if (kind == Hello)
+            {
+                foreach (var b in blownBarrels) SendTo(nm, MsgToClients, sender, Barrel, b, 0f);
+                var jet = JetFlight.Instance;
+                if (jet != null) SendTo(nm, MsgToClients, sender, JetPark, jet.ParkedPosition, jet.ParkedYaw);
+                SendTo(nm, MsgToClients, sender, Hello, Vector3.zero, 0f);
+                return;
+            }
+            Apply(kind, pos, value, true);
+            SendToOthers(nm, sender, kind, pos, value);
+        }
+
+        void OnClientGot(ulong sender, FastBufferReader r)
+        {
+            if (sender != NetworkManager.ServerClientId || !NetLobby.InRoom) return;
+            r.ReadValueSafe(out byte kind); r.ReadValueSafe(out Vector3 pos); r.ReadValueSafe(out float value);
+            if (kind == Hello) { synced = true; return; }
+            // while catching up, barrels that are already gone disappear without a bang
+            Apply(kind, pos, value, synced);
+        }
+
+        void Apply(byte kind, Vector3 pos, float value, bool loud)
+        {
+            if (kind == Blast)
+            {
+                float radius = Mathf.Clamp(value, 1f, 20f);
+                Fx.Explosion(pos, radius);
+                Sfx.Play("explosion", pos, 1f, 1f, .9f);
+            }
+            else if (kind == Barrel)
+            {
+                foreach (var barrel in FindObjectsByType<ExplosiveBarrel>(FindObjectsSortMode.None))
+                {
+                    if ((barrel.transform.position - pos).sqrMagnitude > .25f) continue;
+                    if (loud)
+                    {
+                        Fx.Explosion(pos + Vector3.up * .5f, barrel.radius);
+                        Sfx.Play("explosion", pos, 1f, 1f, .9f);
+                    }
+                    blownBarrels.Add(barrel.transform.position);
+                    Destroy(barrel.gameObject);
+                    break;
+                }
+            }
+            else if (kind == JetPark && JetFlight.Instance != null) JetFlight.Instance.Park(pos, value);
+        }
+
+        void Update()
+        {
+            var nm = NetworkManager.Singleton;
+            var jet = JetFlight.Instance;
+            if (nm == null || !nm.IsListening || !NetLobby.InRoom)
+            {
+                registeredCmm = null; synced = false; nextHello = 0f;
+                if (jet != null) jet.SetTaken(false);
+                return;
+            }
+
+            var cmm = nm.CustomMessagingManager;
+            if (cmm != null && cmm != registeredCmm)
+            {
+                if (nm.IsServer) cmm.RegisterNamedMessageHandler(MsgToServer, OnServerGot);
+                else cmm.RegisterNamedMessageHandler(MsgToClients, OnClientGot);
+                registeredCmm = cmm;
+            }
+
+            if (!nm.IsServer && !synced && nm.IsConnectedClient && Time.unscaledTime >= nextHello)
+            {
+                nextHello = Time.unscaledTime + 2f;
+                try { SendTo(nm, MsgToServer, NetworkManager.ServerClientId, Hello, Vector3.zero, 0f); }
+                catch (System.Exception) { }
+            }
+
+            // hide our copy of the jet while somebody else is flying it
+            if (jet != null && Time.unscaledTime >= nextScan)
+            {
+                nextScan = Time.unscaledTime + .3f;
+                bool taken = false;
+                foreach (var p in FindObjectsByType<RemotePlayer>(FindObjectsSortMode.None))
+                    if (p.Alive && p.AirMode == 3) taken = true;
+                jet.SetTaken(taken);
+            }
+        }
+    }
+}

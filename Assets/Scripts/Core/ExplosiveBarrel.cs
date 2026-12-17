@@ -46,6 +46,7 @@ namespace WarZone
                 CameraRig.Shake(intensity);
             }
 
+            Net.NetWorldSync.BarrelBlown(transform.position);
             Destroy(gameObject);
         }
     }

@@ -12,7 +12,7 @@ using UnityEngine.UI;
 
 namespace WarZone.Net
 {
-    public class RemotePlayer : MonoBehaviour { public ulong ClientId; public bool Alive = true; }
+    public class RemotePlayer : MonoBehaviour { public ulong ClientId; public bool Alive = true; public int AirMode; }
 
     /// أونلاين المرحلة 1: غرفة برمز عبر Unity Relay، ويرى اللاعبون بعضهم وهم يتحركون.
     /// لا توجد NetworkObjects: الحالة تُرسل برسائل مسماة خفيفة (10 مرات بالثانية).
@@ -391,7 +391,7 @@ namespace WarZone.Net
                 puppets[id] = pp;
             }
             pp.pos = p; pp.yaw = yaw; pp.last = Time.unscaledTime;
-            if (pp.rp != null) pp.rp.Alive = alive;
+            if (pp.rp != null) { pp.rp.Alive = alive; pp.rp.AirMode = mode; }
             if (pp.enemy != null) pp.enemy.state = alive ? EnemyState.Patrol : EnemyState.Dead;
             bool ground = mode == 0;
             if (pp.vis != null && pp.vis.activeSelf != (alive && ground)) pp.vis.SetActive(alive && ground);

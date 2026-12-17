@@ -148,6 +148,8 @@ namespace WarZone
 
         Transform sling;
         Slot carried;
+        /// السلاح المحمول على الظهر (-1 لا يوجد)، ليراه الآخرون.
+        public int CarriedIndex => slots == null || carried == null ? -1 : System.Array.IndexOf(slots, carried);
         void StowPrevious()
         {
             if (carried != null && carried.model != null)
@@ -388,6 +390,7 @@ namespace WarZone
         void Explode(Vector3 pos, WeaponStats s, ref bool anyHit, ref bool kill)
         {
             Fx.Explosion(pos, s.blast);
+            Net.NetWorldSync.Explosion(pos, s.blast);
             Sfx.Play("explosion", pos, 1f, 1f, .9f);
             explosionSeen.Clear();
             int count = Physics.OverlapSphereNonAlloc(pos, s.blast, explosionHits, ~0,
