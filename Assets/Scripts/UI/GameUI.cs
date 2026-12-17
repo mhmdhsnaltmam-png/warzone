@@ -1076,7 +1076,6 @@ namespace WarZone
                 AdaptiveGraphics.SetTargetFps(v);
             }
             RefreshFpsTitle();
-            if (v != 0) v = AdaptiveGraphics.TargetFps;
             if (fpsImgAuto != null) fpsImgAuto.color = v == 0 ? accent : new Color(1, 1, 1, .2f);
             if (fpsImg30 != null) fpsImg30.color = v == 30 ? accent : new Color(1, 1, 1, .2f);
             if (fpsImg60 != null) fpsImg60.color = v == 60 ? accent : new Color(1, 1, 1, .2f);
