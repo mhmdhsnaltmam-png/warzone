@@ -575,7 +575,7 @@ namespace WarZone
             // طول الخطوة الكاملة (م) حسب الوضعية: يطابق سرعة الرجلين مع سرعة الحركة الفعلية فلا تنزلق القدمان.
             // اتجاه الحركة بالنسبة للجذع: أمام/جانب/خلف. الخلف يُشغَّل الأنيميشن عكسياً (مشي للخلف).
             Vector2 mi = pc.TravelDirection;
-            if (movementBlend > .1f && mi.sqrMagnitude > .04f && pc.stance != Stance.Prone)
+            if (!pc.Dropping && movementBlend > .1f && mi.sqrMagnitude > .04f && pc.stance != Stance.Prone)
             {
                 float ang = Mathf.Atan2(mi.x, mi.y) * Mathf.Rad2Deg;
                 reverseAnim = Mathf.Abs(ang) > (reverseAnim ? 94f : 108f);
@@ -594,7 +594,7 @@ namespace WarZone
 
             if (realAnimator != null)
             {
-                DriveGait(realAnimator, pc, pc.HorizontalSpeed, pc.stance == Stance.Prone, reverseAnim, hasAnimSpeed, dt);
+                DriveGait(realAnimator, pc, pc.Dropping ? 0f : pc.HorizontalSpeed, pc.stance == Stance.Prone, reverseAnim, hasAnimSpeed, dt);
             }
 
             crouchBlend = Mathf.MoveTowards(

@@ -15,6 +15,7 @@ namespace WarZone
         // The existing view toggle still allows switching to first-person.
         public bool firstPerson = false;
         public float yaw, pitch, baseFov = 70f;
+        float dropView;
         public bool aiming;
 
         float adsFov = 45f;
@@ -144,7 +145,8 @@ namespace WarZone
 
             player.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
-            Quaternion rot = Quaternion.Euler(pitch, yaw, 0f);
+            dropView = Mathf.MoveTowards(dropView, player.Dropping && !firstPerson && !aiming ? 1f : 0f, dt*3.5f);
+            Quaternion rot = Quaternion.Euler(Mathf.Clamp(pitch + 18f*dropView,-80f,80f), yaw, 0f);
 
             Vector3 pivot = player.transform.position
                             + Vector3.up * player.EyeHeight;
@@ -175,7 +177,8 @@ namespace WarZone
                 Vector3 desired =
                     pivot
                     + rot * Vector3.right * Mathf.Lerp(.65f, .45f, aimK)
-                    - rot * Vector3.forward * Mathf.Lerp(3f, 1.6f, aimK)
+                    - rot * Vector3.forward * Mathf.Lerp(Mathf.Lerp(3f,1.6f,aimK),8f,dropView)
+                    + Vector3.up * (1.35f*dropView)
                     + Vector3.up * .2f;
 
                 Vector3 direction = desired - pivot;

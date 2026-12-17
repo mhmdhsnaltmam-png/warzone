@@ -54,6 +54,7 @@ namespace WarZone
         Vector3 hv;
         float vy;
         bool chuteOpen, dropping;
+        float deployBlend;
         ParachuteView canopy;
         internal bool ChuteOpen => chuteOpen;
         internal bool Dropping => dropping;
@@ -61,7 +62,7 @@ namespace WarZone
         internal void StartDrop(Vector3 landing)
         {
             if (!isActiveAndEnabled) return;
-            Teleport(landing + Vector3.up * 115f);
+            Teleport(landing + Vector3.up * 145f);
             GroundedNow = false;
             dropping = true;
             vy = -6f;
@@ -84,6 +85,7 @@ namespace WarZone
         void CloseChute()
         {
             if (canopy != null) canopy.Show(false);
+            deployBlend = 0f;
             chuteOpen = dropping = false;
         }
         void OnDisable() { CloseChute(); }
@@ -145,6 +147,7 @@ namespace WarZone
         public void Jump()
         {
             JumpPresses++;
+            if (dropping) { OpenChute(); return; }
 
             if (stance != Stance.Stand)
             {
@@ -174,6 +177,7 @@ namespace WarZone
 
         public void ToggleCrouch()
         {
+            if (dropping) return;
             Stance next = stance == Stance.Crouch
                 ? Stance.Stand : Stance.Crouch;
 
@@ -186,6 +190,7 @@ namespace WarZone
 
         public void ToggleProne()
         {
+            if (dropping) return;
             Stance next = stance == Stance.Prone
                 ? Stance.Stand : Stance.Prone;
 
@@ -271,7 +276,7 @@ namespace WarZone
 
             MoveInput = inp;
 
-            if (stance != Stance.Stand || inp.y < .12f)
+            if (dropping || stance != Stance.Stand || inp.y < .12f)
                 sprinting = false;
             else if (!previousGesture && joystick != null && joystick.SprintGesture && inp.y > .72f && speedMultiplier >= 1f)
                 sprinting = true;
@@ -286,7 +291,7 @@ namespace WarZone
             else
                 speed = sprinting ? sprintSpeed : walkSpeed;
 
-            if (dropping) speed = chuteOpen ? 8f : 13f;
+            if (dropping) speed = Mathf.Lerp(16f, 8f, deployBlend);
             Vector3 wish =
                 (transform.right * inp.x + transform.forward * inp.y)
                 * speed * speedMultiplier;
@@ -307,6 +312,7 @@ namespace WarZone
                     ? airAcceleration : airDeceleration;
             if (grounded && hasInput && Vector3.Dot(hv, wish) < 0f)
                 response = Mathf.Max(response, groundDeceleration * 1.25f);
+            if (dropping) response = Mathf.Lerp(18f, 11f, deployBlend);
             hv = Vector3.MoveTowards(
                 hv, wish, response * dt
             );
@@ -338,10 +344,15 @@ namespace WarZone
 
             if (dropping)
             {
-                if (!chuteOpen && transform.position.y -
-                    IslandTerrainStreamer.SampleHeight(transform.position.x, transform.position.z) < 46f)
-                    OpenChute();
-                vy = Mathf.Max(vy, chuteOpen ? -4.5f : -29f);
+                if (!chuteOpen)
+                {
+                    bool nearTerrain = transform.position.y -
+                        IslandTerrainStreamer.SampleHeight(transform.position.x, transform.position.z) <= 55f;
+                    if (nearTerrain || Physics.Raycast(transform.position, Vector3.down, 55f,
+                        ~(1 << 2), QueryTriggerInteraction.Ignore)) OpenChute();
+                }
+                deployBlend = Mathf.MoveTowards(deployBlend, chuteOpen ? 1f : 0f, dt * 1.45f);
+                vy = Mathf.Max(vy, Mathf.SmoothStep(-34f, -4.8f, deployBlend));
             }
             float displacement = vy * dt + .5f * gravity * dt * dt;
             vy += gravity * dt;

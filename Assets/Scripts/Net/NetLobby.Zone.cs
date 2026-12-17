@@ -45,6 +45,21 @@ namespace WarZone.Net
             }
         }
 
+        bool entryPending;
+
+        void EnterByParachute()
+        {
+            if (pc == null || !pc.isActiveAndEnabled || playerHp == null || playerHp.IsDead) return;
+            entryPending = false;
+            if (zoneLive) { DropIntoZone(); return; }
+            if (roomWeapons != null) roomWeapons.SetAim(false);
+            // Four approaches around the runway; keep the training inventory until a zone round starts.
+            float angle = (nm.LocalClientId % 4) * Mathf.PI * .5f;
+            Vector3 landing = ZoneCenter + new Vector3(Mathf.Sin(angle),0f,-Mathf.Cos(angle)) * 24f;
+            landing.y = IslandTerrainStreamer.SampleHeight(landing.x, landing.z);
+            pc.StartDrop(landing);
+        }
+
         void BeginZone()
         {
             if (!InRoom || nm == null || !nm.IsListening || !nm.IsServer || roundEnding ||
@@ -57,7 +72,7 @@ namespace WarZone.Net
             if (pc == null || !pc.isActiveAndEnabled || playerHp == null || playerHp.IsDead || pc.Dropping)
             { SetStatus("عد إلى الأرض قبل البدء"); return; }
             foreach (var peer in puppets.Values)
-                if (peer.airMode != 0 || peer.rp == null || !peer.rp.Alive)
+                if (peer.airMode != 0 || peer.rp == null || peer.rp.Dropping || !peer.rp.Alive)
                 { SetStatus("انتظر عودة اللاعبين إلى الأرض"); return; }
             roundId++;
             BroadcastRound(1);
@@ -77,7 +92,8 @@ namespace WarZone.Net
         {
             if (pc == null || !pc.isActiveAndEnabled || playerHp == null || playerHp.IsDead) return;
             float angle = (nm.LocalClientId % 4) * Mathf.PI * .5f + .7853982f;
-            var point = ZoneCenter + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 167f;
+            float span = Mathf.Min(167f, ZoneRadius * .55f);
+            var point = ZoneCenter + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * span;
             point.y = IslandTerrainStreamer.SampleHeight(point.x, point.z);
             pc.StartDrop(point);
         }
@@ -103,9 +119,10 @@ namespace WarZone.Net
             if (epoch != roundId || roundEnding) return;
             if (zoneLive && zoneStart == start) return;
             if (roomWeapons != null) roomWeapons.SetLootMode(true);
-            if (deploy) DropIntoZone();
             zoneStart = start;
             zoneLive = true;
+            if (deploy) { entryPending = false; DropIntoZone(); }
+            else if (entryPending) EnterByParachute();
             Toast("المنطقة الآمنة نشطة، راجع الخريطة");
         }
 

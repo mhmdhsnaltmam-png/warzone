@@ -86,7 +86,7 @@ namespace WarZone.Net
                 ? pc != null && pc.isActiveAndEnabled && pc.GroundedNow && !pc.Dropping &&
                     playerHp != null && !playerHp.IsDead && (pc.transform.position - positions[i]).sqrMagnitude <= range * range
                 : puppets.TryGetValue(id, out var peer) && peer.rp != null && peer.rp.Alive &&
-                    peer.airMode == 0 && Time.unscaledTime - peer.last < .65f &&
+                    peer.airMode == 0 && !peer.rp.Dropping && Time.unscaledTime - peer.last < .65f &&
                     (peer.pos - positions[i]).sqrMagnitude <= (range + 1f) * (range + 1f);
             if (roundEnding || car == null || !near || drivers[i] != EmptySeat ||
                 System.Array.IndexOf(drivers, id) >= 0 || NetWorldSync.HasSeat(id))

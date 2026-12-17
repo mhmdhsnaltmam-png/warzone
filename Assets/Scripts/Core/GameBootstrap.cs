@@ -71,6 +71,7 @@ namespace WarZone
 
             var ngo = new GameObject("NetLobby"); ngo.transform.SetParent(root);
             ngo.AddComponent<WarZone.Net.NetLobby>();
+            pc.StartDrop(pgo.transform.position);
         }
 
         // ---------------- العالم ----------------

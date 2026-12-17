@@ -8,6 +8,14 @@ namespace WarZone
         static Mesh canopy;
         static Material fabric, trim;
         Transform sail;
+        float inflation;
+        void Update()
+        {
+            if (!sail || !sail.gameObject.activeSelf || inflation >= 1f) return;
+            inflation = Mathf.MoveTowards(inflation, 1f, Time.deltaTime*1.45f);
+            float width = Mathf.SmoothStep(.12f,1f,inflation);
+            sail.localScale = new Vector3(width, Mathf.Lerp(.6f,1f,width), width);
+        }
 
         public void Show(bool visible)
         {
@@ -23,6 +31,8 @@ namespace WarZone
                 sail.gameObject.AddComponent<MeshFilter>().sharedMesh = canopy;
                 sail.gameObject.AddComponent<MeshRenderer>().sharedMaterials = new[] { fabric, trim };
             }
+            if (!visible) inflation = 0f;
+            if (visible && inflation == 0f) sail.localScale = new Vector3(.12f,.65f,.12f);
             if (sail.gameObject.activeSelf != visible) sail.gameObject.SetActive(visible);
         }
 

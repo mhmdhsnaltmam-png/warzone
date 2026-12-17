@@ -17,7 +17,40 @@ namespace WarZone.Net
         internal static void TargetDown(Vector3 pos) => Send(TrainingDrop, pos, 4.4f);
 
         const byte SeatRequest = 4, SeatGrant = 5, SeatDenied = 6, SeatCancel = 7;
+        const byte JetBusy = 9;
         ulong? pilot;
+        bool reserved;
+        internal static bool RemoteFlight => instance != null && instance.reserved;
+        float confirmBy;
+        internal static bool AcceptFlight(ulong sender)
+        {
+            if (!HasSeat(sender)) return false;
+            instance.confirmBy = 0f;
+            return true;
+        }
+
+        void PublishSeat(NetworkManager nm, ulong owner)
+        {
+            pilot = owner;
+            confirmBy = owner == nm.LocalClientId ? 0f : Time.unscaledTime + 6f;
+            if (owner != nm.LocalClientId) JetFlight.Instance.SetTaken(true);
+            SendToOthers(nm, owner, JetBusy, Vector3.zero, 0f);
+        }
+
+        void ReturnSeat(NetworkManager nm)
+        {
+            NetLobby.HideFlightReplica();
+            ulong previous = pilot.Value;
+            pilot = null;
+            confirmBy = 0f;
+            var jet = JetFlight.Instance;
+            if (jet == null) return;
+            jet.SetTaken(false);
+            if (nm.ConnectedClients.ContainsKey(previous))
+                SendTo(nm,MsgToClients,previous,SeatCancel,Vector3.zero,0f);
+            SendToOthers(nm,nm.LocalClientId,JetPark,jet.ParkedPosition,jet.ParkedYaw);
+        }
+
         float nextSeatRequest;
 
         internal static bool HasSeat(ulong id) => instance != null && instance.pilot == id;
@@ -39,11 +72,11 @@ namespace WarZone.Net
                 NetLobby.CanBoardJet(id, jet.ParkedPosition);
             if (id == nm.LocalClientId)
             {
-                if (free && jet.AcceptSeat()) pilot = id;
+                if (free && jet.AcceptSeat()) PublishSeat(nm,id);
                 else NetLobby.Toast("الطائرة غير متاحة");
                 return;
             }
-            if (free) pilot = id;
+            if (free) PublishSeat(nm,id);
             SendTo(nm, MsgToClients, id, free ? SeatGrant : SeatDenied, Vector3.zero, 0f);
         }
 
@@ -129,8 +162,9 @@ namespace WarZone.Net
             {
                 if (pilot != sender) return;
                 if (kind == JetPark && (!(pos.sqrMagnitude < 25000000f) || !(Mathf.Abs(value) < 100000f))) return;
+                if (kind == SeatCancel) { ReturnSeat(nm); return; }
                 pilot = null;
-                if (kind == SeatCancel) return;
+                confirmBy = 0f;
             }
             else if (kind != Blast && kind != Barrel && kind != Hello) return;
             if (kind == Hello)
@@ -143,7 +177,12 @@ namespace WarZone.Net
                 }
                 foreach (var b in blownBarrels) SendTo(nm, MsgToClients, sender, Barrel, b, 0f);
                 var jet = JetFlight.Instance;
-                if (jet != null) SendTo(nm, MsgToClients, sender, JetPark, jet.ParkedPosition, jet.ParkedYaw);
+                if (jet != null)
+                {
+                    SendTo(nm, MsgToClients, sender, JetPark, jet.ParkedPosition, jet.ParkedYaw);
+                    if (pilot.HasValue && pilot != sender)
+                        SendTo(nm, MsgToClients, sender, JetBusy, Vector3.zero, 0f);
+                }
                 SendTo(nm, MsgToClients, sender, Hello, Vector3.zero, 0f);
                 return;
             }
@@ -161,9 +200,22 @@ namespace WarZone.Net
                 if (target != null) target.DropFromRoom(value);
                 return;
             }
+            if (kind == JetBusy)
+            {
+                reserved = true;
+                if (JetFlight.Instance != null) JetFlight.Instance.SetTaken(true);
+                return;
+            }
+            if (kind == SeatCancel)
+            {
+                if (JetFlight.Instance != null) JetFlight.Instance.FinishRound();
+                return;
+            }
             if (kind == SeatDenied) { NetLobby.Toast("الطائرة غير متاحة"); return; }
             if (kind == SeatGrant)
             {
+                reserved = false;
+                if (JetFlight.Instance != null) JetFlight.Instance.SetTaken(false);
                 if (JetFlight.Instance == null || !JetFlight.Instance.AcceptSeat())
                     Send(SeatCancel, Vector3.zero, 0f);
                 return;
@@ -196,7 +248,13 @@ namespace WarZone.Net
                     break;
                 }
             }
-            else if (kind == JetPark && JetFlight.Instance != null) JetFlight.Instance.Park(pos, value);
+            else if (kind == JetPark && JetFlight.Instance != null)
+            {
+                reserved = false;
+                NetLobby.HideFlightReplica();
+                JetFlight.Instance.Park(pos, value);
+                JetFlight.Instance.SetTaken(false);
+            }
         }
 
         void Update()
@@ -205,7 +263,7 @@ namespace WarZone.Net
             var jet = JetFlight.Instance;
             if (nm == null || !nm.IsListening || !NetLobby.InRoom)
             {
-                pilot = null; registeredCmm = null; synced = false; nextHello = 0f;
+                pilot = null; reserved = false; confirmBy = 0f; registeredCmm = null; synced = false; nextHello = 0f;
                 if (jet != null) jet.SetTaken(false);
                 return;
             }
@@ -229,11 +287,10 @@ namespace WarZone.Net
             if (jet != null && Time.unscaledTime >= nextScan)
             {
                 nextScan = Time.unscaledTime + .3f;
-                if (nm.IsServer && pilot.HasValue && !nm.ConnectedClients.ContainsKey(pilot.Value))
-                    pilot = null;
-                bool taken = nm.IsServer && pilot.HasValue && pilot.Value != nm.LocalClientId;
-                foreach (var p in RemotePlayer.Active)
-                    if (p.Alive && p.AirMode == 3) taken = true;
+                if (nm.IsServer && pilot.HasValue && pilot.Value != nm.LocalClientId &&
+                    (!nm.ConnectedClients.ContainsKey(pilot.Value) || (confirmBy > 0f && Time.unscaledTime > confirmBy)))
+                    ReturnSeat(nm);
+                bool taken = nm.IsServer ? pilot.HasValue && pilot.Value != nm.LocalClientId : reserved;
                 jet.SetTaken(taken);
             }
         }

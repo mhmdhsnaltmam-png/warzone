@@ -47,6 +47,10 @@ namespace WarZone
             if (body != null) body.enabled = !value;
         }
         public float Yaw => yaw;
+        bool wheelsDown;
+        // Quarter-turn range at one degree resolution, plus the actual landing gear state.
+        internal ushort FlightPose => (ushort)(Mathf.Clamp(Mathf.RoundToInt(pitch),-63,63)+63 |
+            ((Mathf.Clamp(Mathf.RoundToInt(roll),-63,63)+63)<<7) | (wheelsDown ? 16384 : 0));
 
         /// يفرز عجلات الهبوط (نازلة/مرفوعة) ويخفي شاشة HUD وزجاج العدادات. يستعملها الطيار ومجسم اللاعب الآخر عبر الشبكة.
         public static void SortParts(Transform root, out Renderer[] gearDownOut, out Renderer[] gearUpOut)
@@ -189,6 +193,7 @@ namespace WarZone
         // ===================== عام =====================
         void SetGear(bool isDown)
         {
+            wheelsDown = isDown;
             foreach (var r in gearDown) if (r != null) r.enabled = isDown;
             foreach (var r in gearUp) if (r != null) r.enabled = !isDown;
         }
@@ -204,7 +209,7 @@ namespace WarZone
             return true;
         }
 
-        bool PlayerNear => !taken && pc.enabled &&
+        bool PlayerNear => !taken && pc.enabled && !pc.Dropping && pc.GroundedNow &&
             Vector3.Distance(pc.transform.position, transform.position) < 11f;
 
         float GroundHeight()
@@ -259,12 +264,18 @@ namespace WarZone
 
         internal void FinishRound()
         {
-            if (Piloted && pc != null) Leave(pc.transform.position);
+            if (!Piloted || pc == null) return;
+            transform.SetPositionAndRotation(ParkedPosition, Quaternion.Euler(0f, ParkedYaw, 0f));
+            yaw = ParkedYaw;
+            Leave(ParkedPosition + transform.right * 9f + Vector3.up);
         }
 
         void Leave(Vector3 playerPos)
         {
             Piloted = false;
+            airborne = false;
+            SetGear(true);
+            transform.rotation = Quaternion.Euler(0f,yaw,0f);
             StopEngine();
             ParkedPosition = transform.position; ParkedYaw = yaw;
             Net.NetWorldSync.JetParked(ParkedPosition, ParkedYaw);
