@@ -15,8 +15,11 @@ namespace WarZone
         }
         void EnterCar()
         {
-            if (Net.NetLobby.InRoom) Net.NetLobby.Toast("السيارة للتدريب الفردي فقط");
-            else if (!flight && !hp.IsDead) TrainingCar.BoardNearest(pc, rig, ws, this);
+            if (!flight && !hp.IsDead) TrainingCar.BoardNearest(pc, rig, ws, this);
+        }
+        internal void DriveCar(TrainingCar car)
+        {
+            if (!flight && !hp.IsDead && car != null) car.Enter(pc, rig, ws, this);
         }
         void ExitCar() { if (TrainingCar.Instance != null) TrainingCar.Instance.Leave(false); }
         Text[] bagLabels;

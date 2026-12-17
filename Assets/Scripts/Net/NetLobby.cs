@@ -202,7 +202,7 @@ namespace WarZone.Net
         {
             if (pc != null) grenadeSource = pc.GetComponent<ThrowableGrenade>();
             if (grenadeSource != null) grenadeSource.ResetRound();
-            if (!on && TrainingCar.Instance != null) TrainingCar.Instance.Leave(true);
+            ResetCars();
             InRoom = !on; AllowRespawn = on;
             graceUntil = Time.unscaledTime + 4f; roundEnding = false;
             zoneLive = wasOutside = false;
@@ -235,13 +235,14 @@ namespace WarZone.Net
                 cmm.RegisterNamedMessageHandler(ZoneMessage, ReceiveZone);
                 cmm.RegisterNamedMessageHandler(MsgCrate, OnClientGotCrate);
             }
+            cmm.RegisterNamedMessageHandler(CarMessage, ReceiveCar);
             cmm.RegisterNamedMessageHandler(MsgHit, OnHitMessage);
             handlersRegistered = true;
         }
 
         internal static bool CanBoardJet(ulong sender, Vector3 parked)
         {
-            if (inst == null || inst.roundEnding || !InRoom) return false;
+            if (inst == null || inst.roundEnding || !InRoom || inst.drivers[0] == sender || inst.drivers[1] == sender) return false;
             if (sender == NetworkManager.ServerClientId)
                 return inst.pc != null && inst.pc.isActiveAndEnabled &&
                     (inst.playerHp == null || !inst.playerHp.IsDead) &&
@@ -266,8 +267,10 @@ namespace WarZone.Net
         {
             r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw); r.ReadValueSafe(out bool alive); r.ReadValueSafe(out byte mode);
             var shell = ReadShell(r, ref mode);
-            if (mode > 3 || !(p.sqrMagnitude < 16000000f) || !(Mathf.Abs(yaw) < 1000000f)) return;
+            if (mode > 5 || !(p.sqrMagnitude < 16000000f) || !(Mathf.Abs(yaw) < 1000000f)) return;
             if (mode == 3 && !NetWorldSync.HasSeat(sender)) return;
+            if (!AcceptDrive(mode, sender, p, yaw)) return;
+            if (mode >= 4 && !alive) { Release((byte)(mode - 4)); return; }
             if (mode == 0 && shell.HasValue && (shell.Value - p).sqrMagnitude > 10000f) shell = null;
             ApplyState(sender, p, yaw, alive, mode, shell);
             Broadcast(sender, p, yaw, alive, mode, shell);
@@ -278,7 +281,7 @@ namespace WarZone.Net
             if (sender != NetworkManager.ServerClientId) return;
             r.ReadValueSafe(out ulong id); r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw); r.ReadValueSafe(out bool alive); r.ReadValueSafe(out byte mode);
             var shell = ReadShell(r, ref mode);
-            if (id == nm.LocalClientId) return;
+            if (id == nm.LocalClientId || mode > 5 || (mode >= 4 && drivers[mode - 4] != id)) return;
             ApplyState(id, p, yaw, alive, mode, shell);
         }
 
@@ -301,6 +304,14 @@ namespace WarZone.Net
         void GetAirState(out byte mode, out Vector3 pos, out float yaw)
         {
             mode = 0; pos = pc.transform.position; yaw = pc.transform.eulerAngles.y;
+            var car = TrainingCar.Instance;
+            if (car != null)
+            {
+                mode = (byte)(4 + car.Index);
+                pos = car.transform.position;
+                yaw = car.transform.eulerAngles.y;
+                return;
+            }
             if (Time.unscaledTime > nextAirScan)
             {
                 nextAirScan = Time.unscaledTime + .5f;
@@ -512,7 +523,7 @@ namespace WarZone.Net
             if (pp.air != null) Destroy(pp.air);
             pp.air = null; pp.props.Clear(); pp.airMode = mode;
             pp.jsound = null; pp.gDown = pp.gUp = null; pp.gearIsDown = true;
-            if (mode == 0) return;
+            if (mode == 0 || mode >= 4) return;
             if (mode == 3) { SetJetAir(pp); return; }
             GameObject g = null;
             if (mode == 1)
@@ -602,6 +613,7 @@ namespace WarZone.Net
 
         void DoRoundStart()
         {
+            ResetCars();
             zoneLive = wasOutside = false;
             graceUntil = Time.unscaledTime + 4f;
             WeaponCrates.ResetAll();
@@ -706,6 +718,7 @@ namespace WarZone.Net
                 for (int i = 0; i < WeaponCrates.Count; i++) w.WriteValueSafe(WeaponCrates.State(i));
                 nm.CustomMessagingManager.SendNamedMessage(MsgCrate, sender, w, NetworkDelivery.ReliableSequenced);
             }
+            for (byte i = 0; i < drivers.Length; i++) SendCar(sender, Snapshot, i);
             SendZone(sender);
         }
 
@@ -736,6 +749,7 @@ namespace WarZone.Net
 
         void Update()
         {
+            CheckCars();
             TickZone();
             if (puppets.Count > 0 && Time.unscaledTime > nextReveal)
             {
@@ -814,6 +828,11 @@ namespace WarZone.Net
                 }
                 else
                     pp.t.rotation = Quaternion.Slerp(pp.t.rotation, Quaternion.Euler(0, pp.yaw, 0), k);
+                if (pp.airMode >= 4 && pp.airMode <= 5 && drivers[pp.airMode - 4] == kv.Key)
+                {
+                    var car = TrainingCar.At(pp.airMode - 4);
+                    if (car != null) car.Place(pp.t.position, pp.t.eulerAngles.y);
+                }
                 if (showShell)
                 {
                     if (Time.unscaledTime - pp.last > .55f) pp.shell.gameObject.SetActive(false);

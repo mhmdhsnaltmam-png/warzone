@@ -26,8 +26,27 @@ namespace WarZone
                     " م  (" + Mathf.RoundToInt(at.x) + " ، " + Mathf.RoundToInt(at.z) + ")");
                 return;
             }
-            closest.Enter(player, rig, weapons, hud);
+            if (Net.NetLobby.InRoom) Net.NetLobby.RequestCar(closest.Index);
+            else closest.Enter(player, rig, weapons, hud);
         }
+        internal byte Index { get; private set; }
+        internal static TrainingCar At(int i)
+        {
+            foreach (var car in Cars) if (car != null && car.Index == i) return car;
+            return null;
+        }
+
+        internal void ResetCar()
+        {
+            if (driver != null) Leave(true, false);
+            transform.SetPositionAndRotation(parked, facing);
+        }
+
+        internal void Place(Vector3 point, float yaw)
+        {
+            if (driver == null) transform.SetPositionAndRotation(point, Quaternion.Euler(0f, yaw, 0f));
+        }
+
         const int World = ~(1 << 2);
         BoxCollider hull;
         PlayerController driver;
@@ -46,6 +65,7 @@ namespace WarZone
             hull = GetComponent<BoxCollider>();
             if (hull == null) return;
             lateral = hull.size.x > hull.size.z;
+            Index = (byte)(transform.position.z < 0f ? 0 : 1);
             Cars.Add(this);
             parked = transform.position;
             facing = transform.rotation;
@@ -54,8 +74,8 @@ namespace WarZone
 
         internal void Enter(PlayerController p, CameraRig r, WeaponSystem w, GameUI hud)
         {
-            if (driver != null || !p.isActiveAndEnabled || !w.isActiveAndEnabled ||
-                !r.isActiveAndEnabled || !p.GroundedNow || Net.NetLobby.InRoom) return;
+            if (Instance != null || driver != null || p == null || r == null || w == null || !p.isActiveAndEnabled || !w.isActiveAndEnabled ||
+                !r.isActiveAndEnabled || !p.GroundedNow || p.Dropping) return;
             Instance = this;
             driver = p;
             view = r;
@@ -82,13 +102,6 @@ namespace WarZone
 
         void Update()
         {
-            if (Net.NetLobby.InRoom)
-            {
-                Leave(true);
-                if (transform.position != parked || transform.rotation != facing)
-                    transform.SetPositionAndRotation(parked, facing);
-                return;
-            }
             if (driver == null) return;
             Vector2 stick = driver.joystick != null ? driver.joystick.Value : Vector2.zero;
             float dt = Mathf.Min(.05f, Time.deltaTime);
@@ -116,7 +129,7 @@ namespace WarZone
             view.cam.transform.SetPositionAndRotation(pivot + offset.normalized * distance, Quaternion.LookRotation(-offset));
         }
 
-        internal void Leave(bool force)
+        internal void Leave(bool force, bool notify = true)
         {
             if (driver == null) return;
             Vector3 side = Vector3.Cross(Vector3.up, Forward) * 2.2f;
@@ -132,6 +145,7 @@ namespace WarZone
                 break;
             }
             if (!clear && !force) { Net.NetLobby.Toast("حرّك السيارة لتوفير مكان للنزول"); return; }
+            if (notify) Net.NetLobby.ParkCar(this);
             gameObject.layer = layer;
             driver.Teleport(exit);
             driver.enabled = true;
