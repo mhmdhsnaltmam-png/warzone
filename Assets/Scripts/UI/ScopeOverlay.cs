@@ -87,13 +87,13 @@ namespace WarZone
 
             // --- نقطة حمراء ---
             dotSet = Node("RedDot", root);
-            Img(Rt("Glow", dotSet.transform, C, C, Vector2.zero, new Vector2(34, 34)), RedSoft, dotSprite);
-            Img(Rt("Dot", dotSet.transform, C, C, Vector2.zero, new Vector2(11, 11)), Red, dotSprite);
+            Img(Rt("Glow", dotSet.transform, C, C, Vector2.zero, new Vector2(21, 21)), RedSoft, dotSprite);
+            Img(Rt("Dot", dotSet.transform, C, C, Vector2.zero, new Vector2(6, 6)), Red, dotSprite);
 
             // --- هولوغرام ---
             holoSet = Node("Holo", root);
             Img(Rt("Ring", holoSet.transform, C, C, Vector2.zero, new Vector2(150, 150)), Red, ringSprite);
-            Img(Rt("Dot", holoSet.transform, C, C, Vector2.zero, new Vector2(9, 9)), Red, dotSprite);
+            Img(Rt("Dot", holoSet.transform, C, C, Vector2.zero, new Vector2(5, 5)), Red, dotSprite);
             for (int i = 0; i < 4; i++)
             {
                 bool vert = i < 2; float s = (i % 2 == 0 ? 1f : -1f);

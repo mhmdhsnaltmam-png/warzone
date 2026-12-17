@@ -35,6 +35,8 @@ namespace WarZone
                 if (inst == null)
                 {
                     inst = GlbLoader.Spawn(res, size, transform, transform.position, transform.eulerAngles.y + yaw, collider, useHeight, enterable, enterable);
+                    if (inst && enterable && res != "Bld_Tower")
+                        inst.transform.localScale = new Vector3(1.08f,1f,1.08f);
                     if (inst == null) enabled = false;   // ملف غير موجود
                 }
                 else if (!inst.activeSelf)
@@ -91,3 +93,4 @@ namespace WarZone
         }
     }
 }
+

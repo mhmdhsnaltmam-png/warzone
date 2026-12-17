@@ -8,7 +8,7 @@ namespace WarZone
         public bool Flying;
         PlayerController pc; CameraRig rig; WeaponSystem ws; TouchJoystick joy;
         Transform visual; Vector3 visualBasePos; float yawOffset;
-        float yaw, pitch, roll, yawRate, speed = 12f, curSpeed = 12f, hp = 150f, nextGun, nextMissile, hitFlash;
+        float yaw, pitch, roll, yawRate, speed = 42f, curSpeed = 42f, hp = 150f, nextGun, nextMissile, hitFlash;
         float gunHeld; Health playerHealth;
         float nextTargetRefresh;
         float nextHudEnemyCount;
@@ -151,7 +151,7 @@ namespace WarZone
             float dt = Time.deltaTime;
             // تحكم ناعم: العصا تُنعَّم ولا تدور بحدّة
             // تسارع دوران تدريجي يعطي إحساس وزن الطائرة ويخفف تغير الاتجاه الحاد.
-            float targetYawRate = j.x * 30f;
+            float targetYawRate = j.x * 47f;
             yawRate = Mathf.MoveTowards(yawRate, targetYawRate, 100f * dt);
             yaw += yawRate * dt;
             float targetPitch = Mathf.Clamp(j.y * 28f, -28f, 28f);
@@ -160,7 +160,7 @@ namespace WarZone
             transform.rotation = Quaternion.Euler(-pitch, yaw, roll);
 
             Vector3 fwd = Quaternion.Euler(-pitch, yaw, 0) * Vector3.forward;
-            curSpeed = Mathf.MoveTowards(curSpeed, speed, 12f * dt);
+            curSpeed = Mathf.MoveTowards(curSpeed, speed, 22f * dt);
             UpdateEngineAudio();
             float step = curSpeed * dt;
             // فحص حجمي يحمي أجنحة/جسم الطائرة من اختراق الحواف؛ استعلام واحد لكل إطار.
@@ -185,8 +185,8 @@ namespace WarZone
                 return;
             }
             Vector3 np = transform.position + fwd * step;
-            np.x = Mathf.Clamp(np.x, -215f, 215f); np.z = Mathf.Clamp(np.z, -215f, 215f);
-            np.y = Mathf.Clamp(np.y, 4f, 150f);
+            np.x = Mathf.Clamp(np.x, -1990f, 1990f); np.z = Mathf.Clamp(np.z, -1990f, 1990f);
+            np.y = Mathf.Clamp(np.y, 4f, 300f);
             transform.position = np;
             if (pc != null) pc.transform.position = np;
             // تحديث قفل الهدف بمعدل ثابت بدلاً من فحص كل عدو وإطلاق Raycast كل إطار.
@@ -606,7 +606,7 @@ namespace WarZone
 
             if (!Flying)
             {
-                if (!pc.enabled) return;   // اللاعب داخل مركبة أخرى
+                if (!pc.enabled || pc.Dropping) return;   // اللاعب داخل مركبة أخرى
                 if ((pc.transform.position - transform.position).sqrMagnitude < 14f * 14f)
                 {
                     // زر الركوب على الحافة اليمنى السفلية؛ يترك مركز الرؤية خالياً.

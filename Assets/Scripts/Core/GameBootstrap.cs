@@ -122,6 +122,7 @@ namespace WarZone
             BuildKitCity(root);
 
             BuildCars(root);
+            YemenBeacon.Build(root);
             RiverLaunch.Spawn(root, 2, 66.8f, -60f, 174f);
             RiverLaunch.Spawn(root, 3, 98f, -262f, -16f);
 
@@ -246,10 +247,17 @@ namespace WarZone
             cars.SetParent(root, false);
             if (GlbLoader.Available("Car_Bugatti"))
             {
-                var driverCar = GlbLoader.Spawn("Car_Bugatti", 4.5f, cars, new Vector3(27.2f, 0, -60f), 0f);
-                if (driverCar != null) driverCar.AddComponent<TrainingCar>();
-                var northCar = GlbLoader.Spawn("Car_Bugatti", 4.5f, cars, new Vector3(32.8f, 0, 60f), 180f);
-                if (northCar != null) northCar.AddComponent<TrainingCar>();
+                void Park(byte slot, float x, float z, float yaw)
+                {
+                    float y = IslandTerrainStreamer.MeshHeight(x,z);
+                    var car = GlbLoader.Spawn("Car_Bugatti",4.5f,cars,new Vector3(x,y,z),yaw);
+                    if (car != null) car.AddComponent<TrainingCar>().SetCarSlot(slot);
+                }
+                Park(0,27.2f,-60f,0f);
+                Park(1,32.8f,60f,180f);
+                Park(4,-30f,-76f,0f);
+                Park(5,-30f,64f,180f);
+                Park(6,150f,-85f,0f);
             }
         }
 
@@ -332,7 +340,7 @@ namespace WarZone
                 y += bh + gap;
                 UiKit.Label(new Rect(px, y, lw, bh), WeaponInfo.Length == 0 ? "WPN: -" : WeaponInfo, Color.cyan);
             }
-            if (msg.Length == 0) return;
+            if (!dev || msg.Length == 0) return;
             var style = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(14, Screen.height / 45), wordWrap = true };
             style.normal.textColor = Color.red;
             GUI.Label(new Rect(10, Screen.height * .35f, Screen.width - 20, Screen.height * .6f), msg, style);

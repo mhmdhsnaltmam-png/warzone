@@ -317,8 +317,8 @@ namespace WarZone.Net
 
             bool rigged = b.hips != null && b.lThigh != null && b.lCalf != null && b.lFoot != null &&
                           b.rThigh != null && b.rCalf != null && b.rFoot != null;
-            b.visual.localRotation = Quaternion.Euler(80f * b.prone, 0f, 0f);
-            b.visual.localPosition = new Vector3(0f, .17f, -.85f) * b.prone;
+            b.visual.localRotation = Quaternion.Euler(SoldierModel.ProneAngle * b.prone, 0f, 0f);
+            b.visual.localPosition = SoldierModel.ProneOffset * b.prone;
             b.visual.localScale = new Vector3(1f, rigged ? 1f : 1f - .28f * b.crouch, 1f);
             Vector3 step = rp.transform.position - b.previous;
             b.previous = rp.transform.position;

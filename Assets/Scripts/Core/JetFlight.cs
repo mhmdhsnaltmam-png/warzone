@@ -230,6 +230,15 @@ namespace WarZone
             Say(s);
         }
 
+        internal bool TryBoardNearby(float nearestVehicleSquared)
+        {
+            if (!isActiveAndEnabled || Piloted || !FindRefs() || !PlayerNear || (hp != null && hp.IsDead) ||
+                (pc.transform.position-transform.position).sqrMagnitude > nearestVehicleSquared) return false;
+            if (Net.NetLobby.InRoom) Net.NetWorldSync.RequestSeat();
+            else AcceptSeat();
+            return true;
+        }
+
         internal bool AcceptSeat()
         {
             if (Piloted) return true;
@@ -679,7 +688,7 @@ namespace WarZone
         {
             var s = gameObject.AddComponent<AudioSource>();
             s.clip = clip; s.loop = true; s.playOnAwake = false;
-            s.spatialBlend = .95f; s.minDistance = 25f; s.maxDistance = 600f; s.dopplerLevel = 0f;
+            s.spatialBlend = 1f; s.rolloffMode = AudioRolloffMode.Linear; s.minDistance = 28f; s.maxDistance = 1100f; s.dopplerLevel = 0f;
             return s;
         }
 

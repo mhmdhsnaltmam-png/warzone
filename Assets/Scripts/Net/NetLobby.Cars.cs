@@ -9,7 +9,7 @@ namespace WarZone.Net
         const string CarMessage = "wz_car_1";
         const ulong EmptySeat = ulong.MaxValue;
         const byte Board = 0, Park = 1, Snapshot = 2;
-        readonly ulong[] drivers = { EmptySeat, EmptySeat, EmptySeat, EmptySeat };
+        readonly ulong[] drivers = { EmptySeat, EmptySeat, EmptySeat, EmptySeat, EmptySeat, EmptySeat, EmptySeat };
         readonly float[] carTimes = new float[TrainingCar.VehicleCount];
         readonly Vector3[] positions = new Vector3[TrainingCar.VehicleCount];
         readonly float[] headings = new float[TrainingCar.VehicleCount];

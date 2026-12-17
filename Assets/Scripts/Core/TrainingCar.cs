@@ -4,7 +4,7 @@ namespace WarZone
 {
     public sealed class TrainingCar : MonoBehaviour
     {
-        static readonly System.Collections.Generic.List<TrainingCar> Cars = new System.Collections.Generic.List<TrainingCar>(4);
+        static readonly System.Collections.Generic.List<TrainingCar> Cars = new System.Collections.Generic.List<TrainingCar>(7);
         internal static TrainingCar Instance { get; private set; }
 
         internal static void BoardNearest(PlayerController player, CameraRig rig, WeaponSystem weapons, GameUI hud)
@@ -14,10 +14,12 @@ namespace WarZone
             float best = float.PositiveInfinity;
             foreach (var car in Cars)
             {
-                if (car == null || !car.isActiveAndEnabled) continue;
+                if (car == null || !car.isActiveAndEnabled || !Net.NetLobby.SeatFree(car.Index)) continue;
                 float distance = (car.transform.position - player.transform.position).sqrMagnitude;
                 if (distance < best) { closest = car; best = distance; }
             }
+            var jet = JetFlight.Instance;
+            if (jet != null && jet.TryBoardNearby(best)) return;
             if (closest == null) { Net.NetLobby.Toast("لا توجد مركبة متاحة"); return; }
             if (best > closest.Reach * closest.Reach)
             {
@@ -29,9 +31,11 @@ namespace WarZone
             if (Net.NetLobby.InRoom) Net.NetLobby.RequestCar(closest.Index);
             else closest.Enter(player, rig, weapons, hud);
         }
-        internal const int VehicleCount = 4;
+        internal const int VehicleCount = 7;
+        internal static bool IsBoatSlot(int id) => id == 2 || id == 3;
+        internal void SetCarSlot(byte id) { if (!Boat && id < VehicleCount && !IsBoatSlot(id)) Index = id; }
         internal bool Boat { get; private set; }
-        internal float Reach => Boat ? 7.5f : 5f;
+        internal float Reach => Boat ? 7.5f : 6.5f;
         internal byte Index { get; private set; }
         internal static TrainingCar At(int i)
         {

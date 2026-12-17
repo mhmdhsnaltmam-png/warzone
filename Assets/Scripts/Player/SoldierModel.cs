@@ -5,6 +5,8 @@ namespace WarZone
     /// نموذج جندي إجرائي مع حركة تدريجية للمشي والجري والانحناء والانبطاح.
     public class SoldierModel : MonoBehaviour
     {
+        internal const float ProneAngle = 88f;
+        internal static readonly Vector3 ProneOffset = new Vector3(0f,.115f,-.85f);
         static readonly int MoveSpeedHash = Animator.StringToHash("MoveSpeed");
         PlayerController pc;
 
@@ -656,7 +658,7 @@ namespace WarZone
                 lean, targetLean, 1f - Mathf.Exp(-7f * dt)
             );
 
-            float proneAngle = 80f * proneBlend;
+            float proneAngle = ProneAngle * proneBlend;
             // المجسم الحقيقي ينحني بعظامه (ApplyCrouchPose)؛ البديل الإجرائي فقط يُضغط.
             float crouchScale = usingRealModel && HasArmRig ? 1f : 1f - .28f * crouchBlend;
 
@@ -673,7 +675,7 @@ namespace WarZone
             // Keep the pelvis stable; foot motion comes from the locomotion animation.
             root.localPosition = Vector3.zero;
             // منبطحاً: نوسّط الجسم على موضع اللاعب ونرفعه قليلاً كي لا يغوص في الأرض.
-            root.localPosition += new Vector3(0f, .17f, -.85f) * proneBlend;
+            root.localPosition += ProneOffset * proneBlend;
             if (usingRealModel && realModelRoot != null)
             {
                 if (groundSnap == null) groundSnap = realModelRoot.GetComponent<CharGroundSnap>();

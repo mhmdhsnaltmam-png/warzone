@@ -579,7 +579,11 @@ namespace WarZone.Net
             else
             {
                 g = GlbLoader.Spawn("Prop_UAV", 7f, pp.t, pp.t.position, 0f, false, false);
-                if (g != null) g.transform.localPosition = Vector3.zero;
+                if (g != null)
+                {
+                    g.transform.localPosition = Vector3.zero;
+                    g.transform.localRotation = Quaternion.identity;
+                }
             }
             if (g == null) return;
             pp.air = g;
@@ -588,12 +592,13 @@ namespace WarZone.Net
             var au = g.AddComponent<AudioSource>();
             au.clip = Sfx.Get(mode == 1 ? "drone_motor" : "uav_large_motor");
             au.loop = true; au.playOnAwake = false;
-            au.spatialBlend = mode == 1 ? .8f : .8f;
+            au.spatialBlend = 1f;
+            au.rolloffMode = AudioRolloffMode.Linear;
             au.volume = mode == 1 ? .85f : .65f;
-            au.minDistance = mode == 1 ? 1.5f : 10f;
-            au.maxDistance = mode == 1 ? 55f : 180f;
+            au.minDistance = mode == 1 ? 4f : 18f;
+            au.maxDistance = mode == 1 ? 170f : 650f;
             au.dopplerLevel = .1f;
-            au.Play();
+            if (au.clip != null) au.Play();
         }
 
         // مجسم طائرة YF-23 للاعب الآخر: يميل حسب حركته ويُسمع محركه.

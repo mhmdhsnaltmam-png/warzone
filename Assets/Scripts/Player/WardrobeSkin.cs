@@ -34,6 +34,22 @@ namespace WarZone
                 if (!bones[i]) return false;
                 bind[i] = bones[i].worldToLocalMatrix * parent.localToWorldMatrix;
             }
+            // Packed sleeves are horizontal. Fit each segment to the donor skeleton
+            // in model space, keeping the elbow and wrist seams continuous.
+            for (int i=4;i<=9;i++)
+            {
+                int part=(i-4)%3;
+                float side=i<7 ? -1f : 1f;
+                int start=part==2 ? i-1 : i;
+                Vector3 pivot=parent.InverseTransformPoint(bones[i].position);
+                Vector3 axis=parent.InverseTransformVector(bones[start+1].position-bones[start].position);
+                if(axis.sqrMagnitude<.0001f) continue;
+                Vector3 anchor=new Vector3(side*(part==0 ? .20f : part==1 ? .50f : .72f),1.413f,0);
+                Quaternion rotation=Quaternion.FromToRotation(Vector3.right*side,axis);
+                float stretch=part==2 ? 1f : axis.magnitude/(part==0 ? .30f : .22f);
+                bind[i]=bind[i]*Matrix4x4.TRS(pivot,rotation,new Vector3(stretch,1,1))
+                    *Matrix4x4.Translate(-anchor);
+            }
             var built = ReadMesh(data.bytes, bind);
             if (!built) return false;
             var owner = model.AddComponent<WardrobeSkin>();

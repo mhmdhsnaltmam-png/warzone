@@ -6,6 +6,7 @@ using Random = UnityEngine.Random;
 namespace WarZone
 {
     /// نظام الأسلحة: إطلاق (Hitscan)، انتشار، ارتداد، إعادة تلقيم، تبديل، تصويب
+    [DefaultExecutionOrder(100)]
     public class WeaponSystem : MonoBehaviour
     {
         public class Slot { public WeaponStats s; public int mag, reserve; public GameObject model; public Transform muzzle; public bool imported; }
@@ -312,8 +313,12 @@ namespace WarZone
             bloom = Mathf.MoveTowards(bloom, 0, dt * 5f);
             kick = Mathf.MoveTowards(kick, 0, dt * 7f);
             switchAnim = Mathf.MoveTowards(switchAnim, 0, dt * 3.5f);
+        }
+
+        void DispatchShot()
+        {
             var c = Current;
-            if (c == null || Reloading) return;
+            if (c == null || c.s == null || Reloading) return;
             bool want = c.s.auto ? fireHeld : Time.time < pendingUntil;
             if (want && Time.time >= nextFire && Fire(c) && !c.s.auto) pendingUntil = 0;
         }
@@ -324,7 +329,7 @@ namespace WarZone
             float b = Aiming ? c.s.spreadAds : c.s.spreadHip, m = 1f;
             if (!player.Grounded) m = 2.5f; else if (player.IsMoving) m = player.sprinting ? 1.8f : 1.4f;
             if (player.stance == Stance.Crouch) m *= .8f; else if (player.stance == Stance.Prone) m *= .6f;
-            return b * m + bloom;
+            return b * m + bloom * (Aiming ? .38f : 1f);
         }
 
         /// مساعدة تصويب خفيفة على شاشات اللمس: تسحب الطلقة نحو أقرب عدو مرئي قريب من المؤشر
@@ -362,6 +367,22 @@ namespace WarZone
             return best;
         }
 
+        bool TraceShot(Vector3 cameraPos, Vector3 direction, float range, out RaycastHit hit)
+        {
+            bool found = Physics.Raycast(cameraPos,direction,out hit,range,IgnoreMask,QueryTriggerInteraction.Ignore);
+            if (rig.firstPerson) return found;
+            // A shoulder camera can peek past a doorway while the player is behind it.
+            Vector3 eye=player.transform.position+Vector3.up*player.EyeHeight;
+            Vector3 target=found ? hit.point : cameraPos+direction*range;
+            if (Physics.Linecast(eye,target,out var block,IgnoreMask,QueryTriggerInteraction.Ignore)
+                && (!found || block.collider!=hit.collider))
+            {
+                hit=block;
+                return true;
+            }
+            return found;
+        }
+
         bool Fire(Slot c)
         {
             // Guard incomplete slots/camera references instead of crashing the combat loop.
@@ -391,8 +412,8 @@ namespace WarZone
             if (onTarget) spread *= .5f;
             else
             {
-                var assist = FindAssist(ct, s.range, Aiming ? 2.5f : 4.5f);
-                if (assist.HasValue) { aim = Vector3.Slerp(ct.forward, assist.Value, .85f); spread *= .5f; }
+                Vector3? assist = Aiming ? (Vector3?)null : FindAssist(ct, s.range, 2f);
+                if (assist.HasValue) { aim = Vector3.Slerp(ct.forward, assist.Value, .35f); spread *= .5f; }
             }
 
             Vector3 firstEnd = ct.position + ct.forward * s.range;
@@ -401,7 +422,7 @@ namespace WarZone
                 Vector3 dir = Quaternion.AngleAxis(Random.value * 360f, aim) *
                               (Quaternion.AngleAxis(Random.Range(0f, spread), Vector3.Cross(aim, Vector3.up).normalized) * aim);
                 Vector3 end;
-                if (Physics.Raycast(ct.position, dir, out var hit, s.range, IgnoreMask, QueryTriggerInteraction.Ignore))
+                if (TraceShot(ct.position, dir, s.range, out var hit))
                 {
                     end = hit.point;
                     if (s.blast > 0f)
@@ -536,6 +557,7 @@ namespace WarZone
             if (want && !scopeHidden) HideForScope();
         }
 
+        readonly System.Collections.Generic.List<Renderer> scopeScratch = new System.Collections.Generic.List<Renderer>(32);
         void HideForScope()
         {
             scopeHidden = true;
@@ -543,8 +565,10 @@ namespace WarZone
             scopeHiddenRenderers.Clear();
             if (holder != null)
             {
-                Renderer[] rs = holder.GetComponentsInChildren<Renderer>(false);
-                for (int i = 0; i < rs.Length; i++)
+                var rs = scopeScratch;
+                rs.Clear();
+                holder.GetComponentsInChildren<Renderer>(false,rs);
+                for (int i = 0; i < rs.Count; i++)
                     if (rs[i] != null && rs[i].enabled) { rs[i].enabled = false; scopeHiddenRenderers.Add(rs[i]); }
             }
             if (rig.body != null && !rig.firstPerson) rig.body.SetVisible(false);
@@ -568,6 +592,7 @@ namespace WarZone
             float dt = Time.deltaTime; var ct = rig.cam.transform;
             UpdateScopeView();
             UpdateSling();
+            DispatchShot();
             usedArmRig = false;
             if (rig.firstPerson)
             {

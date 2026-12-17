@@ -481,7 +481,9 @@ namespace WarZone
             var leftFire = RBtn("fire", new Vector2(0, 1), TLp(105, 179), 126, 126, out tmp);
             leftFire.onDown = () => SetFireTouch(true, true);
             leftFire.onUp = () => SetFireTouch(true, false);
-            RBtn("aim", BR, BRp(1662, 557), 86, 86, out aimImg).onDown = () => ws.ToggleAim();
+            var aimButton = RBtn("aim", BR, BRp(1662, 557), 86, 86, out aimImg);
+            aimButton.onDown = () => ws.ToggleAim();
+            aimButton.onDrag = d => rig.AddLook(d);
             var drone = RBtn("drone", BR, BRp(1568, 473), 154, 154, out tmp);
             drone.onDown = () => { if (!pc.Dropping) miniDrones.TryLaunch(); };
             droneCount = Label(drone.transform, c, new Vector2(52 * K, 46 * K), 40, 26, 24, Color.white);
@@ -718,7 +720,7 @@ namespace WarZone
             for (int i=0;i<miniVehicles.Length;i++)
             {
                 var dot = Rt("Transport", miniMapWorld,MapCenter,MapCenter,Vector2.zero,Vector2.one*7f);
-                Img(dot,i<2 ? Color.yellow : Color.cyan,circle);
+                Img(dot,TrainingCar.IsBoatSlot(i) ? Color.cyan : Color.yellow,circle);
                 miniVehicles[i] = dot;
             }
             miniMapPlayer = Rt("MiniMapPlayer", inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(16, 16));
@@ -810,7 +812,7 @@ namespace WarZone
                 new Vector2(.5f, .5f), WorldToMap(0f, -10f), Vector2.zero);
             Img(zoneRing, Color.white, zoneLine, false);
             for (int i = 0; i < vehicleDots.Length; i++)
-                vehicleDots[i] = CreateMapDot("Vehicle" + i, i < 2 ? Color.yellow : Color.cyan, 10f);
+                vehicleDots[i] = CreateMapDot("Vehicle" + i, TrainingCar.IsBoatSlot(i) ? Color.cyan : Color.yellow, 10f);
             islandMapPlayer = CreateMapDot("MapPlayerMarker", new Color(.2f, 1f, .72f, 1f), 18f);
             islandMapPlayer.GetComponent<Image>().sprite = mapArrow;
             for (int i = 0; i < islandMapEnemyDots.Length; i++)
@@ -1044,6 +1046,7 @@ namespace WarZone
         }
 
         // ---------- أحداث ----------
+        string shownGunIcon;
         void RefreshWeapon()
         {
             RefreshBag();
@@ -1060,16 +1063,20 @@ namespace WarZone
             priIcon.enabled = primary.s.model != "wz_pistol";
             priAmmo.text = !priIcon.enabled ? "–" : primary.mag + " / " + primary.reserve;
             for (int i = 0; i < ws.slots.Length; i++)
-                if (ws.slots[i].s.model == "wz_pistol") pisAmmo.text = ws.slots[i].mag + " / " + ws.slots[i].reserve;
+                if (ws.slots[i]?.s != null && ws.slots[i].s.model == "wz_pistol") pisAmmo.text = ws.slots[i].mag + " / " + ws.slots[i].reserve;
             string gunIcon = GunIcon(primary.s.model);
-            var gunTex = Resources.Load<Texture2D>("HUD_ICONS/" + gunIcon);
-            if (gunIcon == "gun_rifle" || gunTex == null) priIcon.sprite = Ref("w_rifle");
-            else
+            if (shownGunIcon != gunIcon || !priIcon.sprite)
             {
-                Sprite gunSprite;
-                if (!refSprites.TryGetValue(gunIcon, out gunSprite))
-                    refSprites[gunIcon] = gunSprite = Sprite.Create(gunTex, new Rect(0, gunTex.height * .2f, gunTex.width, gunTex.height * .6f), new Vector2(.5f, .5f));
-                priIcon.sprite = gunSprite;
+                shownGunIcon = gunIcon;
+                var gunTex = Resources.Load<Texture2D>("HUD_ICONS/" + gunIcon);
+                if (gunIcon == "gun_rifle" || gunTex == null) priIcon.sprite = Ref("w_rifle");
+                else
+                {
+                    Sprite gunSprite;
+                    if (!refSprites.TryGetValue(gunIcon, out gunSprite))
+                        refSprites[gunIcon] = gunSprite = Sprite.Create(gunTex, new Rect(0, gunTex.height * .2f, gunTex.width, gunTex.height * .6f), new Vector2(.5f, .5f));
+                    priIcon.sprite = gunSprite;
+                }
             }
             for (int i = 0; i < slotImgs.Length; i++) slotImgs[i].color = i == ws.index ? new Color(accent.r, accent.g, accent.b, .7f) : dark;
 
