@@ -53,7 +53,8 @@ namespace WarZone
                 cam = cg.AddComponent<Camera>();
             }
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(.78f, .72f, .62f);
+            cam.backgroundColor = SkyDome.Horizon;
+            SkyDome.Create(root, cam, RenderSettings.sun);
             if (cam.GetComponent<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
 
             var pgo = new GameObject("Player");
@@ -99,6 +100,7 @@ namespace WarZone
                 var g = new GameObject("Sun"); g.transform.SetParent(root);
                 sun = g.AddComponent<Light>(); sun.type = LightType.Directional;
             }
+            RenderSettings.sun = sun;
             sun.transform.rotation = Quaternion.Euler(32, -42, 0);
             sun.intensity = 1.18f; sun.color = new Color(1f, .94f, .83f);
             sun.shadows = LightShadows.Soft; sun.shadowStrength = .78f;
@@ -108,7 +110,7 @@ namespace WarZone
             RenderSettings.ambientEquatorColor = new Color(.42f, .4f, .38f);
             RenderSettings.ambientGroundColor = new Color(.3f, .26f, .2f);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogDensity = .004f; RenderSettings.fogColor = new Color(.78f, .72f, .62f);
+            RenderSettings.fogDensity = .00148f; RenderSettings.fogColor = SkyDome.Horizon;
 
             // Stream a 4 km island foundation around the player instead of the old 450 m boxed test floor.
             root.gameObject.AddComponent<IslandTerrainStreamer>();

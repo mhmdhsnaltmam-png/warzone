@@ -61,7 +61,7 @@ namespace WarZone
 
             cam.fieldOfView = baseFov;
             cam.nearClipPlane = .03f;
-            cam.farClipPlane = 800f;
+            cam.farClipPlane = 1500f;
 
             if (body != null)
                 body.SetVisible(!firstPerson);
