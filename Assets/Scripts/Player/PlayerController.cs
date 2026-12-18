@@ -59,6 +59,48 @@ namespace WarZone
         internal bool ChuteOpen => chuteOpen;
         internal bool Dropping => dropping;
 
+        GameObject transport;
+        float routeTime;
+        bool sharedRoute;
+        internal const float RouteSeconds = 52f;
+        internal bool OnTransport { get; private set; }
+
+        internal void BoardTransport(bool shared = false)
+        {
+            if (!isActiveAndEnabled) return;
+            float elapsed = shared ? Net.NetLobby.RouteElapsed : 0f;
+            if (transport == null)
+                transport = GlbLoader.Spawn("Drop767",54f,transform.parent,Vector3.zero,0f,false);
+            if (!transport) { StartDrop(new Vector3(0,0,-10)); return; }
+            Teleport(RoutePoint(elapsed));
+            routeTime=elapsed;
+            sharedRoute=shared;
+            transport.transform.position=transform.position-Vector3.up*5f;
+            transport.SetActive(true);
+            OnTransport=dropping=true;
+            GroundedNow=false;
+            var weapon=GetComponent<WeaponSystem>();
+            if (weapon) { weapon.SetAim(false); weapon.PressFire(false); }
+        }
+
+        internal static bool AtCabin(Vector3 p) => Mathf.Abs(p.x)<.1f && Mathf.Abs(p.y-330f)<.1f;
+        static Vector3 RoutePoint(float t) =>
+            new Vector3(0f,330f,Mathf.Lerp(-1690f,1690f,t/RouteSeconds));
+
+        void LeaveTransport()
+        {
+            OnTransport=false;
+            if (transport && transport.activeSelf) transport.SetActive(false);
+        }
+
+        internal void BailOut()
+        {
+            if (!OnTransport) return;
+            OnTransport=false;
+            vy=-6f;
+            OpenChute();
+        }
+
         internal void StartDrop(Vector3 landing)
         {
             if (!isActiveAndEnabled) return;
@@ -70,6 +112,7 @@ namespace WarZone
 
         internal void OpenChute()
         {
+            if (OnTransport) { BailOut(); return; }
             if (chuteOpen) return;
             if (!isActiveAndEnabled || vy >= 0f ||
                 Physics.Raycast(transform.position, Vector3.down, 5f, ~(1 << 2), QueryTriggerInteraction.Ignore))
@@ -84,6 +127,7 @@ namespace WarZone
 
         void CloseChute()
         {
+            LeaveTransport();
             if (canopy != null) canopy.Show(false);
             deployBlend = 0f;
             chuteOpen = dropping = false;
@@ -253,6 +297,22 @@ namespace WarZone
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
 
+            if (OnTransport)
+            {
+                float clock=sharedRoute ? Net.NetLobby.RouteElapsed : -1f;
+                routeTime=clock>=0f ? Mathf.Max(routeTime,clock) : routeTime+dt;
+                Vector3 next=RoutePoint(routeTime);
+                cc.Move(next-transform.position);
+                transport.transform.position=next-Vector3.up*5f;
+                if (routeTime>=RouteSeconds) BailOut();
+                return;
+            }
+            if (transport && transport.activeSelf)
+            {
+                transport.transform.position += Vector3.forward*(65f*dt);
+                if ((transport.transform.position-transform.position).sqrMagnitude>600f*600f)
+                    transport.SetActive(false);
+            }
             Vector2 inp = joystick != null
                 ? joystick.Value : Vector2.zero;
 
@@ -291,7 +351,11 @@ namespace WarZone
             else
                 speed = sprinting ? sprintSpeed : walkSpeed;
 
-            if (dropping) speed = Mathf.Lerp(16f, 8f, deployBlend);
+            if (dropping)
+            {
+                float above=transform.position.y-IslandTerrainStreamer.SampleHeight(transform.position.x,transform.position.z);
+                speed = Mathf.Lerp(16f,Mathf.Lerp(8f,33f,Mathf.InverseLerp(12f,75f,above)),deployBlend);
+            }
             Vector3 wish =
                 (transform.right * inp.x + transform.forward * inp.y)
                 * speed * speedMultiplier;

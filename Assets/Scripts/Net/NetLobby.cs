@@ -86,7 +86,7 @@ namespace WarZone.Net
             WeaponSystem.NetShot = OnLocalShot;
             WeaponSystem.NetHit = OnLocalHit;
             BuildUi();
-            if (pc != null && pc.Dropping) Toast("وجّه الهبوط بالعصا واضغط القفز لفتح المظلة", 4f);
+            if (pc != null && pc.OnTransport) Toast("اختر موقعك على الخريطة ثم اضغط النزول بالمظلة", 4f);
         }
 
         void OnLocalDeath(Health health, GameObject source)
@@ -553,7 +553,7 @@ namespace WarZone.Net
             pp.pos = p; pp.yaw = yaw; pp.last = Time.unscaledTime;
             if (pp.rp != null) { pp.rp.Alive = alive; pp.rp.AirMode = mode; }
             if (pp.enemy != null) pp.enemy.state = alive ? EnemyState.Patrol : EnemyState.Dead;
-            bool ground = mode == 0;
+            bool ground = mode == 0 && !(dropping && PlayerController.AtCabin(p));
             if (pp.vis != null && pp.vis.activeSelf != (alive && ground)) pp.vis.SetActive(alive && ground);
             if (pp.cap != null) pp.cap.enabled = alive && ground;
             if (pp.airMode != mode) SetAir(pp, mode);
@@ -680,7 +680,7 @@ namespace WarZone.Net
             if (JetFlight.Instance != null) JetFlight.Instance.FinishRound();
             GameUI.Instance.RespawnNow();
             AllowRespawn = false;
-            pc.Teleport(pc.transform.position + new Vector3((int)(nm.LocalClientId % 4) * 5f - 7.5f, 0f, 0f));
+            pc.BoardTransport();
             Toast("بدأت جولة جديدة", 3f);
         }
 

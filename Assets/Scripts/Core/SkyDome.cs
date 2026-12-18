@@ -16,13 +16,13 @@ namespace WarZone
         /// Used when the ActiveSky file is missing.
         const string FallbackSky = "treetop_balcony_2k";
         /// Sky brightness (1 = natural, higher = brighter).
-        const float Exposure = 1f;
+        const float Exposure = 1.08f;
         /// Rotate the sky around the vertical axis, in degrees (moves the sun position).
         const float YawDegrees = 0f;
 
         // Fog matched to the HDRI so distant terrain fades into the sky instead of beige.
-        static readonly Color HdriFogColor = new Color(.70f, .76f, .80f);
-        const float HdriFogDensity = .0018f;
+        static readonly Color HdriFogColor = new Color(.76f, .81f, .84f);
+        const float HdriFogDensity = .00148f;
         // The dome has radius 450, so the camera must be able to see at least that far.
         const float MinFarClip = 1500f;
 

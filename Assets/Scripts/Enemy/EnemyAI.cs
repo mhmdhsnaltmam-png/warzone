@@ -646,6 +646,8 @@ namespace WarZone
     public class EnemyDirector : MonoBehaviour
     {
         Transform root; PlayerController pc; Health playerHp;
+        readonly List<Vector3> wavePositions = new List<Vector3>(40);
+        int pending;
         int baseCount, wave = 1; float emptyAt = -1f;
 
         public static int ConfiguredCount => Mathf.Clamp(PlayerPrefs.GetInt("enemies", 10), 1, 40);
@@ -661,7 +663,12 @@ namespace WarZone
 
         void Update()
         {
-            if (pc == null) return;
+            if (pc == null || pc.Dropping || Time.timeScale <= 0f) return;
+            if (pending > 0)
+            {
+                if (pc.GroundedNow) SpawnNext();
+                return;
+            }
             if (EnemyAI.AliveCount == 0)
             {
                 if (emptyAt < 0f) emptyAt = Time.time;
@@ -742,23 +749,26 @@ namespace WarZone
 
         void SpawnWave(int n)
         {
-            var taken = new List<Vector3>();
-            for (int i = 0; i < n; i++)
+            wavePositions.Clear();
+            pending=n;
+        }
+
+        void SpawnNext()
+        {
+            pending--;
+            if (!FindEncounterPoint(pc.transform.position, wavePositions, out Vector3 p))
             {
-                if (!FindEncounterPoint(pc.transform.position, taken, out Vector3 p))
-                {
-                    Debug.LogWarning("[EnemyDirector] No clear spawn point found; skipped enemy " + i);
-                    continue;
-                }
-                taken.Add(p);
-                float r = Random.value;
-                var skill = r < .5f ? EnemySkill.Rookie : r < .85f ? EnemySkill.Regular : EnemySkill.Veteran;
-                var go = new GameObject("Enemy");
-                go.transform.SetParent(root);
-                go.transform.position = p;
-                go.transform.rotation = Quaternion.Euler(0, Random.value * 360f, 0);
-                go.AddComponent<EnemyAI>().Setup(skill, pc, playerHp);
+                Debug.LogWarning("[EnemyDirector] No clear spawn point found; skipped enemy");
+                return;
             }
+            wavePositions.Add(p);
+            float r = Random.value;
+            var skill = r < .5f ? EnemySkill.Rookie : r < .85f ? EnemySkill.Regular : EnemySkill.Veteran;
+            var go = new GameObject("Enemy");
+            go.transform.SetParent(root);
+            go.transform.position = p;
+            go.transform.rotation = Quaternion.Euler(0, Random.value * 360f, 0);
+            go.AddComponent<EnemyAI>().Setup(skill, pc, playerHp);
         }
     }
 }

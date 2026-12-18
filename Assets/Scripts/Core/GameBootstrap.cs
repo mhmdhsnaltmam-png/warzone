@@ -27,6 +27,18 @@ namespace WarZone
 
             var root = new GameObject("WarZoneRoot").transform;
             root.gameObject.AddComponent<AdaptiveGraphics>();
+            IslandTerrainStreamer.LoadRanges();
+            var birds = Resources.Load<AudioClip>("Audio/ForestLoop");
+            if (birds != null)
+            {
+                var forest = root.gameObject.AddComponent<AudioSource>();
+                forest.clip = birds;
+                forest.loop = true;
+                forest.spatialBlend = 0f;
+                forest.volume = .48f;
+                forest.priority = 110;
+                forest.Play();
+            }
             BuildWorld(root);
             BuildPlayer(root);
         }
@@ -71,7 +83,7 @@ namespace WarZone
 
             var ngo = new GameObject("NetLobby"); ngo.transform.SetParent(root);
             ngo.AddComponent<WarZone.Net.NetLobby>();
-            pc.StartDrop(pgo.transform.position);
+            pc.BoardTransport();
         }
 
         // ---------------- العالم ----------------
@@ -87,9 +99,9 @@ namespace WarZone
                 var g = new GameObject("Sun"); g.transform.SetParent(root);
                 sun = g.AddComponent<Light>(); sun.type = LightType.Directional;
             }
-            sun.transform.rotation = Quaternion.Euler(38, -35, 0);
-            sun.intensity = 1.3f; sun.color = new Color(1f, .9f, .72f);
-            sun.shadows = LightShadows.Soft; sun.shadowStrength = .9f;
+            sun.transform.rotation = Quaternion.Euler(32, -42, 0);
+            sun.intensity = 1.18f; sun.color = new Color(1f, .94f, .83f);
+            sun.shadows = LightShadows.Soft; sun.shadowStrength = .78f;
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(.5f, .55f, .65f);

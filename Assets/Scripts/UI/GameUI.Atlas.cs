@@ -7,7 +7,7 @@ namespace WarZone
     public partial class GameUI
     {
         static readonly Vector2 MapCenter = Vector2.one * .5f;
-        const float MiniScale = 68f / 225f;
+        const float MiniScale = 118f / 225f;
         Texture2D relief;
         RawImage miniRelief, fullRelief;
         RectTransform smallZone;
@@ -30,9 +30,9 @@ namespace WarZone
             const int n = 384;
             var pixels = new Color32[n*n];
             var row = new float[n];
-            Color ocean = new Color32(19,55,76,255), shallows = new Color32(49,127,151,255);
-            Color field = new Color32(94,122,87,255), woods = new Color32(52,84,66,255);
-            Color rock = new Color32(163,147,112,255);
+            Color ocean = new Color32(53,86,94,255), shallows = new Color32(108,146,151,255);
+            Color field = new Color32(186,162,115,255), woods = new Color32(102,115,70,255);
+            Color rock = new Color32(138,124,103,255);
             float budgetStart = Time.realtimeSinceStartup;
             for (int y = 0; y < n; ++y)
             {
@@ -98,7 +98,7 @@ namespace WarZone
                 var road = Rt("Road",parent,MapCenter,MapCenter,(a+b)*(.5f*scale),
                     new Vector2(delta.magnitude*scale,Mathf.Max(1.4f,11f*scale)));
                 road.localRotation = Quaternion.Euler(0,0,Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg);
-                Img(road,new Color32(52,61,60,255));
+                Img(road,new Color32(224,199,146,255));
             }
         }
 
@@ -106,10 +106,10 @@ namespace WarZone
         {
             foreach (var building in GameBootstrap.Layout)
             {
-                float span = Mathf.Clamp(building.size * scale, 2f, 10f);
+                float span = Mathf.Clamp(building.size * scale, 4f, 13f);
                 var mark = Rt("Building",parent,MapCenter,MapCenter,new Vector2(building.x,building.z)*scale,new Vector2(span,span*.8f));
                 mark.localRotation = Quaternion.Euler(0,0,-building.yaw);
-                Img(mark,building.res == "Bld_Tower" ? new Color32(134,220,240,255) : new Color32(242,214,158,255));
+                Img(mark,building.res == "Bld_Tower" ? new Color32(134,220,240,255) : new Color32(115,72,49,255));
             }
         }
 

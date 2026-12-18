@@ -132,7 +132,8 @@ namespace WarZone
                                     " tex=" + (tex != null ? tex.name : "none");
                     }
                     col.a = 1f;
-                    Material fresh = Gfx.NewMat(col, .35f, 0f);
+                    if (tex != null && tex.anisoLevel < 4) tex.anisoLevel = 4;
+                    Material fresh = Gfx.NewMat(col, .22f, 0f);
                     if (fresh == null) { dst[i] = old; continue; }
                     fresh.hideFlags = HideFlags.DontSave;
                     fresh.mainTexture = tex;

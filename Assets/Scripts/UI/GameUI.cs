@@ -74,9 +74,14 @@ namespace WarZone
                 SpriteMeshType.FullRect, border);
         }
 
-        Sprite MakeCircle()
+        GameObject jumpFromPlane;
+        bool boardingHud;
+        Sprite mapDisk;
+        readonly RectTransform[] bearings = new RectTransform[4];
+
+        Sprite MakeCircle(bool plain = false)
         {
-            Sprite supplied = LoadPackSprite("HUD_CircleButton");
+            Sprite supplied = plain ? null : LoadPackSprite("HUD_CircleButton");
             if (supplied != null) return supplied;
 
             const int n = 128;
@@ -513,6 +518,9 @@ namespace WarZone
             RBtn("m_chute", TopRightAnchor, TRp(1783, 512), 144, 52, out tmp).onDown = pc.OpenChute;
             carExit = PBtnAt(safe, "نزول", new Vector2(1, 0), new Vector2(-160, 120), new Vector2(210, 80), ExitCar, out _).gameObject;
             carExit.SetActive(false);
+            jumpFromPlane=PBtnAt(safe,"النزول بالمظلة",new Vector2(1f,.5f),new Vector2(-205f,-65f),
+                new Vector2(275f,86f),pc.BailOut,out _).gameObject;
+            jumpFromPlane.SetActive(false);
             RBtn("m_more", TopRightAnchor, TRp(1783, 563.5f), 144, 49, out tmp).onDown = () => moreRoot.SetActive(!moreRoot.activeSelf);
 
             // "المزيد": المنظور وترقية السلاح
@@ -602,10 +610,10 @@ namespace WarZone
 
             // الخريطة المصغرة والمؤقت
             BuildMiniMap();
-            miniMapRoot.anchoredPosition = TRp(1712.5f, 110);
-            miniMapRoot.sizeDelta = new Vector2(253 * K, 184 * K);
-            Pic(miniMapRoot, "mapframe", C, Vector2.zero, 255, 186);
-            Pic(safe, "timer", TopRightAnchor, TRp(1729.5f, 224.5f), 177, 41);
+            miniMapRoot.anchoredPosition = TRp(1730, 117);
+            miniMapRoot.sizeDelta = Vector2.one * (218 * K);
+            miniMapRoot.gameObject.AddComponent<TouchButton>().onUp = () => SetIslandMap(true);
+            Pic(safe, "timer", TopRightAnchor, TRp(1729.5f, 254f), 177, 41);
             timerTxt = Label(safe, TopRightAnchor, TRp(1739, 224.5f), 90, 30, 26, Color.white);
 
             // شريط السلاح السفلي
@@ -701,10 +709,13 @@ namespace WarZone
         void BuildMiniMap()
         {
             miniMapRoot = Rt("MiniMap", safe, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-122f, -125f), new Vector2(220f, 174f));
-            Img(miniMapRoot, new Color(.025f, .075f, .09f, .96f), icePanel);
+            mapDisk=MakeCircle(true);
+            Img(miniMapRoot,new Color32(43,31,22,255),mapDisk,true);
+            var brass=Rt("Brass",miniMapRoot,Vector2.zero,Vector2.one,Vector2.zero,Vector2.one*-4);
+            Img(brass,new Color32(202,173,119,255),mapDisk);
             var inset = Rt("MapInset", miniMapRoot, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-12f, -12f));
-            Img(inset, new Color(.12f, .19f, .14f, .98f), null);
-            inset.gameObject.AddComponent<RectMask2D>();
+            Img(inset,new Color32(63,86,85,255),mapDisk);
+            inset.gameObject.AddComponent<Mask>().showMaskGraphic=true;
 
             // World-space island map layer: it moves and rotates beneath the fixed player marker.
             miniMapWorld = Rt("MiniMapWorld", inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
@@ -734,7 +745,16 @@ namespace WarZone
                 miniVehicles[i] = dot;
             }
             miniMapPlayer = Rt("MiniMapPlayer", inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(16, 16));
-            Img(miniMapPlayer, Color.white, mapArrow);
+            Img(miniMapPlayer, Color.white, mapArrow).gameObject.AddComponent<Outline>().effectColor=Color.black;
+            string[] compass={"N","E","S","W"};
+            for(int i=0;i<4;i++)
+            {
+                var badge=Rt("Bearing",miniMapRoot,MapCenter,MapCenter,Vector2.zero,Vector2.one*21f);
+                Img(badge,new Color32(39,29,22,244),mapDisk);
+                Txt(Rt("Cardinal",badge,MapCenter,MapCenter,Vector2.zero,Vector2.one*22f),
+                    compass[i],15,new Color32(252,230,181,255)).raycastTarget=false;
+                bearings[i]=badge;
+            }
             for (int i = 0; i < miniMapEnemyDots.Length; i++)
             {
                 var dot = Rt("MiniEnemy" + i, inset, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(7, 7));
@@ -745,9 +765,14 @@ namespace WarZone
 
         void UpdateMiniMap()
         {
-            if (miniMapRoot == null || pc == null || (flight && (scanSource == null || !scanSource.Flying))) return;
+            if (miniMapRoot == null || pc == null || (flight && !boardingHud && (scanSource == null || !scanSource.Flying))) return;
             Vector3 origin = pc.transform.position;
-            float heading = pc.transform.eulerAngles.y;
+            float heading = boardingHud ? rig.yaw : pc.transform.eulerAngles.y;
+            for(int i=0;i<4;i++)
+            {
+                float angle=(90f*i-heading)*Mathf.Deg2Rad;
+                bearings[i].anchoredPosition=new Vector2(Mathf.Sin(angle),Mathf.Cos(angle))*miniMapRoot.rect.width*.477f;
+            }
             float scale = MiniScale;
             Vector3 rotatedOrigin = Quaternion.Euler(0f, 0f, heading) *
                 new Vector3(origin.x * scale, origin.z * scale, 0f);
@@ -905,7 +930,7 @@ namespace WarZone
         {
             if (radarRoot == null || pc == null) return;
             Vector3 origin = pc.transform.position;
-            float heading = pc.transform.eulerAngles.y;
+            float heading = boardingHud ? rig.yaw : pc.transform.eulerAngles.y;
             // تبقى حركة اللاعب للأعلى بينما يدور مؤشر الشمال مع اتجاه الخريطة.
             if (radarNorth != null) radarNorth.localRotation = Quaternion.Euler(0f, 0f, heading);
             Quaternion mapRotation = Quaternion.Euler(0f, -heading, 0f);
@@ -1283,6 +1308,13 @@ namespace WarZone
         void Update()
         {
             ApplySafeArea();
+            if (boardingHud != pc.OnTransport)
+            {
+                boardingHud=pc.OnTransport;
+                SetFlight(boardingHud);
+                jumpFromPlane.SetActive(boardingHud);
+                if (boardingHud) islandButton.gameObject.SetActive(true);
+            }
             UpdateAimGyro();
             float dt = Time.unscaledDeltaTime;
             if (islandMapPanel != null && islandMapPanel.activeSelf) UpdateIslandMap();
@@ -1373,6 +1405,7 @@ namespace WarZone
 
         void OnDestroy()
         {
+            if(mapDisk) { Destroy(mapDisk.texture); Destroy(mapDisk); }
             FreeAtlas();
             ReleaseWardrobe();
             if (ws != null) { ws.Changed -= RefreshWeapon; ws.HitMarker -= OnHit; }

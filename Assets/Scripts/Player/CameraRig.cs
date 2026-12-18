@@ -16,6 +16,7 @@ namespace WarZone
         public bool firstPerson = false;
         public float yaw, pitch, baseFov = 70f;
         float dropView;
+        bool transportView;
         public bool aiming;
 
         float adsFov = 45f;
@@ -135,6 +136,20 @@ namespace WarZone
             float dt = Time.deltaTime;
             if (dt <= 0f)
                 return;
+
+            if (transportView != player.OnTransport)
+            {
+                transportView=player.OnTransport;
+                if (body != null) body.SetVisible(!transportView && !firstPerson);
+                cameraReady=false;
+            }
+            if (transportView)
+            {
+                var orbit=Quaternion.Euler(Mathf.Clamp(18f+pitch,5f,65f),yaw,0f);
+                cam.transform.SetPositionAndRotation(player.transform.position+orbit*Vector3.back*69f,orbit);
+                cam.fieldOfView=baseFov;
+                return;
+            }
 
             // ارتداد السلاح بشكل تدريجي.
             Vector2 recoilStep = recoil * (1f - Mathf.Exp(-18f * dt));

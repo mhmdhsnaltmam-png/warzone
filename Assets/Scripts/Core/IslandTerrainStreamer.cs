@@ -24,6 +24,7 @@ namespace WarZone
         }
 
         readonly Dictionary<Vector2Int, Chunk> loaded = new Dictionary<Vector2Int, Chunk>();
+        readonly Queue<Vector2Int> pendingChunks = new Queue<Vector2Int>(9);
         readonly HashSet<Vector2Int> wanted = new HashSet<Vector2Int>();
         readonly List<Vector2Int> remove = new List<Vector2Int>(32);
         Transform player;
@@ -56,6 +57,11 @@ namespace WarZone
 
             RecoverPlayerIfFallen();
 
+            if (pendingChunks.Count != 0)
+            {
+                var next = pendingChunks.Dequeue();
+                if (!loaded.ContainsKey(next)) loaded.Add(next,BuildChunk(next.x,next.y));
+            }
             if (Time.unscaledTime < refreshAt) return;
             refreshAt = Time.unscaledTime + RefreshInterval;
             int cx = WorldToCell(player.position.x);
@@ -117,7 +123,14 @@ namespace WarZone
             else bankMaterial = Gfx.Mat(new Color(.3f, .25f, .18f), .2f);
 
             sandMaterial = Gfx.Mat(new Color(.72f,.63f,.44f),.08f);
-            rockMaterial = Gfx.Mat(new Color(.34f,.36f,.37f),.06f);
+            rockMaterial = Gfx.NewMat(new Color(.82f,.80f,.74f),.09f);
+            var rock = Resources.Load<Texture2D>("Forest/rock_albedo");
+            if (rockMaterial && rock)
+            {
+                rockMaterial.mainTexture = rock;
+                rockMaterial.mainTextureScale = Vector2.one*40f;
+            }
+            else rockMaterial = Gfx.Mat(new Color(.34f,.36f,.37f),.06f);
             waterMaterial = Gfx.Mat(new Color(.035f, .20f, .30f), .82f);
         }
 
@@ -166,9 +179,11 @@ namespace WarZone
                 loaded.Remove(remove[i]);
             }
 
+            pendingChunks.Clear();
+            var center = new Vector2Int(cx,cz);
+            if (!loaded.ContainsKey(center)) loaded.Add(center,BuildChunk(cx,cz));
             foreach (var cell in wanted)
-                if (!loaded.ContainsKey(cell))
-                    loaded.Add(cell, BuildChunk(cell.x, cell.y));
+                if (!loaded.ContainsKey(cell)) pendingChunks.Enqueue(cell);
         }
 
         Chunk BuildChunk(int cellX, int cellZ)
@@ -308,6 +323,25 @@ namespace WarZone
         }
 
         static float[] padLevels;
+        static byte[] ridges;
+        internal static void LoadRanges()
+        {
+            var file = Resources.Load<TextAsset>("Real/Ranges");
+            ridges = file != null ? file.bytes : null;
+            padLevels = null;
+        }
+
+        // Two heightfields sampled from the supplied landscapes, with a soft perimeter.
+        static float Relief(float x, float z, int offset)
+        {
+            if (ridges == null || ridges.Length != 32768 || Mathf.Abs(x)>=1f || Mathf.Abs(z)>=1f) return 0;
+            float u=(x+1)*63.5f, v=(z+1)*63.5f;
+            int a=Mathf.Min((int)u,126), b=Mathf.Min((int)v,126), i=offset+b*128+a;
+            float h=Mathf.Lerp(Mathf.Lerp(ridges[i],ridges[i+1],u-a),
+                               Mathf.Lerp(ridges[i+128],ridges[i+129],u-a),v-b);
+            float fade=1f-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.45f,1f,x*x+z*z));
+            return fade*(.2f+.8f*h/255f);
+        }
 
         /// Natural terrain with a level pad under every building.
         static float HeightAt(float x, float z)
@@ -345,6 +379,8 @@ namespace WarZone
             float ridgeZ = (z - 1510f) / 360f;
             float mountainRidge = Mathf.Exp(-(ridgeX * ridgeX) - (ridgeZ * ridgeZ)) * 105f;
             float inlandBlend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.12f, .82f, radius));
+            mountainRidge += 145f*Relief((x+280f)/690f,(z-1280f)/475f,0)
+                           + 164f*Relief((x-1280f)/510f,(z+175f)/620f,16384);
             float height = (rolling + mountainRidge) * inlandBlend;
 
             // Broad, navigable level pads for the planned major districts.

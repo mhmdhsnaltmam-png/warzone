@@ -119,6 +119,7 @@ namespace WarZone
         public void PressFire(bool down) { fireHeld = down; if (down) pendingUntil = Time.time + .25f; }
         public void SetAim(bool a)
         {
+            if (a && player != null && player.OnTransport) return;
             Aiming = a;
             var stats = Current != null ? Current.s : null;
             if (rig != null) rig.SetAim(a, stats != null ? stats.adsFov : 60f, stats != null ? stats.optic : Optic.Iron);
@@ -317,6 +318,7 @@ namespace WarZone
 
         void DispatchShot()
         {
+            if (player.OnTransport) return;
             var c = Current;
             if (c == null || c.s == null || Reloading) return;
             bool want = c.s.auto ? fireHeld : Time.time < pendingUntil;

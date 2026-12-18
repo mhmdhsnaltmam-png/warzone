@@ -12,11 +12,13 @@ namespace WarZone.Net
         bool zoneLive, wasOutside;
         static readonly Vector3 ZoneCenter = new Vector3(0f, 0f, -10f);
 
+        internal static float RouteElapsed => inst != null && InRoom && inst.zoneLive &&
+            inst.nm != null && inst.nm.IsListening ? Mathf.Max(0f,(float)(inst.nm.ServerTime.Time-inst.zoneStart)) : -1f;
+
         static float RadiusAt(float elapsed)
         {
-            if (elapsed <= 60f) return 550f;
-            if (elapsed <= 180f) return Mathf.Lerp(550f, 150f, (elapsed - 60f) / 120f);
-            if (elapsed <= 225f) return 150f;
+            if (elapsed <= 120f) return 2050f;
+            if (elapsed <= 225f) return Mathf.Lerp(2050f, 150f, (elapsed - 120f) / 105f);
             if (elapsed > 330f) return Mathf.Lerp(6f, .5f, (elapsed - 330f) / 15f);
             return Mathf.Lerp(150f, 6f, (elapsed - 225f) / 105f);
         }
@@ -53,11 +55,8 @@ namespace WarZone.Net
             entryPending = false;
             if (zoneLive) { DropIntoZone(); return; }
             if (roomWeapons != null) roomWeapons.SetAim(false);
-            // Four approaches around the runway; keep the training inventory until a zone round starts.
-            float angle = (nm.LocalClientId % 4) * Mathf.PI * .5f;
-            Vector3 landing = ZoneCenter + new Vector3(Mathf.Sin(angle),0f,-Mathf.Cos(angle)) * 24f;
-            landing.y = IslandTerrainStreamer.SampleHeight(landing.x, landing.z);
-            pc.StartDrop(landing);
+            // Free training entry is independent of the timed zone flight.
+            pc.BoardTransport();
         }
 
         void BeginZone()
@@ -91,6 +90,11 @@ namespace WarZone.Net
         void DropIntoZone()
         {
             if (pc == null || !pc.isActiveAndEnabled || playerHp == null || playerHp.IsDead) return;
+            if (RouteElapsed >= 0f && RouteElapsed < PlayerController.RouteSeconds)
+            {
+                pc.BoardTransport(true);
+                return;
+            }
             float angle = (nm.LocalClientId % 4) * Mathf.PI * .5f + .7853982f;
             float span = Mathf.Min(167f, ZoneRadius * .55f);
             var point = ZoneCenter + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * span;
