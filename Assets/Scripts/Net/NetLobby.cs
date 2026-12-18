@@ -82,6 +82,7 @@ namespace WarZone.Net
             roomWeapons = pc != null ? pc.GetComponent<WeaponSystem>() : null;
             playerHp = pc != null ? pc.GetComponent<Health>() : null;
             inst = this;
+            powers=gameObject.AddComponent<PowerField>();
             if (playerHp != null) playerHp.Died += OnLocalDeath;
             WeaponSystem.NetShot = OnLocalShot;
             WeaponSystem.NetHit = OnLocalHit;
@@ -96,6 +97,7 @@ namespace WarZone.Net
 
         void OnDestroy()
         {
+            UnhookPowers();
             if (playerHp != null) playerHp.Died -= OnLocalDeath;
             if (inst != this) return;
             WeaponSystem.NetShot -= OnLocalShot;
@@ -185,8 +187,15 @@ namespace WarZone.Net
             busy = false;
         }
 
+        void UnhookPowers()
+        {
+            if (handlersRegistered && nm!=null && nm.CustomMessagingManager!=null)
+                nm.CustomMessagingManager.UnregisterNamedMessageHandler(PowerMessage);
+        }
+
         async void LeaveRoom()
         {
+            UnhookPowers();
             if (roundTask != null) { StopCoroutine(roundTask); roundTask = null; }
             roundEnding = true;
             try { if (session != null) await session.LeaveAsync(); } catch (Exception) { }
@@ -218,6 +227,7 @@ namespace WarZone.Net
             graceUntil = Time.unscaledTime + 4f; roundEnding = false;
             zoneLive = wasOutside = false;
             roundId = 0;
+            ResetPowers();
             nextCrateAsk = 0;
             WeaponCrates.ResetAll(); cratesSynced = false;
             var d = FindFirstObjectByType<EnemyDirector>();
@@ -247,6 +257,8 @@ namespace WarZone.Net
                 cmm.RegisterNamedMessageHandler(ZoneMessage, ReceiveZone);
                 cmm.RegisterNamedMessageHandler(MsgCrate, OnClientGotCrate);
             }
+            if (nm.IsServer && challenge==0) ResetPowers();
+            cmm.RegisterNamedMessageHandler(PowerMessage, ReceivePower);
             cmm.RegisterNamedMessageHandler(CarMessage, ReceiveCar);
             cmm.RegisterNamedMessageHandler(MsgHit, OnHitMessage);
             handlersRegistered = true;
@@ -668,6 +680,10 @@ namespace WarZone.Net
 
         void DoRoundStart()
         {
+            ResetPowers();
+            if (nm.IsServer)
+                foreach(ulong id in nm.ConnectedClientsIds)
+                    if (id!=nm.LocalClientId) SyncPowers(id);
             entryPending = false;
             if (roomWeapons != null) roomWeapons.SetLootMode(false);
             if (grenadeSource != null) grenadeSource.ResetRound();
@@ -779,6 +795,7 @@ namespace WarZone.Net
             }
             for (byte i = 0; i < drivers.Length; i++) SendCar(sender, Snapshot, i);
             SendZone(sender);
+            SyncPowers(sender);
         }
 
         void OnClientGotCrate(ulong sender, FastBufferReader r)

@@ -21,8 +21,25 @@ namespace WarZone
             transform.position = p;
         }
 
+        int fractures;
+        float restoreAt;
+        internal void Break(PowerDebris effect)
+        {
+            if (++fractures!=1 || !inst || !inst.activeSelf) return;
+            if(effect) effect.Fracture(inst);
+            inst.SetActive(false);
+        }
+        internal void Restore(bool rewind)
+        {
+            fractures=Mathf.Max(0,fractures-1);
+            if(fractures!=0) return;
+            restoreAt=rewind ? Time.time+1.25f : 0;
+            if(!rewind) Tick();
+        }
+
         void Tick()
         {
+            if(fractures>0 || Time.time<restoreAt) return;
             if (player == null)
             {
                 var pc = FindFirstObjectByType<PlayerController>();

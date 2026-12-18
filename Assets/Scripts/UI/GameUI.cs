@@ -52,7 +52,7 @@ namespace WarZone
             cs.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; cs.referenceResolution = new Vector2(1920, 1080); cs.matchWidthOrHeight = .5f;
             go.AddComponent<GraphicRaycaster>(); cv = go.transform;
 
-            BuildControls(); BuildHud(); BuildIslandMap(); BuildBag(); BuildPause(); BuildDead();
+            BuildControls(); BuildHud(); BuildIslandMap(); BuildBag(); BuildPause(); BuildDead(); BuildPowers();
             ws.Changed += RefreshWeapon; ws.HitMarker += OnHit; hp.Changed += OnHealth; hp.Died += OnDied;
             ApplySettings(); RefreshWeapon(); OnHealth(hp);
         }
@@ -1315,6 +1315,7 @@ namespace WarZone
                 jumpFromPlane.SetActive(boardingHud);
                 if (boardingHud) islandButton.gameObject.SetActive(true);
             }
+            CheckPowers();
             UpdateAimGyro();
             float dt = Time.unscaledDeltaTime;
             if (islandMapPanel != null && islandMapPanel.activeSelf) UpdateIslandMap();
@@ -1406,6 +1407,7 @@ namespace WarZone
         void OnDestroy()
         {
             if(mapDisk) { Destroy(mapDisk.texture); Destroy(mapDisk); }
+            LockPowers();
             FreeAtlas();
             ReleaseWardrobe();
             if (ws != null) { ws.Changed -= RefreshWeapon; ws.HitMarker -= OnHit; }
@@ -1441,7 +1443,7 @@ namespace WarZone
         void OnApplicationPause(bool paused)
         {
             gyroPaused = paused;
-            if (paused) { ReleaseGyro(); PlayerPrefs.Save(); }
+            if (paused) { LockPowers(); ReleaseGyro(); PlayerPrefs.Save(); }
         }
 
         void OnApplicationQuit()

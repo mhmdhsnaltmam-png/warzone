@@ -56,6 +56,43 @@ namespace WarZone
         PlayerController pc;
         Material material;
         float nextPlan;
+        PowerField powerField;
+        internal void Fell(PowerField.CastState cast)
+        {
+            if(!cast.effect || !material) return;
+            int count=0;
+            foreach(var pair in cells)
+            {
+                Vector2 center=Center(pair.Key);
+                if(!cast.Covers(new Vector3(center.x,0,center.y),CellSize*.72f)) continue;
+                Scatter(pair.Key);
+                for(int i=0;i<trees.Count;i++)
+                {
+                    Tree tree=trees[i];
+                    if(!cast.Covers(tree.pos)) continue;
+                    Vector3 origin=tree.pos;
+                    tree.pos=Vector3.zero;
+                    verts.Clear(); normals.Clear(); uvs.Clear(); colors.Clear(); tris.Clear();
+                    if(tree.pine) Pine(tree); else Broadleaf(tree);
+                    var mesh=new Mesh();
+                    mesh.SetVertices(verts); mesh.SetNormals(normals); mesh.SetUVs(0,uvs);
+                    mesh.SetColors(colors); mesh.SetTriangles(tris,0); mesh.UploadMeshData(true);
+                    cast.effect.AddTree(origin,mesh,material);
+                    if(++count>=5) return;
+                }
+            }
+        }
+
+        internal void RefreshPower(PowerField field, PowerField.CastState cast)
+        {
+            powerField=field;
+            foreach(var pair in cells)
+            {
+                var p=Center(pair.Key);
+                if(cast.Covers(new Vector3(p.x,0,p.y),CellSize*.72f)) pair.Value.lod=-1;
+            }
+            nextPlan=0;
+        }
 
         void Start()
         {
@@ -231,6 +268,7 @@ namespace WarZone
                     float yaw = (float)rnd.NextDouble() * 360f, shadeK = (float)rnd.NextDouble();
                     int seed = rnd.Next();
                     if (x * x + z * z > 1880f * 1880f || Blocked(x, z)) continue;
+                    if(powerField && powerField.Cleared(x,z)) continue;
                     float y = IslandTerrainStreamer.MeshHeight(x, z);
                     if (y < -.3f || y > 92f) continue;
                     // pines and broadleaf trees grow in patches
