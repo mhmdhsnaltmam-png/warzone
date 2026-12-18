@@ -84,10 +84,11 @@ namespace WarZone.Net
 
         void SendPower(ulong id,byte type,Vector3 p,float age)
         {
-            using(var w=new FastBufferWriter(36,Allocator.Temp))
+            using(var w=new FastBufferWriter(40,Allocator.Temp))
             {
                 w.WriteValueSafe(roundId); w.WriteValueSafe(challenge); w.WriteValueSafe(type);
                 w.WriteValueSafe(p); w.WriteValueSafe(age);
+                w.WriteValueSafe(nm.ServerTime.Time);
                 nm.CustomMessagingManager.SendNamedMessage(PowerMessage,id,w,NetworkDelivery.ReliableSequenced);
             }
         }
@@ -117,6 +118,11 @@ namespace WarZone.Net
             r.ReadValueSafe(out uint epoch); r.ReadValueSafe(out ulong nonce); r.ReadValueSafe(out byte type);
             r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float age);
             if(epoch!=roundId) return;
+            if (r.Length-r.Position >= 8)
+            {
+                r.ReadValueSafe(out double sent);
+                age += Mathf.Max(0f,(float)(nm.ServerTime.Time-sent));
+            }
             if(type==255) { challenge=nonce; powers.ClearAll(); return; }
             if(nonce==challenge && nonce!=0 && PowerField.Allowed(type) && age>=0 && age<PowerField.Lifetime && p.sqrMagnitude<10000000f)
                 powers.Cast(type,p,age);

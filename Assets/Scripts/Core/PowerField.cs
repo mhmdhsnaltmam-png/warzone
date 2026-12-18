@@ -58,7 +58,21 @@ namespace WarZone
             if(ui && ui.Signals) ui.Signals.Play(type,point,age,detailed);
             if(type==7)
             {
-                for(int i=active.Count-1;i>=0;i--) Restore(i,true);
+                bool visibleRewind=false;
+                for(int i=active.Count-1;i>=0;i--)
+                {
+                    if (active[i].effect) visibleRewind=true;
+                    Restore(i,true);
+                }
+                if (detailed && !visibleRewind && age<1.25f)
+                {
+                    var shell = new GameObject("Reverse pulse");
+                    shell.transform.SetParent(transform,false);
+                    shell.transform.position=point;
+                    var pulse=shell.AddComponent<PowerDebris>();
+                    pulse.Begin(new CastState { point=point, type=7, start=Time.time-age });
+                    pulse.Return(true);
+                }
                 Fx.Burst(point+Vector3.up,Vector3.up,Tints[7],Color.clear,14,5,.45f,1,0,180,true,true);
 
                 return true;

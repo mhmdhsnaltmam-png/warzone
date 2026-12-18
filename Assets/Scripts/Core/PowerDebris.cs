@@ -9,9 +9,10 @@ namespace WarZone
         struct Piece
         {
             public Transform t;
-            public Vector3 start,scale,velocity;
+            public Vector3 start,scale;
+            public FragmentFlight flight;
             public Quaternion basis;
-            public float floor;
+
             public Mesh owned;
             public bool tree;
         }
@@ -22,6 +23,7 @@ namespace WarZone
         GameObject heart;
         float rewindAt=-1,rewindAge,pulse;
         int budget;
+        float nextDust;
         Color tint;
         Vector3 Target=>cast.point;
         internal void Begin(PowerField.CastState state)
@@ -35,6 +37,7 @@ namespace WarZone
                 var rig=CameraRig.I;
                 art=new PowerArt(transform,glow,state.type,rig && rig.cam ? rig.cam.transform : null);
             }
+            if(state.type==7) return;
             if(state.type==5)
                 heart=Gfx.Prim(PrimitiveType.Sphere,transform,Vector3.up*10,Vector3.one*4,Color.black);
             if(Time.time-state.start<.5f)
@@ -70,10 +73,44 @@ namespace WarZone
         {
             int i=pieces.Count;
             Vector3 p=t.position;
-            pieces.Add(new Piece{t=t,tree=tree,start=p,scale=t.localScale,basis=t.rotation,owned=owned,
-                floor=IslandTerrainStreamer.MeshHeight(p.x,p.z)+.2f,
-                velocity=Radial(2.4f*i)*(4+i%9)+Vector3.up*(7+i%11)});
+            var piece = new Piece { t=t, tree=tree, start=p, scale=t.localScale, basis=t.rotation, owned=owned };
+            if (!tree && cast.type != 2 && cast.type != 5)
+            {
+                Vector3 away = Vector3.ProjectOnPlane(p-Target,Vector3.up);
+                float distance = away.magnitude;
+                float radius = owned ? owned.bounds.extents.magnitude * .18f : t.localScale.magnitude * .2f;
+                float impulse = (cast.type == 4 ? 13f : 8f) * Mathf.Lerp(1f,.3f,distance/cast.Radius)
+                    / (1f+radius*.6f);
+                Vector3 launch = (away.normalized + .24f*Radial(i*2.4f)).normalized * impulse
+                    + Vector3.up * (impulse*(.46f+.1f*(i%4)));
+                float delay = cast.type == 4 ? Mathf.Min(1.15f,distance/20f) : .025f*(i%5);
+                if (cast.type == 8)
+                {
+                    bool top = p.y >= Target.y;
+                    delay = top ? .12f : .62f;
+                    launch = Vector3.right * (top ? 3.8f : -.85f);
+                }
+                piece.flight = new FragmentFlight(p,launch,radius,i,delay);
+            }
+            pieces.Add(piece);
         }
+
+        // Split the longest axis first so a fragment contains adjacent faces.
+        static Vector3Int Grid(Vector3 size, int limit)
+        {
+            var grid = Vector3Int.one;
+            for (int cells=1; cells*2<=limit; cells*=2)
+            {
+                int axis = size.x >= size.y ? 0 : 1;
+                if (size.z > size[axis]) axis=2;
+                size[axis] *= .5f;
+                grid[axis] *= 2;
+            }
+            return grid;
+        }
+
+        static int Cell(float x,float span,int count) =>
+            Mathf.Clamp((int)(x*count/Mathf.Max(span,.001f)),0,count-1);
 
         struct Corner
         {
@@ -172,14 +209,17 @@ namespace WarZone
                         continue;
                     }
                     int stride=3*Mathf.Max(1,Mathf.CeilToInt(ids.Length/(3f*left)));
-                    int n=Mathf.Clamp(ids.Length/1800,1,Mathf.Min(20,budget-pieces.Count));
-                    var groups=new List<int>[n];
+                    Bounds bounds=renderer.bounds;
+                    Vector3 size=bounds.size;
+                    int limit=Mathf.Min(16,budget-pieces.Count);
+                    int n=Mathf.Clamp(Mathf.CeilToInt(size.magnitude/2.8f),1,limit);
+                    Vector3Int grid=Grid(size,n);
+                    var groups=new List<int>[grid.x*grid.y*grid.z];
                     for(int j=0;j+2<ids.Length && left>0;j+=stride)
                     {
-                        Vector3 center=mf.transform.TransformPoint((verts[ids[j]]+verts[ids[j+1]]+verts[ids[j+2]])/3f);
-                        int k=(Mathf.FloorToInt(center.x*.38f)+5*Mathf.FloorToInt(center.y*.45f)+
-                            3*Mathf.FloorToInt(center.z*.38f))%n;
-                        if(k<0) k+=n;
+                        Vector3 center=mf.transform.TransformPoint((verts[ids[j]]+verts[ids[j+1]]+verts[ids[j+2]])/3f)-bounds.min;
+                        int k=Cell(center.x,size.x,grid.x) + grid.x*(Cell(center.y,size.y,grid.y)
+                            + grid.y*Cell(center.z,size.z,grid.z));
                         var list=groups[k]??(groups[k]=new List<int>());
                         list.Add(ids[j]); list.Add(ids[j+1]); list.Add(ids[j+2]); left--;
                     }
@@ -259,27 +299,28 @@ namespace WarZone
                     v.t.localScale=v.scale*(1-Mathf.SmoothStep(0,1,a-3));
                     continue;
                 }
-                float t=Mathf.Min(a,2.6f);
-                Vector3 p=v.start+v.velocity*t-Vector3.up*(9*t*t);
-                p.y=Mathf.Max(v.floor,p.y);
+                Vector3 p;
+                Quaternion turn;
                 if(cast.type==2 || cast.type==5)
                 {
                     float r=cast.type==5 ? Mathf.Max(0,1-a*.3f)*(6+i%10) : 1.5f+a*1.7f;
                     if(cast.type==5) v.t.localScale=v.scale*(1-Mathf.SmoothStep(0,1,(a-2.25f)/.95f));
                     p=Vector3.Lerp(v.start,Target+d*r+Vector3.up*(cast.type==5?10:a*6+i%5),a*1.6f);
+                    v.t.SetPositionAndRotation(p,Quaternion.Euler(a*(65+i*4),a*124,a*49)*v.basis);
                 }
-                if(cast.type==8)
+                else
                 {
-                    bool top=v.start.y>=Target.y;
-                    float fall=Mathf.Max(0,t-(top?.12f:.62f));
-                    float slide=Mathf.SmoothStep(0,1,fall/.76f);
-                    p=v.start+Vector3.right*(top?3f:-.7f)*slide;
-                    p.y=Mathf.Max(Mathf.Min(v.floor,v.start.y),v.start.y-4.905f*fall*fall);
-                    v.t.SetPositionAndRotation(p,Quaternion.AngleAxis((top?-21f:6f)*slide,Vector3.forward)*v.basis);
-                    v.t.localScale=v.scale*(1-Mathf.SmoothStep(0,1,a-3f));
-                    continue;
+                    float intensity=v.flight.Sample(a,rewindAt<0,out p,out turn);
+                    if (intensity>3f && Time.time>=nextDust)
+                    {
+                        nextDust=Time.time+.095f;
+                        float force=Mathf.Clamp01(intensity/12f);
+                        Fx.Burst(p,Vector3.up,new Color(.64f,.56f,.44f,.62f),Color.clear,
+                            6,1.5f+force*3f,.48f+force,.95f,.08f,70,true);
+                        art?.Impact(p,force);
+                    }
+                    v.t.SetPositionAndRotation(p,turn*v.basis);
                 }
-                v.t.SetPositionAndRotation(p,Quaternion.Euler(t*(65+i*4),t*124,t*49)*v.basis);
                 if(cast.type!=5) v.t.localScale=v.scale*(1-Mathf.SmoothStep(0,1,(a-3f)));
             }
         }
@@ -308,6 +349,7 @@ namespace WarZone
         void OnDestroy()
         {
             foreach(var v in pieces) if(v.owned) Destroy(v.owned);
+            art?.Dispose();
             if(glow) Destroy(glow);
         }
     }
@@ -317,6 +359,10 @@ namespace WarZone
         readonly LineRenderer[] strokes;
         readonly Transform view;
         readonly Light flash;
+        readonly PowerVolume volume;
+        readonly Vector3 origin;
+        float impactTime=-1f, impactStrength;
+        Vector3 impactPoint;
         readonly bool rich;
         readonly byte skill;
         readonly Color tint;
@@ -329,6 +375,8 @@ namespace WarZone
             skill=type;
             tint=PowerField.Tints[type];
             rich=AdaptiveGraphics.ActiveQuality>=2;
+            origin=parent.position;
+            volume=new PowerVolume(parent,material,rich);
             int count=type==7 ? 5 : type==8 ? 3 : rich ? 5 : 3;
             strokes=new LineRenderer[count];
             for(int i=0;i<count;i++)
@@ -343,9 +391,11 @@ namespace WarZone
                 line.receiveShadows=false;
                 line.enabled=false;
             }
-            if(rich && (type==6 || type==8 || type==4))
+            if(rich)
             {
-                flash=parent.gameObject.AddComponent<Light>();
+                var source=new GameObject("Power light");
+                source.transform.SetParent(parent,false);
+                flash=source.AddComponent<Light>();
                 flash.type=LightType.Point;
                 flash.color=tint;
                 flash.range=14;
@@ -354,8 +404,19 @@ namespace WarZone
             }
         }
 
+        internal void Dispose() => volume.Dispose();
+
+        internal void Impact(Vector3 point,float strength)
+        {
+            if (!flash) return;
+            impactTime=Time.time;
+            impactStrength=strength;
+            impactPoint=point;
+        }
+
         internal void Hide()
         {
+            volume.Hide();
             foreach(var line in strokes) line.enabled=false;
             if(flash) flash.enabled=false;
         }
@@ -368,17 +429,34 @@ namespace WarZone
                 +Vector3.right*(h*.11f*Mathf.Sin(seed+i*.14f));
         }
 
+        void DrawLight(float t,float strike,bool reverse)
+        {
+            if (!flash) return;
+            float bounce = reverse ? 0 : impactStrength*Mathf.Exp(-20f*(Time.time-impactTime));
+            float power = reverse ? 2.8f*Mathf.Sin(Mathf.PI*t/1.25f) :
+                skill==6 ? 8f*strike : skill==5 || skill==2 ?
+                    (1.8f+.42f*Mathf.Sin(t*9f))*Mathf.Clamp01(4.6f-t) : 5f*Mathf.Exp(-t*10f);
+            bool hit = bounce*3f > power;
+            flash.transform.position = hit ? impactPoint+Vector3.up*.55f :
+                origin+Vector3.up*(skill==5 && !reverse ? 8f : 1.45f);
+            flash.color = hit ? new Color(1f,.65f,.29f) : reverse ? PowerField.Tints[7] : tint;
+            flash.intensity = Mathf.Max(power,bounce*3f);
+            flash.enabled = flash.intensity>.08f;
+        }
+
         internal void Draw(float t,bool reverse)
         {
             float duration=reverse ? 1.25f : skill==8 ? .62f : skill==4 ? 1.65f : skill==6 ? 1.45f : 4.6f;
-            if(t>=duration) { Hide(); return; }
+            if(t>=duration)
+            {
+                Hide();
+                if (!reverse) DrawLight(t,0f,false);
+                return;
+            }
             float fade=Mathf.Clamp01((duration-t)*4);
             float strike=Mathf.Exp(-t*8)+.55f*Mathf.Exp(-Mathf.Abs(t-.28f)*23);
-            if(flash)
-            {
-                flash.intensity=skill==6 ? 9*strike : 5*Mathf.Exp(-t*10);
-                flash.enabled=!reverse && flash.intensity>.08f;
-            }
+            DrawLight(t,strike,reverse);
+            volume.Draw(reverse ? (byte)7 : skill,t,fade);
             Vector3 right=view ? view.right : Vector3.right;
             right.y=0;
             right=right.sqrMagnitude>.001f ? right.normalized : Vector3.right;

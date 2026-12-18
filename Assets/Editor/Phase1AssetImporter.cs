@@ -554,7 +554,16 @@ namespace WarZone.EditorTools
                 if (bone != null) armBoneSet.Add(bone);
             }
 
-            if (armBoneSet.Count < 4)
+            // Keep finger-weighted triangles when extracting the first-person sleeves.
+            int armCount = armBoneSet.Count;
+            for (int digit = (int)HumanBodyBones.LeftThumbProximal;
+                 digit <= (int)HumanBodyBones.RightLittleDistal; digit++)
+            {
+                Transform joint = animator.GetBoneTransform((HumanBodyBones)digit);
+                if (joint != null) armBoneSet.Add(joint);
+            }
+
+            if (armCount < 4)
             {
                 Debug.LogWarning("FIRST_PERSON_ARMS_SKIPPED reason=incomplete_humanoid_arm_bones");
                 return;

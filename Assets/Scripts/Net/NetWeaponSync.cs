@@ -37,12 +37,12 @@ namespace WarZone.Net
             Fx.Muzzle(h.muzzle);
         }
 
-        struct Look { public byte weapon, carried, stance, gesture, companion; public float started; }
+        struct Look { public byte weapon, carried, stance, gesture, companion; public float started; public ushort castTick; }
         const byte None = 15;
 
         class Body
         {
-            public Transform indexBase,indexTip,thumbBase,thumbTip;
+            public PowerHands hands;
             public Transform rArm,rElbow,rHand,lArm,lElbow,lHand;
             public Transform visual, hips, spine, chest, lThigh, lCalf, lFoot, rThigh, rCalf, rFoot;
             public CharGroundSnap snap;
@@ -146,6 +146,9 @@ namespace WarZone.Net
                     stance = (byte)((byte)localPlayer.stance | (localWeapons.Reloading ? ReloadBit : 0) |
                         ((localWeapons.Outfit & 7) << 2) | (localWeapons.Striking ? 32 : 0) | (localPlayer.ChuteOpen ? 64 : 0))
                 };
+                if (mine.gesture != 0)
+                    mine.castTick = unchecked((ushort)((long)(nm.ServerTime.Time * 1000d) -
+                        Mathf.RoundToInt(progress * GameUI.CastDuration(mine.gesture) * 1000f)));
                 // a change goes out at once; the repeat is for players who joined later
                 bool changed = mine.companion != lastSent.companion || mine.gesture != lastSent.gesture || mine.weapon != lastSent.weapon || mine.carried != lastSent.carried || mine.stance != lastSent.stance;
                 if (changed || Time.unscaledTime >= nextSend)
@@ -177,7 +180,8 @@ namespace WarZone.Net
                 {
                     w.WriteValueSafe(look.weapon); w.WriteValueSafe(look.carried); w.WriteValueSafe(look.stance);
                     if (look.gesture != 0 || look.companion != 0) w.WriteValueSafe(look.gesture);
-                    if (look.companion != 0) w.WriteValueSafe(look.companion);
+                    if (look.companion != 0 || look.gesture != 0) w.WriteValueSafe(look.companion);
+                    if (look.gesture != 0) w.WriteValueSafe(look.castTick);
                     nm.CustomMessagingManager.SendNamedMessage(MsgToServer, NetworkManager.ServerClientId, w, NetworkDelivery.ReliableSequenced);
                 }
             }
@@ -193,7 +197,8 @@ namespace WarZone.Net
                 {
                     w.WriteValueSafe(id); w.WriteValueSafe(look.weapon); w.WriteValueSafe(look.carried); w.WriteValueSafe(look.stance);
                     if (look.gesture != 0 || look.companion != 0) w.WriteValueSafe(look.gesture);
-                    if (look.companion != 0) w.WriteValueSafe(look.companion);
+                    if (look.companion != 0 || look.gesture != 0) w.WriteValueSafe(look.companion);
+                    if (look.gesture != 0) w.WriteValueSafe(look.castTick);
                     nm.CustomMessagingManager.SendNamedMessage(MsgToClients, cid, w, NetworkDelivery.ReliableSequenced);
                 }
             }
@@ -211,9 +216,24 @@ namespace WarZone.Net
                 look.companion = state;
             }
             if (skill == 0 || !PowerField.Allowed(skill)) return;
-            look.gesture=skill;
-            look.started=looks.TryGetValue(id,out var previous) && previous.gesture==skill
-                ? previous.started : Time.time;
+            // Millisecond clock wraps every 65.536 s. Gestures last less than a second.
+            var manager = NetworkManager.Singleton;
+            if (manager == null || !manager.IsListening) return;
+            ushort now = unchecked((ushort)(long)(manager.ServerTime.Time * 1000d));
+            bool timed = reader.Length - reader.Position >= 2;
+            ushort tick = now;
+            if (timed) reader.ReadValueSafe(out tick);
+            int elapsed = unchecked((short)(now - tick));
+            if (elapsed < -250 || elapsed > 1200) return;
+            look.gesture = skill;
+            look.castTick = tick;
+            look.started = Time.time - Mathf.Max(0,elapsed)*.001f;
+            if (looks.TryGetValue(id,out var previous) && previous.gesture==skill &&
+                (!timed || Mathf.Abs(unchecked((short)(previous.castTick-tick))) < 60))
+            {
+                look.started = previous.started;
+                look.castTick = previous.castTick;
+            }
         }
 
         void OnServerGot(ulong sender, FastBufferReader r)
@@ -288,7 +308,7 @@ namespace WarZone.Net
                         if(h.root && h.root.activeSelf) h.root.SetActive(false);
                         SoldierModel.PoseGesture(Quaternion.Euler(body.pitch,rp.transform.eulerAngles.y,0f),
                             fraction,look.gesture,body.rArm,body.rElbow,body.rHand,body.lArm,body.lElbow,body.lHand,
-                            body.indexBase,body.indexTip,body.thumbBase,body.thumbTip);
+                            body.hands);
                         continue;
                     }
                 }
@@ -368,10 +388,7 @@ namespace WarZone.Net
                         if (param.name == "AnimSpeed") rp.SupportsReverse = true;
                         if (param.name == "Jump" && param.type == AnimatorControllerParameterType.Trigger) b.canJump = true;
                     }
-                    b.indexBase=anim.GetBoneTransform(HumanBodyBones.RightIndexProximal);
-                    b.indexTip=anim.GetBoneTransform(HumanBodyBones.RightIndexDistal);
-                    b.thumbBase=anim.GetBoneTransform(HumanBodyBones.RightThumbProximal);
-                    b.thumbTip=anim.GetBoneTransform(HumanBodyBones.RightThumbDistal);
+                    b.hands = new PowerHands(anim);
                     b.rArm=anim.GetBoneTransform(HumanBodyBones.RightUpperArm);
                     b.rElbow=anim.GetBoneTransform(HumanBodyBones.RightLowerArm);
                     b.rHand=anim.GetBoneTransform(HumanBodyBones.RightHand);

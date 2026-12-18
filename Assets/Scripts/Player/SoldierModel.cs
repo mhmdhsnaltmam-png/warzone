@@ -123,20 +123,17 @@ namespace WarZone
         bool reverseAnim;
         Transform boneChest, boneRUpper, boneRLower, boneRHand, boneLUpper, boneLLower, boneLHand;
 
-        Transform fingerIndex,fingerTip,thumbBase,thumbTip;
+        PowerHands powerHands;
         void CacheRigBones()
         {
-            fingerIndex=fingerTip=thumbBase=thumbTip=null;
+            powerHands=null;
             boneChest = boneRUpper = boneRLower = boneRHand = boneLUpper = boneLLower = boneLHand = null;
             boneHips = boneSpine = null;
             boneHead = boneLThigh = boneLCalf = boneLFoot = boneRThigh = boneRCalf = boneRFoot = null;
             if (!usingRealModel || realAnimator == null || !realAnimator.isHuman) return;
             boneHips = realAnimator.GetBoneTransform(HumanBodyBones.Hips);
             boneSpine = realAnimator.GetBoneTransform(HumanBodyBones.Spine);
-            fingerIndex=realAnimator.GetBoneTransform(HumanBodyBones.RightIndexProximal);
-            fingerTip=realAnimator.GetBoneTransform(HumanBodyBones.RightIndexDistal);
-            thumbBase=realAnimator.GetBoneTransform(HumanBodyBones.RightThumbProximal);
-            thumbTip=realAnimator.GetBoneTransform(HumanBodyBones.RightThumbDistal);
+            powerHands = new PowerHands(realAnimator);
             boneHead = realAnimator.GetBoneTransform(HumanBodyBones.Head);
             boneLThigh = realAnimator.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
             boneLCalf = realAnimator.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
@@ -286,13 +283,13 @@ namespace WarZone
         {
             if(!HasArmRig) return;
             PoseGesture(aim,progress,skill,boneRUpper,boneRLower,boneRHand,boneLUpper,boneLLower,boneLHand,
-                fingerIndex,fingerTip,thumbBase,thumbTip);
+                powerHands);
         }
 
         internal static void PoseGesture(Quaternion aim,float progress,byte skill,
             Transform boneRUpper,Transform boneRLower,Transform boneRHand,
             Transform boneLUpper,Transform boneLLower,Transform boneLHand,
-            Transform fingerIndex,Transform fingerTip,Transform thumbBase,Transform thumbTip)
+            PowerHands hands)
         {
             if(!boneRUpper || !boneRLower || !boneRHand || !boneLUpper || !boneLLower || !boneLHand) return;
             float lift=Mathf.SmoothStep(0,1,progress/.28f)*Mathf.SmoothStep(0,1,(1-progress)/.16f);
@@ -309,28 +306,19 @@ namespace WarZone
             }
             SolveTwoBone(boneRUpper,boneRLower,boneRHand,boneRUpper.position+aim*offset,
                 aim*new Vector3(.6f,-1,0),lift);
-            SolveTwoBone(boneLUpper,boneLLower,boneLHand,
-                boneLUpper.position+aim*new Vector3(-.18f,-.37f+.08f*sweep,.19f+.085f*Mathf.Sin(progress*Mathf.PI)),aim*Vector3.left,lift);
-            if(!fingerIndex || !fingerTip || !thumbBase || !thumbTip) return;
-
-            Vector3 fingers=fingerIndex.position-boneRHand.position;
-            if(fingers.sqrMagnitude<.000001f) return;
-            Vector3 direction=skill==8 ? new Vector3(-sweep,.95f,.45f) :
-                skill==6 ? new Vector3(0,.36f,1) : new Vector3(-.15f,1,.2f);
-            Quaternion raise=Quaternion.FromToRotation(fingers,aim*direction);
-            boneRHand.rotation=Quaternion.Slerp(Quaternion.identity,raise,lift)*boneRHand.rotation;
-            Vector3 meet=(fingerTip.position+thumbTip.position)*.5f;
-            float pinch=skill==8 ? lift*(1-sweep) : skill==5 ? lift*.68f : 0;
-            TurnFinger(fingerIndex,fingerTip,meet,pinch);
-            TurnFinger(thumbBase,thumbTip,meet,pinch);
-        }
-
-        static void TurnFinger(Transform start,Transform tip,Vector3 target,float weight)
-        {
-            Vector3 from=tip.position-start.position,to=target-start.position;
-            if(from.sqrMagnitude<.000001f || to.sqrMagnitude<.000001f) return;
-            var delta=Quaternion.FromToRotation(from,to);
-            start.rotation=Quaternion.RotateTowards(Quaternion.identity,delta,55*weight)*start.rotation;
+            Vector3 support = new Vector3(-.09f,-.12f,.31f);
+            switch (skill)
+            {
+                case 2: support = new Vector3(-offset.x,-offset.y,.35f); break;
+                case 4: support = new Vector3(-.04f,.03f,offset.z); break;
+                case 5: support = new Vector3(-offset.x,offset.y,offset.z); break;
+                case 6: support = new Vector3(.09f,-.18f,.25f); break;
+                case 7: support = new Vector3(-offset.x,-offset.y,.4f); break;
+                case 8: support = new Vector3(.13f-.25f*sweep,-.08f,.26f); break;
+            }
+            SolveTwoBone(boneLUpper,boneLLower,boneLHand,boneLUpper.position+aim*support,
+                aim*new Vector3(-.6f,-1,0),lift);
+            hands?.Animate(boneRHand,boneLHand,aim,skill,progress,lift);
         }
 
         internal void ShowCastArms(bool show)
