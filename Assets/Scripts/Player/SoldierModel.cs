@@ -169,6 +169,8 @@ namespace WarZone
         public void ApplyAimPose(float pitch, float weight)
         {
             if (pc == null || Time.deltaTime <= 0f) return;   // أثناء الإيقاف لا تتحدث العظام فلا نكرر التعديل
+            bool align = !pc.Dropping && !playerDeathAnimationPlayed;
+            if (align) AlignPelvis(root, boneHips, boneLThigh, boneRThigh);
             ApplyCrouchPose();
             if (proneBlend > .05f && movementBlend > .01f)
                 Crawl(pc.transform, phase, proneBlend * movementBlend, boneLThigh, boneLCalf,
@@ -181,25 +183,47 @@ namespace WarZone
                 boneHips.rotation = twist * boneHips.rotation;
                 boneSpine.rotation = Quaternion.Inverse(twist) * boneSpine.rotation;
             }
-            if(currentOutfit>=5 && pc.stance==Stance.Stand && proneBlend<.05f && !pc.Dropping)
+            if (align && proneBlend < .05f)
                 AlignJacket(pc.transform,boneSpine,boneLUpper,boneRUpper);
             if (boneChest == null) return;
             float tilt = -3f * impact + Mathf.Clamp(pitch, -60f, 60f) * .45f * weight;
             boneChest.rotation = Quaternion.AngleAxis(tilt, pc.transform.right) * boneChest.rotation;
         }
 
-        // Preserve a small amount of shoulder sway, correcting only the excess before hand IK.
-        internal static void AlignJacket(Transform actor,Transform spine,Transform left,Transform right)
+        // Use the visual frame so that prone pitch is not mistaken for a turn.
+        // Measure before the intentional strafe twist and before planting crouched feet.
+        internal static void AlignPelvis(Transform frame, Transform hips, Transform left, Transform right)
         {
-            if(!actor || !spine || !left || !right) return;
-            Vector3 axis=actor.InverseTransformDirection(right.position-left.position);
-            if(axis.sqrMagnitude<.01f || axis.x<=0f) return;
-            float yaw=Mathf.Atan2(-axis.z,axis.x)*Mathf.Rad2Deg;
-            float roll=Mathf.Atan2(axis.y,Mathf.Sqrt(axis.x*axis.x+axis.z*axis.z))*Mathf.Rad2Deg;
-            float yawFix=Mathf.Clamp(Mathf.Clamp(yaw,-8f,8f)-yaw,-45f,45f);
-            float rollFix=Mathf.Clamp(Mathf.Clamp(roll,-3f,3f)-roll,-25f,25f);
-            Vector3 forward=Quaternion.AngleAxis(yaw,actor.up)*actor.forward;
-            spine.rotation=Quaternion.AngleAxis(yawFix,actor.up)*Quaternion.AngleAxis(rollFix,forward)*spine.rotation;
+            if (!frame || !hips || !left || !right) return;
+            Vector3 axis = frame.InverseTransformDirection(right.position - left.position);
+            if (axis.x * axis.x + axis.z * axis.z < .0025f) return;
+            float yaw = Mathf.Atan2(-axis.z, axis.x) * Mathf.Rad2Deg;
+            float correction = FacingCorrection(yaw, 12f);
+            if (Mathf.Abs(correction) > .01f)
+                hips.rotation = Quaternion.AngleAxis(correction, frame.up) * hips.rotation;
+        }
+
+        // Allow gait sway. Fade the residual to zero for side-facing or reversed rigs.
+        static float FacingCorrection(float yaw, float limit)
+        {
+            float sway = Mathf.Clamp(yaw, -limit, limit);
+            return sway * (1f - Mathf.InverseLerp(limit, 90f, Mathf.Abs(yaw))) - yaw;
+        }
+
+        internal static void AlignJacket(Transform actor, Transform spine, Transform left, Transform right)
+        {
+            if (!actor || !spine || !left || !right) return;
+            Vector3 axis = actor.InverseTransformDirection(right.position - left.position);
+            float width = axis.x * axis.x + axis.z * axis.z;
+            if (width < .01f) return;
+            float yaw = Mathf.Atan2(-axis.z, axis.x) * Mathf.Rad2Deg;
+            float roll = Mathf.Atan2(axis.y, Mathf.Sqrt(width)) * Mathf.Rad2Deg;
+            float yawFix = FacingCorrection(yaw, 8f);
+            float rollFix = Mathf.Clamp(Mathf.Clamp(roll, -3f, 3f) - roll, -25f, 25f);
+            if (Mathf.Abs(yawFix) + Mathf.Abs(rollFix) < .01f) return;
+            Vector3 forward = Quaternion.AngleAxis(yaw, actor.up) * actor.forward;
+            spine.rotation = Quaternion.AngleAxis(yawFix, actor.up)
+                * Quaternion.AngleAxis(rollFix, forward) * spine.rotation;
         }
 
         /// حركة الركض في ملف الأنيميشن منحنية ~30 درجة فيبدو الجندي كأنه يسقط للأمام؛

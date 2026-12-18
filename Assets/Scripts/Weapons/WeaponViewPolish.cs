@@ -71,11 +71,13 @@ namespace WarZone
         Animator anim;
         Transform rUp, rLo, rHand, lUp, lLo, lHand;
         float nextBind;
+        int boundOutfit = -1;
 
         void Awake() { rp = GetComponent<WarZone.Net.RemotePlayer>(); }
 
         void Bind()
         {
+            boundOutfit = rp.Outfit;
             nextBind = Time.unscaledTime + 1.5f;
             anim = GetComponentInChildren<Animator>(true);
             if (anim == null) return;
@@ -92,13 +94,10 @@ namespace WarZone
 
         void LateUpdate()
         {
-            if (rp == null || !rp.Alive) return;
-            if (anim == null)
-            {
-                if (Time.unscaledTime >= nextBind) Bind();
-                if (anim == null) return;
-            }
-            if (!anim.gameObject.activeInHierarchy) return;
+            if (rp == null || !rp.Alive || Time.deltaTime <= 0f) return;
+            if (boundOutfit != rp.Outfit || (anim == null && Time.unscaledTime >= nextBind))
+                Bind();
+            if (!anim || !anim.isActiveAndEnabled) return;
 
             Transform gun;
             WeaponStats stats;
@@ -114,32 +113,9 @@ namespace WarZone
             if (stats.magH > 0f)
                 leftLocal = Vector3.Lerp(leftLocal, new Vector3(-.035f, -.09f - stats.magH,
                     stats.bodyLen * .55f), rp.ReloadBlend);
-            Vector3 side = gun.rotation * Vector3.right;
-            Solve(rUp, rLo, rHand, gun.TransformPoint(rightLocal), side * .5f + Vector3.down);
-            Solve(lUp, lLo, lHand, gun.TransformPoint(leftLocal), -side * .5f + Vector3.down);
-        }
-
-        static void Solve(Transform upper, Transform lower, Transform end, Vector3 target, Vector3 poleHint)
-        {
-            Vector3 a = upper.position, b = lower.position, c = end.position;
-            float l1 = (b - a).magnitude, l2 = (c - b).magnitude;
-            if (l1 < .01f || l2 < .01f) return;
-
-            Vector3 to = target - a;
-            float dist = Mathf.Clamp(to.magnitude, Mathf.Abs(l1 - l2) + .005f, (l1 + l2) * .999f);
-            Vector3 dir = to.sqrMagnitude > 1e-6f ? to.normalized : (c - a).normalized;
-            Vector3 sideDir = Vector3.ProjectOnPlane(poleHint, dir);
-            if (sideDir.sqrMagnitude < 1e-6f) sideDir = Vector3.ProjectOnPlane(Vector3.down, dir);
-            sideDir.Normalize();
-
-            float cosA = Mathf.Clamp((l1 * l1 + dist * dist - l2 * l2) / (2f * l1 * dist), -1f, 1f);
-            float sinA = Mathf.Sqrt(1f - cosA * cosA);
-            Vector3 elbow = a + (dir * cosA + sideDir * sinA) * l1;
-            Vector3 reach = a + dir * dist;
-
-            upper.rotation = Quaternion.FromToRotation(b - a, elbow - a) * upper.rotation;
-            Vector3 b2 = lower.position, c2 = end.position;
-            lower.rotation = Quaternion.FromToRotation(c2 - b2, reach - b2) * lower.rotation;
+            Quaternion aim = gun.rotation;
+            SoldierModel.Grip(rUp, rLo, rHand, gun.TransformPoint(rightLocal), aim, 1f, 1f);
+            SoldierModel.Grip(lUp, lLo, lHand, gun.TransformPoint(leftLocal), aim, -1f, 1f);
         }
     }
 }

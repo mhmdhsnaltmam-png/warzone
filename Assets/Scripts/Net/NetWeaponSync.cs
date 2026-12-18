@@ -304,12 +304,10 @@ namespace WarZone.Net
                 pos += yaw * new Vector3(-.055f * aimBlend, .065f * aimBlend, strike * .2f + .035f * aimBlend);
                 Quaternion tilt = Quaternion.Euler((body != null ? body.pitch : 0f) - 22f * h.reloadBlend, -strike * 24f, 32f * h.reloadBlend);
                 Quaternion aim=yaw*tilt;
-                if(body!=null && body.rArm && s.hasGrip && rp.Outfit>=5 && strike==0)
+                if (body != null && body.rArm && body.lArm && strike == 0f)
                 {
                     float depth=s.stockLen>.01f ? .08f+s.stockLen : .36f;
                     pos=body.rArm.position+aim*new Vector3(-.035f,.02f,depth)+Vector3.up*(.14f*body.prone);
-                    SoldierModel.Grip(body.rArm,body.rElbow,body.rHand,pos+aim*s.gripR,aim,1f,1f);
-                    SoldierModel.Grip(body.lArm,body.lElbow,body.lHand,pos+aim*s.gripL,aim,-1f,1f-h.reloadBlend);
                 }
                 h.root.transform.SetPositionAndRotation(pos,aim);
             }
@@ -385,12 +383,15 @@ namespace WarZone.Net
             b.hitParity = hit;
             b.impact = Mathf.MoveTowards(b.impact, 0f, Time.deltaTime * 5f);
             b.aim = Mathf.MoveTowards(b.aim, known && (flags & 32) != 0 ? 1f : 0f, Time.deltaTime * 8f);
-            if (posing && b.prone < .05f && b.spine != null && rp.Alive && rp.AirMode == 0)
+            bool onFoot = posing && rp.Alive && rp.AirMode == 0;
+            if (onFoot && !rp.Dropping)
+                SoldierModel.AlignPelvis(b.visual, b.hips, b.lThigh, b.rThigh);
+            if (onFoot && b.prone < .05f && b.spine != null)
             {
                 Quaternion turn = Quaternion.AngleAxis(rp.LegAngle, rp.transform.up);
                 b.hips.rotation = turn * b.hips.rotation;
                 b.spine.rotation = Quaternion.Inverse(turn) * b.spine.rotation;
-                if (rp.Outfit>=5 && stance==Stance.Stand && !rp.Dropping)
+                if (!rp.Dropping)
                     SoldierModel.AlignJacket(rp.transform,b.spine,b.lArm,b.rArm);
                 if (b.chest != null)
                     b.chest.rotation = Quaternion.AngleAxis(Mathf.Clamp(b.pitch,-60f,60f)*.45f - 3f*b.impact, rp.transform.right) * b.chest.rotation;
