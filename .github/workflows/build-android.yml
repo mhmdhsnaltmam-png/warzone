@@ -1,8 +1,5 @@
 name: Build Android APK
 on:
-  push:
-    branches: [release/merged-test]
-    paths: ['.github/workflows/build-android.yml']
   workflow_dispatch: {}
   workflow_call:
     secrets:
@@ -29,8 +26,6 @@ jobs:
           sudo apt-get clean
           df -h /
       - uses: actions/checkout@v4
-        with:
-          ref: 29581a88709257598d40639957902088c7f87a14
       - name: Download and stage Phase 1 character assets
         run: |
           set -euo pipefail
