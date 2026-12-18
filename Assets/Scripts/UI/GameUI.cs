@@ -291,6 +291,7 @@ namespace WarZone
         {
             switch (model)
             {
+                case "wz_gold8":
                 case "wz_sniper": return "gun_sniper";
                 case "wz_smg": return "gun_smg";
                 case "wz_lmg": return "gun_lmg";
@@ -1525,13 +1526,18 @@ namespace WarZone
             aimImg.color = ws.Aiming ? on : Color.clear;
 
 #if ENABLE_LEGACY_INPUT_MANAGER
+            if (riflePanel && riflePanel.activeInHierarchy)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape)) CloseRifles();
+                return;
+            }
             if (Input.GetKeyDown(KeyCode.F)) ws.PressFire(true);
             if (Input.GetKeyUp(KeyCode.F)) ws.PressFire(false);
             if (Input.GetKeyDown(KeyCode.R)) ws.Reload();
             if (Input.GetKeyDown(KeyCode.Q)) ws.ToggleAim();
             if (Input.GetKeyDown(KeyCode.V)) rig.ToggleView();
             if (Input.GetKeyDown(KeyCode.Escape)) { if (wardrobe && wardrobe.activeSelf) wardrobe.SetActive(false); else if (bag != null && bag.activeSelf) bag.SetActive(false); else if (islandMapPanel != null && islandMapPanel.activeSelf) SetIslandMap(false); else SetPause(!pausePanel.activeSelf); }
-            for (int i = 0; i < ws.slots.Length; i++)
+            for (int i = 0; i < WeaponStats.StandardCount; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) ws.Select(i);
 #endif
         }

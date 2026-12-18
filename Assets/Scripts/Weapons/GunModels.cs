@@ -143,6 +143,21 @@ namespace WarZone
             foreach (var c in inst.GetComponentsInChildren<Collider>()) Object.Destroy(c);
             if (real && HdWeapon.IsHd(s.model)) HdWeapon.Apply(inst, s.id);
 
+            // Both supplied meshes have their bore on Y=0 and muzzle along glTF -X.
+            // GlbLoader mirrors X. Use measured metres instead of inferring up from the magazine.
+            if (real && s.PrivateRifle)
+            {
+                inst.transform.localRotation = Quaternion.Euler(0f, -90f, 0f);
+                inst.transform.localPosition = Vector3.forward * ((s.id == "camo4" ? .3981f : .42295f) - s.stockLen);
+                muzzle = new GameObject("Muzzle").transform;
+                muzzle.SetParent(root, false);
+                muzzle.localPosition = Vector3.forward * (s.bodyLen + s.barrelLen + .012f);
+                var marker = root.gameObject.AddComponent<GunFlip>();
+                marker.key = s.model;
+                marker.pivot = pivot;
+                return root.gameObject;
+            }
+
             // نقاط المجسم داخل فضاء الجذر
             var pts = new List<Vector3>();
             Matrix4x4 w2l = inst.transform.worldToLocalMatrix;

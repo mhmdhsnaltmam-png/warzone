@@ -48,6 +48,7 @@ namespace WarZone
             for (int i = 0; i < all.Length; i++)
             {
                 WeaponProgression.Apply(all[i]);
+                if (all[i].PrivateRifle) Sfx.Get(all[i].sound);
                 var sl = new Slot { s = all[i], mag = all[i].mag, reserve = all[i].reserve };
                 sl.model = BuildModel(all[i], out sl.muzzle);
                 sl.imported = sl.model.GetComponent<GunFlip>() != null;
@@ -59,10 +60,23 @@ namespace WarZone
         }
 
         int ownedMask = -1;
-        internal bool Available(int i) => slots != null && i >= 0 && i < slots.Length && (ownedMask & (1 << i)) != 0;
+        internal bool RiflesUnlocked { get; private set; }
+        internal bool Available(int i)
+        {
+            if (slots == null || i < 0 || i >= slots.Length || slots[i]?.s == null) return false;
+            if (slots[i].s.PrivateRifle) return RiflesUnlocked && slots[i].imported;
+            return (ownedMask & (1 << i)) != 0;
+        }
+
+        internal void UnlockRifles()
+        {
+            RiflesUnlocked = true;
+            Changed?.Invoke();
+        }
 
         internal void SetLootMode(bool limited)
         {
+            if (limited) RiflesUnlocked = false;
             if (!limited) { ownedMask = -1; Changed?.Invoke(); return; }
             if (slots == null) return;
             for (int i = 0; i < slots.Length; i++)
@@ -103,7 +117,7 @@ namespace WarZone
             for (int i = 0; i < slots.Length; i++)
             {
                 var sl = slots[i];
-                if (sl == null || sl.s == null || sl.s.id != id || sl.model == null) continue;
+                if (sl == null || sl.s == null || sl.s.PrivateRifle || sl.s.id != id || sl.model == null) continue;
                 StopAllCoroutines(); Reloading = false;
                 ownedMask |= 1 << i;
                 sl.mag = sl.s.mag; sl.reserve = sl.s.reserve + sl.s.mag * 2;
@@ -647,8 +661,9 @@ namespace WarZone
             }
             float rl = Reloading ? Mathf.Sin(reloadT * Mathf.PI) : 0f;
             float strike = Striking ? Mathf.Sin(Mathf.PI * (strikeUntil - Time.time) / .38f) : 0f;
-            modelRoot.localPosition = new Vector3(-strike * .09f, -rl * .12f - switchAnim * .25f, strike * .23f - kick * .05f);
-            modelRoot.localRotation = Quaternion.Euler(rl * 40f + switchAnim * 50f - kick * 3f, -strike * 24f, strike * 16f);
+            float visualKick = kick * Current.s.VisualKick;
+            modelRoot.localPosition = new Vector3(-strike * .09f, -rl * .12f - switchAnim * .25f, strike * .23f - visualKick * .05f);
+            modelRoot.localRotation = Quaternion.Euler(rl * 40f + switchAnim * 50f - visualKick * 3f, -strike * 24f, strike * 16f);
 
             if (usedArmRig && soldier != null)
             {

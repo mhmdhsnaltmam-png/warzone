@@ -36,7 +36,7 @@ namespace WarZone
             Vector2 center = new Vector2(.5f, .5f);
             supplies = Txt(Rt("Supplies", panel, center, center, new Vector2(0, 360),
                 new Vector2(1120, 80)), "", 34, accent);
-            bagLabels = new Text[ws.slots.Length];
+            bagLabels = new Text[WeaponStats.StandardCount];
             for (int i = 0; i < bagLabels.Length; i++)
             {
                 int slot = i;
@@ -53,7 +53,9 @@ namespace WarZone
                 bagLabels[i].resizeTextMinSize = 18;
                 bagLabels[i].resizeTextMaxSize = 32;
             }
-            PBtn(panel, "إغلاق", new Vector2(0, -335), new Vector2(350, 80),
+            PBtn(panel, "الأسلحة الخاصة", new Vector2(235, -335), new Vector2(400, 80), OpenRifles, out _);
+            BuildRifles(panel);
+            PBtn(panel, "إغلاق", new Vector2(-235, -335), new Vector2(350, 80),
                 () => bag.SetActive(false), out _);
             bag.SetActive(false);
         }
@@ -63,6 +65,7 @@ namespace WarZone
             if (flight || hp.IsDead || !ws.isActiveAndEnabled) return;
             leftFireHeld = rightFireHeld = false;
             ws.PressFire(false);
+            CloseRifles();
             bag.SetActive(true);
             RefreshBag();
         }

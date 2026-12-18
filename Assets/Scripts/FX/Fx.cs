@@ -451,6 +451,8 @@ namespace WarZone
         {
             switch (id)
             {
+                case "shot_camo4": return Resources.Load<AudioClip>("Audio/shot_camo4") ?? Gun(id, .52f, 13f, 96f, .78f, .44f);
+                case "shot_gold8": return Resources.Load<AudioClip>("Audio/shot_gold8") ?? Gun(id, 1.05f, 6.8f, 61f, .94f, .26f);
                 case "shot_rifle": return Gun(id, .45f, 14f, 85f, .8f, .35f);
                 case "shot_smg": return Gun(id, .3f, 20f, 110f, .6f, .45f);
                 case "shot_pistol": return Gun(id, .3f, 22f, 130f, .5f, .5f);

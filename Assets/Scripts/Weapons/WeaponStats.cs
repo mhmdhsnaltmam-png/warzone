@@ -25,6 +25,12 @@ namespace WarZone
         public Vector3 gripR, gripL;
         public Color color;
 
+        // Slots 0..7 are also the original deterministic crate pool.
+        internal const int StandardCount = 8;
+        internal bool PrivateRifle => id == "camo4" || id == "gold8";
+
+        internal float VisualKick => id == "gold8" ? 1.35f : id == "camo4" ? .78f : 1f;
+
         public static WeaponStats[] CreateAll()
         {
             return new[]
@@ -148,6 +154,28 @@ namespace WarZone
                     adsFov = 50f, optic = Optic.Holo, mag = 6, reserve = 18, auto = false, blast = 6f,
                     bodyLen = 0.4f, barrelLen = 0.25f, stockLen = 0.18f,
                     color = new Color(.3f, .3f, .32f)
+                },
+                new WeaponStats
+                {
+                    id = "camo4", nameAr = "المموهة", nameEn = "Camo 4X",
+                    cls = WeaponClass.AssaultRifle, model = "wz_camo4", sound = "shot_camo4",
+                    damage = 32f, fireRate = 9.5f, reloadTime = 2.25f, range = 330f,
+                    spreadHip = 2.3f, spreadAds = .17f, recoilUp = .82f, recoilSide = .29f,
+                    adsFov = 22f, optic = Optic.Acog, mag = 30, reserve = 150, auto = true,
+                    stockLen = .22f, bodyLen = .38f, barrelLen = .1974f, magH = .155f,
+                    hasGrip = true, gripR = new Vector3(0, -.103f, .023f),
+                    gripL = new Vector3(0, -.086f, .315f), color = new Color(.35f,.4f,.23f)
+                },
+                new WeaponStats
+                {
+                    id = "gold8", nameAr = "الذهبية", nameEn = "Gold 8X",
+                    cls = WeaponClass.Sniper, model = "wz_gold8", sound = "shot_gold8",
+                    damage = 68f, fireRate = 3.2f, reloadTime = 2.75f, range = 580f,
+                    spreadHip = 3.1f, spreadAds = .055f, recoilUp = 1.65f, recoilSide = .34f,
+                    adsFov = 9f, optic = Optic.Scope8, mag = 10, reserve = 60, scope = true, auto = false,
+                    stockLen = .235f, bodyLen = .4f, barrelLen = .2123f, magH = .18f,
+                    hasGrip = true, gripR = new Vector3(0, -.11f, .024f),
+                    gripL = new Vector3(0, -.028f, .34f), color = new Color(.85f,.62f,.2f)
                 }
             };
         }

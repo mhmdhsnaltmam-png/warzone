@@ -77,7 +77,7 @@ namespace WarZone
                 var turn = Quaternion.Euler(0f, b.yaw, 0f);
                 foreach (var s in spots)
                 {
-                    var w = all[(crates.Count * 3 + 1) % all.Length];
+                    var w = all[(crates.Count * 3 + 1) % WeaponStats.StandardCount];
                     bool big = w.id == "ice_sniper" || w.id == "launcher" || w.id == "lmg";
                     crates.Add(new Crate
                     {

@@ -20,6 +20,7 @@ namespace WarZone.Net
             public int idx = -1;
             public Transform hand, muzzle;
             public float reloadBlend;
+            public float lastRifleShot = -1f;
             public bool handSearched;
             public GameObject back;
             public int backIdx = -1;
@@ -31,6 +32,7 @@ namespace WarZone.Net
         {
             if (instance == null || !instance.held.TryGetValue(id, out var h) ||
                 h.muzzle == null || !h.muzzle.gameObject.activeInHierarchy) return;
+            if (ValidIndex(h.idx) && catalog[h.idx].PrivateRifle) h.lastRifleShot = Time.time;
             Fx.Muzzle(h.muzzle);
         }
 
@@ -270,6 +272,7 @@ namespace WarZone.Net
                     if (h.root != null) Destroy(h.root);
                     h.root = BuildGun(idx, out h.muzzle);
                     h.reloadBlend = 0f;
+                    h.lastRifleShot = -1f;
                     h.idx = idx;
                     if (h.root == null) continue;
                 }
@@ -308,6 +311,13 @@ namespace WarZone.Net
                 {
                     float depth=s.stockLen>.01f ? .08f+s.stockLen : .36f;
                     pos=body.rArm.position+aim*new Vector3(-.035f,.02f,depth)+Vector3.up*(.14f*body.prone);
+                }
+                if (s.PrivateRifle && h.lastRifleShot >= 0f)
+                {
+                    float kick = Mathf.Clamp01(1f - 7f * (Time.time - h.lastRifleShot)) * s.VisualKick;
+                    pos -= aim * Vector3.forward * (.05f * kick);
+                    aim *= Quaternion.Euler(-3f * kick, 0f, 0f);
+                    if (kick <= 0f) h.lastRifleShot = -1f;
                 }
                 h.root.transform.SetPositionAndRotation(pos,aim);
             }
