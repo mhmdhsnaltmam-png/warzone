@@ -16,8 +16,11 @@ namespace WarZone
         bool verifying;
         static readonly string[] Titles={"لهب","جليد","إعصار","جذور","صدمة","جاذبية","برق","إرجاع","قطع"};
 
+        internal PowerSignals Signals {get; private set;}
         void BuildPowers()
         {
+            Signals=gameObject.AddComponent<PowerSignals>();
+            Signals.Init(rig.cam,safe,mapDisk,mapArrow);
             var top=new Vector2(.5f,1);
             powerToggle=PBtnAt(safe,"القدرات",top,new Vector2(-345,-72),new Vector2(162,68),TogglePowers,out _).gameObject;
             powerLogin=Stretch("PowerGate",cv).gameObject;

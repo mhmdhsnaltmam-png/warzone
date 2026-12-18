@@ -11,13 +11,14 @@ namespace WarZone
             new Color(1,.32f,.08f),new Color(.42f,.91f,1),new Color(.68f,1,.93f),
             new Color(.55f,.94f,.24f),new Color(1,.76f,.2f),new Color(.8f,.38f,1),
             new Color(.38f,.65f,1),new Color(1,.92f,.56f),new Color(1,.48f,.68f)};
+        internal static float Range(byte type) => type==5 ? 27 : type==4 ? 23 : type==8 ? 17 : 12;
         internal sealed class CastState
         {
             internal Vector3 point;
             internal float start;
             internal byte type;
             internal PowerDebris effect;
-            internal float Radius => type==5 ? 27 : type==4 ? 23 : type==8 ? 17 : 12;
+            internal float Radius => PowerField.Range(type);
             internal bool Breaks => type!=1 && type!=3;
             internal bool Covers(Vector3 p,float margin=0)
             {
@@ -48,18 +49,21 @@ namespace WarZone
 
         internal bool Cast(byte type,Vector3 point,float age)
         {
+            if(type>8 || sites==null) return false;
+            var ui=GameUI.Instance;
+            bool detailed=age<5f && viewer && (viewer.position-point).sqrMagnitude<240f*240f;
+            if(ui && ui.Signals) ui.Signals.Play(type,point,age,detailed);
             if(type==7)
             {
                 for(int i=active.Count-1;i>=0;i--) Restore(i,true);
                 Fx.Burst(point+Vector3.up,Vector3.up,Tints[7],Color.clear,14,5,.45f,1,0,180,true,true);
-                Sfx.Play("bolt",point,.7f,.6f);
+
                 return true;
             }
-            if(type>8 || sites==null) return false;
             if(active.Count>=8) Restore(0,false);
             var cast=new CastState{type=type,point=point,start=Time.time-age};
 
-            if(age<5f && viewer && (viewer.position-point).sqrMagnitude<240f*240f)
+            if(detailed)
             {
                 var go=new GameObject("Element");
                 go.transform.SetParent(transform,false);
@@ -98,6 +102,8 @@ namespace WarZone
         }
         internal void ClearAll()
         {
+            var ui=GameUI.Instance;
+            if(ui && ui.Signals) ui.Signals.Clear();
             for(int i=active.Count-1;i>=0;i--) Restore(i,false);
         }
     }

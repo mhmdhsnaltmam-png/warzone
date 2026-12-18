@@ -42,7 +42,6 @@ namespace WarZone
                 heart=Gfx.Prim(PrimitiveType.Sphere,transform,Vector3.up*10,Vector3.one*4,Color.black);
             if(Time.time-state.start<.5f)
             {
-                Sfx.Play(state.type==1 || state.type==3 ? "bolt" : "explosion",Target,.66f,.7f+.08f*state.type);
                 if(state.type==4 || state.type==0) Fx.Explosion(Target,8);
                 Fx.Burst(Target,Vector3.up,tint,Color.clear,20,13,.8f,1.4f,.4f,120,true);
             }
@@ -175,7 +174,7 @@ namespace WarZone
             if(trace)
             {
                 trace.enabled=age<2.8f || cast.type==5 || cast.type==2;
-                if(trace.enabled) Draw(age);
+                if(trace.enabled) DrawShape(trace,cast.type,Target,age,1f);
             }
             if(heart) heart.transform.localScale=Vector3.one*(4*Mathf.Clamp01(5-age));
             if(Time.time>=pulse && age<4)
@@ -216,14 +215,14 @@ namespace WarZone
             }
         }
 
-        void Draw(float t)
+        internal static void DrawShape(LineRenderer line,byte skill,Vector3 origin,float t,float size)
         {
-            var center=Target+Vector3.up*.6f;
+            var center=Vector3.up*.6f;
             for(int i=0;i<=48;i++)
             {
                 float u=i/48f, angle=u*Mathf.PI*2+t*3;
-                Vector3 p=center+Radial(angle)*Mathf.Min(cast.Radius,.5f+t*16);
-                switch(cast.type)
+                Vector3 p=center+Radial(angle)*Mathf.Min(PowerField.Range(skill),.5f+t*16);
+                switch(skill)
                 {
                     case 0: p=center+Radial(angle*3)*(1+u*4)+Vector3.up*u*8; break;
                     case 1: p.y+=Mathf.Abs(Mathf.Sin(8*angle))*3; break;
@@ -231,9 +230,10 @@ namespace WarZone
                     case 3: p.y+=Mathf.Sin(angle*6)*2+2; break;
                     case 5: p=center+Vector3.up*9.4f+Radial(angle*2)*(2+6*u)+Vector3.up*Mathf.Sin(angle)*2; break;
                     case 6: p=center+Vector3.up*(u*48)+Radial(i*7.3f+Mathf.Floor(t*10))*Mathf.Min(u*14,2); break;
+                    case 7: p=center+Radial(-angle*2)*(2+10*(1-Mathf.Repeat(t*.7f+u,1)) )+Vector3.up*u*6; break;
                     case 8: p=center+new Vector3((u-.5f)*34,4+Mathf.Sin(u*3.14f)*2,Mathf.Sin(t*6)*3); break;
                 }
-                trace.SetPosition(i,p);
+                line.SetPosition(i,origin+p*size);
             }
         }
         void OnDestroy()
