@@ -14,6 +14,7 @@ namespace WarZone
         public Transform WeaponAnchor { get; private set; }
         public Transform CarryBone => boneChest != null ? boneChest : boneSpine;
         public Transform CarryHips => boneHips;
+        internal Transform CompanionShoulder => boneLUpper;
         public bool BodyVisible => visible;
         Renderer[] rends;
         Renderer[] realModelRenderers;

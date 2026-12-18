@@ -20,6 +20,7 @@ namespace WarZone.Net
             public int idx = -1;
             public Transform hand, muzzle;
             public float reloadBlend;
+            public AnimalCompanion companion;
             public float lastRifleShot = -1f;
             public bool handSearched;
             public GameObject back;
@@ -36,7 +37,7 @@ namespace WarZone.Net
             Fx.Muzzle(h.muzzle);
         }
 
-        struct Look { public byte weapon, carried, stance, gesture; public float started; }
+        struct Look { public byte weapon, carried, stance, gesture, companion; public float started; }
         const byte None = 15;
 
         class Body
@@ -66,6 +67,7 @@ namespace WarZone.Net
         readonly List<ulong> stale = new List<ulong>();
         CustomMessagingManager registeredCmm;
         WeaponSystem localWeapons;
+        AnimalCompanion localCompanion;
         readonly List<RemotePlayer> remotes = RemotePlayer.Active;
         float nextSend, nextScan, nextPitch;
         byte viewAngle;
@@ -117,7 +119,11 @@ namespace WarZone.Net
             if (localWeapons == null)
             {
                 localWeapons = FindFirstObjectByType<WeaponSystem>();
-                if (localWeapons != null) localPlayer = localWeapons.GetComponent<PlayerController>();
+                if (localWeapons != null)
+                {
+                    localPlayer = localWeapons.GetComponent<PlayerController>();
+                    localCompanion = localWeapons.GetComponent<AnimalCompanion>();
+                }
             }
             if (localWeapons != null && localWeapons.index >= 0 && localPlayer != null)
             {
@@ -131,6 +137,7 @@ namespace WarZone.Net
                 float progress = ui ? ui.CastProgress : -1f;
                 var mine = new Look
                 {
+                    companion = localCompanion ? localCompanion.State : (byte)0,
                     gesture = progress>=0 && progress<1 ? ui.CastingSkill : (byte)0,
                     // Low four bits: weapon. Bits 4/5/6: jump, ADS and hit. Bit 7: fourth outfit bit.
                     weapon = (byte)((localWeapons.index & 15) | (localWeapons.JumpParity ? 16 : 0) | (localWeapons.Aiming ? 32 : 0) |
@@ -140,7 +147,7 @@ namespace WarZone.Net
                         ((localWeapons.Outfit & 7) << 2) | (localWeapons.Striking ? 32 : 0) | (localPlayer.ChuteOpen ? 64 : 0))
                 };
                 // a change goes out at once; the repeat is for players who joined later
-                bool changed = mine.gesture != lastSent.gesture || mine.weapon != lastSent.weapon || mine.carried != lastSent.carried || mine.stance != lastSent.stance;
+                bool changed = mine.companion != lastSent.companion || mine.gesture != lastSent.gesture || mine.weapon != lastSent.weapon || mine.carried != lastSent.carried || mine.stance != lastSent.stance;
                 if (changed || Time.unscaledTime >= nextSend)
                 {
                     nextSend = Time.unscaledTime + SendInterval;
@@ -168,7 +175,9 @@ namespace WarZone.Net
                 if (nm.IsServer) { BroadcastTo(nm, nm.LocalClientId, look); return; }
                 using (var w = new FastBufferWriter(8, Allocator.Temp))
                 {
-                    w.WriteValueSafe(look.weapon); w.WriteValueSafe(look.carried); w.WriteValueSafe(look.stance); if(look.gesture!=0) w.WriteValueSafe(look.gesture);
+                    w.WriteValueSafe(look.weapon); w.WriteValueSafe(look.carried); w.WriteValueSafe(look.stance);
+                    if (look.gesture != 0 || look.companion != 0) w.WriteValueSafe(look.gesture);
+                    if (look.companion != 0) w.WriteValueSafe(look.companion);
                     nm.CustomMessagingManager.SendNamedMessage(MsgToServer, NetworkManager.ServerClientId, w, NetworkDelivery.ReliableSequenced);
                 }
             }
@@ -182,7 +191,9 @@ namespace WarZone.Net
                 if (cid == NetworkManager.ServerClientId || cid == id) continue;
                 using (var w = new FastBufferWriter(16, Allocator.Temp))
                 {
-                    w.WriteValueSafe(id); w.WriteValueSafe(look.weapon); w.WriteValueSafe(look.carried); w.WriteValueSafe(look.stance); if(look.gesture!=0) w.WriteValueSafe(look.gesture);
+                    w.WriteValueSafe(id); w.WriteValueSafe(look.weapon); w.WriteValueSafe(look.carried); w.WriteValueSafe(look.stance);
+                    if (look.gesture != 0 || look.companion != 0) w.WriteValueSafe(look.gesture);
+                    if (look.companion != 0) w.WriteValueSafe(look.companion);
                     nm.CustomMessagingManager.SendNamedMessage(MsgToClients, cid, w, NetworkDelivery.ReliableSequenced);
                 }
             }
@@ -193,7 +204,13 @@ namespace WarZone.Net
         {
             if(reader.Position>=reader.Length) return;
             reader.ReadValueSafe(out byte skill);
-            if(!PowerField.Allowed(skill)) return;
+            // Optional trailer. A zero gesture preserves the old message layout.
+            if (reader.Position < reader.Length)
+            {
+                reader.ReadValueSafe(out byte state);
+                look.companion = state;
+            }
+            if (skill == 0 || !PowerField.Allowed(skill)) return;
             look.gesture=skill;
             look.started=looks.TryGetValue(id,out var previous) && previous.gesture==skill
                 ? previous.started : Time.time;
@@ -245,6 +262,14 @@ namespace WarZone.Net
                 rp.Prone = stance == Stance.Prone;
                 var body = Pose(rp, stance, known, look.weapon, ((look.carried >> 4)-7)*10f);
                 bool visible = known && rp.Alive && BodyVisible(rp);
+                if ((look.companion & 3) != 0 && known)
+                {
+                    if (h == null) { h = new Held(); held[rp.ClientId] = h; }
+                    if (!h.companion) h.companion = rp.gameObject.AddComponent<AnimalCompanion>();
+                }
+                if (h != null && h.companion)
+                    h.companion.Receive(look.companion, body != null ? body.lArm : null,
+                        !visible || rp.Dropping || rp.AirMode != 0, rp.Prone);
                 int idx = known ? (look.weapon & 15) : -1;
                 if (!visible || !ValidIndex(idx))
                 {
@@ -505,6 +530,7 @@ namespace WarZone.Net
             {
                 if (h.root != null) Destroy(h.root);
                 if (h.back != null) Destroy(h.back);
+                if (h.companion) Destroy(h.companion);
             }
             held.Remove(id);
             bodies.Remove(id);
@@ -517,6 +543,7 @@ namespace WarZone.Net
             {
                 if (kv.Value.root != null) Destroy(kv.Value.root);
                 if (kv.Value.back != null) Destroy(kv.Value.back);
+                if (kv.Value.companion) Destroy(kv.Value.companion);
             }
             held.Clear();
             bodies.Clear();

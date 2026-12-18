@@ -52,7 +52,7 @@ namespace WarZone
             cs.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; cs.referenceResolution = new Vector2(1920, 1080); cs.matchWidthOrHeight = .5f;
             go.AddComponent<GraphicRaycaster>(); cv = go.transform;
 
-            BuildControls(); BuildHud(); BuildIslandMap(); BuildBag(); BuildPause(); BuildDead(); BuildPowers();
+            BuildControls(); BuildHud(); BuildCompanions(); BuildIslandMap(); BuildBag(); BuildPause(); BuildDead(); BuildPowers();
             ws.Changed += RefreshWeapon; ws.HitMarker += OnHit; hp.Changed += OnHealth; hp.Died += OnDied;
             ApplySettings(); RefreshWeapon(); OnHealth(hp);
         }
@@ -162,6 +162,8 @@ namespace WarZone
             if (uav != null) scanSource = uav;
             if (!f && flight && IslandMapOpen) SetIslandMap(false);
             if (f && bag != null) bag.SetActive(false);
+            if (animal) animal.Suspend(f);
+            if (f && animalPanel) animalPanel.SetActive(false);
             flight = f;
             if (f && moreRoot != null) moreRoot.SetActive(false);
             foreach (var g in flightHide) if (g != null) g.SetActive(!f);
@@ -1422,6 +1424,7 @@ namespace WarZone
             if (TrainingCar.Instance != null) TrainingCar.Instance.Leave(true);
             leftFireHeld = rightFireHeld = false;
             if (bag != null) bag.SetActive(false);
+            if (animalPanel) animalPanel.SetActive(false);
             deadPanel.SetActive(true); pc.enabled = false; ws.PressFire(false); ws.enabled = false;
         }
 
@@ -1526,6 +1529,11 @@ namespace WarZone
             aimImg.color = ws.Aiming ? on : Color.clear;
 
 #if ENABLE_LEGACY_INPUT_MANAGER
+            if (animalPanel && animalPanel.activeSelf)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape)) animalPanel.SetActive(false);
+                return;
+            }
             if (riflePanel && riflePanel.activeInHierarchy)
             {
                 if (Input.GetKeyDown(KeyCode.Escape)) CloseRifles();
@@ -1558,6 +1566,7 @@ namespace WarZone
         {
             if(mapDisk) { Destroy(mapDisk.texture); Destroy(mapDisk); }
             LockPowers();
+            if (animal) Destroy(animal);
             FreeAtlas();
             ReleaseWardrobe();
             if (ws != null) { ws.Changed -= RefreshWeapon; ws.HitMarker -= OnHit; }
