@@ -34,23 +34,7 @@ namespace WarZone
                 if (!bones[i]) return false;
                 bind[i] = bones[i].worldToLocalMatrix * parent.localToWorldMatrix;
             }
-            // Packed sleeves are horizontal. Fit each segment to the donor skeleton
-            // in model space, keeping the elbow and wrist seams continuous.
-            for (int i=4;i<=9;i++)
-            {
-                int part=(i-4)%3;
-                float side=i<7 ? -1f : 1f;
-                int start=part==2 ? i-1 : i;
-                Vector3 pivot=parent.InverseTransformPoint(bones[i].position);
-                Vector3 axis=parent.InverseTransformVector(bones[start+1].position-bones[start].position);
-                if(axis.sqrMagnitude<.0001f) continue;
-                Vector3 anchor=new Vector3(side*(part==0 ? .20f : part==1 ? .50f : .72f),1.413f,0);
-                Quaternion rotation=Quaternion.FromToRotation(Vector3.right*side,axis);
-                float stretch=part==2 ? 1f : axis.magnitude/(part==0 ? .30f : .22f);
-                bind[i]=bind[i]*Matrix4x4.TRS(pivot,rotation,new Vector3(stretch,1,1))
-                    *Matrix4x4.Translate(-anchor);
-            }
-            var built = ReadMesh(data.bytes, bind);
+            var built = ReadMesh(data.bytes, bind, parent, bones);
             if (!built) return false;
             var owner = model.AddComponent<WardrobeSkin>();
             owner.mesh = built;
@@ -76,7 +60,45 @@ namespace WarZone
             return true;
         }
 
-        static Mesh ReadMesh(byte[] data, Matrix4x4[] bind)
+        static void FitSleeves(Vector3[] points, BoneWeight[] weights, Matrix4x4[] bind, Transform parent, Transform[] bones)
+        {
+            // Estimate each sleeve centre near its own joint, excluding torso and accessories.
+            var anchors=new Vector3[6];
+            for(int slot=0;slot<6;slot++)
+            {
+                int part=slot%3;
+                float x=(slot<3?-1f:1f)*(part==0?.20f:part==1?.50f:.72f);
+                Vector3 sum=Vector3.zero;
+                int n=0;
+                for(int j=0;j<points.Length;j++)
+                {
+                    var w=weights[j];
+                    if(w.boneIndex0!=slot+4 && w.boneIndex1!=slot+4) continue;
+                    var p=points[j];
+                    if(Mathf.Abs(p.x-x)>.065f || Mathf.Abs(p.y-1.413f)>.115f || Mathf.Abs(p.z)>.12f) continue;
+                    sum+=p; n++;
+                }
+                anchors[slot]=n>=6 ? new Vector3(x,sum.y/n,sum.z/n) : new Vector3(x,1.413f,0);
+            }
+            // Packed sleeves are horizontal. Fit each segment to the donor skeleton
+            // in model space, keeping the elbow and wrist seams continuous.
+            for (int i=4;i<=9;i++)
+            {
+                int part=(i-4)%3;
+                int start=part==2 ? i-1 : i;
+                Vector3 pivot=parent.InverseTransformPoint(bones[i].position);
+                Vector3 axis=parent.InverseTransformVector(bones[start+1].position-bones[start].position);
+                if(axis.sqrMagnitude<.0001f) continue;
+                Vector3 anchor=anchors[i-4];
+                float length=part==2 ? 1 : Vector3.Distance(anchor,anchors[i-3]);
+                Quaternion rotation=Quaternion.FromToRotation(part==2 ? anchors[i-4]-anchors[i-5] : anchors[i-3]-anchor,axis);
+                float stretch=part==2 ? 1f : axis.magnitude/length;
+                bind[i]=bind[i]*Matrix4x4.TRS(pivot,rotation,new Vector3(stretch,1,1))
+                    *Matrix4x4.Translate(-anchor);
+            }
+        }
+
+        static Mesh ReadMesh(byte[] data, Matrix4x4[] bind, Transform parent, Transform[] bones)
         {
             if (data.Length < 8) return null;
             using (var input = new BinaryReader(new MemoryStream(data, false)))
@@ -96,6 +118,7 @@ namespace WarZone
                     float t = input.ReadByte() / 255f;
                     weights[i] = new BoneWeight { boneIndex0 = a, boneIndex1 = b, weight0 = 1f-t, weight1 = t };
                 }
+                FitSleeves(points, weights, bind, parent, bones);
                 var indices = new int[length];
                 for (int i = 0; i < length; ++i)
                     if ((indices[i] = input.ReadUInt16()) >= count) return null;

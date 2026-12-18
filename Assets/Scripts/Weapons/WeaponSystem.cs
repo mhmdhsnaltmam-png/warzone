@@ -223,7 +223,7 @@ namespace WarZone
             Vector3 right = body.right;
             Vector3 forward = Vector3.Cross(right, up).normalized;
             if (forward.sqrMagnitude < .1f) forward = body.forward;
-            sling.SetPositionAndRotation(pivot - forward * .24f - up * .18f + right * .10f,
+            sling.SetPositionAndRotation(pivot - forward * SoldierModel.SlingDepth(soldier.CurrentOutfit) - up * .18f + right * .10f,
                 Quaternion.LookRotation(up - right * .48f, -forward));
         }
 
@@ -594,8 +594,21 @@ namespace WarZone
             float dt = Time.deltaTime; var ct = rig.cam.transform;
             UpdateScopeView();
             UpdateSling();
-            DispatchShot();
             usedArmRig = false;
+            float gesture = GameUI.Instance ? GameUI.Instance.CastProgress : -1f;
+            if (gesture >= 0f)
+            {
+                pendingUntil=0;
+                fireHeld=false;
+                holder.SetPositionAndRotation(ct.position - ct.up * 2f - ct.forward, ct.rotation);
+                if (soldier)
+                {
+                    soldier.ApplyAimPose(rig.pitch,1);
+                    soldier.CastGesture(ct.rotation,gesture,GameUI.Instance.CastingSkill);
+                }
+                return;
+            }
+            DispatchShot();
             if (rig.firstPerson)
             {
                 Vector3 t = Aiming ? new Vector3(0, -.065f, .4f) : new Vector3(.22f, -.22f, .45f);

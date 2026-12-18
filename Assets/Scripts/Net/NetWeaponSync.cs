@@ -39,6 +39,7 @@ namespace WarZone.Net
 
         class Body
         {
+            public Transform rArm,rElbow,rHand,lArm,lElbow,lHand;
             public Transform visual, hips, spine, chest, lThigh, lCalf, lFoot, rThigh, rCalf, rFoot;
             public CharGroundSnap snap;
             public CapsuleCollider capsule;
@@ -273,7 +274,15 @@ namespace WarZone.Net
                 float aimBlend = body != null ? body.aim * (1f - h.reloadBlend) : 0f;
                 pos += yaw * new Vector3(-.055f * aimBlend, .065f * aimBlend, strike * .2f + .035f * aimBlend);
                 Quaternion tilt = Quaternion.Euler((body != null ? body.pitch : 0f) - 22f * h.reloadBlend, -strike * 24f, 32f * h.reloadBlend);
-                h.root.transform.SetPositionAndRotation(pos, yaw * tilt);
+                Quaternion aim=yaw*tilt;
+                if(body!=null && body.rArm && s.hasGrip && rp.Outfit>=5 && strike==0)
+                {
+                    float depth=s.stockLen>.01f ? .08f+s.stockLen : .36f;
+                    pos=body.rArm.position+aim*new Vector3(-.035f,.02f,depth)+Vector3.up*(.14f*body.prone);
+                    SoldierModel.Grip(body.rArm,body.rElbow,body.rHand,pos+aim*s.gripR,aim,1f,1f);
+                    SoldierModel.Grip(body.lArm,body.lElbow,body.lHand,pos+aim*s.gripL,aim,-1f,1f-h.reloadBlend);
+                }
+                h.root.transform.SetPositionAndRotation(pos,aim);
             }
         }
 
@@ -297,6 +306,12 @@ namespace WarZone.Net
                         if (param.name == "AnimSpeed") rp.SupportsReverse = true;
                         if (param.name == "Jump" && param.type == AnimatorControllerParameterType.Trigger) b.canJump = true;
                     }
+                    b.rArm=anim.GetBoneTransform(HumanBodyBones.RightUpperArm);
+                    b.rElbow=anim.GetBoneTransform(HumanBodyBones.RightLowerArm);
+                    b.rHand=anim.GetBoneTransform(HumanBodyBones.RightHand);
+                    b.lArm=anim.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+                    b.lElbow=anim.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+                    b.lHand=anim.GetBoneTransform(HumanBodyBones.LeftHand);
                     b.spine = anim.GetBoneTransform(HumanBodyBones.Spine);
                     b.hips = anim.GetBoneTransform(HumanBodyBones.Hips);
                     b.chest = anim.GetBoneTransform(HumanBodyBones.Chest);
@@ -401,7 +416,7 @@ namespace WarZone.Net
             Vector3 right = t.right;
             Vector3 forward = Vector3.Cross(right, up).normalized;
             if (forward.sqrMagnitude < .1f) forward = t.forward;
-            h.back.transform.SetPositionAndRotation(pivot - forward * .24f - up * .18f + right * .10f,
+            h.back.transform.SetPositionAndRotation(pivot - forward * SoldierModel.SlingDepth(rp.Outfit) - up * .18f + right * .10f,
                 Quaternion.LookRotation(up - right * .48f, -forward));
         }
 

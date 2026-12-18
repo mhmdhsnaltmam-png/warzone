@@ -14,7 +14,12 @@ namespace WarZone
         int attempt, failures;
         float waitUntil, nextCast;
         bool verifying;
-        static readonly string[] Titles={"لهب","جليد","إعصار","جذور","صدمة","جاذبية","برق","إرجاع","قطع"};
+        static readonly byte[] Powers={2,4,5,6,7,8};
+        float castStarted=-1;
+        internal byte CastingSkill { get; private set; }
+        float CastDuration => CastingSkill==8 ? .85f : CastingSkill==6 ? .33f : .52f;
+        internal float CastProgress => castStarted<0 ? -1 : (Time.time-castStarted)/CastDuration;
+        static readonly string[] Titles={"إعصار","صدمة","جاذبية","برق","إرجاع","قطع"};
 
         internal PowerSignals Signals {get; private set;}
         void BuildPowers()
@@ -38,17 +43,17 @@ namespace WarZone
             powerPass.lineType=InputField.LineType.SingleLine;
             PBtnAt(panel,"فتح",MapCenter,new Vector2(137,-92),new Vector2(230,69),UnlockPowers,out _);
             PBtnAt(panel,"إلغاء",MapCenter,new Vector2(-137,-92),new Vector2(230,69),LockPowers,out _);
-            powerRow=Rt("PowerStrip",safe,top,top,new Vector2(0,-177),new Vector2(1030,124)).gameObject;
+            powerRow=Rt("PowerStrip",safe,top,top,new Vector2(0,-177),new Vector2(696,124)).gameObject;
             Img((RectTransform)powerRow.transform,new Color(.01f,.025f,.05f,.94f),icePanel,true);
             for(byte i=0;i<Titles.Length;i++)
             {
-                byte index=i;
-                var button=Rt("Power"+i,powerRow.transform,MapCenter,MapCenter,new Vector2((i-4)*112,0),new Vector2(104,114));
+                byte index=Powers[i];
+                var button=Rt("Power"+index,powerRow.transform,MapCenter,MapCenter,new Vector2((i-2.5f)*112,0),new Vector2(104,114));
                 var face=Img(button,new Color(.05f,.11f,.17f,1),icePanel,true);
                 var b=button.gameObject.AddComponent<Button>(); b.targetGraphic=face;
                 b.onClick.AddListener(()=>UsePower(index));
                 var glyph=Rt("Icon",button,MapCenter,MapCenter,new Vector2(0,16),Vector2.one*70).gameObject.AddComponent<PowerGlyph>();
-                glyph.index=i; glyph.color=PowerField.Tints[i]; glyph.raycastTarget=false;
+                glyph.index=index; glyph.color=PowerField.Tints[index]; glyph.raycastTarget=false;
                 Txt(Rt("Name",button,MapCenter,MapCenter,new Vector2(0,-37),new Vector2(104,34)),Titles[i],23,Color.white);
             }
             LockPowers();
@@ -61,6 +66,16 @@ namespace WarZone
         void CheckPowers()
         {
             bool show=CanCast();
+            if(castStarted>=0)
+            {
+                if(!show || unlocked==null || !rig || !rig.cam) CancelGesture();
+                else if(CastProgress>=1)
+                {
+                    CancelGesture();
+                    ReleasePower(CastingSkill);
+                }
+                else if(CastingSkill==8) Signals.Charge(CastProgress);
+            }
             if (powerToggle.activeSelf!=show) powerToggle.SetActive(show);
             if (!show && (powerLogin.activeSelf || powerRow.activeSelf)) LockPowers();
         }
@@ -78,6 +93,7 @@ namespace WarZone
 
         internal void LockPowers()
         {
+            CancelGesture();
             attempt++;
             unlocked?.Dispose(); unlocked=null;
             if(powerPass) powerPass.text="";
@@ -111,6 +127,21 @@ namespace WarZone
         void UsePower(byte skill)
         {
             if (unlocked==null || !powerRow.activeSelf || !CanCast() || !rig || !rig.cam || Time.unscaledTime<nextCast) return;
+            if(!PowerField.Allowed(skill) || castStarted>=0) return;
+            CastingSkill=skill;
+            castStarted=Time.time;
+            ws.SetAim(false);
+            ws.PressFire(false);
+        }
+
+        void CancelGesture()
+        {
+            castStarted=-1;
+            if(Signals) Signals.Charge(-1);
+        }
+
+        void ReleasePower(byte skill)
+        {
             Ray ray=rig.cam.ViewportPointToRay(new Vector3(.5f,.5f,0));
             Vector3 p=Physics.Raycast(ray,out var hit,150,~(1<<2),QueryTriggerInteraction.Ignore) ?
                 hit.point : ray.GetPoint(40);

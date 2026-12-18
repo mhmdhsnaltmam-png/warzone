@@ -965,14 +965,30 @@ namespace WarZone
         }
 
         // ---------- الإعدادات ----------
+        RectTransform settingsPage;
+
+        void FitSettingsPage()
+        {
+            var canvasRect = ((RectTransform)cv).rect;
+            var area = Screen.safeArea;
+            if (Screen.width <= 0 || Screen.height <= 0 || area.width <= 0 || area.height <= 0) return;
+            float sx = canvasRect.width / Screen.width;
+            float sy = canvasRect.height / Screen.height;
+            settingsPage.anchoredPosition = new Vector2(area.center.x * sx - canvasRect.width * .5f,
+                area.center.y * sy - canvasRect.height * .5f);
+            settingsPage.localScale = Vector3.one * Mathf.Min(1f, Mathf.Min(area.width * sx / 1780f, area.height * sy / 1020f));
+        }
+
         void BuildPause()
         {
-            pausePanel = Stretch("Pause", cv).gameObject; Img(pausePanel.GetComponent<RectTransform>(), new Color(0, 0, 0, .8f), null, true);
-            var p = pausePanel.transform; Image tmp;
+            pausePanel = Stretch("Pause", cv).gameObject; Img(pausePanel.GetComponent<RectTransform>(), new Color(.025f, .06f, .095f, 1f), null, true);
+            var center = new Vector2(.5f, .5f);
+            settingsPage = Rt("SettingsPage", pausePanel.transform, center, center, Vector2.zero, new Vector2(1780, 1020));
+            var p = settingsPage; Image tmp;
             PBtn(p, "تخصيص الأزرار", new Vector2(-590, 280), new Vector2(360, 80), EditControls, out tmp);
             Txt(Rt("Title", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, 400), new Vector2(600, 80)), "الإعدادات", 64, accent);
             var optics = Rt("Optics", p, new Vector2(.5f,.5f), new Vector2(.5f,.5f),
-                new Vector2(590, 0), new Vector2(640, 900));
+                new Vector2(650, 0), new Vector2(640, 900));
             optics.localScale = Vector3.one * .65f;
             MakeSlider(optics, "النقطة الحمراء", 380, .4f, 2f, rig.reflexSensitivity,
                 v => { rig.reflexSensitivity = v; PlayerPrefs.SetFloat("adsReflex", v); });
@@ -989,7 +1005,7 @@ namespace WarZone
                 aimGyro = Input.gyro;
                 gyroGain = Mathf.Clamp(PlayerPrefs.GetFloat("aimGyroGain", 0f), 0f, 3f);
                 var gyroSettings = Rt("AimGyro", p, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                    new Vector2(-550, 55), new Vector2(640, 130));
+                    new Vector2(-650, 55), new Vector2(640, 130));
                 gyroSettings.localScale = Vector3.one * .62f;
                 MakeSlider(gyroSettings, "جيروسكوب التصويب (صفر للإيقاف)", 0, 0f, 3f, gyroGain,
                     value => { gyroGain = value; PlayerPrefs.SetFloat("aimGyroGain", value); });
@@ -1042,6 +1058,7 @@ namespace WarZone
             if (layoutPanel != null) Destroy(layoutPanel.gameObject);
             leftFireHeld = rightFireHeld = false;
             if (!on && wardrobe) wardrobe.SetActive(false);
+            if (on) FitSettingsPage();
             pausePanel.SetActive(on); Time.timeScale = on && !Net.NetLobby.InRoom ? 0f : 1f; ws.PressFire(false);
             if (on) { SetQuality(PlayerPrefs.GetInt("q", 3), false); SetFps(PlayerPrefs.GetInt("fps", 0), false); }
         }
@@ -1386,7 +1403,7 @@ namespace WarZone
             if (Input.GetKeyDown(KeyCode.R)) ws.Reload();
             if (Input.GetKeyDown(KeyCode.Q)) ws.ToggleAim();
             if (Input.GetKeyDown(KeyCode.V)) rig.ToggleView();
-            if (Input.GetKeyDown(KeyCode.Escape)) { if (bag != null && bag.activeSelf) bag.SetActive(false); else if (islandMapPanel != null && islandMapPanel.activeSelf) SetIslandMap(false); else SetPause(!pausePanel.activeSelf); }
+            if (Input.GetKeyDown(KeyCode.Escape)) { if (wardrobe && wardrobe.activeSelf) wardrobe.SetActive(false); else if (bag != null && bag.activeSelf) bag.SetActive(false); else if (islandMapPanel != null && islandMapPanel.activeSelf) SetIslandMap(false); else SetPause(!pausePanel.activeSelf); }
             for (int i = 0; i < ws.slots.Length; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) ws.Select(i);
 #endif

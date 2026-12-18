@@ -26,13 +26,56 @@ namespace WarZone
         RectTransform area;
         Material material;
         int cursor;
+        readonly LineRenderer[] seal=new LineRenderer[3];
+
+        internal void Charge(float t)
+        {
+            if(!view) return;
+            for(int i=0;i<seal.Length;i++)
+            {
+                var line=seal[i];
+                if(!line) continue;
+                line.enabled=t>=0;
+                if(t<0) continue;
+                float depth=Mathf.Max(view.nearClipPlane+.15f,.6f);
+                float span=depth*Mathf.Tan(view.fieldOfView*Mathf.Deg2Rad*.5f);
+                float sweep=Mathf.SmoothStep(0,1,(t-.55f)/.45f);
+                line.transform.localPosition=new Vector3((.63f-.97f*sweep)*span,-.12f*span,depth);
+                line.transform.localRotation=Quaternion.Euler(0,0,t*(i==1?-140:95));
+                line.transform.localScale=Vector3.one*span*Mathf.Lerp(.04f,.46f,t);
+                line.widthMultiplier=span*(i==0?.014f:.008f);
+            }
+        }
+
+        void BuildSeal()
+        {
+            if(!material || !view) return;
+            for(int i=0;i<seal.Length;i++)
+            {
+                var go=new GameObject("CutSeal");
+                go.transform.SetParent(view.transform,false);
+                var line=seal[i]=go.AddComponent<LineRenderer>();
+                line.useWorldSpace=false; line.loop=true; line.enabled=false;
+                line.sharedMaterial=material;
+                line.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                line.startColor=line.endColor=i==1?Color.white:PowerField.Tints[8];
+                line.positionCount=i==2?16:64;
+                for(int j=0;j<line.positionCount;j++)
+                {
+                    float a=j*2*Mathf.PI/line.positionCount;
+                    float r=i==0?1f:i==1?.88f:j%2==0?.83f:.42f;
+                    line.SetPosition(j,new Vector3(r*Mathf.Cos(a),r*Mathf.Sin(a),0));
+                }
+            }
+        }
 
         internal void Init(Camera camera,RectTransform safe,Sprite disk,Sprite pointer)
         {
             view=camera; area=safe;
-            for(int i=0;i<clips.Length;i++) clips[i]=Resources.Load<AudioClip>("Audio/Powers/"+Names[i]);
+            for(int i=0;i<clips.Length;i++) if(PowerField.Allowed((byte)i)) clips[i]=Resources.Load<AudioClip>("Audio/Powers/"+Names[i]);
             var shader=Shader.Find("Sprites/Default") ?? Shader.Find("UI/Default");
             if(shader) material=new Material(shader);
+            BuildSeal();
             for(int i=0;i<slots.Length;i++)
             {
                 var s=slots[i]=new Signal();
@@ -73,7 +116,7 @@ namespace WarZone
 
         internal void Play(byte type,Vector3 point,float age,bool detailed)
         {
-            if(!view || type>=clips.Length || age>=3.8f) return;
+            if(!view || !PowerField.Allowed(type) || type>=clips.Length || age>=3.8f) return;
             if(type==7) Clear();
             var s=slots[cursor++];
             if(cursor>=slots.Length) cursor=0;
@@ -158,6 +201,7 @@ namespace WarZone
             s.ribbon.startWidth=.54f; s.ribbon.endWidth=.28f;
             PowerDebris.DrawShape(s.ribbon,s.skill,origin,age,Mathf.Max(.38f,k));
         }
-        void OnDestroy(){ if(material) Destroy(material); }
+        void OnDestroy(){ foreach(var line in seal) if(line) Destroy(line.gameObject);
+            if(material) Destroy(material); }
     }
 }

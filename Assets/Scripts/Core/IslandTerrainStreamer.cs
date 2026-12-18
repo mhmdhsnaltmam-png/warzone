@@ -21,6 +21,8 @@ namespace WarZone
             public GameObject gameObject;
             public Mesh mesh;
             public Mesh colliderMesh;
+            public Vector3[] vertices;
+            public MeshCollider collider;
         }
 
         readonly Dictionary<Vector2Int, Chunk> loaded = new Dictionary<Vector2Int, Chunk>();
@@ -256,9 +258,10 @@ namespace WarZone
             renderer.sharedMaterials = new[] { terrainMaterial, sandMaterial, rockMaterial, bankMaterial };
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = true;
-            go.AddComponent<MeshCollider>().sharedMesh = colliderMesh;
+            var solid = go.AddComponent<MeshCollider>();
+            solid.sharedMesh = colliderMesh;
 
-            return new Chunk { gameObject = go, mesh = mesh, colliderMesh = colliderMesh };
+            return new Chunk { gameObject = go, mesh = mesh, colliderMesh = colliderMesh, vertices=vertices, collider=solid };
         }
 
         public static float SampleHeight(float x, float z) { return HeightAt(x, z); }
@@ -343,6 +346,42 @@ namespace WarZone
             return fade*(.2f+.8f*h/255f);
         }
 
+        // HeightAt is also used for cells streamed in after the impact.
+        static readonly List<PowerField.CastState> cuts=new List<PowerField.CastState>(8);
+        const float CutRadius=24f;
+
+        internal void SetCut(PowerField.CastState cut,bool add)
+        {
+            if(add) cuts.Add(cut);
+            else if(!cuts.Remove(cut)) return;
+            foreach(var pair in loaded)
+            {
+                var cell=pair.Value;
+                var origin=cell.gameObject.transform.position;
+                float x=cut.point.x-origin.x,z=cut.point.z-origin.z;
+                float margin=CutRadius+CellSize/Segments;
+                if(x < -margin || x>CellSize+margin || z < -margin || z>CellSize+margin) continue;
+                var v=cell.vertices;
+                int segments=SegmentsFor(pair.Key.x,pair.Key.y);
+                bool dirty=false;
+                for(int i=0;i<v.Length;i++)
+                {
+                    if(Mathf.Abs(v[i].x-x)>margin || Mathf.Abs(v[i].z-z)>margin) continue;
+                    float h=VertexHeight(origin.x+v[i].x,origin.z+v[i].z,i%(segments+1),i/(segments+1),segments);
+                    if(Mathf.Approximately(h,v[i].y)) continue;
+                    v[i].y=h; dirty=true;
+                }
+                if(!dirty) continue;
+                cell.mesh.vertices=v;
+                cell.mesh.RecalculateNormals();
+                cell.mesh.RecalculateBounds();
+                cell.collider.sharedMesh=null;
+                cell.colliderMesh.vertices=v;
+                cell.colliderMesh.RecalculateBounds();
+                cell.collider.sharedMesh=cell.colliderMesh;
+            }
+        }
+
         /// Natural terrain with a level pad under every building.
         static float HeightAt(float x, float z)
         {
@@ -361,6 +400,16 @@ namespace WarZone
                 // flat radius covers the building plus one coarse terrain triangle
                 float w = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(44f, 75f, Mathf.Sqrt(dx * dx + dz * dz)));
                 height = Mathf.Lerp(height, padLevels[i], w);
+            }
+            float original=height;
+            foreach(var cut in cuts)
+            {
+                float dx=x-cut.point.x,dz=z-cut.point.z;
+                float d2=dx*dx+dz*dz;
+                if(d2>=CutRadius*CutRadius || original<cut.point.y-1.5f) continue;
+                float depth=Mathf.Clamp(original-cut.point.y+1.5f,0,4);
+                float weight=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(12,CutRadius,Mathf.Sqrt(d2)));
+                height=Mathf.Min(height,original-depth*weight);
             }
             return height;
         }
@@ -412,6 +461,7 @@ namespace WarZone
                 if (pair.Value.mesh != null) Destroy(pair.Value.mesh);
                 if (pair.Value.colliderMesh != null) Destroy(pair.Value.colliderMesh);
             }
+            cuts.Clear();
             loaded.Clear();
         }
     }

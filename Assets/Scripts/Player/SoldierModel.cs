@@ -122,14 +122,20 @@ namespace WarZone
         bool reverseAnim;
         Transform boneChest, boneRUpper, boneRLower, boneRHand, boneLUpper, boneLLower, boneLHand;
 
+        Transform fingerIndex,fingerTip,thumbBase,thumbTip;
         void CacheRigBones()
         {
+            fingerIndex=fingerTip=thumbBase=thumbTip=null;
             boneChest = boneRUpper = boneRLower = boneRHand = boneLUpper = boneLLower = boneLHand = null;
             boneHips = boneSpine = null;
             boneHead = boneLThigh = boneLCalf = boneLFoot = boneRThigh = boneRCalf = boneRFoot = null;
             if (!usingRealModel || realAnimator == null || !realAnimator.isHuman) return;
             boneHips = realAnimator.GetBoneTransform(HumanBodyBones.Hips);
             boneSpine = realAnimator.GetBoneTransform(HumanBodyBones.Spine);
+            fingerIndex=realAnimator.GetBoneTransform(HumanBodyBones.RightIndexProximal);
+            fingerTip=realAnimator.GetBoneTransform(HumanBodyBones.RightIndexDistal);
+            thumbBase=realAnimator.GetBoneTransform(HumanBodyBones.RightThumbProximal);
+            thumbTip=realAnimator.GetBoneTransform(HumanBodyBones.RightThumbDistal);
             boneHead = realAnimator.GetBoneTransform(HumanBodyBones.Head);
             boneLThigh = realAnimator.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
             boneLCalf = realAnimator.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
@@ -233,12 +239,71 @@ namespace WarZone
         }
 
         /// يثبّت اليد اليمنى على مقبض السلاح واليسرى على الحامل الأمامي مع كوع طبيعي.
+        internal static float SlingDepth(int outfit) => outfit>=5 && outfit<=15 ? .325f : .24f;
+
+        internal void CastGesture(Quaternion aim,float progress,byte skill)
+        {
+            if(!HasArmRig) return;
+            float sweep=Mathf.SmoothStep(0,1,(progress-.55f)/.45f);
+            Vector3 offset=new Vector3(.19f-.52f*sweep,.11f,.36f+.1f*Mathf.Sin(sweep*Mathf.PI));
+            float phase=progress*Mathf.PI*2;
+            switch(skill)
+            {
+                case 2: offset=new Vector3(.08f+.115f*Mathf.Cos(phase),.06f+.10f*Mathf.Sin(phase),.39f); break;
+                case 4: offset=new Vector3(.04f,.03f,.21f+.32f*sweep); break;
+                case 5: offset=new Vector3(.12f-.1f*progress,.02f+.19f*progress,.5f-.21f*progress); break;
+                case 6: offset=new Vector3(.07f,.29f-.23f*sweep,.32f+.17f*sweep); break;
+                case 7: offset=new Vector3(.14f*Mathf.Cos(phase),.08f-.14f*Mathf.Sin(phase),.39f); break;
+            }
+            SolveTwoBone(boneRUpper,boneRLower,boneRHand,boneRUpper.position+aim*offset,
+                aim*new Vector3(.6f,-1,0),Mathf.SmoothStep(0,1,progress*4));
+            SolveTwoBone(boneLUpper,boneLLower,boneLHand,
+                boneLUpper.position+aim*new Vector3(-.18f,-.48f,.14f),aim*Vector3.left,1);
+            if(!fingerIndex || !fingerTip || !thumbBase || !thumbTip) return;
+            float lift=Mathf.SmoothStep(0,1,progress*4);
+            Vector3 fingers=fingerIndex.position-boneRHand.position;
+            if(fingers.sqrMagnitude<.000001f) return;
+            Vector3 direction=skill==8 ? new Vector3(-sweep,.95f,.45f) :
+                skill==6 ? new Vector3(0,.36f,1) : new Vector3(-.15f,1,.2f);
+            Quaternion raise=Quaternion.FromToRotation(fingers,aim*direction);
+            boneRHand.rotation=Quaternion.Slerp(Quaternion.identity,raise,lift)*boneRHand.rotation;
+            Vector3 meet=(fingerTip.position+thumbTip.position)*.5f;
+            float pinch=skill==8 ? lift*(1-sweep) : skill==5 ? lift*.68f : 0;
+            TurnFinger(fingerIndex,fingerTip,meet,pinch);
+            TurnFinger(thumbBase,thumbTip,meet,pinch);
+        }
+
+        static void TurnFinger(Transform start,Transform tip,Vector3 target,float weight)
+        {
+            Vector3 from=tip.position-start.position,to=target-start.position;
+            if(from.sqrMagnitude<.000001f || to.sqrMagnitude<.000001f) return;
+            var delta=Quaternion.FromToRotation(from,to);
+            start.rotation=Quaternion.RotateTowards(Quaternion.identity,delta,55*weight)*start.rotation;
+        }
+
+        internal void ShowCastArms(bool show)
+        {
+            if(firstPersonArmsRenderers==null) return;
+            foreach(var arm in firstPersonArmsRenderers)
+            {
+                if(!arm) continue;
+                if(arm.enabled!=show) arm.enabled=show;
+                if(currentOutfit>=5) arm.forceRenderingOff=!show;
+            }
+        }
+
+        internal static void Grip(Transform upper,Transform lower,Transform hand,Vector3 grip,Quaternion aim,float side,float weight)
+        {
+            if(!upper || !lower || !hand) return;
+            Vector3 wrist=grip+aim*new Vector3(side*.035f,-.02f,-.065f);
+            SolveTwoBone(upper,lower,hand,wrist,aim*Vector3.right*(side*.55f)+Vector3.down,weight);
+        }
+
         public void ApplyArmIK(Vector3 rightGrip, Vector3 leftGrip, Quaternion gunRot, float weight)
         {
             if (!HasArmRig || weight <= .001f) return;
-            Vector3 right = gunRot * Vector3.right;
-            SolveTwoBone(boneRUpper, boneRLower, boneRHand, rightGrip, right * .5f + Vector3.down, weight);
-            SolveTwoBone(boneLUpper, boneLLower, boneLHand, leftGrip, -right * .5f + Vector3.down, weight);
+            Grip(boneRUpper,boneRLower,boneRHand,rightGrip,gunRot,1f,weight);
+            Grip(boneLUpper,boneLLower,boneLHand,leftGrip,gunRot,-1f,weight);
         }
 
         internal static void SolveTwoBone(Transform upper, Transform lower, Transform end,

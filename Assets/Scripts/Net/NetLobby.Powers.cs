@@ -39,7 +39,7 @@ namespace WarZone.Net
         internal static void CastPower(byte type,Vector3 point,RSA key)
         {
             var lobby=inst;
-            if (key==null || !lobby || !lobby.pc || lobby.pc.Dropping || !lobby.powers || type>8) return;
+            if (key==null || !lobby || !lobby.pc || lobby.pc.Dropping || !lobby.powers || !PowerField.Allowed(type)) return;
             if (!InRoom) { lobby.powers.Cast(type,point,0); return; }
             if (!lobby.handlersRegistered || !lobby.nm.IsListening || lobby.challenge==0)
             { Toast("انتظر اتصال المضيف"); return; }
@@ -57,7 +57,7 @@ namespace WarZone.Net
 
         void AcceptPower(ulong sender,uint serial,byte type,Vector3 point,byte[] proof)
         {
-            if (type>8 || challenge==0 || roundEnding || !(point.sqrMagnitude<10000000f) ||
+            if (!PowerField.Allowed(type) || challenge==0 || roundEnding || !(point.sqrMagnitude<10000000f) ||
                 (counters.TryGetValue(sender,out var prev) && serial<=prev) ||
                 (gates.TryGetValue(sender,out var next) && Time.unscaledTime<next)) return;
             Vector3 origin;
@@ -118,7 +118,7 @@ namespace WarZone.Net
             r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float age);
             if(epoch!=roundId) return;
             if(type==255) { challenge=nonce; powers.ClearAll(); return; }
-            if(nonce==challenge && nonce!=0 && type<=8 && age>=0 && age<PowerField.Lifetime && p.sqrMagnitude<10000000f)
+            if(nonce==challenge && nonce!=0 && PowerField.Allowed(type) && age>=0 && age<PowerField.Lifetime && p.sqrMagnitude<10000000f)
                 powers.Cast(type,p,age);
         }
     }

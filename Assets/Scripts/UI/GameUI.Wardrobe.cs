@@ -13,8 +13,8 @@ namespace WarZone
             "الدرع الذهبي", "نيزوكو", "القوات الخاصة", "تانجيرو", "الزي اليمني"
         };
         GameObject wardrobe;
-        readonly RenderTexture[] portraits = new RenderTexture[4];
-        readonly RawImage[] originalCards = new RawImage[4];
+        readonly RenderTexture[] portraits = new RenderTexture[OutfitIds.Length];
+        readonly RawImage[] cards = new RawImage[OutfitIds.Length];
         bool takingPortraits;
         GameObject photoStage;
         Text wardrobeTitle;
@@ -23,7 +23,7 @@ namespace WarZone
         {
             if (wardrobe == null)
             {
-                var panel = Stretch("Wardrobe", pausePanel.transform);
+                var panel = Stretch("Wardrobe", settingsPage);
                 wardrobe = panel.gameObject;
                 Img(panel, new Color(.025f,.06f,.095f,.99f), null, true);
                 Vector2 center = new Vector2(.5f,.5f);
@@ -40,8 +40,9 @@ namespace WarZone
                     var frame = Rt("Portrait",button.transform,center,center,new Vector2(0,19),new Vector2(109,176));
                     var image = frame.gameObject.AddComponent<RawImage>();
                     image.raycastTarget = false;
-                    if (i < originalCards.Length) originalCards[i] = image;
-                    else image.texture = Resources.Load<Texture2D>("Wardrobe/Card" + id);
+                    cards[i] = image;
+                    if (id >= 5) image.texture = Resources.Load<Texture2D>("Wardrobe/Card" + id);
+                    image.enabled = image.texture != null;
                     Txt(Rt("Caption", button.transform,center,center,new Vector2(0,-87),new Vector2(215,43)),
                         OutfitTitles[i], 24, Color.white);
                 }
@@ -59,7 +60,9 @@ namespace WarZone
             takingPortraits = true;
             for (int i = 0; i < portraits.Length; i++)
             {
+                if (cards[i].texture is Texture2D) continue;
                 if (portraits[i] && portraits[i].IsCreated()) continue;
+                cards[i].enabled = false;
                 if (portraits[i]) Destroy(portraits[i]);
                 photoStage = new GameObject("OutfitStudio");
                 var stage = photoStage.transform;
@@ -73,7 +76,7 @@ namespace WarZone
                     foreach (var part in model.GetComponentsInChildren<Renderer>(true))
                     {
                         part.gameObject.layer = 30;
-                        part.enabled = !part.name.StartsWith("FirstPersonArmsMesh_");
+                        part.enabled = !part.forceRenderingOff && !part.name.StartsWith("FirstPersonArmsMesh_");
                         part.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     }
                     var camera = new GameObject("PortraitCamera").AddComponent<Camera>();
@@ -91,13 +94,17 @@ namespace WarZone
                     portraits[i] = new RenderTexture(155,250,16,RenderTextureFormat.ARGB32);
                     camera.targetTexture = portraits[i];
                     camera.aspect = 155f / 250f;
-                    originalCards[i].texture = portraits[i];
                     yield return new WaitForEndOfFrame();
+                    if (portraits[i].IsCreated())
+                    {
+                        cards[i].texture = portraits[i];
+                        cards[i].enabled = true;
+                    }
                     camera.enabled = false;
                     camera.targetTexture = null;
                     foreach (var part in model.GetComponentsInChildren<Renderer>(true))
                         foreach (var mat in part.sharedMaterials)
-                            if (mat && mat.hideFlags == HideFlags.DontSave) Destroy(mat);
+                            if (!part.forceRenderingOff && mat && mat.hideFlags == HideFlags.DontSave) Destroy(mat);
                 }
                 Destroy(photoStage);
                 photoStage = null;
