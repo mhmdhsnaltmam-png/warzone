@@ -17,41 +17,77 @@ namespace WarZone
         readonly RawImage[] cards = new RawImage[OutfitIds.Length];
         bool takingPortraits;
         GameObject photoStage;
-        Text wardrobeTitle;
+        Text wardrobeTitle, wardrobeConnection;
+        readonly GameObject[] selectedCards=new GameObject[OutfitIds.Length];
+        static readonly Color GoldEdge=new Color(1f,.78f,.36f);
+        static readonly Color BlueEdge=new Color(.35f,.86f,1f);
+
+        // Both supplied atlases use top-left pixel coordinates, independent of device DPI.
+        static Vector2 MenuPos(float x,float y) => new Vector2(x-768f,354.5f-y);
+
+        RawImage AtlasPart(Transform parent,Texture2D atlas,float x,float y,float width,float height)
+        {
+            var rt=Rt("Artwork",parent,MapCenter,MapCenter,MenuPos(x+width*.5f,y+height*.5f),new Vector2(width,height));
+            var art=rt.gameObject.AddComponent<RawImage>();
+            art.texture=atlas;
+            art.uvRect=new Rect(x/1536f,1-(y+height)/709f,width/1536f,height/709f);
+            art.raycastTarget=false;
+            return art;
+        }
+
+        Image MenuHit(Transform parent,string title,float x,float y,float width,float height,System.Action click)
+        {
+            var rt=Rt(title,parent,MapCenter,MapCenter,MenuPos(x,y),new Vector2(width,height));
+            var image=Img(rt,Color.clear,null,true);
+            var button=rt.gameObject.AddComponent<Button>();
+            button.targetGraphic=image;
+            button.transition=Selectable.Transition.None;
+            button.onClick.AddListener(()=>click());
+            return image;
+        }
 
         void ShowWardrobe()
         {
-            if (wardrobe == null)
+            if(!wardrobe)
             {
-                var panel = Stretch("Wardrobe", settingsPage);
-                wardrobe = panel.gameObject;
-                Img(panel, new Color(.025f,.06f,.095f,.99f), null, true);
-                Vector2 center = new Vector2(.5f,.5f);
-                wardrobeTitle = Txt(Rt("Title", panel, center, center, new Vector2(0,409), new Vector2(880,66)),
-                    "البدلات", 40, accent);
-                outfitImgs = new Image[OutfitIds.Length];
-                for (int i = 0; i < OutfitIds.Length; i++)
+                var panel=Stretch("Wardrobe",settingsPage);
+                wardrobe=panel.gameObject;
+                Img(panel,new Color(.025f,.06f,.095f),null,true);
+                var art=Resources.Load<Texture2D>("MenuArt/Locker");
+                if(art) AtlasPart(panel,art,0,0,1536,709);
+                var title=Rt("SelectedName",panel,MapCenter,MapCenter,MenuPos(767,57),new Vector2(326,38));
+                Img(title,new Color(.038f,.16f,.20f));
+                wardrobeTitle=Txt(Stretch("Name",title),"",23,GoldEdge);
+                wardrobeTitle.resizeTextForBestFit=true;
+                wardrobeTitle.resizeTextMinSize=13;
+                wardrobeTitle.resizeTextMaxSize=23;
+                wardrobeTitle.horizontalOverflow=HorizontalWrapMode.Wrap;
+                var status=Rt("RoomState",panel,MapCenter,MapCenter,MenuPos(309,57),new Vector2(127,30));
+                Img(status,new Color(.04f,.12f,.16f));
+                wardrobeConnection=Txt(Stretch("Mode",status),"",18,new Color(.52f,1,.85f));
+                outfitImgs=new Image[OutfitIds.Length];
+                for(int i=0;i<OutfitIds.Length;i++)
                 {
-                    int id = OutfitIds[i];
-                    var pos = new Vector2((2-i%5)*242, 231-243*(i/5));
-                    var button = PBtn(panel, "", pos, new Vector2(220,232),
-                        () => SetOutfitSelection(id), out outfitImgs[i]);
-                    button.name = "Outfit" + id;
-                    var frame = Rt("Portrait",button.transform,center,center,new Vector2(0,19),new Vector2(109,176));
-                    var image = frame.gameObject.AddComponent<RawImage>();
-                    image.raycastTarget = false;
-                    cards[i] = image;
-                    if (id >= 5) image.texture = Resources.Load<Texture2D>("Wardrobe/Card" + id);
-                    image.enabled = image.texture != null;
-                    Txt(Rt("Caption", button.transform,center,center,new Vector2(0,-87),new Vector2(215,43)),
-                        OutfitTitles[i], 24, Color.white);
+                    int id=OutfitIds[i];
+                    var button=outfitImgs[i]=MenuHit(panel,OutfitTitles[i],1118-175*(i%5),186+177*(i/5),160,165,
+                        ()=>SetOutfitSelection(id));
+                    var frame=Rt("Portrait",button.transform,MapCenter,MapCenter,new Vector2(0,15),new Vector2(67,108));
+                    var image=cards[i]=frame.gameObject.AddComponent<RawImage>();
+                    image.raycastTarget=false;
+                    if(id>=5) image.texture=Resources.Load<Texture2D>("Wardrobe/Card"+id);
+                    image.enabled=image.texture!=null;
+                    var dot=Rt("Equipped",button.transform,MapCenter,MapCenter,new Vector2(60,62),Vector2.one*14);
+                    selectedCards[i]=dot.gameObject;
+                    Img(dot,GoldEdge,circle);
+                    if(!art) Txt(Rt("Name",button.transform,MapCenter,MapCenter,new Vector2(0,-64),new Vector2(158,27)),OutfitTitles[i],16,Color.white);
                 }
-                PBtn(panel, "رجوع", new Vector2(0,-427), new Vector2(310,72),
-                    () => wardrobe.SetActive(false), out _);
+                var back=MenuHit(panel,"Back",768,666,240,57,()=>wardrobe.SetActive(false));
+                if(!art) Txt(Stretch("BackText",back.transform),"رجوع",22,GoldEdge);
             }
+            SetT(wardrobeConnection,Net.NetLobby.InRoom ? "أونلاين" : "لعب فردي");
             wardrobe.SetActive(true);
             RefreshOutfitButtons();
-            if (!takingPortraits) StartCoroutine(LoadOriginalPortraits());
+            if(!takingPortraits) StartCoroutine(LoadOriginalPortraits());
         }
 
         // Render the installed models once, including the ivory material variant.

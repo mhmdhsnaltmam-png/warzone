@@ -63,6 +63,10 @@ namespace WarZone.Net
         public static bool AllowRespawn = true;
         public static bool BlockRespawn { get { return InRoom && !AllowRespawn; } }
         static NetLobby inst;
+        internal static void ToggleRooms()
+        {
+            if(inst && inst.panel) inst.panel.SetActive(!inst.panel.activeSelf);
+        }
         public static void Toast(string s, float t = 3f) { if (inst != null) inst.ShowBanner(s, t); }
         Text bannerText; float bannerUntil;
         bool roundEnding; float graceUntil, nextCheck;
@@ -936,10 +940,6 @@ namespace WarZone.Net
             var sc = cgo.AddComponent<CanvasScaler>();
             sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = .5f;
             cgo.AddComponent<GraphicRaycaster>();
-
-            // زر فتح اللوحة: أعلى اليسار، بعيد عن الوسط
-            var open = MakeButton(cgo.transform, "أونلاين", new Vector2(0, 1), new Vector2(0, 1), new Vector2(330, -40), new Vector2(190, 70), new Color(.1f, .45f, .8f, .95f), 34);
-            open.onClick.AddListener(() => panel.SetActive(!panel.activeSelf));
 
             panel = new GameObject("Panel"); panel.transform.SetParent(cgo.transform, false);
             var prt = panel.AddComponent<RectTransform>();

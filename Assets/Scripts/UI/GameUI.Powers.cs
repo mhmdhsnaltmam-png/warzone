@@ -17,8 +17,8 @@ namespace WarZone
         static readonly byte[] Powers={2,4,5,6,7,8};
         float castStarted=-1;
         internal byte CastingSkill { get; private set; }
-        float CastDuration => CastingSkill==8 ? .85f : CastingSkill==6 ? .33f : .52f;
-        internal float CastProgress => castStarted<0 ? -1 : (Time.time-castStarted)/CastDuration;
+        internal static float CastDuration(byte skill) => skill==8 ? .85f : skill==6 ? .33f : .52f;
+        internal float CastProgress => castStarted<0 ? -1 : (Time.time-castStarted)/CastDuration(CastingSkill);
         static readonly string[] Titles={"إعصار","صدمة","جاذبية","برق","إرجاع","قطع"};
 
         internal PowerSignals Signals {get; private set;}
@@ -27,7 +27,7 @@ namespace WarZone
             Signals=gameObject.AddComponent<PowerSignals>();
             Signals.Init(rig.cam,safe,mapDisk,mapArrow);
             var top=new Vector2(.5f,1);
-            powerToggle=PBtnAt(safe,"القدرات",top,new Vector2(-345,-72),new Vector2(162,68),TogglePowers,out _).gameObject;
+            powerToggle=PBtnAt(safe,"القدرات",top,new Vector2(0,-124),new Vector2(162,60),TogglePowers,out _).gameObject;
             powerLogin=Stretch("PowerGate",cv).gameObject;
             Img((RectTransform)powerLogin.transform,new Color(.01f,.02f,.05f,.78f),null,true);
             var panel=Rt("Access",powerLogin.transform,MapCenter,MapCenter,new Vector2(0,75),new Vector2(640,330));
@@ -43,7 +43,7 @@ namespace WarZone
             powerPass.lineType=InputField.LineType.SingleLine;
             PBtnAt(panel,"فتح",MapCenter,new Vector2(137,-92),new Vector2(230,69),UnlockPowers,out _);
             PBtnAt(panel,"إلغاء",MapCenter,new Vector2(-137,-92),new Vector2(230,69),LockPowers,out _);
-            powerRow=Rt("PowerStrip",safe,top,top,new Vector2(0,-177),new Vector2(696,124)).gameObject;
+            powerRow=Rt("PowerStrip",safe,top,top,new Vector2(0,-226),new Vector2(696,124)).gameObject;
             Img((RectTransform)powerRow.transform,new Color(.01f,.025f,.05f,.94f),icePanel,true);
             for(byte i=0;i<Titles.Length;i++)
             {

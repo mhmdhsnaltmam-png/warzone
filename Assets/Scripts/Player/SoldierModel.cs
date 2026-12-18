@@ -181,9 +181,25 @@ namespace WarZone
                 boneHips.rotation = twist * boneHips.rotation;
                 boneSpine.rotation = Quaternion.Inverse(twist) * boneSpine.rotation;
             }
+            if(currentOutfit>=5 && pc.stance==Stance.Stand && proneBlend<.05f && !pc.Dropping)
+                AlignJacket(pc.transform,boneSpine,boneLUpper,boneRUpper);
             if (boneChest == null) return;
             float tilt = -3f * impact + Mathf.Clamp(pitch, -60f, 60f) * .45f * weight;
             boneChest.rotation = Quaternion.AngleAxis(tilt, pc.transform.right) * boneChest.rotation;
+        }
+
+        // Preserve a small amount of shoulder sway, correcting only the excess before hand IK.
+        internal static void AlignJacket(Transform actor,Transform spine,Transform left,Transform right)
+        {
+            if(!actor || !spine || !left || !right) return;
+            Vector3 axis=actor.InverseTransformDirection(right.position-left.position);
+            if(axis.sqrMagnitude<.01f || axis.x<=0f) return;
+            float yaw=Mathf.Atan2(-axis.z,axis.x)*Mathf.Rad2Deg;
+            float roll=Mathf.Atan2(axis.y,Mathf.Sqrt(axis.x*axis.x+axis.z*axis.z))*Mathf.Rad2Deg;
+            float yawFix=Mathf.Clamp(Mathf.Clamp(yaw,-8f,8f)-yaw,-45f,45f);
+            float rollFix=Mathf.Clamp(Mathf.Clamp(roll,-3f,3f)-roll,-25f,25f);
+            Vector3 forward=Quaternion.AngleAxis(yaw,actor.up)*actor.forward;
+            spine.rotation=Quaternion.AngleAxis(yawFix,actor.up)*Quaternion.AngleAxis(rollFix,forward)*spine.rotation;
         }
 
         /// حركة الركض في ملف الأنيميشن منحنية ~30 درجة فيبدو الجندي كأنه يسقط للأمام؛
@@ -244,7 +260,18 @@ namespace WarZone
         internal void CastGesture(Quaternion aim,float progress,byte skill)
         {
             if(!HasArmRig) return;
-            float sweep=Mathf.SmoothStep(0,1,(progress-.55f)/.45f);
+            PoseGesture(aim,progress,skill,boneRUpper,boneRLower,boneRHand,boneLUpper,boneLLower,boneLHand,
+                fingerIndex,fingerTip,thumbBase,thumbTip);
+        }
+
+        internal static void PoseGesture(Quaternion aim,float progress,byte skill,
+            Transform boneRUpper,Transform boneRLower,Transform boneRHand,
+            Transform boneLUpper,Transform boneLLower,Transform boneLHand,
+            Transform fingerIndex,Transform fingerTip,Transform thumbBase,Transform thumbTip)
+        {
+            if(!boneRUpper || !boneRLower || !boneRHand || !boneLUpper || !boneLLower || !boneLHand) return;
+            float lift=Mathf.SmoothStep(0,1,progress/.28f)*Mathf.SmoothStep(0,1,(1-progress)/.16f);
+            float sweep=Mathf.SmoothStep(0,1,(progress-.43f)/.39f);
             Vector3 offset=new Vector3(.19f-.52f*sweep,.11f,.36f+.1f*Mathf.Sin(sweep*Mathf.PI));
             float phase=progress*Mathf.PI*2;
             switch(skill)
@@ -256,11 +283,11 @@ namespace WarZone
                 case 7: offset=new Vector3(.14f*Mathf.Cos(phase),.08f-.14f*Mathf.Sin(phase),.39f); break;
             }
             SolveTwoBone(boneRUpper,boneRLower,boneRHand,boneRUpper.position+aim*offset,
-                aim*new Vector3(.6f,-1,0),Mathf.SmoothStep(0,1,progress*4));
+                aim*new Vector3(.6f,-1,0),lift);
             SolveTwoBone(boneLUpper,boneLLower,boneLHand,
-                boneLUpper.position+aim*new Vector3(-.18f,-.48f,.14f),aim*Vector3.left,1);
+                boneLUpper.position+aim*new Vector3(-.18f,-.37f+.08f*sweep,.19f+.085f*Mathf.Sin(progress*Mathf.PI)),aim*Vector3.left,lift);
             if(!fingerIndex || !fingerTip || !thumbBase || !thumbTip) return;
-            float lift=Mathf.SmoothStep(0,1,progress*4);
+
             Vector3 fingers=fingerIndex.position-boneRHand.position;
             if(fingers.sqrMagnitude<.000001f) return;
             Vector3 direction=skill==8 ? new Vector3(-sweep,.95f,.45f) :
@@ -717,7 +744,7 @@ namespace WarZone
             );
 
             float sideInput = pc.MoveInput.x;
-            float targetLean = -sideInput * movementBlend * 2f;
+            float targetLean = currentOutfit>=5 ? 0f : -sideInput * movementBlend * 2f;
 
             lean = Mathf.Lerp(
                 lean, targetLean, 1f - Mathf.Exp(-7f * dt)

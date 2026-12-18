@@ -34,11 +34,12 @@ namespace WarZone.Net
             Fx.Muzzle(h.muzzle);
         }
 
-        struct Look { public byte weapon, carried, stance; }
+        struct Look { public byte weapon, carried, stance, gesture; public float started; }
         const byte None = 15;
 
         class Body
         {
+            public Transform indexBase,indexTip,thumbBase,thumbTip;
             public Transform rArm,rElbow,rHand,lArm,lElbow,lHand;
             public Transform visual, hips, spine, chest, lThigh, lCalf, lFoot, rThigh, rCalf, rFoot;
             public CharGroundSnap snap;
@@ -124,8 +125,11 @@ namespace WarZone.Net
                     nextPitch = Time.unscaledTime + .1f;
                     viewAngle = (byte)(Mathf.Clamp(Mathf.RoundToInt(localWeapons.AimPitch/10f),-7,7)+7);
                 }
+                var ui = GameUI.Instance;
+                float progress = ui ? ui.CastProgress : -1f;
                 var mine = new Look
                 {
+                    gesture = progress>=0 && progress<1 ? ui.CastingSkill : (byte)0,
                     // Low four bits: weapon. Bits 4/5/6: jump, ADS and hit. Bit 7: fourth outfit bit.
                     weapon = (byte)((localWeapons.index & 15) | (localWeapons.JumpParity ? 16 : 0) | (localWeapons.Aiming ? 32 : 0) |
                         (localWeapons.HitParity ? 64 : 0) | ((localWeapons.Outfit & 8) << 4)),
@@ -134,7 +138,7 @@ namespace WarZone.Net
                         ((localWeapons.Outfit & 7) << 2) | (localWeapons.Striking ? 32 : 0) | (localPlayer.ChuteOpen ? 64 : 0))
                 };
                 // a change goes out at once; the repeat is for players who joined later
-                bool changed = mine.weapon != lastSent.weapon || mine.carried != lastSent.carried || mine.stance != lastSent.stance;
+                bool changed = mine.gesture != lastSent.gesture || mine.weapon != lastSent.weapon || mine.carried != lastSent.carried || mine.stance != lastSent.stance;
                 if (changed || Time.unscaledTime >= nextSend)
                 {
                     nextSend = Time.unscaledTime + SendInterval;
@@ -162,7 +166,7 @@ namespace WarZone.Net
                 if (nm.IsServer) { BroadcastTo(nm, nm.LocalClientId, look); return; }
                 using (var w = new FastBufferWriter(8, Allocator.Temp))
                 {
-                    w.WriteValueSafe(look.weapon); w.WriteValueSafe(look.carried); w.WriteValueSafe(look.stance);
+                    w.WriteValueSafe(look.weapon); w.WriteValueSafe(look.carried); w.WriteValueSafe(look.stance); if(look.gesture!=0) w.WriteValueSafe(look.gesture);
                     nm.CustomMessagingManager.SendNamedMessage(MsgToServer, NetworkManager.ServerClientId, w, NetworkDelivery.ReliableSequenced);
                 }
             }
@@ -176,16 +180,28 @@ namespace WarZone.Net
                 if (cid == NetworkManager.ServerClientId || cid == id) continue;
                 using (var w = new FastBufferWriter(16, Allocator.Temp))
                 {
-                    w.WriteValueSafe(id); w.WriteValueSafe(look.weapon); w.WriteValueSafe(look.carried); w.WriteValueSafe(look.stance);
+                    w.WriteValueSafe(id); w.WriteValueSafe(look.weapon); w.WriteValueSafe(look.carried); w.WriteValueSafe(look.stance); if(look.gesture!=0) w.WriteValueSafe(look.gesture);
                     nm.CustomMessagingManager.SendNamedMessage(MsgToClients, cid, w, NetworkDelivery.ReliableSequenced);
                 }
             }
+        }
+
+        // Cosmetic only. Power effects still require the signed request in NetLobby.
+        void ReadGesture(ulong id, FastBufferReader reader, ref Look look)
+        {
+            if(reader.Position>=reader.Length) return;
+            reader.ReadValueSafe(out byte skill);
+            if(!PowerField.Allowed(skill)) return;
+            look.gesture=skill;
+            look.started=looks.TryGetValue(id,out var previous) && previous.gesture==skill
+                ? previous.started : Time.time;
         }
 
         void OnServerGot(ulong sender, FastBufferReader r)
         {
             var look = new Look();
             r.ReadValueSafe(out look.weapon); r.ReadValueSafe(out look.carried); r.ReadValueSafe(out look.stance);
+            ReadGesture(sender,r,ref look);
             looks[sender] = look;
             var nm = NetworkManager.Singleton;
             if (nm != null) BroadcastTo(nm, sender, look);
@@ -199,6 +215,7 @@ namespace WarZone.Net
             r.ReadValueSafe(out look.weapon); r.ReadValueSafe(out look.carried); r.ReadValueSafe(out look.stance);
             var nm = NetworkManager.Singleton;
             if (nm != null && id == nm.LocalClientId) return;
+            ReadGesture(id,r,ref look);
             looks[id] = look;
         }
 
@@ -236,6 +253,18 @@ namespace WarZone.Net
 
                 if (h == null) { h = new Held(); held[rp.ClientId] = h; }
                 ShowCarried(rp, h, body, (byte)(look.carried & 15));
+                if (body!=null && look.gesture!=0 && !rp.Dropping && rp.AirMode==0)
+                {
+                    float fraction=(Time.time-look.started)/GameUI.CastDuration(look.gesture);
+                    if(fraction>=0f && fraction<1f && body.rHand && body.lHand)
+                    {
+                        if(h.root && h.root.activeSelf) h.root.SetActive(false);
+                        SoldierModel.PoseGesture(Quaternion.Euler(body.pitch,rp.transform.eulerAngles.y,0f),
+                            fraction,look.gesture,body.rArm,body.rElbow,body.rHand,body.lArm,body.lElbow,body.lHand,
+                            body.indexBase,body.indexTip,body.thumbBase,body.thumbTip);
+                        continue;
+                    }
+                }
                 if (h.root == null || h.idx != idx)
                 {
                     if (h.root != null) Destroy(h.root);
@@ -306,6 +335,10 @@ namespace WarZone.Net
                         if (param.name == "AnimSpeed") rp.SupportsReverse = true;
                         if (param.name == "Jump" && param.type == AnimatorControllerParameterType.Trigger) b.canJump = true;
                     }
+                    b.indexBase=anim.GetBoneTransform(HumanBodyBones.RightIndexProximal);
+                    b.indexTip=anim.GetBoneTransform(HumanBodyBones.RightIndexDistal);
+                    b.thumbBase=anim.GetBoneTransform(HumanBodyBones.RightThumbProximal);
+                    b.thumbTip=anim.GetBoneTransform(HumanBodyBones.RightThumbDistal);
                     b.rArm=anim.GetBoneTransform(HumanBodyBones.RightUpperArm);
                     b.rElbow=anim.GetBoneTransform(HumanBodyBones.RightLowerArm);
                     b.rHand=anim.GetBoneTransform(HumanBodyBones.RightHand);
@@ -357,6 +390,8 @@ namespace WarZone.Net
                 Quaternion turn = Quaternion.AngleAxis(rp.LegAngle, rp.transform.up);
                 b.hips.rotation = turn * b.hips.rotation;
                 b.spine.rotation = Quaternion.Inverse(turn) * b.spine.rotation;
+                if (rp.Outfit>=5 && stance==Stance.Stand && !rp.Dropping)
+                    SoldierModel.AlignJacket(rp.transform,b.spine,b.lArm,b.rArm);
                 if (b.chest != null)
                     b.chest.rotation = Quaternion.AngleAxis(Mathf.Clamp(b.pitch,-60f,60f)*.45f - 3f*b.impact, rp.transform.right) * b.chest.rotation;
             }

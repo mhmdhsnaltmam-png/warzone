@@ -70,7 +70,7 @@ namespace WarZone
         void RefreshBag()
         {
             if (bag == null || !bag.activeSelf) return;
-            SetT(supplies, "الحقيبة    •    قنابل " + grenade.Count + "    •    الصحة " +
+            SetT(supplies, "دواء " + doses + "    •    قنابل " + grenade.Count + "    •    الصحة " +
                 Mathf.CeilToInt(hp.health) + "    •    الدرع " + Mathf.CeilToInt(hp.armor));
             for (int i = 0; i < bagLabels.Length; i++)
             {
