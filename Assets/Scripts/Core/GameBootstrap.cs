@@ -354,6 +354,13 @@ namespace WarZone
                 y += bh + gap;
                 UiKit.Label(new Rect(px, y, lw, bh), WeaponInfo.Length == 0 ? "WPN: -" : WeaponInfo, Color.cyan);
             }
+            // سطر تشخيص صغير ظاهر دائماً (بدون زر) لمعرفة سبب اختفاء السلاح مع البدلات
+            if (!dev && WeaponInfo.Length > 0)
+            {
+                var ds = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(12, Screen.height / 55) };
+                ds.normal.textColor = Color.cyan;
+                GUI.Label(new Rect(W * .30f, H * .005f, W * .5f, H * .05f), "WPN " + WeaponInfo, ds);
+            }
             if (!dev || msg.Length == 0) return;
             var style = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(14, Screen.height / 45), wordWrap = true };
             style.normal.textColor = Color.red;
