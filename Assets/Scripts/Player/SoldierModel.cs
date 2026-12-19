@@ -196,7 +196,7 @@ namespace WarZone
             Vector3 axis = frame.InverseTransformDirection(right.position - left.position);
             if (axis.x * axis.x + axis.z * axis.z < .0025f) return;
             float yaw = Mathf.Atan2(-axis.z, axis.x) * Mathf.Rad2Deg;
-            float correction = FacingCorrection(yaw, 4f);
+            float correction = FacingCorrection(yaw, 12f);
             if (Mathf.Abs(correction) > .01f)
                 hips.rotation = Quaternion.AngleAxis(correction, frame.up) * hips.rotation;
         }
@@ -216,8 +216,8 @@ namespace WarZone
             if (width < .01f) return;
             float yaw = Mathf.Atan2(-axis.z, axis.x) * Mathf.Rad2Deg;
             float roll = Mathf.Atan2(axis.y, Mathf.Sqrt(width)) * Mathf.Rad2Deg;
-            float yawFix = FacingCorrection(yaw, 2f);
-            float rollFix = Mathf.Clamp(-roll, -60f, 60f);
+            float yawFix = FacingCorrection(yaw, 8f);
+            float rollFix = Mathf.Clamp(Mathf.Clamp(roll, -3f, 3f) - roll, -25f, 25f);
             if (Mathf.Abs(yawFix) + Mathf.Abs(rollFix) < .01f) return;
             Vector3 forward = Quaternion.AngleAxis(yaw, actor.up) * actor.forward;
             spine.rotation = Quaternion.AngleAxis(yawFix, actor.up)
