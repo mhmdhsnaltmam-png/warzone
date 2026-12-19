@@ -161,7 +161,9 @@ namespace WarZone
         {
             animator = null;
             bool custom = resourceName.StartsWith("Wardrobe/", System.StringComparison.Ordinal);
-            GameObject prefab = custom ? Resources.Load<GameObject>("WarZonePhase1/PlayerSoldier") :
+            // البدلات الجاهزة تُركَّب على هيكل المومياء (نفس الهيكل الذي يظهر مستوياً) مع رجوع للجندي الافتراضي.
+            GameObject prefab = custom ? (Resources.Load<GameObject>("WarZonePhase1/YellowMummyOutfit") ??
+                Resources.Load<GameObject>("WarZonePhase1/PlayerSoldier")) :
                 Resources.Load<GameObject>("WarZonePhase1/" + resourceName);
             bool ivory = prefab == null && resourceName == "WhiteMummyOutfit";
             if (ivory) prefab = Resources.Load<GameObject>("WarZonePhase1/YellowMummyOutfit");
