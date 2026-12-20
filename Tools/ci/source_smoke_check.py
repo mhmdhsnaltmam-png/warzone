@@ -32,7 +32,7 @@ checks = {
         "OUTFIT_REJECTED", "no_skinned_mesh_renderer",
         "AddFirstPersonArms", "ArmWeight", "FIRST_PERSON_ARMS_OK", "importer.isReadable",
         "missing_mesh_or_root_bone_or_bone_bindings",
-        "validSkinCount", "OUTFIT_OK",
+        "skin.sharedMesh.bindposes.Length != bones.Length", "moves.ApplyOverrides", "armMesh.indexFormat", "OUTFIT_OK",
     ],
     "Assets/Scripts/Core/Phase1CharacterFactory.cs": [
         "Rejecting non-skinned character prefab",
@@ -178,17 +178,13 @@ checks = {
         "Mathf.Clamp01(currentMoveSpeed / Mathf.Max(.01f, animationReferenceSpeed))",
         "runningState ? 10f : 6f",
     ],
-    "Assets/Scripts/Player/WardrobeSkin.cs": [
-        "class WardrobeSkin", "bones[i].worldToLocalMatrix", "boneWeights = weights",
-        "skin.rootBone = bones[0]", "Destroy(mesh)", "Destroy(material)",
-    ],
     "Assets/Scripts/UI/GameUI.Wardrobe.cs": [
-        "ShowWardrobe()", "Wardrobe/Card", "LoadOriginalPortraits()", "SetOutfitSelection(id)",
+        "ShowWardrobe()", "0,5,6,7,8,9,10,11,12,13,14", "LoadOriginalPortraits()", "SetOutfitSelection(id)",
     ],
     "Assets/Scripts/Player/SoldierModel.cs": [
         "class SoldierModel",
-        "MoveSpeedHash = Animator.StringToHash(\"MoveSpeed\")", "SetFloat(MoveSpeedHash", "TacticalOutfit", "NormalizeOutfit", "PlayFireAnimation", "CacheRealAnimatorTriggers",
-        "YellowMummyOutfit", "WhiteMummyOutfit", "SetOutfit",
+        "MoveSpeedHash = Animator.StringToHash(\"MoveSpeed\")", "SetFloat(MoveSpeedHash", '"Hero" + outfit', "NormalizeOutfit", "PlayFireAnimation", "CacheRealAnimatorTriggers",
+        "id >= 5 && id <= 14", "SetOutfit",
         'SwapRealModel("PlayerSoldier")', "SwapRealModel(requestedModel)",
         "Phase1CharacterFactory.Attach(", 'GlbLoader.Spawn("Enemy_Soldier"',
         "usingRealModel", "realModelRenderers", "ApplyRealOutfitTint",
@@ -221,6 +217,17 @@ checks = {
 }
 
 errors = []
+for hero in range(5, 15):
+    for suffix, header in (("_Humanoid.fbx", b"Kaydara FBX Binary"), (".jpg", b"\xff\xd8")):
+        asset = ROOT / f"Assets/WarZoneOutfits/Hero{hero}{suffix}"
+        if not asset.is_file():
+            errors.append(f"Missing {asset.name}")
+        else:
+            with asset.open("rb") as source:
+                if source.read(len(header)) != header:
+                    errors.append(f"Invalid {asset.name}")
+if (ROOT / "Assets/Scripts/Player/WardrobeSkin.cs").exists():
+    errors.append("Retired donor-skin component still present")
 for rel in ("Assets/Scripts/UI/GameUI.cs", "Assets/Scripts/Player/SoldierModel.cs",
             "Assets/Scripts/Core/Phase1CharacterFactory.cs", "Assets/Editor/Phase1AssetImporter.cs"):
     code = (ROOT / rel).read_text(encoding="utf-8")

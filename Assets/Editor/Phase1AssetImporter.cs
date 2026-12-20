@@ -22,91 +22,72 @@ namespace WarZone.EditorTools
             LogSourceImageFiles();
             PrepareCharacter("Player", "PlayerSoldier_Humanoid", "PlayerSoldier_CoreAnimations", "PlayerSoldier_CombatStates");
             PrepareCharacter("Enemy", "EnemySoldier_Humanoid", "EnemySoldier_CoreAnimations", "EnemySoldier_CombatStates");
-            // كل الازياء يجب ان تكون FBX مستقلة ذات Humanoid Avatar صالح؛ لا ننشئ Rig وهمياً.
-            if (File.Exists("Assets/WarZoneOutfits/WhiteMummyOutfit_Humanoid.fbx")) PrepareOutfit("WhiteMummyOutfit");
-            PrepareOutfit("YellowMummyOutfit");
-            PrepareOutfit("TacticalOutfit");
+            for (int id = 5; id <= 14; id++) PrepareOutfit("Hero" + id);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             Debug.Log("PHASE1_CHARACTERS_PREPARED");
         }
 
-        // الأزياء ذات العظام تستخدم حركات اللاعب نفسها (Humanoid retargeting).
+        // Use each character's own skin and locomotion. Retain combat triggers
+        // and transitions from the soldier without transferring its skeleton.
         static void PrepareOutfit(string name)
         {
+            string path = "Assets/WarZoneOutfits/" + name + "_Humanoid.fbx";
+            ConfigureHumanoid(path, null, false);
+            var texture = LoadColorTexture("Assets/WarZoneOutfits/" + name + ".jpg", name);
+            var avatar = AssetDatabase.LoadAssetAtPath<Avatar>(path);
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ResourcesRoot + "/PlayerSoldier.controller");
+            if (!avatar || !avatar.isValid || !avatar.isHuman || !model || !controller)
+                throw new InvalidOperationException("OUTFIT_REJECTED invalid humanoid: " + name);
+            var clips = new List<AnimationClip>();
+            foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(path))
+                if (asset is AnimationClip clip && !clip.name.StartsWith("__preview__")) clips.Add(clip);
+            string overridePath = ResourcesRoot + "/" + name + ".overrideController";
+            var moves = AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(overridePath);
+            if (!moves)
+            {
+                moves = new AnimatorOverrideController(controller);
+                AssetDatabase.CreateAsset(moves, overridePath);
+            }
+            moves.runtimeAnimatorController = controller;
+            var replacements = new List<KeyValuePair<AnimationClip, AnimationClip>>();
+            var originals = new List<AnimationClip>(controller.animationClips);
+            foreach (string token in new[] { "idle", "walk", "run" })
+            {
+                var original = FindClip(originals, token);
+                var own = FindClip(clips, token);
+                if (!original || !own || !own.humanMotion || !own.isLooping)
+                    throw new InvalidOperationException("OUTFIT_REJECTED motion: " + name + " " + token);
+                replacements.Add(new KeyValuePair<AnimationClip, AnimationClip>(original, own));
+            }
+            moves.ApplyOverrides(replacements);
+            EditorUtility.SetDirty(moves);
+            var instance = UnityEngine.Object.Instantiate(model);
             try
             {
-                string path = "Assets/WarZoneOutfits/" + name + "_Humanoid.fbx";
-                if (!File.Exists(path)) { Debug.LogWarning("Outfit missing: " + path); return; }
-                ConfigureHumanoid(path, null, false);
-                Texture2D outfitTexture = FindMissingOutfitTexture(path, name);
-                Avatar avatar = AssetDatabase.LoadAssetAtPath<Avatar>(path);
-                var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ResourcesRoot + "/PlayerSoldier.controller");
-                var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-                if (avatar == null || !avatar.isValid || !avatar.isHuman || controller == null || model == null)
-                {
-                    Debug.LogWarning("OUTFIT_REJECTED " + name +
-                        " reason=invalid_humanoid_avatar_or_missing_controller_or_model");
-                    return;
-                }
-
-                // A valid Humanoid Avatar alone is not enough: reject static meshes and
-                // incomplete skin bindings instead of reporting a false successful outfit import.
-                SkinnedMeshRenderer[] skins = model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-                if (skins == null || skins.Length == 0)
-                {
-                    Debug.LogWarning("OUTFIT_REJECTED " + name + " reason=no_skinned_mesh_renderer");
-                    return;
-                }
-
-                int validSkinCount = 0;
-                foreach (SkinnedMeshRenderer skin in skins)
-                {
-                    if (skin == null || skin.sharedMesh == null || skin.rootBone == null ||
-                        skin.bones == null || skin.bones.Length == 0)
-                        continue;
-
-                    bool allBonesPresent = true;
-                    foreach (Transform bone in skin.bones)
-                    {
-                        if (bone == null) { allBonesPresent = false; break; }
-                    }
-                    if (allBonesPresent) validSkinCount++;
-                }
-
-                if (validSkinCount == 0)
-                {
-                    Debug.LogWarning("OUTFIT_REJECTED " + name +
-                        " reason=missing_mesh_or_root_bone_or_bone_bindings");
-                    return;
-                }
-
-                GameObject instance = UnityEngine.Object.Instantiate(model);
                 instance.name = name;
-                Animator animator = instance.GetComponent<Animator>();
-                if (animator == null) animator = instance.AddComponent<Animator>();
+                var animator = instance.GetComponent<Animator>();
+                if (!animator) animator = instance.AddComponent<Animator>();
                 animator.avatar = avatar;
-                animator.runtimeAnimatorController = controller;
+                animator.runtimeAnimatorController = moves;
                 animator.applyRootMotion = false;
-                if (animator.avatar == null || !animator.avatar.isValid || !animator.avatar.isHuman)
+                var skins = instance.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                if (skins.Length == 0) throw new InvalidOperationException("no_skinned_mesh_renderer " + name);
+                foreach (var skin in skins)
                 {
-                    UnityEngine.Object.DestroyImmediate(instance);
-                    Debug.LogWarning("OUTFIT_REJECTED " + name + " reason=invalid_prefab_animator_avatar");
-                    return;
+                    var bones = skin.bones;
+                    if (!skin.sharedMesh || !skin.rootBone || bones.Length == 0 ||
+                        skin.sharedMesh.bindposes.Length != bones.Length || Array.Exists(bones, bone => !bone))
+                        throw new InvalidOperationException("missing_mesh_or_root_bone_or_bone_bindings " + name);
                 }
-
-                if (outfitTexture != null)
-                {
-                    try { ApplyCharacterColorMaterial(instance, name, outfitTexture); }
-                    catch (Exception e) { Debug.LogWarning("Outfit material unchanged " + name + ": " + e.Message); }
-                }
+                ApplyCharacterColorMaterial(instance, name, texture);
                 AddFirstPersonArms(instance, avatar, name);
-                PrefabUtility.SaveAsPrefabAsset(instance, ResourcesRoot + "/" + name + ".prefab");
-                UnityEngine.Object.DestroyImmediate(instance);
-                Debug.Log("OUTFIT_OK " + name + " skinnedMeshes=" + validSkinCount +
-                    " avatar=" + avatar.name);
+                PrefabUtility.SaveAsPrefabAsset(instance, ResourcesRoot + "/" + name + ".prefab", out bool saved);
+                if (!saved) throw new InvalidOperationException("Cannot save " + name);
+                Debug.Log("OUTFIT_OK " + name);
             }
-            catch (Exception e) { Debug.LogWarning("Outfit failed " + name + ": " + e.Message); }
+            finally { UnityEngine.Object.DestroyImmediate(instance); }
         }
 
         static void PrepareCharacter(string key, string rigName, params string[] animationNames)
@@ -191,31 +172,6 @@ namespace WarZone.EditorTools
                 Debug.Log("[PHASE1-FILES] path=" + files[i].Replace('\\', '/'));
             }
             Debug.Log("[PHASE1-FILES] count=" + imageCount + " root=" + SourceRoot);
-        }
-
-        // Compare extracted image files before and after Unity's FBX texture extraction.
-        static Texture2D FindMissingOutfitTexture(string path, string name)
-        {
-            // Extract before loading the avatar. AssetDatabase.Refresh can invalidate asset references.
-            try
-            {
-                var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-                if (model == null) return null;
-                Material source = null;
-                foreach (var renderer in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-                    foreach (var material in renderer.sharedMaterials)
-                    {
-                        if (material == null) continue;
-                        if (material.mainTexture != null || (source != null && source != material)) return null;
-                        source = material;
-                    }
-                return LogTextureExtraction(path, name, true);
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning("Outfit retains original materials: " + name + " " + e.Message);
-                return null;
-            }
         }
 
         static Texture2D LogTextureExtraction(string rigPath, string rigName, bool optional = false)
@@ -586,6 +542,7 @@ namespace WarZone.EditorTools
 
                 var armMesh = new Mesh();
                 armMesh.name = assetPrefix + "_FirstPersonArms_" + s;
+                armMesh.indexFormat = src.vertexCount > 65535 ? UnityEngine.Rendering.IndexFormat.UInt32 : src.indexFormat;
                 armMesh.vertices = src.vertices;
                 if (src.normals != null && src.normals.Length == src.vertexCount) armMesh.normals = src.normals;
                 if (src.tangents != null && src.tangents.Length == src.vertexCount) armMesh.tangents = src.tangents;
@@ -709,7 +666,7 @@ namespace WarZone.EditorTools
                 changed = true;
             }
             // تكرار حركات الوقوف والمشي والركض، وإلا تتوقف بعد أول دورة.
-            if (animationOnly)
+            if (animationOnly || path.StartsWith("Assets/WarZoneOutfits/", StringComparison.Ordinal))
             {
                 ModelImporterClipAnimation[] clips = importer.clipAnimations;
                 if (clips == null || clips.Length == 0) clips = importer.defaultClipAnimations;

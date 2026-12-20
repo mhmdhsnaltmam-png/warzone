@@ -139,9 +139,7 @@ namespace WarZone
                     fresh.mainTexture = tex;
                     if (tex == null)
                     {
-                        Color tint = resourceName == "WhiteMummyOutfit" ? new Color(.96f, .94f, .86f) :
-                            resourceName == "YellowMummyOutfit" ? new Color(.88f, .62f, .18f) :
-                            resourceName.Contains("Enemy") ? new Color(.55f, .18f, .15f) :
+                        Color tint = resourceName.Contains("Enemy") ? new Color(.55f, .18f, .15f) :
                             new Color(.32f, .42f, .22f);
                         if (fresh.HasProperty("_BaseColor")) fresh.SetColor("_BaseColor", tint);
                         if (fresh.HasProperty("_Color")) fresh.SetColor("_Color", tint);
@@ -160,13 +158,7 @@ namespace WarZone
         public static GameObject Attach(string resourceName, Transform parent, float targetHeight, out Animator animator)
         {
             animator = null;
-            bool custom = resourceName.StartsWith("Wardrobe/", System.StringComparison.Ordinal);
-            // البدلات الجاهزة تُركَّب على هيكل المومياء (نفس الهيكل الذي يظهر مستوياً) مع رجوع للجندي الافتراضي.
-            GameObject prefab = custom ? (Resources.Load<GameObject>("WarZonePhase1/YellowMummyOutfit") ??
-                Resources.Load<GameObject>("WarZonePhase1/PlayerSoldier")) :
-                Resources.Load<GameObject>("WarZonePhase1/" + resourceName);
-            bool ivory = prefab == null && resourceName == "WhiteMummyOutfit";
-            if (ivory) prefab = Resources.Load<GameObject>("WarZonePhase1/YellowMummyOutfit");
+            GameObject prefab = Resources.Load<GameObject>("WarZonePhase1/" + resourceName);
             if (prefab == null)
             {
                 Debug.LogWarning("[CharacterFactory] Missing Resources prefab: " + resourceName);
@@ -298,25 +290,7 @@ namespace WarZone
             Debug.Log("[CharacterFactory] Attached " + resourceName +
                 " renderers=" + renderers.Length + " height=" + measuredHeight +
                 " scale=" + scale);
-            if (custom)
-            {
-                if (!WardrobeSkin.Dress(instance, animator, resourceName))
-                {
-                    instance.SetActive(false);
-                    Object.Destroy(instance);
-                    animator = null;
-                    return null;
-                }
-            }
-            else ForceVisibleMaterials(resourceName, instance);
-            if (ivory)
-            {
-                var linen = Resources.Load<Shader>("Shaders/IvoryLinen");
-                if (linen != null && linen.isSupported)
-                    foreach (var skin in skinned)
-                        foreach (var mat in skin.sharedMaterials)
-                            if (mat != null && mat.shader != null && mat.shader.name == "WarZone/Lit" && mat.mainTexture != null) mat.shader = linen;
-            }
+            ForceVisibleMaterials(resourceName, instance);
             CharGroundSnap snap = instance.AddComponent<CharGroundSnap>();
             snap.Init(animator);
             return instance;

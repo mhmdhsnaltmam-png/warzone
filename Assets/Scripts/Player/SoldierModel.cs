@@ -277,7 +277,7 @@ namespace WarZone
         }
 
         /// يثبّت اليد اليمنى على مقبض السلاح واليسرى على الحامل الأمامي مع كوع طبيعي.
-        internal static float SlingDepth(int outfit) => outfit>=5 && outfit<=15 ? .325f : .24f;
+        internal static float SlingDepth(int outfit) => NormalizeOutfit(outfit) != 0 ? .325f : .24f;
 
         internal void CastGesture(Quaternion aim,float progress,byte skill)
         {
@@ -401,19 +401,12 @@ namespace WarZone
                 WeaponAnchor = armR.Find("RightHandWeaponAnchor");
         }
 
-        // Keep ID 1 retired so old saves still map to the default soldier.
-        internal static int NormalizeOutfit(int id) => id >= 2 && id <= 15 ? id : 0;
+        // Keep the four-bit network field. Retired IDs resolve to the soldier.
+        internal static int NormalizeOutfit(int id) => id >= 5 && id <= 14 ? id : 0;
 
         internal static string OutfitName(int outfit)
         {
-            if (outfit >= 5 && outfit <= 15) return "Wardrobe/" + outfit;
-            switch (outfit)
-            {
-                case 2: return "WhiteMummyOutfit";
-                case 3: return "YellowMummyOutfit";
-                case 4: return "TacticalOutfit";
-                default: return "PlayerSoldier";
-            }
+            return NormalizeOutfit(outfit) == 0 ? "PlayerSoldier" : "Hero" + outfit;
         }
 
         public void SetOutfit(int outfit)

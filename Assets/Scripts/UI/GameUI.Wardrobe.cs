@@ -6,11 +6,11 @@ namespace WarZone
 {
     public partial class GameUI
     {
-        static readonly int[] OutfitIds = { 0,2,3,4,5,6,7,8,9,10,11,12,13,14,15 };
+        static readonly int[] OutfitIds = { 0,5,6,7,8,9,10,11,12,13,14 };
         static readonly string[] OutfitTitles = {
-            "الجندي", "المومياء البيضاء", "المومياء الصفراء", "التكتيكي", "المحارب",
-            "الزي الأبيض", "المقاتل", "الحارسة", "الفارسة", "صياد الصحراء",
-            "الدرع الذهبي", "نيزوكو", "القوات الخاصة", "تانجيرو", "الزي اليمني"
+            "الجندي", "مومياء النار", "فتاة الجليد", "المومياء الذهبية",
+            "مومياء الجحيم", "أميرة الجليد", "الكيمونو الملكي", "ذو القرون",
+            "المومياء البيضاء", "ملكة الفراعنة", "المحاربة القرمزية"
         };
         GameObject wardrobe;
         readonly RenderTexture[] portraits = new RenderTexture[OutfitIds.Length];
@@ -54,7 +54,13 @@ namespace WarZone
                 wardrobe=panel.gameObject;
                 Img(panel,new Color(.025f,.06f,.095f),null,true);
                 var art=Resources.Load<Texture2D>("MenuArt/Locker");
-                if(art) AtlasPart(panel,art,0,0,1536,709);
+                if(art)
+                {
+                    AtlasPart(panel,art,0,0,1536,709);
+                    // Mask the old atlas grid, including its baked labels.
+                    Img(Rt("Grid",panel,MapCenter,MapCenter,MenuPos(768,362),new Vector2(910,540)),
+                        new Color(.025f,.065f,.10f,1f));
+                }
                 var title=Rt("SelectedName",panel,MapCenter,MapCenter,MenuPos(767,57),new Vector2(326,38));
                 Img(title,new Color(.038f,.16f,.20f));
                 wardrobeTitle=Txt(Stretch("Name",title),"",23,GoldEdge);
@@ -69,17 +75,17 @@ namespace WarZone
                 for(int i=0;i<OutfitIds.Length;i++)
                 {
                     int id=OutfitIds[i];
-                    var button=outfitImgs[i]=MenuHit(panel,OutfitTitles[i],1118-175*(i%5),186+177*(i/5),160,165,
+                    var button=outfitImgs[i]=MenuHit(panel,OutfitTitles[i],(i<8?1092:984)-216*(i%4),186+177*(i/4),204,165,
                         ()=>SetOutfitSelection(id));
-                    var frame=Rt("Portrait",button.transform,MapCenter,MapCenter,new Vector2(0,15),new Vector2(67,108));
+                    button.color = new Color(.08f,.18f,.24f);
+                    var frame=Rt("Portrait",button.transform,MapCenter,MapCenter,new Vector2(0,15),new Vector2(76,123));
                     var image=cards[i]=frame.gameObject.AddComponent<RawImage>();
                     image.raycastTarget=false;
-                    if(id>=5) image.texture=Resources.Load<Texture2D>("Wardrobe/Card"+id);
                     image.enabled=image.texture!=null;
                     var dot=Rt("Equipped",button.transform,MapCenter,MapCenter,new Vector2(60,62),Vector2.one*14);
                     selectedCards[i]=dot.gameObject;
                     Img(dot,GoldEdge,circle);
-                    if(!art) Txt(Rt("Name",button.transform,MapCenter,MapCenter,new Vector2(0,-64),new Vector2(158,27)),OutfitTitles[i],16,Color.white);
+                    Txt(Rt("Name",button.transform,MapCenter,MapCenter,new Vector2(0,-64),new Vector2(198,27)),OutfitTitles[i],16,Color.white);
                 }
                 var back=MenuHit(panel,"Back",768,666,240,57,()=>wardrobe.SetActive(false));
                 if(!art) Txt(Stretch("BackText",back.transform),"رجوع",22,GoldEdge);
@@ -90,13 +96,12 @@ namespace WarZone
             if(!takingPortraits) StartCoroutine(LoadOriginalPortraits());
         }
 
-        // Render the installed models once, including the ivory material variant.
+        // Render the actual installed characters once per wardrobe session.
         IEnumerator LoadOriginalPortraits()
         {
             takingPortraits = true;
             for (int i = 0; i < portraits.Length; i++)
             {
-                if (cards[i].texture is Texture2D) continue;
                 if (portraits[i] && portraits[i].IsCreated()) continue;
                 cards[i].enabled = false;
                 if (portraits[i]) Destroy(portraits[i]);
