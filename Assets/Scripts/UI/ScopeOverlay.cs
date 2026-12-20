@@ -4,7 +4,7 @@ using UnityEngine.UI;
 namespace WarZone
 {
     /// طبقة المنظار: نقطة حمراء / هولوغرام / ACOG 4x / قناصة 8x.
-    /// كل الرسوم تُولَّد برمجياً (بدون ملفات صور) وكل العناصر raycastTarget=false
+    /// إطارات V5 من المجسمات الأصلية. كل العناصر raycastTarget=false
     /// حتى لا تعترض لمس الأزرار.
     public class ScopeOverlay : MonoBehaviour
     {
@@ -35,6 +35,11 @@ namespace WarZone
         const float FrameGlassRatio = .59f;
 
         Sprite holeSprite, dotSprite, ringSprite;
+        readonly Sprite[] frames = new Sprite[Arsenal.Sights];
+        Image bezel;
+        float defaultRatio;
+        int frameIndex = -1;
+        bool compactHolo;
         Optic shown = Optic.Iron;
         float lastH = -1f;
 
@@ -64,7 +69,7 @@ namespace WarZone
             group.alpha = 0f; group.blocksRaycasts = false; group.interactable = false;
 
             font = Resources.Load<Font>("Fonts/ArabicFont");
-            Sprite frame = LoadFrame();
+            Sprite frame = LoadFrame(Resources.Load<Texture2D>("Reticles/scope_frame"));
             if (frame != null) { holeSprite = frame; glassRatio = FrameGlassRatio; }
             else holeSprite = MakeHole(256);
             dotSprite = MakeDisc(64, 0f);
@@ -76,7 +81,8 @@ namespace WarZone
             tintRt = Rt("Tint", maskSet.transform, Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, new Vector2(900, 900));
             tintImg = Img(tintRt, Color.clear, MakeDisc(128, 0f));
             holeRt = Rt("Hole", maskSet.transform, Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, new Vector2(1080, 1080));
-            Img(holeRt, frame != null ? Color.white : Black, holeSprite);
+            bezel = Img(holeRt, frame != null ? Color.white : Black, holeSprite);
+            defaultRatio = glassRatio;
             leftBar = Rt("L", maskSet.transform, Vector2.zero, new Vector2(.5f, 1f), Vector2.zero, Vector2.zero);
             rightBar = Rt("R", maskSet.transform, new Vector2(.5f, 0f), Vector2.one, Vector2.zero, Vector2.zero);
             Img(leftBar, Black); Img(rightBar, Black);
@@ -116,8 +122,38 @@ namespace WarZone
             customRoot = (RectTransform)customReticleSet.transform;
             customReticleSet.SetActive(false);
 
+            if (ws != null)
+            {
+                ws.Changed += RefreshFrame;
+                RefreshFrame();
+            }
             shown = Optic.Iron; shownMasked = false;
             ApplyReticleVisibility();
+        }
+
+        // Load only on equipment changes, including a new scope on the same gun.
+        void RefreshFrame()
+        {
+            var stats = ws.Current?.s;
+            int next = stats != null && stats.series >= 0 && stats.sight >= 0 &&
+                stats.sight < Arsenal.Sights && Arsenal.Zoom(stats.sight) > 1 ? stats.sight : -1;
+            bool compact = stats != null && stats.series >= 0 && stats.optic == Optic.Holo;
+            if (compact != compactHolo) { compactHolo = compact; sightScale = -1f; }
+            if (next == frameIndex) return;
+            frameIndex = next;
+            if (next >= 0 && !frames[next])
+                frames[next] = LoadFrame(Resources.Load<Texture2D>("Arsenal/Frames/" + Arsenal.Names[Arsenal.Count + next]));
+            Sprite frame = next >= 0 ? frames[next] : null;
+            bezel.sprite = frame ? frame : holeSprite;
+            glassRatio = frame ? .5f : defaultRatio;
+            bezel.color = frame || defaultRatio == FrameGlassRatio ? Color.white : Black;
+            lastFrac = -1f;
+        }
+
+        void OnDestroy()
+        {
+            if (ws != null) ws.Changed -= RefreshFrame;
+            foreach (var frame in frames) if (frame) Destroy(frame);
         }
 
         static readonly Vector2 C = new Vector2(.5f, .5f);
@@ -242,7 +278,8 @@ namespace WarZone
                 {
                     sightScale = scale;
                     Vector3 s = new Vector3(scale,scale,1);
-                    dotSet.transform.localScale = holoSet.transform.localScale = pistolSight.transform.localScale = s;
+                    dotSet.transform.localScale = pistolSight.transform.localScale = s;
+                    holoSet.transform.localScale = compactHolo ? new Vector3(scale * .44f, scale * .44f, 1f) : s;
                     smgSight.transform.localScale = launcherSight.transform.localScale = pelletSight.transform.localScale = s;
                 }
                 if (weapon == "shotgun")
@@ -316,12 +353,11 @@ namespace WarZone
             customReticleSet.SetActive(custom);
         }
 
-        static Sprite LoadFrame()
+        static Sprite LoadFrame(Texture2D tex)
         {
-            Texture2D tex = Resources.Load<Texture2D>("Reticles/scope_frame");
             if (tex == null) return null;
             tex.wrapMode = TextureWrapMode.Clamp;
-            return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(.5f, .5f), 100f);
+            return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(.5f, .5f), 100f, 0, SpriteMeshType.FullRect);
         }
 
         // ------------------------------------------------------------ أدوات

@@ -3,6 +3,7 @@ Shader "WarZone/ArsenalHD"
     Properties
     {
         [MainTexture] _BaseMap("Color", 2D) = "white" {}
+        _Finish("Machined metal", 2D) = "gray" {}
         _DetailNormal("Tangent normal", 2D) = "bump" {}
         _RoughMetal("Roughness G Metallic B", 2D) = "white" {}
         [HideInInspector] _Src("Source", Float) = 1
@@ -24,6 +25,7 @@ Shader "WarZone/ArsenalHD"
             #pragma target 3.0
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+            TEXTURE2D(_Finish); SAMPLER(sampler_Finish);
             TEXTURE2D(_DetailNormal); SAMPLER(sampler_DetailNormal);
             TEXTURE2D(_RoughMetal); SAMPLER(sampler_RoughMetal);
             struct Input
@@ -44,6 +46,7 @@ Shader "WarZone/ArsenalHD"
                 float2 uv : TEXCOORD3;
                 half4 factors : TEXCOORD4;
                 half4 color : COLOR;
+                float3 finish : TEXCOORD5;
             };
             Varying Vert(Input v)
             {
@@ -53,6 +56,8 @@ Shader "WarZone/ArsenalHD"
                 o.normal = TransformObjectToWorldNormal(v.normal);
                 o.tangent = half4(TransformObjectToWorldDir(v.tangent.xyz,false),v.tangent.w*GetOddNegativeScale());
                 o.uv = v.uv;
+                // Object-space grain stays fixed as the gun rotates in the light.
+                o.finish = float3((v.vertex.zy + v.vertex.xx * float2(.76,-.59)) * 8, abs(v.normal.x));
                 o.color = v.color;
                 o.factors = v.factors;
                 return o;
@@ -66,11 +71,20 @@ Shader "WarZone/ArsenalHD"
                 {
                     albedo *= SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).rgb;
                     mr *= SAMPLE_TEXTURE2D(_RoughMetal,sampler_RoughMetal,i.uv).bg;
+                    // The source UVs project a side view. Avoid dragging painted details over the ends.
+                    half side = smoothstep(.10h,.62h,i.finish.z);
+                    half luma = dot(albedo,half3(.2126h,.7152h,.0722h));
+                    half3 steel = half3(.045h,.052h,.061h) + .15h*luma;
+                    albedo = lerp(steel,albedo,side);
+                    mr = lerp(half2(.72h,.39h),mr,side);
                     half3 t = SafeNormalize(i.tangent.xyz);
                     half3 b = cross(n,t)*i.tangent.w;
                     half3 detail = SAMPLE_TEXTURE2D(_DetailNormal,sampler_DetailNormal,i.uv).xyz*2-1;
-                    n = normalize(n*max(.1h,detail.z) + (t*detail.x+b*detail.y)*i.factors.w);
+                    n = normalize(n*max(.1h,detail.z) + (t*detail.x+b*detail.y)*i.factors.w*side);
                 }
+                half grain = SAMPLE_TEXTURE2D(_Finish,sampler_Finish,i.finish.xy).r - .5h;
+                albedo *= 1 + grain * .31h;
+                mr.y = clamp(mr.y + grain * .24h, .14h, .92h);
                 n *= IS_FRONT_VFACE(facing,1.0h,-1.0h);
                 half3 view = GetWorldSpaceNormalizeViewDir(i.world);
                 Light sun = GetMainLight();
@@ -78,10 +92,17 @@ Shader "WarZone/ArsenalHD"
                 half alpha = 1;
                 InitializeBRDFData(albedo,mr.x,half3(0,0,0),1-saturate(mr.y),alpha,brdf);
                 half3 direct = LightingPhysicallyBased(brdf,sun,n,view);
-                half3 indirect = max(SampleSH(n),half3(.15h,.16h,.18h))*brdf.diffuse;
-                half3 reflection = GlossyEnvironmentReflection(reflect(-view,n),brdf.perceptualRoughness,1.0h);
+                half3 ambient = max(SampleSH(n),half3(.15h,.16h,.18h));
+                half3 indirect = ambient*brdf.diffuse;
+                half3 reflected = reflect(-view,n);
+                half3 reflection = GlossyEnvironmentReflection(reflected,brdf.perceptualRoughness,1.0h);
+                // The island can have no baked probe. Use its ambient light as a reflection floor.
+                half sky = smoothstep(-.25h,.45h,reflected.y);
+                reflection = max(reflection, ambient * lerp(.22h,.85h,sky));
                 half fresnel = Pow4(1-saturate(dot(n,view)));
-                return half4(direct + indirect + reflection*EnvironmentBRDFSpecular(brdf,fresnel),i.color.a);
+                // Multi-surface lenses need low on-axis opacity to keep the target readable.
+                half opacity = i.color.a < .99h ? lerp(.046h,.38h,fresnel) : 1.0h;
+                return half4(direct + indirect + reflection*EnvironmentBRDFSpecular(brdf,fresnel),opacity);
             }
             ENDHLSL
         }

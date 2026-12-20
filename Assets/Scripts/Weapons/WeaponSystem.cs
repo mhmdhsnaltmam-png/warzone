@@ -690,9 +690,21 @@ namespace WarZone
             DispatchShot();
             if (rig.firstPerson)
             {
-                Vector3 t = Aiming ? new Vector3(0, -Arsenal.SightHeight(Current.s), .4f) : new Vector3(.22f, -.22f, .45f);
-                fpsOffset = Vector3.Lerp(fpsOffset, t, 1f - Mathf.Exp(-14f * dt));
-                holder.SetPositionAndRotation(ct.TransformPoint(fpsOffset), ct.rotation);
+                var stats = Current.s;
+                bool kit = Arsenal.Mountable(stats.series);
+                bool reflex = kit && stats.sight >= 0 && Arsenal.Zoom(stats.sight) == 1;
+                float depth = reflex ? Arsenal.ReflexDepth(stats.series) : .4f;
+                Vector3 hip = kit ? new Vector3(.175f, -.162f, .35f) : new Vector3(.22f, -.22f, .45f);
+                Vector3 target = Aiming ? new Vector3(0, -Arsenal.SightHeight(stats), depth) : hip;
+                float speed = reflex && Aiming ? 28f : 14f;
+                fpsOffset = Vector3.Lerp(fpsOffset, target, 1f - Mathf.Exp(-speed * dt));
+                Quaternion pose = ct.rotation;
+                if (kit)
+                {
+                    float side = Mathf.Clamp01(fpsOffset.x / hip.x);
+                    pose *= Quaternion.Euler(-3f * side, -6f * side, 0);
+                }
+                holder.SetPositionAndRotation(ct.TransformPoint(fpsOffset), pose);
             }
             else
             {
@@ -727,6 +739,9 @@ namespace WarZone
             float rl = Reloading ? Mathf.Sin(reloadT * Mathf.PI) : 0f;
             float strike = Striking ? Mathf.Sin(Mathf.PI * (strikeUntil - Time.time) / .38f) : 0f;
             float visualKick = kick * Current.s.VisualKick;
+            // The camera already kicks. Keep the reflex lens in front of the near plane.
+            if (rig.firstPerson && Aiming && Current.s.series >= 0 && Current.s.sight >= 0 &&
+                Arsenal.Zoom(Current.s.sight) == 1) visualKick *= .24f;
             modelRoot.localPosition = new Vector3(-strike * .09f, -rl * .12f - switchAnim * .25f, strike * .23f - visualKick * .05f);
             modelRoot.localRotation = Quaternion.Euler(rl * 40f + switchAnim * 50f - visualKick * 3f, -strike * 24f, strike * 16f);
 

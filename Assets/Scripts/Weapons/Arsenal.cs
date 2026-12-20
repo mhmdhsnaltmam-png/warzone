@@ -82,6 +82,10 @@ namespace WarZone
         internal static float SightHeight(WeaponStats stats) =>
             stats.series >= 0 && stats.sight >= 0 ? stats.sightHeight : .065f;
 
+        // Eye relief and glass diameter scale together on compact pistol mounts.
+        static float MountScale(int n) => n == 0 || n == 12 ? .55f : 1f;
+        internal static float ReflexDepth(int n) => .245f * MountScale(n) - .105f;
+
         internal static GameObject Build(WeaponStats stats, out Transform muzzle)
         {
             muzzle = null;
@@ -95,9 +99,24 @@ namespace WarZone
                 if (!optic) { Object.Destroy(root); return null; }
                 optic.transform.SetParent(root.transform, false);
                 var bounds = optic.GetComponent<MeshFilter>().sharedMesh.bounds;
-                float scale = n == 0 || n == 12 ? .55f : 1f;
+                float scale = MountScale(n);
                 optic.transform.localScale = Vector3.one * scale;
                 stats.sightHeight = Rails[n] - bounds.min.y * scale - .003f;
+                // Keep the optical axis above the weapon's own sights and carry handle.
+                float top = root.GetComponent<MeshFilter>().sharedMesh.bounds.max.y;
+                float lift = top + .016f * scale - stats.sightHeight;
+                if (lift > .001f)
+                {
+                    var mesh = Resources.Load<Mesh>("Arsenal/OpticRiser");
+                    if (!mesh) { Object.Destroy(root); return null; }
+                    var spacer = new GameObject("OpticRiser");
+                    spacer.transform.SetParent(root.transform, false);
+                    spacer.transform.localPosition = new Vector3(0, Rails[n] + .5f * lift - .003f, .105f);
+                    spacer.transform.localScale = new Vector3(.032f * scale, lift + .009f, .092f * scale);
+                    spacer.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    spacer.AddComponent<MeshRenderer>().sharedMaterial = optic.GetComponent<MeshRenderer>().sharedMaterial;
+                    stats.sightHeight += lift;
+                }
                 optic.transform.localPosition = new Vector3(0, stats.sightHeight, .105f);
             }
             muzzle = new GameObject("Muzzle").transform;
