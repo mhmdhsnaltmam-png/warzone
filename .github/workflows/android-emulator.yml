@@ -1,29 +1,29 @@
 name: WarZone Android emulator
 on:
-  push:
-    branches: [release/merged-test]
-    paths: [.github/workflows/android-emulator.yml]
+  workflow_call:
+    secrets:
+      WARZONE_V5_PIN:
+        required: false
 permissions:
   actions: read
   contents: read
 jobs:
   emulator:
-    if: contains(github.event.head_commit.message, '[android-smoke]')
     runs-on: ubuntu-22.04
     timeout-minutes: 32
     steps:
-      - name: Verify signed-off build archive
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: WarZone-APK
+          path: apk
+      - name: Inspect APK from this run
         run: |
           set -euo pipefail
           mkdir evidence
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17380705958/zip" > build.zip
-          echo 'cb4936fca39cf9ba3b064cb6e7359564c449bcaa99548c4ad7661914c6c6be18  build.zip' | sha256sum -c -
-          unzip -jo build.zip '*.apk' -d apk
           set -- apk/*.apk
           test "$#" = 1
           mv "$1" game.apk
+          sha256sum game.apk > evidence/apk.sha256
           aapt=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$aapt" dump badging game.apk > evidence/package.txt
           pkg=$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" evidence/package.txt)
@@ -72,12 +72,12 @@ jobs:
           tap() { adb shell input tap "$1" "$2"; sleep 2; }
           sleep 15
           snap startup
-          sleep 25
+          sleep 32
           snap boarding
           tap 1143 403
           sleep 15
           snap descent
-          sleep 65
+          sleep 70
           snap ground
           tap 1212 225
           snap inventory

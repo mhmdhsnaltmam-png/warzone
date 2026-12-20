@@ -67,9 +67,20 @@ namespace WarZone
             if (!mesh || !mat) return null;
             var go = new GameObject(Names[id]);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            var renderer = go.AddComponent<MeshRenderer>();
+            if (mesh.subMeshCount == 2)
+            {
+                var lens = Resources.Load<Material>(path + "_Lens");
+                if (!lens) { Object.Destroy(go); return null; }
+                renderer.sharedMaterials = new[] { mat, lens };
+            }
+            else renderer.sharedMaterial = mat;
             return go;
         }
+
+        // Scope axes pass through local Y=0, including the reflex lens.
+        internal static float SightHeight(WeaponStats stats) =>
+            stats.series >= 0 && stats.sight >= 0 ? stats.sightHeight : .065f;
 
         internal static GameObject Build(WeaponStats stats, out Transform muzzle)
         {
@@ -86,7 +97,8 @@ namespace WarZone
                 var bounds = optic.GetComponent<MeshFilter>().sharedMesh.bounds;
                 float scale = n == 0 || n == 12 ? .55f : 1f;
                 optic.transform.localScale = Vector3.one * scale;
-                optic.transform.localPosition = new Vector3(0,Rails[n]-bounds.min.y*scale-.005f,.105f);
+                stats.sightHeight = Rails[n] - bounds.min.y * scale - .003f;
+                optic.transform.localPosition = new Vector3(0, stats.sightHeight, .105f);
             }
             muzzle = new GameObject("Muzzle").transform;
             muzzle.SetParent(root.transform, false);

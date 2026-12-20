@@ -235,6 +235,7 @@ namespace WarZone
             // Measure bounds in the character root's local space. Renderer.bounds is a
             // world-space AABB and can become stale/incorrect while the new instance is
             // being scaled under a rotated or moving parent.
+            bool hero = resourceName.StartsWith("Hero", System.StringComparison.Ordinal);
             bool hasBounds = false;
             float minY = float.PositiveInfinity;
             float maxY = float.NegativeInfinity;
@@ -250,6 +251,9 @@ namespace WarZone
                 // Forcing off-screen skin updates wastes CPU on mobile, especially with many enemies.
                 if (skin != null) skin.updateWhenOffscreen = false;
 
+                // Hero skins store their AABB in the skeleton root frame. Their
+                // mesh nodes have a separate quarter-turn from FBX conversion.
+                Transform frame = hero && skin && skin.rootBone ? skin.rootBone : r.transform;
                 Bounds local = r.localBounds;
                 Vector3 c = local.center;
                 Vector3 e = local.extents;
@@ -259,7 +263,7 @@ namespace WarZone
                         {
                             Vector3 corner = c + Vector3.Scale(e, new Vector3(x, y, z));
                             Vector3 inRoot = instance.transform.InverseTransformPoint(
-                                r.transform.TransformPoint(corner));
+                                frame.TransformPoint(corner));
                             minY = Mathf.Min(minY, inRoot.y);
                             maxY = Mathf.Max(maxY, inRoot.y);
                             hasBounds = true;

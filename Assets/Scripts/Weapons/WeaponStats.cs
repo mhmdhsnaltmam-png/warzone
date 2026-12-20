@@ -12,6 +12,7 @@ namespace WarZone
     {
         public string id;
         internal int series = -1, sight = -1;
+        internal float sightHeight = .065f;
         public WeaponClass cls;
         public string nameAr, nameEn, sound, model;
         public float damage, fireRate, reloadTime, range;

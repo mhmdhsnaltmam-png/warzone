@@ -206,7 +206,11 @@ namespace WarZone
             }
 
             if (nextStats == null) return oldLevel;
-            if (Current.s.series >= 0) nextStats = Arsenal.Create(Current.s.series, Current.s.sight);
+            if (Current.s.series >= 0)
+            {
+                nextStats = Arsenal.Create(Current.s.series, Current.s.sight);
+                nextStats.sightHeight = Current.s.sightHeight;
+            }
 
             int oldMagCapacity = Current.s.mag;
             int oldReserveCapacity = Current.s.reserve;
@@ -686,7 +690,7 @@ namespace WarZone
             DispatchShot();
             if (rig.firstPerson)
             {
-                Vector3 t = Aiming ? new Vector3(0, -.065f, .4f) : new Vector3(.22f, -.22f, .45f);
+                Vector3 t = Aiming ? new Vector3(0, -Arsenal.SightHeight(Current.s), .4f) : new Vector3(.22f, -.22f, .45f);
                 fpsOffset = Vector3.Lerp(fpsOffset, t, 1f - Mathf.Exp(-14f * dt));
                 holder.SetPositionAndRotation(ct.TransformPoint(fpsOffset), ct.rotation);
             }

@@ -118,3 +118,10 @@ jobs:
     secrets:
       UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
       UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+
+  emulator:
+    needs: android
+    if: success() && github.ref == 'refs/heads/release/merged-test' && contains(github.event.head_commit.message, '[android-smoke]')
+    uses: ./.github/workflows/android-emulator.yml
+    secrets:
+      WARZONE_V5_PIN: ${{ secrets.WARZONE_V5_PIN }}
