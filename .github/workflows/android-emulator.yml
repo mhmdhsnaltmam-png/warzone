@@ -67,7 +67,7 @@ jobs:
           snap() {
             adb exec-out screencap -p > "evidence/$1.png"
             adb shell pidof "$PKG" >/dev/null
-            adb shell dumpsys window windows | grep 'mCurrentFocus' > "evidence/$1.focus" || true
+            adb shell dumpsys activity activities | grep -E 'mResumedActivity|ResumedActivity:|topResumedActivity'  > "evidence/$1.focus" || true
           }
           tap() { adb shell input tap "$1" "$2"; sleep 2; }
           sleep 15
@@ -85,6 +85,8 @@ jobs:
           snap arsenal
           if [[ "$KIT_PIN" =~ ^[a-zA-Z0-9]+$ ]] && grep -qF "$PKG" evidence/arsenal.focus; then
             adb shell input text "$KIT_PIN"
+            adb shell input keyevent 66
+            sleep 2
             tap 640 350
             sleep 3
             snap selection
@@ -98,6 +100,9 @@ jobs:
             snap firstperson
             tap 1112 490
             snap ads
+          fi
+          if [[ -z "$KIT_PIN" ]]; then
+            echo "V5 locked equipment check skipped. No PIN configured." >> "$GITHUB_STEP_SUMMARY"
           fi
           grep -qF "$PKG" evidence/ground.focus
       - name: Collect runtime errors
