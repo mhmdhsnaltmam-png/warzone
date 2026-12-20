@@ -1,0 +1,114 @@
+name: WarZone Android emulator
+on:
+  push:
+    branches: [release/merged-test]
+    paths: [.github/workflows/android-emulator.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  emulator:
+    if: contains(github.event.head_commit.message, '[android-smoke]')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 32
+    steps:
+      - name: Verify signed-off build archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17380705958/zip" > build.zip
+          echo 'cb4936fca39cf9ba3b064cb6e7359564c449bcaa99548c4ad7661914c6c6be18  build.zip' | sha256sum -c -
+          unzip -jo build.zip '*.apk' -d apk
+          set -- apk/*.apk
+          test "$#" = 1
+          mv "$1" game.apk
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
+          "$aapt" dump badging game.apk > evidence/package.txt
+          pkg=$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" evidence/package.txt)
+          [[ "$pkg" =~ ^[A-Za-z0-9_.]+$ ]]
+          echo "PKG=$pkg" >> "$GITHUB_ENV"
+      - name: Start Android with ARM translation
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          image='system-images;android-30;google_apis;x86_64'
+          sdkmanager "emulator" "platform-tools" "$image"
+          echo no | avdmanager create avd -n warzone -k "$image" --force
+          cat >> "$HOME/.android/avd/warzone.avd/config.ini" <<EOF
+          hw.lcd.width=720
+          hw.lcd.height=1280
+          hw.lcd.density=240
+          hw.keyboard=yes
+          hw.ramSize=4096
+          disk.dataPartition.size=6G
+          EOF
+          nohup emulator -avd warzone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader -feature -Vulkan -cores 2 > evidence/emulator.txt 2>&1 </dev/null &
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 4; done'
+          adb shell getprop ro.product.cpu.abilist | tee evidence/abis.txt
+          grep -q arm64-v8a evidence/abis.txt
+          adb shell input keyevent 82
+          adb shell settings put system show_ime_with_hard_keyboard 0
+          adb shell settings put system accelerometer_rotation 0
+          adb shell settings put system user_rotation 1
+          adb install -g game.apk
+      - name: Launch, land and capture views
+        env:
+          KIT_PIN: ${{ secrets.WARZONE_V5_PIN }}
+        run: |
+          set -euo pipefail
+          adb logcat -c
+          adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+          snap() {
+            adb exec-out screencap -p > "evidence/$1.png"
+            adb shell pidof "$PKG" >/dev/null
+            adb shell dumpsys window windows | grep 'mCurrentFocus' > "evidence/$1.focus" || true
+          }
+          tap() { adb shell input tap "$1" "$2"; sleep 2; }
+          sleep 15
+          snap startup
+          sleep 25
+          snap boarding
+          tap 1143 403
+          sleep 15
+          snap descent
+          sleep 65
+          snap ground
+          tap 1212 225
+          snap inventory
+          tap 640 583
+          snap arsenal
+          if [[ "$KIT_PIN" =~ ^[a-zA-Z0-9]+$ ]] && grep -qF "$PKG" evidence/arsenal.focus; then
+            adb shell input text "$KIT_PIN"
+            tap 640 350
+            sleep 3
+            snap selection
+            tap 640 233
+            tap 545 515
+            snap optics
+            tap 407 233
+            tap 787 567
+            snap equipped
+            tap 1086 230
+            snap firstperson
+            tap 1112 490
+            snap ads
+          fi
+          grep -qF "$PKG" evidence/ground.focus
+      - name: Collect runtime errors
+        if: always()
+        run: |
+          mkdir -p evidence
+          timeout 15 adb logcat -d -t 3000 Unity:E AndroidRuntime:E libc:F DEBUG:F '*:S' > evidence/errors.txt || true
+          timeout 10 adb emu kill || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: WarZone-emulator-evidence
+          path: evidence/
+          retention-days: 5
