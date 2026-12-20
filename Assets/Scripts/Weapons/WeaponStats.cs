@@ -11,6 +11,7 @@ namespace WarZone
     public class WeaponStats
     {
         public string id;
+        internal int series = -1, sight = -1;
         public WeaponClass cls;
         public string nameAr, nameEn, sound, model;
         public float damage, fireRate, reloadTime, range;
@@ -33,7 +34,7 @@ namespace WarZone
 
         public static WeaponStats[] CreateAll()
         {
-            return new[]
+            return Arsenal.Expand(new[]
             {
                 new WeaponStats
                 {
@@ -177,7 +178,7 @@ namespace WarZone
                     hasGrip = true, gripR = new Vector3(0, -.11f, .024f),
                     gripL = new Vector3(0, -.028f, .34f), color = new Color(.85f,.62f,.2f)
                 }
-            };
+            });
         }
     }
 }

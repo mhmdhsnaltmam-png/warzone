@@ -13,7 +13,7 @@ namespace WarZone
         Text rifleTitle;
         int rifleAttempt, rifleFailures;
         float rifleRetryAt;
-        bool rifleBusy;
+        bool rifleBusy, checkingArsenal;
 
         void BuildRifles(RectTransform parent)
         {
@@ -48,20 +48,26 @@ namespace WarZone
         bool CanChooseRifle() => bag && bag.activeInHierarchy && !flight && hp && !hp.IsDead &&
             ws && ws.isActiveAndEnabled && pc && !pc.Dropping && !pc.OnTransport;
 
-        void OpenRifles()
+        void OpenRifles() => OpenLock(false);
+        void OpenArsenal() => OpenLock(true);
+
+        void OpenLock(bool arsenal)
         {
+            checkingArsenal = arsenal;
             if (!CanChooseRifle()) return;
             riflePanel.transform.SetAsLastSibling();
             riflePanel.SetActive(true);
-            rifleLogin.SetActive(!ws.RiflesUnlocked);
-            rifleChoice.SetActive(ws.RiflesUnlocked);
-            SetT(rifleTitle, ws.RiflesUnlocked ? "اختر سلاحك" : "أدخل رمز الأسلحة الخاصة");
-            if (!ws.RiflesUnlocked) rifleCode.ActivateInputField();
+            bool ready = !arsenal && ws.RiflesUnlocked;
+            rifleLogin.SetActive(!ready);
+            rifleChoice.SetActive(ready);
+            SetT(rifleTitle, arsenal ? "أدخل رمز الترسانة الجديدة" : ready ? "اختر سلاحك" : "أدخل رمز الأسلحة الخاصة");
+            if (!ready) rifleCode.ActivateInputField();
         }
 
         void CloseRifles()
         {
             rifleAttempt++;
+            if (arsenalPanel) arsenalPanel.SetActive(false);
             rifleCode.text = "";
             riflePanel.SetActive(false);
         }
@@ -76,8 +82,9 @@ namespace WarZone
             int attemptId = ++rifleAttempt;
             rifleBusy = true;
             SetT(rifleTitle, "جار التحقق");
+            bool arsenal = checkingArsenal;
             bool ok;
-            try { ok = await Task.Run(() => MatchesRifleCode(value)); }
+            try { ok = await Task.Run(() => MatchesRifleCode(value, arsenal)); }
             catch (CryptographicException)
             {
                 if (this && attemptId == rifleAttempt) SetT(rifleTitle, "تعذر التحقق من الرمز");
@@ -92,14 +99,21 @@ namespace WarZone
                 return;
             }
             rifleFailures = 0;
+            if (arsenal)
+            {
+                ws.UnlockArsenal();
+                rifleLogin.SetActive(false);
+                ShowArsenal();
+                return;
+            }
             ws.UnlockRifles();
             OpenRifles();
         }
 
-        static bool MatchesRifleCode(string value)
+        static bool MatchesRifleCode(string value, bool arsenal)
         {
-            byte[] salt = Convert.FromBase64String("O3KP7ckbVezcG3ACQrkkZA==");
-            byte[] expected = Convert.FromBase64String("B2JvnHHiNAx1QM59qeHB0Ox1Wm81+8cvmraQHjoGlPU=");
+            byte[] salt = Convert.FromBase64String(arsenal ? "X0daQKubnYfQhloDDYIAMQ==" : "O3KP7ckbVezcG3ACQrkkZA==");
+            byte[] expected = Convert.FromBase64String(arsenal ? "2hS3N/GT9akBLDVz8ob8NuPbZIq+9M+8bSWC1uW21hY=" : "B2JvnHHiNAx1QM59qeHB0Ox1Wm81+8cvmraQHjoGlPU=");
             using (var kdf = new Rfc2898DeriveBytes(value, salt, 150000, HashAlgorithmName.SHA256))
             {
                 byte[] actual = kdf.GetBytes(expected.Length);

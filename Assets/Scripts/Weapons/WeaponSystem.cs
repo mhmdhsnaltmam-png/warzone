@@ -50,6 +50,7 @@ namespace WarZone
                 WeaponProgression.Apply(all[i]);
                 if (all[i].PrivateRifle) Sfx.Get(all[i].sound);
                 var sl = new Slot { s = all[i], mag = all[i].mag, reserve = all[i].reserve };
+                if (all[i].series >= 0) { slots[i] = sl; continue; }
                 sl.model = BuildModel(all[i], out sl.muzzle);
                 sl.imported = sl.model.GetComponent<GunFlip>() != null;
                 sl.model.transform.SetParent(modelRoot, false);
@@ -60,10 +61,52 @@ namespace WarZone
         }
 
         int ownedMask = -1;
+        int chosenSeries = -1;
+        internal bool ArsenalUnlocked { get; private set; }
+        internal void UnlockArsenal() => ArsenalUnlocked = true;
+
+        internal bool EquipSeries(int n, int sight)
+        {
+            if (!ArsenalUnlocked || !Arsenal.Valid(n, sight) || Reloading || Striking || slots == null) return false;
+            int target = Arsenal.First + n;
+            var slot = slots[target];
+            var stats = Arsenal.Create(n, sight);
+            WeaponProgression.Apply(stats);
+            var model = Arsenal.Build(stats, out var muzzle);
+            if (!model) return false;
+            if (scopeHidden) RestoreScopeView();
+            if (slot.model)
+            {
+                slot.model.SetActive(false);
+                Destroy(slot.model);
+            }
+            slot.model = model;
+            slot.imported = true;
+            slot.muzzle = muzzle;
+            slot.s = stats;
+            model.transform.SetParent(modelRoot, false);
+            if (chosenSeries >= 0 && chosenSeries != target && chosenSeries != index &&
+                slots[chosenSeries] != carried && slots[chosenSeries].model)
+            {
+                Destroy(slots[chosenSeries].model);
+                slots[chosenSeries].model = null;
+                slots[chosenSeries].muzzle = null;
+            }
+            chosenSeries = target;
+            if (index != target) Select(target);
+            else
+            {
+                SetAim(false);
+                Changed?.Invoke();
+            }
+            return index == target;
+        }
+
         internal bool RiflesUnlocked { get; private set; }
         internal bool Available(int i)
         {
             if (slots == null || i < 0 || i >= slots.Length || slots[i]?.s == null) return false;
+            if (slots[i].s.series >= 0) return ArsenalUnlocked && i == chosenSeries && slots[i].model != null;
             if (slots[i].s.PrivateRifle) return RiflesUnlocked && slots[i].imported;
             return (ownedMask & (1 << i)) != 0;
         }
@@ -76,7 +119,7 @@ namespace WarZone
 
         internal void SetLootMode(bool limited)
         {
-            if (limited) RiflesUnlocked = false;
+            if (limited) { RiflesUnlocked = false; ArsenalUnlocked = false; chosenSeries = -1; }
             if (!limited) { ownedMask = -1; Changed?.Invoke(); return; }
             if (slots == null) return;
             for (int i = 0; i < slots.Length; i++)
@@ -117,7 +160,7 @@ namespace WarZone
             for (int i = 0; i < slots.Length; i++)
             {
                 var sl = slots[i];
-                if (sl == null || sl.s == null || sl.s.PrivateRifle || sl.s.id != id || sl.model == null) continue;
+                if (sl == null || sl.s == null || sl.s.series >= 0 || sl.s.PrivateRifle || sl.s.id != id || sl.model == null) continue;
                 StopAllCoroutines(); Reloading = false;
                 ownedMask |= 1 << i;
                 sl.mag = sl.s.mag; sl.reserve = sl.s.reserve + sl.s.mag * 2;
@@ -133,6 +176,7 @@ namespace WarZone
         public void PressFire(bool down) { fireHeld = down; if (down) pendingUntil = Time.time + .25f; }
         public void SetAim(bool a)
         {
+            if (a && Current != null && Arsenal.Blade(Current.s.series)) return;
             if (a && player != null && player.OnTransport) return;
             Aiming = a;
             var stats = Current != null ? Current.s : null;
@@ -162,6 +206,7 @@ namespace WarZone
             }
 
             if (nextStats == null) return oldLevel;
+            if (Current.s.series >= 0) nextStats = Arsenal.Create(Current.s.series, Current.s.sight);
 
             int oldMagCapacity = Current.s.mag;
             int oldReserveCapacity = Current.s.reserve;
@@ -209,7 +254,13 @@ namespace WarZone
             if (carried != null && carried.model != null)
             {
                 carried.model.SetActive(false);
-                carried.model.transform.SetParent(modelRoot, false);
+                if (carried.s.series >= 0 && carried.s.series + Arsenal.First != chosenSeries)
+                {
+                    Destroy(carried.model);
+                    carried.model = null;
+                    carried.muzzle = null;
+                }
+                else carried.model.transform.SetParent(modelRoot, false);
             }
             carried = Current;
             if (carried == null || carried.model == null) return;
@@ -248,6 +299,7 @@ namespace WarZone
             StopAllCoroutines(); Reloading = false; reloadT = 0;
             if (scopeHidden) RestoreScopeView();
             StowPrevious();
+            if (Aiming && Arsenal.Blade(slots[i].s.series)) SetAim(false);
             index = i; slots[i].model.SetActive(true); switchAnim = 1f; pendingUntil = 0;
             if (rig != null) rig.SetAim(Aiming, Current.s.adsFov, Current.s.optic);
             Sfx.Play2D("bolt", .5f);
@@ -286,13 +338,14 @@ namespace WarZone
                 Fx.Impact(hit.point, hit.normal, false);
                 return;
             }
+            float strikeDamage = Current != null && Arsenal.Blade(Current.s.series) ? Current.s.damage : 45f;
             var remote = hit.collider.GetComponentInParent<Net.RemotePlayer>();
             if (remote != null)
             {
                 if (!remote.Alive) return;
-                NetHit?.Invoke(remote.ClientId, 45f);
+                NetHit?.Invoke(remote.ClientId, strikeDamage);
             }
-            else victim.Damage(45f, gameObject);
+            else victim.Damage(strikeDamage, gameObject);
             Fx.Impact(hit.point, hit.normal, true);
             HitMarker?.Invoke(victim.IsDead);
             Sfx.Play2D("hit", .5f);
@@ -336,6 +389,7 @@ namespace WarZone
             var c = Current;
             if (c == null || c.s == null || Reloading) return;
             bool want = c.s.auto ? fireHeld : Time.time < pendingUntil;
+            if (want && Arsenal.Blade(c.s.series)) { Melee(); return; }
             if (want && Time.time >= nextFire && Fire(c) && !c.s.auto) pendingUntil = 0;
         }
 
@@ -474,7 +528,7 @@ namespace WarZone
             }
 
             if (soldier != null) soldier.PlayFireAnimation();
-            Fx.Muzzle(c.muzzle);
+            if (s.series != 24) Fx.Muzzle(c.muzzle);
             EnemyAI.NotifyGunshot(mp, s.cls == WeaponClass.Pistol ? 45f : 90f);
             Sfx.Play(s.sound, mp, 1f, Random.Range(.96f, 1.04f));
             NetShot?.Invoke(mp, firstEnd, s.sound);
@@ -538,7 +592,14 @@ namespace WarZone
             var h = col.GetComponentInParent<Health>();
             if (h == null || h.IsDead || !explosionSeen.Add(h)) return;
             float d = Vector3.Distance(pos, col.bounds.ClosestPoint(pos));
-            h.Damage(s.damage * (1f - Mathf.Clamp01(d / s.blast)), gameObject);
+            float damage = s.damage * (1f - Mathf.Clamp01(d / s.blast));
+            var remote = s.series == 13 ? col.GetComponentInParent<Net.RemotePlayer>() : null;
+            if (remote != null)
+            {
+                if (remote.Alive && damage > 0f) { NetHit?.Invoke(remote.ClientId, damage); anyHit = true; }
+                return;
+            }
+            h.Damage(damage, gameObject);
             if (h.gameObject == player.gameObject) return;
             anyHit = true;
             kill |= h.IsDead;

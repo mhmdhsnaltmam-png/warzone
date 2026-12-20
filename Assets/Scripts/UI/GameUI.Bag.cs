@@ -53,9 +53,10 @@ namespace WarZone
                 bagLabels[i].resizeTextMinSize = 18;
                 bagLabels[i].resizeTextMaxSize = 32;
             }
-            PBtn(panel, "الأسلحة الخاصة", new Vector2(235, -335), new Vector2(400, 80), OpenRifles, out _);
+            PBtn(panel, "الأسلحة الخاصة", new Vector2(385, -335), new Vector2(345, 80), OpenRifles, out _);
+            PBtn(panel, "ترسانة V5", new Vector2(0,-335), new Vector2(355,80), OpenArsenal, out _);
             BuildRifles(panel);
-            PBtn(panel, "إغلاق", new Vector2(-235, -335), new Vector2(350, 80),
+            PBtn(panel, "إغلاق", new Vector2(-385, -335), new Vector2(350, 80),
                 () => bag.SetActive(false), out _);
             bag.SetActive(false);
         }

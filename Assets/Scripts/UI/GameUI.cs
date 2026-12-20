@@ -1244,21 +1244,39 @@ namespace WarZone
                 for (int i = 0; i < ws.slots.Length; i++)
                     if (ws.Available(i) && ws.slots[i].s.model != "wz_pistol") { primary = ws.slots[i]; break; }
             priIcon.enabled = primary.s.model != "wz_pistol";
-            priAmmo.text = !priIcon.enabled ? "–" : primary.mag + " / " + primary.reserve;
+            priAmmo.text = Arsenal.Blade(primary.s.series) ? "∞" : !priIcon.enabled ? "–" : primary.mag + " / " + primary.reserve;
             for (int i = 0; i < ws.slots.Length; i++)
                 if (ws.slots[i]?.s != null && ws.slots[i].s.model == "wz_pistol") pisAmmo.text = ws.slots[i].mag + " / " + ws.slots[i].reserve;
-            string gunIcon = GunIcon(primary.s.model);
+            string gunIcon = primary.s.series >= 0 ? primary.s.id : GunIcon(primary.s.model);
             if (shownGunIcon != gunIcon || !priIcon.sprite)
             {
                 shownGunIcon = gunIcon;
-                var gunTex = Resources.Load<Texture2D>("HUD_ICONS/" + gunIcon);
-                if (gunIcon == "gun_rifle" || gunTex == null) priIcon.sprite = Ref("w_rifle");
+                if (primary.s.series >= 0)
+                {
+                    if (!refSprites.TryGetValue(gunIcon, out var weaponSprite))
+                    {
+                        var atlas = Resources.Load<Texture2D>("Arsenal/Icons");
+                        if (atlas)
+                        {
+                            int id = primary.s.series;
+                            float w = atlas.width / 8f, h = atlas.height / 5f;
+                            refSprites[gunIcon] = weaponSprite = Sprite.Create(atlas,
+                                new Rect(id%8*w,(4-id/8)*h,w,h),MapCenter);
+                        }
+                    }
+                    priIcon.sprite = weaponSprite;
+                }
                 else
                 {
-                    Sprite gunSprite;
-                    if (!refSprites.TryGetValue(gunIcon, out gunSprite))
-                        refSprites[gunIcon] = gunSprite = Sprite.Create(gunTex, new Rect(0, gunTex.height * .2f, gunTex.width, gunTex.height * .6f), new Vector2(.5f, .5f));
-                    priIcon.sprite = gunSprite;
+                    var gunTex = Resources.Load<Texture2D>("HUD_ICONS/" + gunIcon);
+                    if (gunIcon == "gun_rifle" || gunTex == null) priIcon.sprite = Ref("w_rifle");
+                    else
+                    {
+                        Sprite gunSprite;
+                        if (!refSprites.TryGetValue(gunIcon, out gunSprite))
+                            refSprites[gunIcon] = gunSprite = Sprite.Create(gunTex, new Rect(0, gunTex.height * .2f, gunTex.width, gunTex.height * .6f), new Vector2(.5f, .5f));
+                        priIcon.sprite = gunSprite;
+                    }
                 }
             }
             for (int i = 0; i < slotImgs.Length; i++) slotImgs[i].color = i == ws.index ? new Color(accent.r, accent.g, accent.b, .7f) : dark;
