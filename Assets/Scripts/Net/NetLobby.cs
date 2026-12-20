@@ -47,6 +47,7 @@ namespace WarZone.Net
         const float PuppetTimeout = 6f;
 
         class Puppet { public Transform t, shell; public Vector3 shellPos; public Vector3 pos, lastGround; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
+                             public DropAircraft cabin;
                              public ushort flightPose; public Renderer[] gDown, gUp; public bool gearIsDown = true; public JetEngineLoop jsound; }
 
 
@@ -295,7 +296,10 @@ namespace WarZone.Net
         {
             r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw); r.ReadValueSafe(out bool alive); r.ReadValueSafe(out byte mode);
             bool dropping = (mode & 64) != 0;
-            mode &= 191;
+            // During a drop the base mode is always zero. Bits 4-5 carry
+            // the independent training plane (1..3), leaving the shell flag intact.
+            byte aircraft = dropping ? (byte)((mode >> 4) & 3) : (byte)0;
+            mode &= dropping ? (byte)143 : (byte)191;
             ushort pose = 0;
             if ((mode & 127) == 3)
             {
@@ -305,12 +309,13 @@ namespace WarZone.Net
             var shell = ReadShell(r, ref mode);
             dropping &= mode == 0;
             if (mode >= 4 + drivers.Length || !(p.sqrMagnitude < 16000000f) || !(Mathf.Abs(yaw) < 1000000f)) return;
+            if (zoneLive || !dropping || !alive || !PlayerController.AtCabin(p)) aircraft = 0;
             if (mode == 3 && !NetWorldSync.AcceptFlight(sender)) return;
             if (!AcceptDrive(mode, sender, p, yaw)) return;
             if (mode >= 4 && !alive) { Release((byte)(mode - 4)); return; }
             if (mode == 0 && shell.HasValue && (shell.Value - p).sqrMagnitude > 10000f) shell = null;
-            ApplyState(sender, p, yaw, alive, mode, shell, pose, dropping);
-            Broadcast(sender, p, yaw, alive, mode, shell, pose, dropping);
+            ApplyState(sender, p, yaw, alive, mode, shell, pose, dropping, aircraft);
+            Broadcast(sender, p, yaw, alive, mode, shell, pose, dropping, aircraft);
         }
 
         void OnClientGotState(ulong sender, FastBufferReader r)
@@ -318,7 +323,10 @@ namespace WarZone.Net
             if (sender != NetworkManager.ServerClientId) return;
             r.ReadValueSafe(out ulong id); r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw); r.ReadValueSafe(out bool alive); r.ReadValueSafe(out byte mode);
             bool dropping = (mode & 64) != 0;
-            mode &= 191;
+            // During a drop the base mode is always zero. Bits 4-5 carry
+            // the independent training plane (1..3), leaving the shell flag intact.
+            byte aircraft = dropping ? (byte)((mode >> 4) & 3) : (byte)0;
+            mode &= dropping ? (byte)143 : (byte)191;
             ushort pose = 0;
             if ((mode & 127) == 3)
             {
@@ -329,12 +337,12 @@ namespace WarZone.Net
             dropping &= mode == 0;
             if (mode == 3 && !NetWorldSync.RemoteFlight) return;
             if (id == nm.LocalClientId || mode >= 4 + drivers.Length || (mode >= 4 && drivers[mode - 4] != id)) return;
-            ApplyState(id, p, yaw, alive, mode, shell, pose, dropping);
+            ApplyState(id, p, yaw, alive, mode, shell, pose, dropping, aircraft);
         }
 
-        void Broadcast(ulong id, Vector3 p, float yaw, bool alive, byte mode, Vector3? shell, ushort pose, bool dropping)
+        void Broadcast(ulong id, Vector3 p, float yaw, bool alive, byte mode, Vector3? shell, ushort pose, bool dropping, byte aircraft)
         {
-            if (dropping) mode |= 64;
+            if (dropping) mode |= (byte)(64 | (aircraft << 4));
             if (shell.HasValue) mode |= 128;
             foreach (var cid in nm.ConnectedClientsIds)
             {
@@ -381,10 +389,11 @@ namespace WarZone.Net
             GetAirState(out mode, out p, out yaw);
             bool alive = playerHp == null || !playerHp.IsDead;
             bool dropping = mode == 0 && pc.Dropping;
+            byte aircraft = dropping && pc.OnTransport && !zoneLive ? (byte)(pc.AircraftIndex + 1) : (byte)0;
             ushort pose = mode == 3 && jetRef != null ? jetRef.FlightPose : (ushort)0;
             var shell = grenadeSource != null ? grenadeSource.InFlight : null;
-            if (nm.IsServer) { Broadcast(nm.LocalClientId, p, yaw, alive, mode, shell, pose, dropping); return; }
-            if (dropping) mode |= 64;
+            if (nm.IsServer) { Broadcast(nm.LocalClientId, p, yaw, alive, mode, shell, pose, dropping, aircraft); return; }
+            if (dropping) mode |= (byte)(64 | (aircraft << 4));
             if (shell.HasValue) mode |= 128;
             using (var w = new FastBufferWriter(32, Allocator.Temp))
             {
@@ -519,7 +528,7 @@ namespace WarZone.Net
             return true;
         }
 
-        void ApplyState(ulong id, Vector3 p, float yaw, bool alive, byte mode, Vector3? shell, ushort pose, bool dropping)
+        void ApplyState(ulong id, Vector3 p, float yaw, bool alive, byte mode, Vector3? shell, ushort pose, bool dropping, byte aircraft)
         {
             Puppet pp;
             if (!puppets.TryGetValue(id, out pp))
@@ -570,6 +579,15 @@ namespace WarZone.Net
             if (pp.rp != null) { pp.rp.Alive = alive; pp.rp.AirMode = mode; }
             if (pp.enemy != null) pp.enemy.state = alive ? EnemyState.Patrol : EnemyState.Dead;
             bool ground = mode == 0 && !(dropping && PlayerController.AtCabin(p));
+            // Independently boarded training flights can occupy the exact same route.
+            // Keep the local fuselage clear when two flights overlap.
+            if (alive && !zoneLive && !ground && mode == 0 && aircraft != 0 &&
+                (!pc || !pc.OnTransport || (p - pc.transform.position).sqrMagnitude > 60f * 60f))
+            {
+                if (pp.cabin == null) pp.cabin = new DropAircraft();
+                if (pp.cabin.Select((byte)(aircraft - 1), pp.t)) pp.cabin.Place(p);
+            }
+            else pp.cabin?.Hide();
             if (pp.vis != null && pp.vis.activeSelf != (alive && ground)) pp.vis.SetActive(alive && ground);
             if (pp.cap != null) pp.cap.enabled = alive && ground;
             if (pp.airMode != mode) SetAir(pp, mode);
@@ -911,6 +929,11 @@ namespace WarZone.Net
                 {
                     var car = TrainingCar.At(pp.airMode - 4);
                     if (car != null) car.Place(pp.t.position, pp.t.eulerAngles.y);
+                }
+                if (pp.cabin != null && pp.cabin.Visible)
+                {
+                    if (zoneLive) pp.cabin.Hide();
+                    else pp.cabin.Place(pp.t.position - Vector3.up * pp.yOff);
                 }
                 if (showShell)
                 {

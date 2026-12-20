@@ -59,7 +59,27 @@ namespace WarZone
         internal bool ChuteOpen => chuteOpen;
         internal bool Dropping => dropping;
 
-        GameObject transport;
+        readonly DropAircraft transport = new DropAircraft();
+        Vector3 cabinPosition;
+        internal byte AircraftIndex => transport.Index;
+        internal bool CanSwitchAircraft => OnTransport && (!sharedRoute || Net.NetLobby.RouteHost);
+
+        internal void SwitchAircraft()
+        {
+            if (!CanSwitchAircraft) return;
+            if (SelectAircraft((byte)((AircraftIndex + 1) % 3)) && sharedRoute)
+                Net.NetLobby.PublishAircraft();
+        }
+
+        internal bool SelectAircraft(byte index)
+        {
+            bool visible = transport.Visible;
+            if (!transport.Select(index, transform.parent)) return false;
+            if (visible) transport.Place(cabinPosition);
+            return true;
+        }
+
+        void OnDestroy() { transport.Clear(); }
         float routeTime;
         bool sharedRoute;
         internal const float RouteSeconds = 52f;
@@ -69,14 +89,12 @@ namespace WarZone
         {
             if (!isActiveAndEnabled) return;
             float elapsed = shared ? Net.NetLobby.RouteElapsed : 0f;
-            if (transport == null)
-                transport = GlbLoader.Spawn("Drop767",54f,transform.parent,Vector3.zero,0f,false);
-            if (!transport) { StartDrop(new Vector3(0,0,-10)); return; }
+            if (!SelectAircraft(AircraftIndex)) { StartDrop(new Vector3(0,0,-10)); return; }
             Teleport(RoutePoint(elapsed));
             routeTime=elapsed;
             sharedRoute=shared;
-            transport.transform.position=transform.position-Vector3.up*5f;
-            transport.SetActive(true);
+            cabinPosition = transform.position;
+            transport.Place(cabinPosition);
             OnTransport=dropping=true;
             GroundedNow=false;
             var weapon=GetComponent<WeaponSystem>();
@@ -90,7 +108,7 @@ namespace WarZone
         void LeaveTransport()
         {
             OnTransport=false;
-            if (transport && transport.activeSelf) transport.SetActive(false);
+            transport.Hide();
         }
 
         internal void BailOut()
@@ -303,15 +321,19 @@ namespace WarZone
                 routeTime=clock>=0f ? Mathf.Max(routeTime,clock) : routeTime+dt;
                 Vector3 next=RoutePoint(routeTime);
                 cc.Move(next-transform.position);
-                transport.transform.position=next-Vector3.up*5f;
+                cabinPosition = next;
+                transport.Place(next);
                 if (routeTime>=RouteSeconds) BailOut();
                 return;
             }
-            if (transport && transport.activeSelf)
+            if (transport.Visible)
             {
-                transport.transform.position += Vector3.forward*(65f*dt);
-                if ((transport.transform.position-transform.position).sqrMagnitude>600f*600f)
-                    transport.SetActive(false);
+                float clock = sharedRoute ? Net.NetLobby.RouteElapsed : -1f;
+                cabinPosition = clock >= 0f ? RoutePoint(clock) + Vector3.forward * (65f * Mathf.Max(0f, clock - RouteSeconds))
+                    : cabinPosition + Vector3.forward * (65f * dt);
+                if (clock < 0f ? (cabinPosition - transform.position).sqrMagnitude > 600f * 600f : clock > RouteSeconds + 10f)
+                    transport.Hide();
+                else transport.Place(cabinPosition);
             }
             Vector2 inp = joystick != null
                 ? joystick.Value : Vector2.zero;
@@ -416,7 +438,7 @@ namespace WarZone
                         ~(1 << 2), QueryTriggerInteraction.Ignore)) OpenChute();
                 }
                 deployBlend = Mathf.MoveTowards(deployBlend, chuteOpen ? 1f : 0f, dt * 1.45f);
-                vy = Mathf.Max(vy, Mathf.SmoothStep(-34f, -4.8f, deployBlend));
+                vy = Mathf.Max(vy, Mathf.SmoothStep(-34f, -5.5f, deployBlend));
             }
             float displacement = vy * dt + .5f * gravity * dt * dt;
             vy += gravity * dt;

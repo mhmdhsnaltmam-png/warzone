@@ -102,6 +102,15 @@ namespace WarZone.Net
             pc.StartDrop(point);
         }
 
+        internal static bool RouteHost => InRoom && inst && inst.zoneLive && inst.nm && inst.nm.IsServer && !inst.roundEnding;
+
+        internal static void PublishAircraft()
+        {
+            if (!RouteHost) return;
+            foreach (var id in inst.nm.ConnectedClientsIds)
+                if (id != NetworkManager.ServerClientId) inst.SendZone(id);
+        }
+
         void SendZone(ulong id, bool deploy = false)
         {
             if (!zoneLive || roundEnding) return;
@@ -110,6 +119,7 @@ namespace WarZone.Net
                 writer.WriteValueSafe(roundId);
                 writer.WriteValueSafe(zoneStart);
                 writer.WriteValueSafe(deploy);
+                writer.WriteValueSafe(pc ? pc.AircraftIndex : (byte)0);
                 nm.CustomMessagingManager.SendNamedMessage(ZoneMessage, id, writer, NetworkDelivery.ReliableSequenced);
             }
         }
@@ -121,6 +131,12 @@ namespace WarZone.Net
             reader.ReadValueSafe(out double start);
             reader.ReadValueSafe(out bool deploy);
             if (epoch != roundId || roundEnding) return;
+            if (reader.TryBeginRead(1))
+            {
+                reader.ReadValueSafe(out byte aircraft);
+                if (pc && aircraft < 3 && (deploy || !zoneLive || pc.AircraftIndex != aircraft))
+                    pc.SelectAircraft(aircraft);
+            }
             if (zoneLive && zoneStart == start) return;
             if (roomWeapons != null) roomWeapons.SetLootMode(true);
             zoneStart = start;

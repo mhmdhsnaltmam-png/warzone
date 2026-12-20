@@ -74,7 +74,7 @@ namespace WarZone
                 SpriteMeshType.FullRect, border);
         }
 
-        GameObject jumpFromPlane;
+        GameObject jumpFromPlane, switchAircraft;
         bool boardingHud;
         Sprite mapDisk;
         readonly RectTransform[] bearings = new RectTransform[4];
@@ -581,6 +581,9 @@ namespace WarZone
             jumpFromPlane=PBtnAt(safe,"النزول بالمظلة",new Vector2(1f,.5f),new Vector2(-205f,-65f),
                 new Vector2(275f,86f),pc.BailOut,out _).gameObject;
             jumpFromPlane.SetActive(false);
+            switchAircraft = PBtnAt(safe,"تبديل الطائرة",new Vector2(1f,.5f),new Vector2(-205f,40f),
+                new Vector2(275f,86f),pc.SwitchAircraft,out _).gameObject;
+            switchAircraft.SetActive(false);
             RBtn("m_more", TopRightAnchor, TRp(1781, 618), 144, 49, out tmp).onDown = () => moreRoot.SetActive(!moreRoot.activeSelf);
 
             // "المزيد": المنظور وترقية السلاح
@@ -1481,6 +1484,8 @@ namespace WarZone
                 jumpFromPlane.SetActive(boardingHud);
                 if (boardingHud) islandButton.gameObject.SetActive(true);
             }
+            if (switchAircraft && switchAircraft.activeSelf != pc.CanSwitchAircraft)
+                switchAircraft.SetActive(pc.CanSwitchAircraft);
             CheckPowers();
             UpdateAimGyro();
             float dt = Time.unscaledDeltaTime;
