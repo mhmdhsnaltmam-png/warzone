@@ -1132,7 +1132,7 @@ namespace WarZone
                     value => { gyroGain = value; PlayerPrefs.SetFloat("aimGyroGain", value); });
             }
             MakeSlider(p, "حساسية الكاميرا", 201.5f, .3f, 2.5f, CameraRig.Sens, v => CameraRig.Sens = v);
-            MakeSlider(p, "مجال الرؤية", 108.5f, 60f, 100f, rig.baseFov, v => { rig.baseFov = v; PlayerPrefs.SetFloat("fov", v); });
+            MakeSlider(p, "مجال الرؤية", 108.5f, 60f, 100f, rig.baseFov, v => { rig.SetBaseFov(v); PlayerPrefs.SetFloat("fov", rig.baseFov); });
             Txt(Rt("QL",p,MapCenter,MapCenter,MenuPos(768,322),new Vector2(460,36)),"جودة الرسومات",24,Color.white);
             string[] names={"منخفضة","متوسطة","عالية","فائقة"};
             qImgs=new Image[4];

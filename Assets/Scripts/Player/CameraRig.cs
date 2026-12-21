@@ -20,6 +20,7 @@ namespace WarZone
         public bool aiming;
 
         float adsFov = 45f;
+        float requestedAdsFov = 45f;
         float shake;
         float shakeClock;
 
@@ -107,9 +108,17 @@ namespace WarZone
         internal float AdsProgress => cam == null ? 0f :
             Mathf.InverseLerp(baseFov, adsFov, cam.fieldOfView);
 
+        internal void SetBaseFov(float value)
+        {
+            baseFov = Mathf.Clamp(value, 60f, 100f);
+            // Settings can change while the current optic is still active.
+            if (aiming) SetAim(true, requestedAdsFov, activeOptic);
+        }
+
         public void SetAim(bool a, float zoomFov, Optic optic = Optic.Iron)
         {
             aiming = a;
+            requestedAdsFov = zoomFov;
             float magnification = optic == Optic.Scope8 ? 8f : optic == Optic.Acog ? 4f : 1f;
             adsFov = magnification > 1f
                 ? 2f * Mathf.Rad2Deg * Mathf.Atan(Mathf.Tan(baseFov * Mathf.Deg2Rad * .5f) / magnification)

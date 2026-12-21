@@ -158,16 +158,16 @@ namespace WarZone
         static Texture2D ConvertMetallicRoughness(Texture2D orm)
         {
             if (orm == null) return null;
-            var src = orm.GetPixels();
-            var dst = new Color[src.Length];
-            for (int i = 0; i < src.Length; i++)
+            // Reuse one RGBA8 buffer. The source texture may be shared by other materials.
+            var pixels = orm.GetPixels32();
+            for (int i = 0; i < pixels.Length; i++)
             {
-                float metallic = src[i].b;
-                float smoothness = 1f - src[i].g;
-                dst[i] = new Color(metallic, metallic, metallic, smoothness);
+                Color32 pixel = pixels[i];
+                byte metallic = pixel.b;
+                pixels[i] = new Color32(metallic, metallic, metallic, (byte)(255 - pixel.g));
             }
             var result = new Texture2D(orm.width, orm.height, TextureFormat.RGBA32, true, true);
-            result.SetPixels(dst);
+            result.SetPixels32(pixels);
             result.Apply(true, true);
             return result;
         }
