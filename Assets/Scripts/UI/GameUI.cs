@@ -13,7 +13,7 @@ namespace WarZone
         Rect appliedSafeArea; Vector2Int appliedScreenSize;
         readonly System.Collections.Generic.List<GameObject> flightHide = new System.Collections.Generic.List<GameObject>();
         bool flight; Text statsTxt;
-        readonly Color accent = new Color(.12f, .72f, 1f), dark = new Color(.015f, .055f, .09f, .82f), light = new Color(.12f, .5f, .72f, .3f);
+        readonly Color accent = new Color(.12f, .72f, 1f), dark = new Color(.015f, .055f, .09f, .82f);
 
         RectTransform healthFill, armorFill; Text healthTxt, armorTxt, ammoTxt, nameTxt, msgTxt;
         Image vignette; Image[] slotImgs; Text[] slotTxt;

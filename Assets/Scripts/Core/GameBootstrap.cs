@@ -172,7 +172,7 @@ namespace WarZone
             var g = new GameObject("Bld_" + res); g.transform.SetParent(parent, false);
             g.transform.position = pos;
             var p = g.AddComponent<ProximityProp>();
-            p.res = res; p.size = size; p.near = near; p.collider = true; p.enterable = true; p.yaw = yaw;
+            p.res = res; p.size = size; p.near = near; p.createCollider = true; p.enterable = true; p.yaw = yaw;
         }
 
         /// Imported buildings spread over the island, each on a forest clearing (see ForestField.PlotCenter).

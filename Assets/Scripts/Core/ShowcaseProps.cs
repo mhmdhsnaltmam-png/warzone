@@ -6,7 +6,10 @@ namespace WarZone
     public class ProximityProp : MonoBehaviour
     {
         public string res; public float size = 2f; public bool useHeight; public float yaw;
-        public float near = 70f; public bool collider = true, enterable;
+        public float near = 70f;
+        [UnityEngine.Serialization.FormerlySerializedAs("collider")]
+        public bool createCollider = true;
+        public bool enterable;
         public float orbitRadius; public Vector3 orbitCenter; float ang;
         GameObject inst; static Transform player;
 
@@ -51,7 +54,7 @@ namespace WarZone
             {
                 if (inst == null)
                 {
-                    inst = GlbLoader.Spawn(res, size, transform, transform.position, transform.eulerAngles.y + yaw, collider, useHeight, enterable, enterable);
+                    inst = GlbLoader.Spawn(res, size, transform, transform.position, transform.eulerAngles.y + yaw, createCollider, useHeight, enterable, enterable);
                     if (inst && enterable && res != "Bld_Tower")
                         inst.transform.localScale = new Vector3(1.08f,1f,1.08f);
                     if (inst == null) enabled = false;   // ملف غير موجود
@@ -81,7 +84,7 @@ namespace WarZone
             var g = new GameObject("Prop_" + res); g.transform.SetParent(parent, false);
             g.transform.position = pos;
             var p = g.AddComponent<ProximityProp>();
-            p.res = res; p.size = size; p.useHeight = height; p.yaw = yaw; p.near = near; p.collider = collider;
+            p.res = res; p.size = size; p.useHeight = height; p.yaw = yaw; p.near = near; p.createCollider = collider;
         }
 
         /// معرض مجسمات حول ساحة البداية
@@ -104,7 +107,7 @@ namespace WarZone
                 var c = new Vector3(0, 28, 0);
                 g.transform.position = c + new Vector3(45, 0, 0);
                 var p = g.AddComponent<ProximityProp>();
-                p.res = "Prop_Phoenix"; p.size = 9f; p.near = 200f; p.collider = false;
+                p.res = "Prop_Phoenix"; p.size = 9f; p.near = 200f; p.createCollider = false;
                 p.orbitRadius = 45f; p.orbitCenter = c;
             }
         }
