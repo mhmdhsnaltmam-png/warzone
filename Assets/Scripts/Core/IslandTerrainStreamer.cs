@@ -30,6 +30,11 @@ namespace WarZone
         readonly HashSet<Vector2Int> wanted = new HashSet<Vector2Int>();
         readonly List<Vector2Int> remove = new List<Vector2Int>(32);
         Transform player;
+        internal void BindPlayer(PlayerController owner)
+        {
+            player = owner ? owner.transform : null;
+        }
+
         Material terrainMaterial;
         Material sandMaterial;
         Material rockMaterial;
@@ -41,7 +46,6 @@ namespace WarZone
 
         void Start()
         {
-            player = GameObject.Find("Player")?.transform;
             BuildMaterials();
             BuildWater();
             River.BuildWater(transform);
@@ -50,12 +54,7 @@ namespace WarZone
 
         void Update()
         {
-            if (player == null)
-            {
-                var found = GameObject.Find("Player");
-                if (found == null) return;
-                player = found.transform;
-            }
+            if (!player) return;
 
             RecoverPlayerIfFallen();
 

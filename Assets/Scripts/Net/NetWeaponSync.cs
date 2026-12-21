@@ -114,13 +114,21 @@ namespace WarZone.Net
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
         {
-            if (FindFirstObjectByType<NetWeaponSync>() != null) return;
+            if (instance != null) return;
             var go = new GameObject("NetWeaponSync");
             DontDestroyOnLoad(go);
             go.AddComponent<NetWeaponSync>();
         }
 
         // ---------------- الشبكة ----------------
+        internal static void BindLocal(PlayerController player, WeaponSystem weapons, AnimalCompanion companion)
+        {
+            Boot();
+            instance.localWeapons = weapons;
+            instance.localPlayer = player;
+            instance.localCompanion = companion;
+        }
+
         void Update()
         {
             var nm = NetworkManager.Singleton;
@@ -140,15 +148,6 @@ namespace WarZone.Net
                 registeredCmm = cmm;
             }
 
-            if (localWeapons == null)
-            {
-                localWeapons = FindFirstObjectByType<WeaponSystem>();
-                if (localWeapons != null)
-                {
-                    localPlayer = localWeapons.GetComponent<PlayerController>();
-                    localCompanion = localWeapons.GetComponent<AnimalCompanion>();
-                }
-            }
             if (localWeapons != null && localWeapons.index >= 0 && localPlayer != null)
             {
                 int carried = localWeapons.CarriedIndex;

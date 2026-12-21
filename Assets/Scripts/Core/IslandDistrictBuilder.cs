@@ -22,7 +22,14 @@ namespace WarZone
             new System.Collections.Generic.List<Collider>();
         // Road segments (ax, az, bx, bz), recorded so rocks can stay off the roads.
         readonly System.Collections.Generic.List<Vector4> roadSegs = new System.Collections.Generic.List<Vector4>();
+        PlayerController controller;
         Transform player;
+        internal void BindPlayer(PlayerController owner)
+        {
+            controller = owner;
+            player = owner ? owner.transform : null;
+        }
+
         float nextCull;
 
         static readonly District[] Districts =
@@ -37,7 +44,6 @@ namespace WarZone
 
         void Start()
         {
-            player = GameObject.Find("Player")?.transform;
             BuildRoadNetwork();
             BuildNature();
             UpdateStreaming();
@@ -45,12 +51,7 @@ namespace WarZone
 
         void Update()
         {
-            if (player == null)
-            {
-                var found = GameObject.Find("Player");
-                if (found == null) return;
-                player = found.transform;
-            }
+            if (!player) return;
             if (Time.unscaledTime < nextCull) return;
             nextCull = Time.unscaledTime + .5f;
             UpdateStreaming();
@@ -146,8 +147,8 @@ namespace WarZone
                 avoid.Add(new Vector3(Districts[i].center.x, Districts[i].center.y, Districts[i].radius * k));
             }
             IslandNature.Build(transform, streamedRenderers, streamedColliders, roadSegs, avoid);
-            gameObject.AddComponent<ForestField>();
-            gameObject.AddComponent<GrassField>();
+            gameObject.AddComponent<ForestField>().BindPlayer(controller);
+            gameObject.AddComponent<GrassField>().BindPlayer(controller);
             River.BuildBridges(transform, ForestField.Roads);
         }
     }

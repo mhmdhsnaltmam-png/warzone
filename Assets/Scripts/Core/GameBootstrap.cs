@@ -61,6 +61,8 @@ namespace WarZone
             pgo.transform.SetParent(root);
             pgo.transform.position = new Vector3(0, .05f, -10f);
             var pc = pgo.AddComponent<PlayerController>();
+            root.GetComponent<IslandTerrainStreamer>().BindPlayer(pc);
+            root.GetComponent<IslandDistrictBuilder>().BindPlayer(pc);
             var hp = pgo.AddComponent<Health>(); hp.Init(100f, 50f);
 
             var sgo = new GameObject("Soldier"); sgo.transform.SetParent(pgo.transform, false);
@@ -78,6 +80,9 @@ namespace WarZone
 
             var ugo = new GameObject("GameUI"); ugo.transform.SetParent(root);
             ugo.AddComponent<GameUI>().Init(pc, rig, ws, hp);
+
+            GunLookFix.BindLocal(ws);
+            WarZone.Net.NetWeaponSync.BindLocal(pc, ws, pgo.GetComponent<AnimalCompanion>());
 
             var dgo = new GameObject("EnemyDirector"); dgo.transform.SetParent(root);
             dgo.AddComponent<EnemyDirector>().Init(root, pc, hp);

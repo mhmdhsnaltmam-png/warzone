@@ -28,11 +28,16 @@ namespace WarZone
             inst = go.AddComponent<GunLookFix>();
         }
 
+        internal static void BindLocal(WeaponSystem weapons)
+        {
+            Boot();
+            inst.ws = weapons;
+        }
+
         void Update()
         {
             if (Time.unscaledTime < next) return;
             next = Time.unscaledTime + 1f;
-            if (ws == null) ws = FindFirstObjectByType<WeaponSystem>();
             if (ws == null || ws.slots == null) return;
             for (int i = 0; i < ws.slots.Length; i++)
             {

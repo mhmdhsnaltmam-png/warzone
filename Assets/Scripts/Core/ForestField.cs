@@ -53,6 +53,12 @@ namespace WarZone
         static Vector4[] roads;
 
         Transform player;
+        internal void BindPlayer(PlayerController owner)
+        {
+            player = owner ? owner.transform : null;
+            pc = owner;
+        }
+
         PlayerController pc;
         Material material;
         float nextPlan;
@@ -116,13 +122,7 @@ namespace WarZone
 
         void Update()
         {
-            if (player == null)
-            {
-                var found = GameObject.Find("Player");
-                if (found == null) return;
-                player = found.transform;
-                pc = found.GetComponent<PlayerController>();
-            }
+            if (!player) return;
 
             Vector3 p = player.position;
             if (Time.unscaledTime >= nextPlan) { nextPlan = Time.unscaledTime + .3f; Plan(p); }

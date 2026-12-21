@@ -17,6 +17,11 @@ namespace WarZone
         Mesh clump;
         Material material;
         Transform player;
+        internal void BindPlayer(PlayerController owner)
+        {
+            player = owner ? owner.transform : null;
+        }
+
         float nextPlan;
 
         void Start()
@@ -35,12 +40,7 @@ namespace WarZone
 
         void Update()
         {
-            if (player == null)
-            {
-                var found = GameObject.Find("Player");
-                if (found == null) return;
-                player = found.transform;
-            }
+            if (!player) return;
             Vector3 p = player.position;
             if (Time.unscaledTime >= nextPlan) { nextPlan = Time.unscaledTime + .25f; Plan(p); }
             float start = Time.realtimeSinceStartup;
