@@ -19,6 +19,7 @@ namespace WarZone
         public bool Reloading { get; private set; }
         public bool Aiming { get; private set; }
         public event Action Changed;
+        internal event Action AmmoSpent;
         public event Action<bool> HitMarker;   // true = قتل
 
         const int IgnoreMask = ~(1 << 2);
@@ -546,7 +547,7 @@ namespace WarZone
             kick = 1f;
             CameraRig.Shake(Mathf.Clamp(s.recoilUp * .12f, .03f, .5f));
             if (anyHit) { HitMarker?.Invoke(kill); Sfx.Play2D("hit", .5f); }
-            Changed?.Invoke();
+            AmmoSpent?.Invoke();
             if (c.mag == 0 && c.reserve > 0) Reload();
             return true;
         }

@@ -57,7 +57,7 @@ namespace WarZone
             go.AddComponent<GraphicRaycaster>(); cv = go.transform;
 
             BuildControls(); BuildHud(); BuildCompanions(); BuildIslandMap(); BuildBag(); BuildPause(); BuildDead(); BuildPowers();
-            ws.Changed += RefreshWeapon; ws.HitMarker += OnHit; hp.Changed += OnHealth; hp.Died += OnDied;
+            ws.AmmoSpent += RefreshSpentAmmo; ws.Changed += RefreshWeapon; ws.HitMarker += OnHit; hp.Changed += OnHealth; hp.Died += OnDied;
             ApplySettings(); RefreshWeapon(); OnHealth(hp);
         }
 
@@ -1242,6 +1242,16 @@ namespace WarZone
         }
 
         // ---------- أحداث ----------
+        // A shot changes ammo, not the optic, icon, name, progression or slot ownership.
+        void RefreshSpentAmmo()
+        {
+            RefreshBag();
+            var current = ws.Current;
+            if (current == null || current.s == null || Arsenal.Blade(current.s.series)) return;
+            var label = current.s.model == "wz_pistol" ? pisAmmo : priAmmo;
+            if (label) label.text = current.mag + " / " + current.reserve;
+        }
+
         string shownGunIcon;
         void RefreshWeapon()
         {
@@ -1605,7 +1615,7 @@ namespace WarZone
             if (animal) Destroy(animal);
             FreeAtlas();
             ReleaseWardrobe();
-            if (ws != null) { ws.Changed -= RefreshWeapon; ws.HitMarker -= OnHit; }
+            if (ws != null) { ws.AmmoSpent -= RefreshSpentAmmo; ws.Changed -= RefreshWeapon; ws.HitMarker -= OnHit; }
             if (hp != null) { hp.Changed -= OnHealth; hp.Died -= OnDied; }
             if (Instance == this) Instance = null;
         }
