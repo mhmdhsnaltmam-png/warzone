@@ -301,7 +301,34 @@ namespace WarZone
     {
         string msg = "";
         public static string Info = "";
-        public static string WeaponInfo = "";
+        PlayerController tpc;
+        WeaponSystem wsys;
+        GameObject cachedModel;
+        GunFlip gf;
+        GUIStyle weaponStyle, errorStyle;
+        string weaponLine = "", weaponInfo = "";
+        int visibleAtOpen;
+        internal void Bind(PlayerController player, WeaponSystem weapons)
+        {
+            tpc = player;
+            wsys = weapons;
+        }
+
+        internal void Show()
+        {
+            dev = true;
+            nextInfo = -1f;
+            visibleAtOpen = 0;
+            foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                if (r && r.isVisible) visibleAtOpen++;
+            if (wsys) wsys.RequestWeaponInfo();
+        }
+
+        internal void SetWeaponInfo(string value)
+        {
+            weaponInfo = value;
+            weaponLine = "WPN " + value;
+        }
         string live = ""; float nextInfo;
         void OnEnable() { Application.logMessageReceived += OnLog; }
         void OnDisable() { Application.logMessageReceived -= OnLog; }
@@ -311,24 +338,28 @@ namespace WarZone
                 msg = c + "\n" + (st.Length > 300 ? st.Substring(0, 300) : st);
         }
         bool dev;
+        internal bool IsOpen => dev;
         void OnGUI()
         {
             float W = Screen.width, H = Screen.height;
-            // زر صغير لفتح أدوات المطوّر (الانتقال/الشادر/قلب السلاح) — مخفية افتراضياً لتبقى الشاشة نظيفة
-            if ((Time.timeScale == 0f || dev) && UiKit.Button(new Rect(W * .012f, H * .46f, W * .055f, H * .07f), dev ? "X" : "DEV", dev)) dev = !dev;
+            if (dev && UiKit.Button(new Rect(W * .012f, H * .46f, W * .055f, H * .07f), "X", true))
+                dev = false;
             if (dev)
             {
                 float pw = W * .27f, bh = H * .075f, gap = H * .012f, px = W * .075f, py = H * .30f;
-                var tpc = Object.FindFirstObjectByType<PlayerController>();
-                var wsys = Object.FindFirstObjectByType<WeaponSystem>();
-                var gf = (wsys != null && wsys.Current != null && wsys.Current.model != null) ? wsys.Current.model.GetComponent<GunFlip>() : null;
+                GameObject model = wsys && wsys.Current != null ? wsys.Current.model : null;
+                if (cachedModel != model)
+                {
+                    cachedModel = model;
+                    gf = model ? model.GetComponent<GunFlip>() : null;
+                }
                 int rows = 5 + (gf != null ? 1 : 0);
                 float lw = W * .78f; // عرض اللوحة وسطري المعلومات؛ الأزرار تبقى بعرضها الأصلي pw
                 UiKit.Panel(new Rect(px - 8, py - 8, lw + 16, rows * (bh + gap) + 8));
                 float y = py;
                 if (UiKit.Button(new Rect(px, y, pw, bh), Gfx.Unlit ? "Shader: UNLIT" : "Shader: LIT")) Gfx.ToggleShaders();
                 y += bh + gap;
-                if (tpc != null)
+                if (tpc != null && !Net.NetLobby.InRoom)
                 {
                     float tw = (pw - gap * 2f) / 3f;
                     if (UiKit.Button(new Rect(px, y, tw, bh), "Showcase")) tpc.Teleport(new Vector3(0, 1.2f, -12));
@@ -350,26 +381,34 @@ namespace WarZone
                 if (Time.unscaledTime > nextInfo)
                 {
                     nextInfo = Time.unscaledTime + .5f;
-                    int vis = 0; foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) if (r.isVisible) vis++;
-                    live = "FPS " + AdaptiveGraphics.AverageFps + "/" + AdaptiveGraphics.TargetFps + " Q " +
+                    live = Info + "FPS " + AdaptiveGraphics.AverageFps + "/" + AdaptiveGraphics.TargetFps + " Q " +
                         AdaptiveGraphics.ActiveQuality + "/" + AdaptiveGraphics.RequestedQuality + " HW " +
-                        AdaptiveGraphics.HardwareCeiling + " vis " + vis;
+                        AdaptiveGraphics.HardwareCeiling + " vis@open " + visibleAtOpen;
+                    if (live.Length > 60) live = live.Substring(0, 60);
                 }
-                UiKit.Label(new Rect(px, y, lw, bh), (Info + live).Length > 60 ? (Info + live).Substring(0, 60) : (Info + live), Color.green);
+                UiKit.Label(new Rect(px, y, lw, bh), live, Color.green);
                 y += bh + gap;
-                UiKit.Label(new Rect(px, y, lw, bh), WeaponInfo.Length == 0 ? "WPN: -" : WeaponInfo, Color.cyan);
+                UiKit.Label(new Rect(px, y, lw, bh), weaponInfo.Length == 0 ? "WPN: -" : weaponInfo, Color.cyan);
             }
             // سطر تشخيص صغير ظاهر دائماً (بدون زر) لمعرفة سبب اختفاء السلاح مع البدلات
-            if (!dev && WeaponInfo.Length > 0)
+            if (!dev && weaponInfo.Length > 0)
             {
-                var ds = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(12, Screen.height / 55) };
-                ds.normal.textColor = Color.cyan;
-                GUI.Label(new Rect(W * .30f, H * .005f, W * .5f, H * .05f), "WPN " + WeaponInfo, ds);
+                if (weaponStyle == null)
+                {
+                    weaponStyle = new GUIStyle(GUI.skin.label);
+                    weaponStyle.normal.textColor = Color.cyan;
+                }
+                weaponStyle.fontSize = Mathf.Max(12, Screen.height / 55);
+                GUI.Label(new Rect(W * .30f, H * .005f, W * .5f, H * .05f), weaponLine, weaponStyle);
             }
             if (!dev || msg.Length == 0) return;
-            var style = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(14, Screen.height / 45), wordWrap = true };
-            style.normal.textColor = Color.red;
-            GUI.Label(new Rect(10, Screen.height * .35f, Screen.width - 20, Screen.height * .6f), msg, style);
+            if (errorStyle == null)
+            {
+                errorStyle = new GUIStyle(GUI.skin.label) { wordWrap = true };
+                errorStyle.normal.textColor = Color.red;
+            }
+            errorStyle.fontSize = Mathf.Max(14, Screen.height / 45);
+            GUI.Label(new Rect(10, Screen.height * .35f, Screen.width - 20, Screen.height * .6f), msg, errorStyle);
         }
 
     }

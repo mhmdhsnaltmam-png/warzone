@@ -32,9 +32,13 @@ namespace WarZone
         static readonly Vector2 TopRightAnchor = new Vector2(1f, 1f);
 
         public static GameUI Instance;
+        ErrorOverlay diagnostics;
         public void Init(PlayerController p, CameraRig r, WeaponSystem w, Health h)
         {
             Instance = this;
+            diagnostics = gameObject.AddComponent<ErrorOverlay>();
+            diagnostics.Bind(p, w);
+            w.BindDiagnostics(diagnostics);
             pc = p; rig = r; ws = w; hp = h;
             miniDrones = pc.GetComponent<MiniDroneSystem>();
             if (miniDrones == null) miniDrones = pc.gameObject.AddComponent<MiniDroneSystem>();
@@ -1147,6 +1151,8 @@ namespace WarZone
             fpsImg60=Choice("60",928,486,132,()=>SetFps(60));
             var resume=Choice("استئناف",380,660,148,()=>SetPause(false));
             var restart=Choice("إعادة اللعبة",1156,660,148,()=>{ SetPause(false); Respawn(); });
+            var developer = Choice("DEV",768,660,148,() => { SetPause(false); diagnostics.Show(); });
+            MarkChoice(developer,false);
             MarkChoice(resume,false);
             MarkChoice(restart,false);
             RefreshOutfitButtons();

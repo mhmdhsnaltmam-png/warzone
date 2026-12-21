@@ -26,6 +26,10 @@ namespace WarZone
         bool fireHeld; float pendingUntil, nextFire, bloom, kick, reloadT, switchAnim;
         Transform handAnchor;
         bool weaponAnchorDiagnosticLogged;
+        int diagOutfit = -1;
+        ErrorOverlay diagnostics;
+        internal void BindDiagnostics(ErrorOverlay overlay) => diagnostics = overlay;
+        internal void RequestWeaponInfo() => weaponAnchorDiagnosticLogged = false;
         bool usedArmRig;
         float loweredBlend;
         bool wasFirstPerson;
@@ -774,7 +778,9 @@ namespace WarZone
             wasFirstPerson = rig.firstPerson;
             if (Current.model != diagModel) { diagModel = Current.model; weaponAnchorDiagnosticLogged = false; }
 
-            if (!weaponAnchorDiagnosticLogged && !rig.firstPerson &&
+            if (diagOutfit != Outfit) { diagOutfit = Outfit; weaponAnchorDiagnosticLogged = false; }
+            if (diagnostics && (diagnostics.IsOpen || Debug.isDebugBuild) &&
+                !weaponAnchorDiagnosticLogged && !rig.firstPerson &&
                 Time.timeSinceLevelLoad > 3f && Current.model != null)
             {
                 int weaponLayer = Current.model.layer;
@@ -840,7 +846,7 @@ namespace WarZone
                     " D" + handDistance.ToString("F1", wInv) +
                     " H" + (soldierRootHidesRenderers ? "0" : "1") +
                     " S" + Current.model.transform.lossyScale.y.ToString("F2", wInv);
-                ErrorOverlay.WeaponInfo = wInfo.Length > 80 ? wInfo.Substring(0, 80) : wInfo;
+                diagnostics.SetWeaponInfo(wInfo.Length > 80 ? wInfo.Substring(0, 80) : wInfo);
                 weaponAnchorDiagnosticLogged = true;
             }
         }
