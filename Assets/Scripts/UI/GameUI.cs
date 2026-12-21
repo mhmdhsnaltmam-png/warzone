@@ -1210,7 +1210,14 @@ namespace WarZone
 
         void SetFps(int v, bool apply = true)
         {
-            PlayerPrefs.SetInt("fps", v);
+            int hz = AdaptiveGraphics.RefreshHz;
+            bool allow30 = AdaptiveGraphics.Supports(hz, 30);
+            bool allow60 = AdaptiveGraphics.Supports(hz, 60);
+            if (fpsImg30) fpsImg30.gameObject.SetActive(allow30);
+            if (fpsImg60) fpsImg60.gameObject.SetActive(allow60);
+            if (v != 30 && v != 60) v = 0;
+            if (apply) PlayerPrefs.SetInt("fps", v);
+            if ((v == 30 && !allow30) || (v == 60 && !allow60)) v = 0;
             if (fpsImgAuto != null) MarkChoice(fpsImgAuto, v == 0);
             if (fpsImg30 != null) MarkChoice(fpsImg30, v == 30);
             if (fpsImg60 != null) MarkChoice(fpsImg60, v == 60);

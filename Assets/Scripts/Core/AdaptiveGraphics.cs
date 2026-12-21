@@ -48,8 +48,7 @@ namespace WarZone
             activeQuality = Mathf.Min(requestedQuality, hardwareCeiling);
 
             int savedFps = PlayerPrefs.GetInt("fps", 0);
-            targetFps = savedFps == 30 || savedFps == 45 || savedFps == 60
-                ? savedFps : RecommendedFps(hardwareCeiling);
+            targetFps = ResolveTarget(savedFps, hardwareCeiling);
 
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = targetFps;
@@ -81,6 +80,24 @@ namespace WarZone
             return 30;
         }
 
+        internal static int RefreshHz => Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value);
+
+        internal static bool Supports(int hz, int fps)
+        {
+            return fps > 0 && (hz <= 0 || hz % fps == 0);
+        }
+
+        static int ResolveTarget(int selection, int ceiling)
+        {
+            int hz = RefreshHz;
+            if ((selection == 30 || selection == 60) && Supports(hz, selection)) return selection;
+            // Android rounds unsupported rates down. Use the same budget for adaptive quality.
+            int limit = RecommendedFps(ceiling);
+            if (hz <= 0) return limit == 45 ? 30 : limit;
+            int divisor = Mathf.Max(1, Mathf.CeilToInt(hz / (float)limit));
+            return Mathf.Max(1, hz / divisor);
+        }
+
         public static void SetUserQuality(int quality)
         {
             if (instance == null) return;
@@ -96,12 +113,11 @@ namespace WarZone
         {
             if (instance == null)
             {
-                Application.targetFrameRate = fps <= 0 ? 60 : fps;
+                Application.targetFrameRate = ResolveTarget(fps, 3);
                 return;
             }
 
-            instance.targetFps = fps == 30 || fps == 45 || fps == 60
-                ? fps : RecommendedFps(instance.hardwareCeiling);
+            instance.targetFps = ResolveTarget(fps, instance.hardwareCeiling);
             Application.targetFrameRate = instance.targetFps;
             instance.fpsAverage = instance.targetFps;
             instance.slowSamples = instance.frames = 0;
@@ -188,6 +204,11 @@ namespace WarZone
                 }
                 else recoveryClock = 0f;
             }
+        }
+
+        void OnApplicationFocus(bool focused)
+        {
+            if (focused && instance == this) SetTargetFps(PlayerPrefs.GetInt("fps", 0));
         }
 
         void OnDestroy()

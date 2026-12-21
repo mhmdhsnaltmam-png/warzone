@@ -11,7 +11,6 @@ namespace WarZone
         {
             if (GameObject.Find("WarZoneRoot") != null) return;
             Time.timeScale = 1f;
-            Application.targetFrameRate = PlayerPrefs.GetInt("fps", 60);
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Screen.orientation = ScreenOrientation.LandscapeLeft;
 
