@@ -517,12 +517,41 @@ namespace WarZone
             GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, c, w, rad);
         }
 
+        static readonly string[] Instruments = { "السرعة كم/س", "الارتفاع م", "الاتجاه" };
+        static readonly string[] Units = NumberLabels(512, "");
+        static readonly string[] Degrees = NumberLabels(360, "°");
+        static readonly string[] Percent = NumberLabels(101, "%");
+        readonly System.Collections.Generic.Dictionary<string, string> shaped =
+            new System.Collections.Generic.Dictionary<string, string>(24);
+
+        static string[] NumberLabels(int count, string suffix)
+        {
+            var labels = new string[count];
+            for (int i = 0; i < count; i++) labels[i] = i.ToString() + suffix;
+            return labels;
+        }
+
+        static string Readout(float value)
+        {
+            int rounded = Mathf.RoundToInt(value);
+            return rounded >= 0 && rounded < Units.Length ? Units[rounded] : rounded.ToString();
+        }
+
         void Label(Rect r, string s, int size, Color c, TextAnchor a = TextAnchor.MiddleCenter)
         {
             text.fontSize = Mathf.Max(10, size);
             text.alignment = a;
             text.normal.textColor = c;
-            GUI.Label(r, ArabicText.Fix(s), text);
+            if (!string.IsNullOrEmpty(s) && !char.IsDigit(s[0]))
+            {
+                if (!shaped.TryGetValue(s, out var formatted))
+                {
+                    formatted = ArabicText.Fix(s);
+                    if (shaped.Count < 32) shaped[s] = formatted;
+                }
+                s = formatted;
+            }
+            GUI.Label(r, s, text);
         }
 
         // زر زجاجي: ظل، جسم، إطار مضيء، لمعة علوية
@@ -552,7 +581,7 @@ namespace WarZone
                 Fill(new Rect(g.x + 4f * s, y - 1f * s, 12f * s, 2f * s), new Color(1f, 1f, 1f, .75f), 0f);
                 Fill(new Rect(g.xMax - 16f * s, y - 1f * s, 12f * s, 2f * s), new Color(1f, 1f, 1f, .75f), 0f);
             }
-            Label(g, Mathf.RoundToInt(throttle * 100f) + "%", Mathf.RoundToInt(28f * s), Color.white);
+            Label(g, Percent[Mathf.Clamp(Mathf.RoundToInt(throttle * 100f), 0, 100)], Mathf.RoundToInt(28f * s), Color.white);
         }
 
         // أفق صناعي: السماء والأرض يميلان مع الطائرة، ورمز الطائرة ثابت
@@ -616,18 +645,14 @@ namespace WarZone
                 Fill(panel, Glass, 22f * s);
                 Frame(panel, Accent, 3f * s, 22f * s);
                 float cw = panel.width / 3f;
-                string[] names = { "السرعة كم/س", "الارتفاع م", "الاتجاه" };
                 int hdg = Mathf.RoundToInt(Mathf.Repeat(yaw, 360f)) % 360;
-                string[] vals = {
-                    Mathf.RoundToInt(speed * 3.6f).ToString(),
-                    Mathf.RoundToInt(Mathf.Max(0f, transform.position.y)).ToString(),
-                    hdg.ToString() + "°"
-                };
                 for (int i = 0; i < 3; i++)
                 {
+                    string reading = i == 0 ? Readout(speed * 3.6f) :
+                        i == 1 ? Readout(Mathf.Max(0f, transform.position.y)) : Degrees[hdg];
                     var cell = new Rect(panel.x + cw * i, panel.y, cw, panel.height);
-                    Label(new Rect(cell.x, cell.y + 8f * s, cell.width, 34f * s), names[i], Mathf.RoundToInt(24f * s), new Color(1f, 1f, 1f, .7f));
-                    Label(new Rect(cell.x, cell.y + 40f * s, cell.width, 64f * s), vals[i], Mathf.RoundToInt(56f * s), i == 0 ? Cyan : Color.white);
+                    Label(new Rect(cell.x, cell.y + 8f * s, cell.width, 34f * s), Instruments[i], Mathf.RoundToInt(24f * s), new Color(1f, 1f, 1f, .7f));
+                    Label(new Rect(cell.x, cell.y + 40f * s, cell.width, 64f * s), reading, Mathf.RoundToInt(56f * s), i == 0 ? Cyan : Color.white);
                     if (i > 0) Fill(new Rect(cell.x, cell.y + 18f * s, 2f * s, cell.height - 36f * s), new Color(1f, 1f, 1f, .15f), 0f);
                 }
 
