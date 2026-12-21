@@ -510,7 +510,7 @@ namespace WarZone.Net
             if (b.capsule != null)
             {
                 bool lying = stance == Stance.Prone;
-                float height = stance == Stance.Crouch ? 1.2f : 1.8f;
+                float height = stance == Stance.Crouch ? 1.2f : Phase1CharacterFactory.StandingHeight;
                 b.capsule.direction = lying ? 2 : 1;
                 b.capsule.height = height;
                 b.capsule.radius = lying ? .3f : .35f;

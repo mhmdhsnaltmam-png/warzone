@@ -63,14 +63,14 @@ namespace WarZone
         {
             string path = "Arsenal/" + Names[id];
             var mesh = Resources.Load<Mesh>(path);
-            var mat = Resources.Load<Material>(path);
+            var mat = Resources.Load<Material>(path + "_PBR") ?? Resources.Load<Material>(path);
             if (!mesh || !mat) return null;
             var go = new GameObject(Names[id]);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = go.AddComponent<MeshRenderer>();
             if (mesh.subMeshCount == 2)
             {
-                var lens = Resources.Load<Material>(path + "_Lens");
+                var lens = Resources.Load<Material>(path + "_PBRLens") ?? Resources.Load<Material>(path + "_Lens");
                 if (!lens) { Object.Destroy(go); return null; }
                 renderer.sharedMaterials = new[] { mat, lens };
             }

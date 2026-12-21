@@ -80,7 +80,7 @@ namespace WarZone
             WeaponAnchor.localRotation = Quaternion.identity;
 
             GameObject realSoldier = Phase1CharacterFactory.Attach(
-                "PlayerSoldier", root, 1.8f, out realAnimator
+                "PlayerSoldier", root, Phase1CharacterFactory.StandingHeight, out realAnimator
             );
             if (realSoldier != null)
             {
@@ -94,7 +94,7 @@ namespace WarZone
             }
             else
             {
-                GlbLoader.Spawn("Enemy_Soldier", 1.8f, root, root.position, root.eulerAngles.y, false, true);
+                GlbLoader.Spawn("Enemy_Soldier", Phase1CharacterFactory.StandingHeight, root, root.position, root.eulerAngles.y, false, true);
             }
             SetOutfit(PlayerPrefs.GetInt("soldier_outfit", 0));
         }
@@ -473,7 +473,7 @@ namespace WarZone
         {
             if (name == realModelName) return true;
             Animator animator;
-            GameObject next = Phase1CharacterFactory.Attach(name, root, 1.8f, out animator);
+            GameObject next = Phase1CharacterFactory.Attach(name, root, Phase1CharacterFactory.StandingHeight, out animator);
             if (next == null) return false;
             if (realModelRoot != null)
             {

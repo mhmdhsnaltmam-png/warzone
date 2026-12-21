@@ -151,12 +151,12 @@ namespace WarZone
             chuteOpen = dropping = false;
         }
         void OnDisable() { CloseChute(); }
-        float height = 1.8f;
+        float height = Phase1CharacterFactory.StandingHeight;
         float jumpBuffer;
         float coyote;
         readonly Collider[] clearanceHits = new Collider[24];
 
-        const float StandHeight = 1.8f;
+        const float StandHeight = Phase1CharacterFactory.StandingHeight;
         const float CrouchHeight = 1.2f;
         const float ProneHeight = .7f;
 

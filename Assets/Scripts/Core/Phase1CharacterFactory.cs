@@ -97,6 +97,7 @@ namespace WarZone
 
     public static class Phase1CharacterFactory
     {
+        public const float StandingHeight = 1.8f;
         static string matFixReport = "";
 
         // Root fix for invisible characters: the importer's URP/Lit materials draw nothing in the
@@ -251,9 +252,8 @@ namespace WarZone
                 // Forcing off-screen skin updates wastes CPU on mobile, especially with many enemies.
                 if (skin != null) skin.updateWhenOffscreen = false;
 
-                // Hero skins store their AABB in the skeleton root frame. Their
-                // mesh nodes have a separate quarter-turn from FBX conversion.
-                Transform frame = hero && skin && skin.rootBone ? skin.rootBone : r.transform;
+                if (hero) continue;
+                Transform frame = r.transform;
                 Bounds local = r.localBounds;
                 Vector3 c = local.center;
                 Vector3 e = local.extents;
@@ -270,6 +270,13 @@ namespace WarZone
                         }
             }
 
+            HeroFit fit = hero ? instance.GetComponent<HeroFit>() : null;
+            if (fit && fit.bodyHeight > 0f && fit.visibleHeight >= fit.bodyHeight)
+            {
+                minY = fit.soleY;
+                maxY = minY + fit.bodyHeight;
+                hasBounds = true;
+            }
             float measuredHeight = maxY - minY;
             if (!hasBounds || float.IsNaN(measuredHeight) || float.IsInfinity(measuredHeight) || measuredHeight < .1f)
             {
@@ -281,6 +288,13 @@ namespace WarZone
             }
 
             float scale = Mathf.Clamp(targetHeight / measuredHeight, .01f, 100f);
+            if (fit)
+            {
+                float visible = fit.visibleHeight * scale;
+                Debug.Log($"[HeroFit] {resourceName} measured={fit.visibleHeight:F5} scale={scale:F6} visible={visible:F5}");
+                if (!(visible >= 1.7f && visible <= 1.95f))
+                    Debug.LogWarning($"[HeroFit] {resourceName} outside standing range: {visible}");
+            }
             instance.transform.localScale = Vector3.one * scale;
             instance.transform.localPosition = Vector3.up * (-minY * scale);
 

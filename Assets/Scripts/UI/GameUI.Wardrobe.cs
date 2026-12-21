@@ -108,7 +108,7 @@ namespace WarZone
                 photoStage = new GameObject("OutfitStudio");
                 var stage = photoStage.transform;
                 stage.position = new Vector3(0f, 6000f, 0f);
-                var model = Phase1CharacterFactory.Attach(SoldierModel.OutfitName(OutfitIds[i]), stage, 1.8f, out var actor);
+                var model = Phase1CharacterFactory.Attach(SoldierModel.OutfitName(OutfitIds[i]), stage, Phase1CharacterFactory.StandingHeight, out var actor);
                 if (model)
                 {
                     if (actor) { actor.Update(0f); actor.enabled = false; }

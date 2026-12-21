@@ -16,7 +16,7 @@ namespace WarZone
         const int SightMask = ~(1 << EnemyLayer);
         const float MoveAcceleration = 8f;
         const float MoveDeceleration = 12f;
-        const float EnemyCapsuleHeight = 1.8f;
+        const float EnemyCapsuleHeight = Phase1CharacterFactory.StandingHeight;
         const float EnemyCapsuleRadius = .3f;
         const float EnemyGravity = -22f;
         const float GroundStickVelocity = -2f;
@@ -153,7 +153,7 @@ namespace WarZone
             muzzle = m;
 
             GameObject realEnemy = Phase1CharacterFactory.Attach(
-                "EnemySoldier", body, 1.8f, out realEnemyAnimator
+                "EnemySoldier", body, Phase1CharacterFactory.StandingHeight, out realEnemyAnimator
             );
             if (realEnemy != null)
             {
@@ -202,7 +202,7 @@ namespace WarZone
                 }
             }
             if (realEnemyRoot == null)
-                GlbLoader.Spawn("Enemy_Soldier", 1.8f, body, body.position, body.eulerAngles.y, false, true);
+                GlbLoader.Spawn("Enemy_Soldier", Phase1CharacterFactory.StandingHeight, body, body.position, body.eulerAngles.y, false, true);
         }
 
         // ---------------- أدوات ----------------

@@ -509,10 +509,10 @@ namespace WarZone.Net
             rp.NextOutfit = Time.unscaledTime + 1f;
             var next = new GameObject("NewVisual");
             next.transform.SetParent(pp.t, false);
-            var model = Phase1CharacterFactory.Attach(SoldierModel.OutfitName(outfit), next.transform, 1.8f, out var animator);
+            var model = Phase1CharacterFactory.Attach(SoldierModel.OutfitName(outfit), next.transform, Phase1CharacterFactory.StandingHeight, out var animator);
             if (model == null && outfit != 0)
             {
-                model = Phase1CharacterFactory.Attach("PlayerSoldier", next.transform, 1.8f, out animator);
+                model = Phase1CharacterFactory.Attach("PlayerSoldier", next.transform, Phase1CharacterFactory.StandingHeight, out animator);
                 if (model != null) SoldierModel.TintOutfit(model.GetComponentsInChildren<Renderer>(true), outfit);
             }
             if (model == null) { Destroy(next); return false; }
@@ -538,7 +538,7 @@ namespace WarZone.Net
                 pp.rp = root.AddComponent<RemotePlayer>(); pp.rp.ClientId = id;
                 pp.rp.Canopy = root.AddComponent<ParachuteView>();
                 pp.cap = root.AddComponent<CapsuleCollider>();
-                pp.cap.center = new Vector3(0, .9f, 0); pp.cap.height = 1.8f; pp.cap.radius = .35f;
+                pp.cap.center = Vector3.up * (Phase1CharacterFactory.StandingHeight * .5f); pp.cap.height = Phase1CharacterFactory.StandingHeight; pp.cap.radius = .35f;
                 // يجعل اللاعب الآخر هدفاً صالحاً للقفل والانقضاض والتصوير للطائرتين (دون تشغيل ذكاء العدو).
                 pp.hp = root.AddComponent<Health>();
                 pp.hp.Init(100f, 0f);
@@ -552,10 +552,10 @@ namespace WarZone.Net
                 pp.enemy.enabled = false;
                 EnemyAI.All.Add(pp.enemy);
                 pp.vis = new GameObject("V"); pp.vis.transform.SetParent(root.transform, false);
-                var real = Phase1CharacterFactory.Attach("PlayerSoldier", pp.vis.transform, 1.8f, out pp.anim);
-                if (real == null) real = Phase1CharacterFactory.Attach("EnemySoldier", pp.vis.transform, 1.8f, out pp.anim);
+                var real = Phase1CharacterFactory.Attach("PlayerSoldier", pp.vis.transform, Phase1CharacterFactory.StandingHeight, out pp.anim);
+                if (real == null) real = Phase1CharacterFactory.Attach("EnemySoldier", pp.vis.transform, Phase1CharacterFactory.StandingHeight, out pp.anim);
                 if (real != null) PrepareRemote(real);
-                else GlbLoader.Spawn("Enemy_Soldier", 1.8f, pp.vis.transform, pp.vis.transform.position, 0f, false, true);
+                else GlbLoader.Spawn("Enemy_Soldier", Phase1CharacterFactory.StandingHeight, pp.vis.transform, pp.vis.transform.position, 0f, false, true);
                 pp.yOff = 0f;
                 pp.t = root.transform; pp.pos = p;
                 pp.t.position = p + Vector3.up * pp.yOff;

@@ -82,6 +82,7 @@ namespace WarZone.EditorTools
                         skin.sharedMesh.bindposes.Length != bones.Length || Array.Exists(bones, bone => !bone))
                         throw new InvalidOperationException("missing_mesh_or_root_bone_or_bone_bindings " + name);
                 }
+                MeasureOutfit(instance, skins);
                 ApplyCharacterColorMaterial(instance, name, texture);
                 AddFirstPersonArms(instance, avatar, name);
                 PrefabUtility.SaveAsPrefabAsset(instance, ResourcesRoot + "/" + name + ".prefab", out bool saved);
@@ -89,6 +90,48 @@ namespace WarZone.EditorTools
                 Debug.Log("OUTFIT_OK " + name);
             }
             finally { UnityEngine.Object.DestroyImmediate(instance); }
+        }
+
+        static void MeasureOutfit(GameObject instance, SkinnedMeshRenderer[] skins)
+        {
+            // Use actual bind vertices in prefab space, never the animated culling boxes.
+            var vertices = new List<Vector3>();
+            float low = float.PositiveInfinity, high = float.NegativeInfinity;
+            foreach (var skin in skins)
+            {
+                Matrix4x4 toRoot = instance.transform.worldToLocalMatrix * skin.transform.localToWorldMatrix;
+                foreach (var vertex in skin.sharedMesh.vertices)
+                {
+                    var point = toRoot.MultiplyPoint3x4(vertex);
+                    vertices.Add(point);
+                    low = Mathf.Min(low, point.y);
+                    high = Mathf.Max(high, point.y);
+                }
+            }
+
+            float full = high - low;
+            float bottom = float.PositiveInfinity, top = float.NegativeInfinity;
+            foreach (var point in vertices)
+            {
+                if (Mathf.Abs(point.x) > full * .15f) continue;
+                bottom = Mathf.Min(bottom, point.y);
+                top = Mathf.Max(top, point.y);
+            }
+            float body = top - bottom;
+            if (!(body > .02f && full < 180f && body <= full))
+                throw new InvalidOperationException("Invalid standing mesh " + instance.name);
+            float scale = Phase1CharacterFactory.StandingHeight / body;
+            if (full * scale > 1.95f || full * scale < 1.7f)
+            {
+                Debug.LogWarning($"[HeroFit] {instance.name} central fit outside limits: {full * scale:F4}");
+                body = full;
+                scale = Phase1CharacterFactory.StandingHeight / body;
+            }
+            var fit = instance.AddComponent<HeroFit>();
+            fit.soleY = low;
+            fit.bodyHeight = body;
+            fit.visibleHeight = full;
+            Debug.Log($"[HeroFit] {instance.name} measured={full:F5} body={body:F5} scale={scale:F6} visible={full * scale:F5}");
         }
 
         static void PrepareCharacter(string key, string rigName, params string[] animationNames)

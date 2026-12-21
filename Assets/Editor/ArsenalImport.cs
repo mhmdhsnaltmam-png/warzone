@@ -9,23 +9,65 @@ namespace WarZone.EditorTools
 {
     internal static class ArsenalImport
     {
-        static Texture2D ReadMap(BinaryReader reader, string path)
+        static Texture2D ReadMap(BinaryReader reader, string path, string colorPath = null)
         {
             int size = reader.ReadInt32();
             if (size < 1 || size > reader.BaseStream.Length - reader.BaseStream.Position)
                 throw new InvalidDataException(path);
-            File.WriteAllBytes(path, reader.ReadBytes(size));
+            var bytes = reader.ReadBytes(size);
+            if (colorPath != null) bytes = PackMask(bytes, colorPath);
+            File.WriteAllBytes(path, bytes);
+            if (colorPath != null) Debug.Log($"[V5Mask] {Path.GetFileNameWithoutExtension(colorPath)} original={size} packed={bytes.Length}");
             AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
             return ConfigureMap(path, false);
+        }
+
+        // Editor only. Preserve roughness (G) and metallic (B). R is an accent mask
+        // derived from bright chromatic paint, not a light on every metal surface.
+        static byte[] PackMask(byte[] source, string colorPath)
+        {
+            var mask = new Texture2D(2, 2, TextureFormat.RGB24, false, true);
+            var color = new Texture2D(2, 2, TextureFormat.RGB24, false, true);
+            try
+            {
+                if (!mask.LoadImage(source) || !color.LoadImage(File.ReadAllBytes(colorPath)) ||
+                    mask.width != color.width || mask.height != color.height)
+                    throw new InvalidDataException(colorPath);
+                var data = mask.GetPixels32();
+                var paint = color.GetPixels32();
+                for (int i = 0; i < data.Length; i++)
+                {
+                    var c = paint[i];
+                    int peak = Math.Max((int)c.r, Math.Max((int)c.g, c.b));
+                    int low = Math.Min((int)c.r, Math.Min((int)c.g, c.b));
+                    data[i].r = (byte)(Math.Max(0, peak - 160) * (peak - low) / 95);
+                }
+                mask.SetPixels32(data);
+                mask.Apply(false, false);
+                return mask.EncodeToPNG();
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(mask);
+                UnityEngine.Object.DestroyImmediate(color);
+            }
         }
 
         static Texture2D ConfigureMap(string path, bool color)
         {
             var importer = (TextureImporter)AssetImporter.GetAtPath(path);
-            if (importer.sRGBTexture != color || !importer.mipmapEnabled || importer.maxTextureSize != 2048 ||
+            var android = importer.GetPlatformTextureSettings("Android");
+            var format = path.EndsWith("_Normal.jpg", StringComparison.Ordinal)
+                ? TextureImporterFormat.ASTC_5x5 : TextureImporterFormat.ASTC_6x6;
+            if (!android.overridden || android.maxTextureSize != 2048 || android.format != format ||
+                importer.sRGBTexture != color || !importer.mipmapEnabled || importer.maxTextureSize != 2048 ||
                 importer.filterMode != FilterMode.Trilinear || importer.anisoLevel != 4 ||
                 importer.textureCompression != TextureImporterCompression.CompressedHQ)
             {
+                android.overridden = true;
+                android.maxTextureSize = 2048;
+                android.format = format;
+                importer.SetPlatformTextureSettings(android);
                 importer.sRGBTexture = color;
                 importer.anisoLevel = 4;
                 importer.filterMode = FilterMode.Trilinear;
@@ -48,6 +90,7 @@ namespace WarZone.EditorTools
                 AssetDatabase.CreateAsset(mat, path);
             }
             mat.shader = shader;
+            mat.SetFloat("_Lens", glass ? 1f : 0f);
             mat.renderQueue = (int)(glass ? RenderQueue.Transparent : RenderQueue.Geometry);
             mat.SetInt("_ZWrite", glass ? 0 : 1);
             mat.SetInt("_Src", (int)(glass ? BlendMode.SrcAlpha : BlendMode.One));
@@ -105,8 +148,8 @@ namespace WarZone.EditorTools
 
         internal static void Prepare()
         {
-            var shader = Shader.Find("WarZone/ArsenalHD");
-            if (!shader) throw new InvalidOperationException("Missing ArsenalHD shader");
+            var shader = Shader.Find("WarZone/ArsenalPBR");
+            if (!shader) throw new InvalidOperationException("Missing ArsenalPBR shader");
             PrepareRiser();
             var finish = ConfigureMap("Assets/ArsenalSource/Brushed.png", false);
             foreach (var name in Arsenal.Names)
@@ -149,15 +192,15 @@ namespace WarZone.EditorTools
                     if (glass > 0)
                     {
                         mesh.SetTriangles(Indices(r,glass,count),1);
-                        Surface(path + "_Lens.mat", shader, true);
+                        Surface(path + "_PBRLens.mat", shader, true);
                     }
                     mesh.RecalculateTangents();
                     mesh.RecalculateBounds();
-                    var mat = Surface(path + ".mat", shader, false);
+                    var mat = Surface(path + "_PBR.mat", shader, false);
                     mat.SetTexture("_BaseMap", color);
                     mat.SetTexture("_Finish", finish);
-                    mat.SetTexture("_DetailNormal", ReadMap(r,source + "_Normal.jpg"));
-                    mat.SetTexture("_RoughMetal", ReadMap(r,source + "_RM.jpg"));
+                    mat.SetTexture("_DetailNormal", ReadMap(r,source + "_PBR_Normal.jpg"));
+                    mat.SetTexture("_RoughMetal", ReadMap(r,source + "_PBR_Mask.png", path + ".jpg"));
                     if (r.BaseStream.Position != r.BaseStream.Length) throw new InvalidDataException(name);
                 }
                 if (create) AssetDatabase.CreateAsset(mesh, path + ".asset");
