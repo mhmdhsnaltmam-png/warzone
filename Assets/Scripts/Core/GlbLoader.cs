@@ -80,6 +80,14 @@ namespace WarZone
         sealed class Ctx
         {
             public Dictionary<string, object> root; public byte[] bin;
+            public int binStart, binLength;
+
+            public int Offset(int relative, long length)
+            {
+                if (relative < 0 || length < 0 || length > binLength - relative)
+                    throw new FormatException("GLB range outside binary chunk");
+                return binStart + relative;
+            }
             public Texture2D[] textures; public Material[] materials;
             public Dictionary<string, Texture2D> images = new Dictionary<string, Texture2D>();
         }
@@ -97,6 +105,7 @@ namespace WarZone
             offset = I(bv, "byteOffset") + I(acc, "byteOffset");
             stride = I(bv, "byteStride");
             if (stride == 0) stride = comp * csize;
+            offset = c.Offset(offset, count == 0 ? 0L : (count - 1L) * stride + comp * csize);
         }
 
         static float ReadComp(byte[] b, int pos, int ctype, bool norm)
@@ -145,9 +154,10 @@ namespace WarZone
             if (c.images.TryGetValue(key, out cached)) return cached;
             var bv = O(A(c.root["bufferViews"])[I(img, "bufferView")]);
             int off = I(bv, "byteOffset"), len = I(bv, "byteLength");
+            off = c.Offset(off, len);
             var bytes = new byte[len]; Buffer.BlockCopy(c.bin, off, bytes, 0, len);
             var t = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear);
-            if (!t.LoadImage(bytes)) { UnityEngine.Object.Destroy(t); return null; }
+            if (!t.LoadImage(bytes, !linear)) { UnityEngine.Object.Destroy(t); return null; }
             t.wrapMode = TextureWrapMode.Repeat;
             c.images[key] = t;
             return t;
@@ -316,18 +326,20 @@ namespace WarZone
         static GameObject Parse(byte[] data, string name)
         {
             if (data == null || data.Length < 20 || BitConverter.ToUInt32(data, 0) != 0x46546C67) return null;   // 'glTF'
-            int pos = 12; string json = null; byte[] bin = null;
-            while (pos + 8 <= data.Length)
+            int pos = 12, start = -1, size = 0; string json = null;
+            while (pos <= data.Length - 8)
             {
                 int len = (int)BitConverter.ToUInt32(data, pos); uint type = BitConverter.ToUInt32(data, pos + 4);
                 pos += 8;
+                if (len < 0 || len > data.Length - pos) return null;
                 if (type == 0x4E4F534A) json = Encoding.UTF8.GetString(data, pos, len);
-                else if (type == 0x004E4942) { bin = new byte[len]; Buffer.BlockCopy(data, pos, bin, 0, len); }
+                else if (type == 0x004E4942) { start = pos; size = len; }
                 pos += len;
             }
-            if (json == null || bin == null) return null;
+            if (json == null || start < 0) return null;
             var root = O(new Json(json).Parse());
-            var c = new Ctx { root = root, bin = bin };
+            // Share the input only for the duration of parsing. Templates keep no Ctx.
+            var c = new Ctx { root = root, bin = data, binStart = start, binLength = size };
             if (Has(root, "materials")) c.materials = new Material[A(root["materials"]).Count];
 
             var holder = new GameObject(name);
