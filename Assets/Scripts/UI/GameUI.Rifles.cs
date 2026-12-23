@@ -49,7 +49,6 @@ namespace WarZone
             ws && ws.isActiveAndEnabled && pc && !pc.Dropping && !pc.OnTransport;
 
         void OpenRifles() => OpenLock(false);
-        void OpenArsenal() => OpenLock(true);
 
         void OpenLock(bool arsenal)
         {
@@ -67,7 +66,6 @@ namespace WarZone
         void CloseRifles()
         {
             rifleAttempt++;
-            if (arsenalPanel) arsenalPanel.SetActive(false);
             rifleCode.text = "";
             riflePanel.SetActive(false);
         }
@@ -99,13 +97,6 @@ namespace WarZone
                 return;
             }
             rifleFailures = 0;
-            if (arsenal)
-            {
-                ws.UnlockArsenal();
-                rifleLogin.SetActive(false);
-                ShowArsenal();
-                return;
-            }
             ws.UnlockRifles();
             OpenRifles();
         }

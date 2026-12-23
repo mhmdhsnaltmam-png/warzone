@@ -23,7 +23,6 @@ namespace WarZone.EditorTools
             PrepareCharacter("Player", "PlayerSoldier_Humanoid", "PlayerSoldier_CoreAnimations", "PlayerSoldier_CombatStates");
             PrepareCharacter("Enemy", "EnemySoldier_Humanoid", "EnemySoldier_CoreAnimations", "EnemySoldier_CombatStates");
             for (int id = 5; id <= 14; id++) PrepareOutfit("Hero" + id);
-            ArsenalImport.Prepare();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             Debug.Log("PHASE1_CHARACTERS_PREPARED");
