@@ -113,7 +113,7 @@ namespace WarZone
             var mask = Resources.Load<Texture2D>("WeaponHD/" + variant + "_mask");
             if (mask != null) mat.SetTexture("_MaskMap", mask);
             var glow = Resources.Load<Texture2D>("WeaponHD/" + variant + "_glow");
-            if (glow != null) mat.SetTexture("_EmissionMap", glow);
+            if (glow != null) { mat.SetTexture("_EmissionMap", glow); mat.SetColor("_EmissionColor", Color.white * 2.4f); }
             mats[key] = mat;
             return mat;
         }
