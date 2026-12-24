@@ -44,7 +44,7 @@ namespace WarZone
             if (forward.sqrMagnitude < .1f) forward = body.forward;
             float depth = SoldierModel.SlingDepth(soldier.CurrentOutfit) * .62f + .01f;
             // الحقيبة الخام: +Z المحلي نحو الخارج (الخلف)، لذا نوجّه +Z عكس اتجاه الجندي.
-            bag.SetPositionAndRotation(pivot - forward * depth - up * .04f, Quaternion.LookRotation(-forward, up));
+            bag.SetPositionAndRotation(pivot - forward * depth + up * .38f, Quaternion.LookRotation(-forward, up));
         }
 
         void Rebuild(int want)

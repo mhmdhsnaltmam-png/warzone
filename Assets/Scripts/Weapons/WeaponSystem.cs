@@ -297,7 +297,8 @@ namespace WarZone
             Vector3 right = body.right;
             Vector3 forward = Vector3.Cross(right, up).normalized;
             if (forward.sqrMagnitude < .1f) forward = body.forward;
-            sling.SetPositionAndRotation(pivot - forward * SoldierModel.SlingDepth(soldier.CurrentOutfit) - up * .18f + right * .10f,
+            bool packed = BackPack.Selected >= 0;   // مع الحقيبة يُحمل السلاح خلفها لا داخلها
+            sling.SetPositionAndRotation(pivot - forward * (SoldierModel.SlingDepth(soldier.CurrentOutfit) + (packed ? .17f : 0f)) - up * (packed ? .02f : .18f) + right * (packed ? .06f : .10f),
                 Quaternion.LookRotation(up - right * .48f, -forward));
         }
 
