@@ -7,12 +7,13 @@ namespace WarZone
     /// الصور في Resources/WeaponHD، ومجسما اللعبة بلا صور: Resources/Real/wz_m4_hd و wz_m4_ice_hd.
     public static class HdWeapon
     {
-        public static bool IsHd(string model) { return model == "wz_m4_hd" || model == "wz_m4_ice_hd"; }
+        public static bool IsHd(string model) { return model == "wz_m4_hd" || model == "wz_m4_ice_hd" || model == "wz_energy_rifle"; }
         static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
         static readonly HashSet<int> tangentsDone = new HashSet<int>();
 
         public static void Apply(GameObject mesh, string weaponId)
         {
+            if (weaponId == "energy") { ApplyEnergy(mesh); return; }
             var mat = Get(weaponId == "m4_ice" ? "ice" : "fire");
             foreach (var mf in mesh.GetComponentsInChildren<MeshFilter>(true))
             {
@@ -55,22 +56,61 @@ namespace WarZone
             }
         }
 
-        static Material GetSight(string variant)
+        // البندقية الطاقية: جسم + مخزن زجاجي، وسكوب بصري كبير 4× (جسم + عدسات) مركّب على السكة.
+        static void ApplyEnergy(GameObject gun)
         {
-            string key = "sight_" + variant;
+            var body = GetSight("energy_rifle", "energy_rifle");
+            foreach (var mf in gun.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var m = mf.sharedMesh;
+                if (m != null && tangentsDone.Add(m.GetInstanceID())) m.RecalculateTangents();
+                var r = mf.GetComponent<MeshRenderer>();
+                if (r != null && body != null) r.sharedMaterial = body;
+            }
+            if (!GlbLoader.Available("wz_energy_optic")) return;
+            var optic = GlbLoader.Clone("wz_energy_optic", gun.transform);
+            if (optic == null) return;
+            optic.name = "Sight";
+            optic.transform.localPosition = new Vector3(0f, .113f, .06f);
+            optic.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            var bodyMat = GetSight("energy_optic", "energy_optic");
+            var glassMat = GetSight("energy_glass", "energy_glass");
+            MeshFilter biggest = null;
+            var mfs = optic.GetComponentsInChildren<MeshFilter>(true);
+            foreach (var mf in mfs)
+                if (mf.sharedMesh != null && (biggest == null || mf.sharedMesh.vertexCount > biggest.sharedMesh.vertexCount)) biggest = mf;
+            foreach (var c in optic.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
+            foreach (var mf in mfs)
+            {
+                var m = mf.sharedMesh;
+                if (m != null && tangentsDone.Add(m.GetInstanceID())) m.RecalculateTangents();
+                var r = mf.GetComponent<MeshRenderer>();
+                if (r == null) continue;
+                var use = mf == biggest ? bodyMat : glassMat;
+                if (use != null) r.sharedMaterial = use;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+
+        static Material GetSight(string variant) { return GetSight("sight_" + variant, "sight_" + variant); }
+
+        static Material GetSight(string stem, string key0)
+        {
+            string variant = stem;
+            string key = key0;
             if (mats.TryGetValue(key, out var cached) && cached != null) return cached;
             var shader = Shader.Find("WarZone/Weapon");
             if (shader == null || !shader.isSupported) shader = Shader.Find("WarZone/Lit");
-            var baseMap = Resources.Load<Texture2D>("WeaponHD/sight_" + variant + "_base");
+            var baseMap = Resources.Load<Texture2D>("WeaponHD/" + variant + "_base");
             if (shader == null || baseMap == null) return null;
             var mat = new Material(shader) { name = "HD_Sight_" + variant };
             mat.SetTexture("_BaseMap", baseMap);
             mat.SetColor("_BaseColor", Color.white);
-            var normal = Resources.Load<Texture2D>("WeaponHD/sight_" + variant + "_normal");
+            var normal = Resources.Load<Texture2D>("WeaponHD/" + variant + "_normal");
             if (normal != null) mat.SetTexture("_BumpMap", normal);
-            var mask = Resources.Load<Texture2D>("WeaponHD/sight_" + variant + "_mask");
+            var mask = Resources.Load<Texture2D>("WeaponHD/" + variant + "_mask");
             if (mask != null) mat.SetTexture("_MaskMap", mask);
-            var glow = Resources.Load<Texture2D>("WeaponHD/sight_" + variant + "_glow");
+            var glow = Resources.Load<Texture2D>("WeaponHD/" + variant + "_glow");
             if (glow != null) mat.SetTexture("_EmissionMap", glow);
             mats[key] = mat;
             return mat;

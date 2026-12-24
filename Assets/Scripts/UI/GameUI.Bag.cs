@@ -40,7 +40,7 @@ namespace WarZone
             for (int i = 0; i < bagLabels.Length; i++)
             {
                 int slot = i;
-                Vector2 pos = new Vector2(i % 2 == 0 ? 280 : -280, 210 - 125 * (i / 2));
+                Vector2 pos = new Vector2(i % 2 == 0 ? 280 : -280, 225 - 102 * (i / 2));
                 var b = PBtn(panel, "Slot" + i, pos, new Vector2(520, 96), () =>
                 {
                     if (ws == null || !ws.isActiveAndEnabled) return;

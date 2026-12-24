@@ -28,7 +28,7 @@ namespace WarZone
         public Color color;
 
         // Slots 0..7 are also the original deterministic crate pool.
-        internal const int StandardCount = 8;
+        internal const int StandardCount = 9;
         internal bool PrivateRifle => id == "camo4" || id == "gold8";
 
         internal float VisualKick => id == "gold8" ? 1.35f : id == "camo4" ? .78f : 1f;
@@ -156,6 +156,17 @@ namespace WarZone
                     adsFov = 50f, optic = Optic.Holo, mag = 6, reserve = 18, auto = false, blast = 6f,
                     bodyLen = 0.4f, barrelLen = 0.25f, stockLen = 0.18f,
                     color = new Color(.3f, .3f, .32f)
+                },
+                new WeaponStats
+                {
+                    id = "energy", nameAr = "الطاقة 4×", nameEn = "Energy Rifle",
+                    cls = WeaponClass.AssaultRifle, model = "wz_energy_rifle", sound = "shot_rifle",
+                    damage = 34f, fireRate = 9f, reloadTime = 2.2f, range = 300f,
+                    spreadHip = 2.1f, spreadAds = .2f, recoilUp = .62f, recoilSide = .2f,
+                    adsFov = 22f, optic = Optic.Acog, mag = 30, reserve = 150, auto = true, scope = true,
+                    stockLen = .27f, bodyLen = .52f, barrelLen = .21f, magH = .17f,
+                    hasGrip = true, gripR = new Vector3(0f, -.11f, .05f),
+                    gripL = new Vector3(0f, -.05f, .4f), color = new Color(.3f, .95f, .8f)
                 },
                 new WeaponStats
                 {
