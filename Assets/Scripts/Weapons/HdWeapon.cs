@@ -36,13 +36,14 @@ namespace WarZone
             var sight = GlbLoader.Clone(model, gun.transform);
             if (sight == null) return;
             sight.name = "Sight";
-            if (variant == "ice") { sight.transform.localPosition = new Vector3(0f, .082f, .075f); }
-            else
+            // مجسم السكوب: وجهه الخلفي (أزرار NV و+/- ونقطة حمراء) نحو +Y، والأمامي (العدسة بالشبكة الكاملة) نحو -Y.
+            // الرامي يجب أن يرى الخلف. M4 الثلجية فوهتها +Y فيدور السكوب نصف دورة، والنارية فوهتها -Y فلا يدور.
+            if (variant == "ice")
             {
-                // M4 النارية: فوهتها نحو -Y في المجسم، لذا يدور السكوب نصف دورة لتواجه عدسته الرامي.
-                sight.transform.localPosition = new Vector3(0f, .036f, .13f);
+                sight.transform.localPosition = new Vector3(0f, .082f, .075f);
                 sight.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             }
+            else sight.transform.localPosition = new Vector3(0f, .036f, .13f);
             var mat = GetSight(tex);
             foreach (var c in sight.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
             foreach (var mf in sight.GetComponentsInChildren<MeshFilter>(true))
