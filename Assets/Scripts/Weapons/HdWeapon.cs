@@ -94,6 +94,8 @@ namespace WarZone
 
         static Material GetSight(string variant) { return GetSight("sight_" + variant, "sight_" + variant); }
 
+        internal static Material GetPbr(string stem) { return GetSight(stem, stem); }
+
         static Material GetSight(string stem, string key0)
         {
             string variant = stem;

@@ -55,6 +55,12 @@ namespace WarZone
             }
             PBtn(panel, "الأسلحة الخاصة", new Vector2(385, -335), new Vector2(345, 80), OpenRifles, out _);
             BuildRifles(panel);
+            PBtn(panel, "الشنط", new Vector2(0, -335), new Vector2(300, 80), OpenBackpacks, out _);
+            BuildBackpacks(panel);
+            var packSoldier = pc.GetComponentInChildren<SoldierModel>(true);
+            var pack = pc.gameObject.GetComponent<BackPack>();
+            if (pack == null) pack = pc.gameObject.AddComponent<BackPack>();
+            pack.Init(pc, packSoldier);
             PBtn(panel, "إغلاق", new Vector2(-385, -335), new Vector2(350, 80),
                 () => bag.SetActive(false), out _);
             bag.SetActive(false);
