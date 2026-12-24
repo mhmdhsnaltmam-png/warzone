@@ -122,6 +122,12 @@ namespace WarZone
                 new Vector3(0, .065f, z), new Vector3(.018f, .055f, .022f), steel);
         }
 
+        static bool IsSightPart(Transform t)
+        {
+            for (; t != null; t = t.parent) if (t.name == "Sight") return true;
+            return false;
+        }
+
         public static GameObject Build(WeaponStats s, out Transform muzzle)
         {
             muzzle = null;
@@ -165,6 +171,7 @@ namespace WarZone
             {
                 var m = mf.sharedMesh;
                 if (m == null || !m.isReadable) continue;
+                if (IsSightPart(mf.transform)) continue;   // السكوب المركّب لا يدخل في قياس اتجاه السلاح
                 Matrix4x4 mat = w2l * mf.transform.localToWorldMatrix;
                 var vs = m.vertices;
                 int step = Mathf.Max(1, vs.Length / 4000);

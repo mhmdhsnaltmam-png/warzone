@@ -53,7 +53,7 @@ namespace WarZone
                     spreadAds = .4f,
                     recoilUp = .48f,
                     recoilSide = .14f,
-                    adsFov = 22f, optic = Optic.Acog,
+                    adsFov = 52f, optic = Optic.RedDot,
                     mag = 30,
                     reserve = 150,
                     auto = true,
