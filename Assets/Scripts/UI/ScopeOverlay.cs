@@ -138,11 +138,11 @@ namespace WarZone
             ApplyTintedFrame(stats);
             int next = stats != null && stats.series >= 0 && stats.sight >= 0 &&
                 stats.sight < Arsenal.Sights && Arsenal.Zoom(stats.sight) > 1 ? stats.sight : -1;
-            bool compact = stats != null && stats.series >= 0 && stats.optic == Optic.Holo;
+            bool compact = stats != null && stats.optic == Optic.Holo && (stats.id == "m4_ice" || stats.id == "m4_fire");
             if (compact != compactHolo) { compactHolo = compact; sightScale = -1f; }
             if (next == frameIndex) return;
             frameIndex = next;
-            tintedFor = "";
+
             if (next >= 0 && !frames[next])
                 frames[next] = LoadFrame(Resources.Load<Texture2D>("Arsenal/Frames/" + Arsenal.Names[Arsenal.Count + next]));
             Sprite frame = next >= 0 ? frames[next] : null;
@@ -152,28 +152,16 @@ namespace WarZone
             lastFrac = -1f;
         }
 
-        // إطار العدسة بلون السكوب: ثلجي (تركوازي) وناري (برتقالي) بدل الأسود.
-        Sprite iceFrame, lavaFrame;
+        // شبكة التصويب بلون السكوب: ثلجي (سماوي) وناري (برتقالي). العدسة مستطيلة وفي المجسم نفسه.
         string tintedFor;
         void ApplyTintedFrame(WeaponStats stats)
         {
             string id = stats != null && (stats.id == "m4_ice" || stats.id == "m4_fire") ? stats.id : null;
             if (id == tintedFor) return;
             tintedFor = id;
-            if (id == null)
-            {
-                bezel.sprite = holeSprite; glassRatio = defaultRatio;
-                bezel.color = defaultRatio == FrameGlassRatio ? Color.white : Black;
-            }
-            else
-            {
-                bool ice = id == "m4_ice";
-                if (ice && iceFrame == null) iceFrame = LoadFrame(Resources.Load<Texture2D>("Reticles/scope_frame_ice"));
-                if (!ice && lavaFrame == null) lavaFrame = LoadFrame(Resources.Load<Texture2D>("Reticles/scope_frame_lava"));
-                var f = ice ? iceFrame : lavaFrame;
-                if (f != null) { bezel.sprite = f; glassRatio = FrameGlassRatio; bezel.color = Color.white; }
-            }
-            lastFrac = -1f;
+            Color c = id == "m4_ice" ? new Color(.2f, 1f, .95f, .95f)
+                    : id == "m4_fire" ? new Color(1f, .5f, .08f, .95f) : Red;
+            foreach (var im in holoSet.GetComponentsInChildren<Image>(true)) im.color = c;
         }
 
         void OnDestroy()
