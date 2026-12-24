@@ -53,7 +53,7 @@ namespace WarZone
                     spreadAds = .4f,
                     recoilUp = .48f,
                     recoilSide = .14f,
-                    adsFov = 52f, optic = Optic.RedDot,
+                    adsFov = 42f, optic = Optic.Acog,
                     mag = 30,
                     reserve = 150,
                     auto = true,
@@ -98,7 +98,7 @@ namespace WarZone
                     model = "wz_m4_hd", sound = "shot_rifle",
                     damage = 32f, fireRate = 9f, reloadTime = 2.2f, range = 170f,
                     spreadHip = 2.2f, spreadAds = 0.45f, recoilUp = 0.55f, recoilSide = 0.18f,
-                    adsFov = 52f, optic = Optic.RedDot, mag = 30, reserve = 150, auto = true,
+                    adsFov = 42f, optic = Optic.Acog, mag = 30, reserve = 150, auto = true,
                     bodyLen = 0.4f, barrelLen = 0.32f, stockLen = 0.22f,
                     color = new Color(.3f, .3f, .32f)
                 }
