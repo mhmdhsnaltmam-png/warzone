@@ -152,23 +152,24 @@ namespace WarZone
             lastFrac = -1f;
         }
 
-        // عدسة M4 مستطيلة بإطار بلون السكوب: ثلجي (سماوي) وناري (برتقالي)، وشبكة التصويب بنفس اللون.
+        // عدسة M4: الوجه الخلفي للسكوب (أزرار + نافذة شفافة) يملأ الشاشة، وشبكة الحلقة بلون السكوب.
         Sprite iceFrame, lavaFrame;
         string tintedFor;
-        const float RectGlassRatio = .60f;   // عرض النافذة نسبةً لعرض صورة الإطار
-        static bool IsTintedM4(WeaponStats st) { return st != null && (st.id == "m4_ice" || st.id == "m4_fire"); }
+        const float RectFrameSide = .88f;      // ضلع صورة الإطار نسبةً لارتفاع الشاشة
+        const float RectWindowDrop = .178f;    // مركز النافذة فوق مركز الصورة (نسبةً لضلعها)
+        static bool IsTintedM4(WeaponStats st) { return st != null && IsM4Id(st.id); }
+        static bool IsM4Id(string id) { return id == "m4_ice" || id == "m4_fire"; }
 
         void ApplyTintedFrame(WeaponStats stats)
         {
             string id = IsTintedM4(stats) ? stats.id : null;
             if (id == tintedFor) return;
             tintedFor = id;
-            Color c = id == "m4_ice" ? new Color(.2f, 1f, .95f, 1f) : id == "m4_fire" ? new Color(1f, .5f, .08f, 1f) : Color.white;
+            Color c = id == "m4_ice" ? new Color(.2f, 1f, .95f, 1f) : id == "m4_fire" ? new Color(1f, .5f, .08f, 1f) : Red;
             if (id == null)
             {
                 bezel.sprite = holeSprite; glassRatio = defaultRatio;
                 bezel.color = defaultRatio == FrameGlassRatio ? Color.white : Black;
-                foreach (var im in acogRoot.GetComponentsInChildren<Image>(true)) im.color = Red;
             }
             else
             {
@@ -176,10 +177,25 @@ namespace WarZone
                 if (ice && iceFrame == null) iceFrame = LoadFrame(Resources.Load<Texture2D>("Reticles/scope_frame_ice"));
                 if (!ice && lavaFrame == null) lavaFrame = LoadFrame(Resources.Load<Texture2D>("Reticles/scope_frame_lava"));
                 var f = ice ? iceFrame : lavaFrame;
-                if (f != null) { bezel.sprite = f; glassRatio = RectGlassRatio; bezel.color = Color.white; }
-                foreach (var im in acogRoot.GetComponentsInChildren<Image>(true)) im.color = c;
+                if (f != null) { bezel.sprite = f; bezel.color = Color.white; }
             }
-            lastFrac = -1f;
+            foreach (var im in holoSet.GetComponentsInChildren<Image>(true)) im.color = c;
+            lastFrac = -1f; sightScale = -1f;
+        }
+
+        void FitRectFrame()
+        {
+            float h = root.rect.height;
+            if (h <= 1f || (Mathf.Approximately(h, lastH) && Mathf.Approximately(lastFrac, -2f))) return;
+            lastH = h; lastFrac = -2f;
+            float side = h * RectFrameSide;
+            holeRt.sizeDelta = new Vector2(side, side);
+            holeRt.anchoredPosition = new Vector2(0f, -RectWindowDrop * side);
+            leftBar.gameObject.SetActive(false); rightBar.gameObject.SetActive(false);
+            upperBar.gameObject.SetActive(false); lowerBar.gameObject.SetActive(false);
+            tintRt.sizeDelta = Vector2.zero;
+            float k = h / 1080f * .72f;
+            holoSet.transform.localScale = new Vector3(k, k, 1f);
         }
 
         void OnDestroy()
@@ -322,7 +338,7 @@ namespace WarZone
                 }
             }
 
-            if (masked) FitMask(want == Optic.Scope8 ? .82f : IsTintedM4(ws.Current != null ? ws.Current.s : null) ? .84f : .72f);
+            if (masked) { if (IsTintedM4(ws.Current != null ? ws.Current.s : null)) FitRectFrame(); else FitMask(want == Optic.Scope8 ? .82f : .72f); }
             else if (custom && aiming && root.rect.height > 1f)
             {
                 float k = root.rect.height / 1080f * .24f;   // بدون عدسة: شبكة صغيرة
@@ -336,6 +352,8 @@ namespace WarZone
             float h = root.rect.height;
             if (h <= 1f || (Mathf.Approximately(h, lastH) && Mathf.Approximately(glassFrac, lastFrac))) return;
             lastH = h; lastFrac = glassFrac;
+            holeRt.anchoredPosition = Vector2.zero;
+            leftBar.gameObject.SetActive(true); rightBar.gameObject.SetActive(true);
             float size = h * glassFrac / glassRatio;           // عرض صورة الإطار بحيث يساوي الزجاج glassFrac من الارتفاع
             holeRt.sizeDelta = new Vector2(size, size);
             tintRt.sizeDelta = new Vector2(h * glassFrac, h * glassFrac);
@@ -379,8 +397,8 @@ namespace WarZone
             smgSight.SetActive(!custom && shownWeapon == "smg");
             launcherSight.SetActive(!custom && shownWeapon == "launcher");
             dotSet.SetActive(!custom && shown == Optic.RedDot && shownWeapon != "smg" && shownWeapon != "shotgun");
-            holoSet.SetActive(!custom && shown == Optic.Holo && shownWeapon != "launcher");
-            acogSet.SetActive(!custom && shown == Optic.Acog);
+            holoSet.SetActive(!custom && ((shown == Optic.Holo && shownWeapon != "launcher") || (shown == Optic.Acog && IsM4Id(shownWeapon))));
+            acogSet.SetActive(!custom && shown == Optic.Acog && !IsM4Id(shownWeapon));
             sniperSet.SetActive(!custom && shown == Optic.Scope8);
             customReticleSet.SetActive(custom);
         }
