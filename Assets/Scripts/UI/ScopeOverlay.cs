@@ -155,7 +155,7 @@ namespace WarZone
         // عدسة M4: الوجه الخلفي للسكوب (أزرار + نافذة شفافة) يملأ الشاشة، وشبكة الحلقة بلون السكوب.
         Sprite iceFrame, lavaFrame;
         string tintedFor;
-        const float RectFrameSide = .88f;      // ضلع صورة الإطار نسبةً لارتفاع الشاشة
+        const float RectFrameSide = .85f;      // ضلع صورة الإطار نسبةً لارتفاع الشاشة
         const float RectWindowDrop = .178f;    // مركز النافذة فوق مركز الصورة (نسبةً لضلعها)
         static bool IsTintedM4(WeaponStats st) { return st != null && IsM4Id(st.id); }
         static bool IsM4Id(string id) { return id == "m4_ice" || id == "m4_fire"; }
@@ -194,9 +194,9 @@ namespace WarZone
             leftBar.gameObject.SetActive(false); rightBar.gameObject.SetActive(false);
             upperBar.gameObject.SetActive(false); lowerBar.gameObject.SetActive(false);
             tintRt.sizeDelta = Vector2.zero;
-            float k = h / 1080f * .72f;
+            float k = h / 1080f * .50f;
             holoSet.transform.localScale = new Vector3(k, k, 1f);
-            float kc = h / 1080f * .30f;   // نافذة السكوب الصغير ≈ 27% من الارتفاع، فتُصغَّر شبكة المالك لتناسبها
+            float kc = h / 1080f * .21f;   // نافذة السكوب الصغير ≈ 27% من الارتفاع، فتُصغَّر شبكة المالك لتناسبها
             customRoot.localScale = new Vector3(kc, kc, 1f);
         }
 
