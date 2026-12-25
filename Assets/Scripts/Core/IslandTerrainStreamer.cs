@@ -126,8 +126,16 @@ namespace WarZone
             sandMaterial = Gfx.Mat(new Color(.72f,.63f,.44f),.08f);
             rockMaterial = Gfx.NewMat(new Color(.82f,.80f,.74f),.09f);
             var rock = Resources.Load<Texture2D>("Forest/rock_albedo");
-            if (rockMaterial && rock)
+            if (rockMaterial && ground != null)
             {
+                // rock_albedo.png شديدة العتمة (متوسطها 46/255) فكانت التلال تظهر سوداء؛ نستعمل أرضية الغابة بلون صخري فاتح.
+                rockMaterial.color = new Color(.80f, .76f, .66f);
+                rockMaterial.mainTexture = ground;
+                rockMaterial.mainTextureScale = new Vector2(CellSize / 5f, CellSize / 5f);
+            }
+            else if (rockMaterial && rock)
+            {
+                rockMaterial.color = new Color(2.4f, 2.4f, 2.0f);
                 rockMaterial.mainTexture = rock;
                 rockMaterial.mainTextureScale = Vector2.one*40f;
             }

@@ -44,8 +44,8 @@ namespace WarZone
             if (forward.sqrMagnitude < .1f) forward = body.forward;
             float depth = SoldierModel.SlingDepth(soldier.CurrentOutfit) * .38f;
             // الحقيبة الخام: +Z المحلي نحو الخارج (الخلف)، لذا نوجّه +Z عكس اتجاه الجندي.
-            bag.localScale = Vector3.one * .82f;
-            bag.SetPositionAndRotation(pivot - forward * depth + up * .33f + body.right * .11f, Quaternion.LookRotation(-forward, up));
+            bag.localScale = Vector3.one * .95f;
+            bag.SetPositionAndRotation(pivot - forward * depth + up * .27f + body.right * .11f, Quaternion.LookRotation(-forward, up));
         }
 
         void Rebuild(int want)
@@ -58,6 +58,12 @@ namespace WarZone
             go.name = "BackPack";
             bag = go.transform;
             var mat = HdWeapon.GetPbr(Stems[want]);
+            if (mat != null)
+            {   // أوضح: رفع سطوع الخامة لتبرز فوق ملابس الجندي الداكنة
+                var boost = new Color(1.45f, 1.45f, 1.45f, 1f);
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", boost);
+                if (mat.HasProperty("_Color")) mat.SetColor("_Color", boost);
+            }
             foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
             foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
             {

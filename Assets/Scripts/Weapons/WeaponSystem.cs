@@ -298,6 +298,7 @@ namespace WarZone
             Vector3 forward = Vector3.Cross(right, up).normalized;
             if (forward.sqrMagnitude < .1f) forward = body.forward;
             bool packed = BackPack.Selected >= 0;   // مع الحقيبة يُحمل السلاح خلفها لا داخلها
+            sling.localScale = Vector3.one * .72f;   // السلاح على الظهر أصغر حتى لا يبدو ضخماً
             sling.SetPositionAndRotation(pivot - forward * (SoldierModel.SlingDepth(soldier.CurrentOutfit) + (packed ? .17f : 0f)) - up * (packed ? .02f : .18f) + right * (packed ? .06f : .10f),
                 Quaternion.LookRotation(up - right * .48f, -forward));
         }
@@ -723,9 +724,9 @@ namespace WarZone
             if (h < .005f) return;
             // مركز النافذة ≈ 71.5% من ارتفاع الوجه الخلفي، وارتفاعها ≈ 32% منه.
             float winH = .324f * h;
-            // نافذة السكوب تشغل ≈19% من ارتفاع الشاشة عند الزوم النهائي.
+            // نافذة السكوب تشغل ≈11% من ارتفاع الشاشة (السكوب ≈ثلث الشاشة) فيبقى السلاح ظاهراً.
             float fov = Mathf.Max(20f, Current.s.adsFov);
-            float dist = winH / .19f / (2f * Mathf.Tan(fov * .5f * Mathf.Deg2Rad));
+            float dist = winH / .11f / (2f * Mathf.Tan(fov * .5f * Mathf.Deg2Rad));
             Vector3 eye = o + rt * ((xmin + xmax) * .5f) + up * (ymin + .715f * h) + fw * (zmin - dist);
             float k01 = sightBlend * sightBlend * (3f - 2f * sightBlend);
             var ct2 = rig.cam.transform;

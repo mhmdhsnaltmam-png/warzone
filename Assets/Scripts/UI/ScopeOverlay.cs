@@ -198,9 +198,10 @@ namespace WarZone
             leftBar.gameObject.SetActive(false); rightBar.gameObject.SetActive(false);
             upperBar.gameObject.SetActive(false); lowerBar.gameObject.SetActive(false);
             tintRt.sizeDelta = Vector2.zero;
-            float k = h / 1080f * .50f;
+            float s3 = real3d ? .58f : 1f;   // النافذة الحقيقية أصغر من الإطار المسطح
+            float k = h / 1080f * .50f * s3;
             holoSet.transform.localScale = new Vector3(k, k, 1f);
-            float kc = h / 1080f * .21f;   // نافذة السكوب الصغير ≈ 27% من الارتفاع، فتُصغَّر شبكة المالك لتناسبها
+            float kc = h / 1080f * .21f * s3;   // نافذة السكوب الصغير ≈ 27% من الارتفاع، فتُصغَّر شبكة المالك لتناسبها
             customRoot.localScale = new Vector3(kc, kc, 1f);
         }
 
