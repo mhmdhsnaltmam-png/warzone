@@ -42,7 +42,7 @@ namespace WarZone
             if (up.sqrMagnitude < .1f) up = body.up;
             Vector3 forward = Vector3.Cross(body.right, up).normalized;
             if (forward.sqrMagnitude < .1f) forward = body.forward;
-            float depth = SoldierModel.SlingDepth(soldier.CurrentOutfit) * .55f;
+            float depth = SoldierModel.SlingDepth(soldier.CurrentOutfit) * .38f;
             // الحقيبة الخام: +Z المحلي نحو الخارج (الخلف)، لذا نوجّه +Z عكس اتجاه الجندي.
             bag.localScale = Vector3.one * .82f;
             bag.SetPositionAndRotation(pivot - forward * depth + up * .33f + body.right * .11f, Quaternion.LookRotation(-forward, up));
