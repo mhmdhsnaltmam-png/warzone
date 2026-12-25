@@ -36,15 +36,17 @@ namespace WarZone
             var sight = GlbLoader.Clone(model, gun.transform);
             if (sight == null) return;
             sight.name = "Sight";
-            // مجسم السكوب: وجهه الخلفي (أزرار NV و+/- ونقطة حمراء) نحو +Y، والأمامي (العدسة بالشبكة الكاملة) نحو -Y.
-            // الرامي يجب أن يرى الخلف. M4 الثلجية فوهتها +Y فيدور السكوب نصف دورة، والنارية فوهتها -Y فلا يدور.
+            // Ice fires down local -Z. Seat the base on the raised rail ahead of the iron sight.
             if (variant == "ice")
             {
-                sight.transform.localPosition = new Vector3(0f, .082f, .075f);
+                sight.transform.localPosition = new Vector3(0f, .107f, -.042f);
                 sight.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             }
-            else sight.transform.localPosition = new Vector3(0f, .036f, .13f);
+            else sight.transform.localPosition = new Vector3(0f, .038f, .13f);
+            if (variant == "ice" && mats.TryGetValue("ice", out var ice) && ice != null && ice.shader.name == "WarZone/Weapon")
+                ice.EnableKeyword("WZ_ICE_RAIL");
             var mat = GetSight(tex);
+            if (mat != null && mat.shader.name == "WarZone/Weapon") mat.EnableKeyword("WZ_HOLO");
             foreach (var c in sight.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
             foreach (var mf in sight.GetComponentsInChildren<MeshFilter>(true))
             {
@@ -114,7 +116,7 @@ namespace WarZone
             var mask = Resources.Load<Texture2D>("WeaponHD/" + variant + "_mask");
             if (mask != null) mat.SetTexture("_MaskMap", mask);
             var glow = Resources.Load<Texture2D>("WeaponHD/" + variant + "_glow");
-            if (glow != null) { mat.SetTexture("_EmissionMap", glow); mat.SetColor("_EmissionColor", Color.white * 2.4f); }
+            if (glow != null) { mat.SetTexture("_EmissionMap", glow); mat.SetColor("_EmissionColor", Color.white * (stem == "bag_ice" ? .35f : 2.4f)); }
             mats[key] = mat;
             return mat;
         }

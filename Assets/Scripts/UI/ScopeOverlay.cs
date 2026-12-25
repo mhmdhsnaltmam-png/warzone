@@ -136,6 +136,7 @@ namespace WarZone
         {
             var stats = ws.Current?.s;
             ApplyTintedFrame(stats);
+            if (IsTintedM4(stats)) { frameIndex = -1; return; }
             int next = stats != null && stats.series >= 0 && stats.sight >= 0 &&
                 stats.sight < Arsenal.Sights && Arsenal.Zoom(stats.sight) > 1 ? stats.sight : -1;
             bool compact = false;
@@ -187,8 +188,8 @@ namespace WarZone
         void FitRectFrame()
         {
             float h = root.rect.height;
-            // منظور ثالث: السكوب الحقيقي ثلاثي الأبعاد هو الإطار، فلا نرسم صورة الإطار المسطحة.
-            bool real3d = CameraRig.I != null && !CameraRig.I.firstPerson;
+            // في المنظورين: السكوب الحقيقي ثلاثي الأبعاد هو الإطار، فلا نرسم صورة الإطار المسطحة.
+            bool real3d = ws != null && ws.HasMountedHolo;
             if (bezel != null) bezel.enabled = !real3d;
             if (h <= 1f || (Mathf.Approximately(h, lastH) && Mathf.Approximately(lastFrac, -2f) && real3d == lastReal3d)) return;
             lastH = h; lastFrac = -2f; lastReal3d = real3d;
@@ -199,7 +200,7 @@ namespace WarZone
             upperBar.gameObject.SetActive(false); lowerBar.gameObject.SetActive(false);
             tintRt.sizeDelta = Vector2.zero;
             float s3 = real3d ? .58f : 1f;   // النافذة الحقيقية أصغر من الإطار المسطح
-            float k = h / 1080f * .50f * s3;
+            float k = h / 1080f * (real3d ? .56f : .50f);
             holoSet.transform.localScale = new Vector3(k, k, 1f);
             float kc = h / 1080f * .21f * s3;   // نافذة السكوب الصغير ≈ 27% من الارتفاع، فتُصغَّر شبكة المالك لتناسبها
             customRoot.localScale = new Vector3(kc, kc, 1f);
