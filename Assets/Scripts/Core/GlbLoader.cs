@@ -158,6 +158,7 @@ namespace WarZone
             var bytes = new byte[len]; Buffer.BlockCopy(c.bin, off, bytes, 0, len);
             var t = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear);
             if (!t.LoadImage(bytes, !linear)) { UnityEngine.Object.Destroy(t); return null; }
+            t.anisoLevel = 8; t.filterMode = FilterMode.Trilinear;   // أوضح عند النظر بزاوية
             t.wrapMode = TextureWrapMode.Repeat;
             c.images[key] = t;
             return t;

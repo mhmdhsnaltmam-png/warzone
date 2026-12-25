@@ -1,4 +1,5 @@
 using UnityEditor;
+using UnityEngine;
 
 /// صور الأسلحة عالية الدقة: بأبعادها الأصلية (حتى 8192) مع ضغط ASTC لتوفير ذاكرة الهاتف.
 public class WeaponHdImporter : AssetPostprocessor
@@ -14,7 +15,8 @@ public class WeaponHdImporter : AssetPostprocessor
         t.alphaSource = mask ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None;
         t.alphaIsTransparency = false;
         t.mipmapEnabled = true;
-        t.anisoLevel = 4;
+        t.anisoLevel = 8;
+        t.filterMode = FilterMode.Trilinear;
         t.maxTextureSize = 8192;
         var a = t.GetPlatformTextureSettings("Android");
         a.overridden = true;
