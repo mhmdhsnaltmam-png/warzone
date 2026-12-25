@@ -201,7 +201,7 @@ namespace WarZone
                 Vector3 desired =
                     pivot
                     + rot * Vector3.right * Mathf.Lerp(.65f, .45f, aimK)
-                    - rot * Vector3.forward * Mathf.Lerp(Mathf.Lerp(2.2f,1.5f,aimK),8f,dropView)
+                    - rot * Vector3.forward * Mathf.Lerp(Mathf.Lerp(1.75f,1.35f,aimK),8f,dropView)
                     + Vector3.up * (1.35f*dropView)
                     + Vector3.up * .2f;
 

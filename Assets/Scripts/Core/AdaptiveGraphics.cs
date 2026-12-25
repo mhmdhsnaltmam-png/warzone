@@ -150,7 +150,7 @@ namespace WarZone
             if (urp != null)
             {
                 urp.shadowDistance = QualitySettings.shadowDistance;
-                urp.renderScale = tier >= 2 ? 1f : tier == 1 ? .9f : .8f;
+                urp.renderScale = tier >= 3 ? 1.25f : tier == 2 ? 1f : tier == 1 ? .9f : .8f;   // tier 3: supersampled for a sharper HD image
                 urp.msaaSampleCount = tier >= 3 ? 4 : tier == 2 ? 2 : 1;
             }
 
