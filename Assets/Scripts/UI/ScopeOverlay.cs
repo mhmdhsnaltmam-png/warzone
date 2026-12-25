@@ -196,6 +196,8 @@ namespace WarZone
             tintRt.sizeDelta = Vector2.zero;
             float k = h / 1080f * .72f;
             holoSet.transform.localScale = new Vector3(k, k, 1f);
+            float kc = h / 1080f * .30f;   // نافذة السكوب الصغير ≈ 27% من الارتفاع، فتُصغَّر شبكة المالك لتناسبها
+            customRoot.localScale = new Vector3(kc, kc, 1f);
         }
 
         void OnDestroy()
