@@ -655,10 +655,23 @@ namespace WarZone
                 var rs = scopeScratch;
                 rs.Clear();
                 holder.GetComponentsInChildren<Renderer>(false,rs);
+                // M4 الثلجية/النارية: يبقى السلاح ظاهراً ويُخفى مجسم السكوب فقط (الإطار الخلفي يرسمه ScopeOverlay).
+                bool keepGun = Current.s.id == "m4_ice" || Current.s.id == "m4_fire";
                 for (int i = 0; i < rs.Count; i++)
-                    if (rs[i] != null && rs[i].enabled) { rs[i].enabled = false; scopeHiddenRenderers.Add(rs[i]); }
+                {
+                    if (rs[i] == null || !rs[i].enabled) continue;
+                    if (keepGun && !IsUnderSight(rs[i].transform)) continue;
+                    rs[i].enabled = false; scopeHiddenRenderers.Add(rs[i]);
+                }
+                if (keepGun) return;
             }
             if (rig.body != null && !rig.firstPerson) rig.body.SetVisible(false);
+        }
+
+        static bool IsUnderSight(Transform t)
+        {
+            for (; t != null; t = t.parent) if (t.name == "Sight") return true;
+            return false;
         }
 
         void RestoreScopeView()

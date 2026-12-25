@@ -38,12 +38,13 @@ namespace WarZone
             Transform bone = soldier.CarryBone;
             Transform body = player != null ? player.transform : transform;
             Vector3 pivot = bone != null ? bone.position : body.position + Vector3.up * 1.2f;
-            Vector3 up = bone != null && soldier.CarryHips != null ? (bone.position - soldier.CarryHips.position).normalized : body.up;
+            Vector3 up = body.up;   // الحقيبة تبقى عمودية مع الجسم ولا تميل مع عظم العمود الفقري
             if (up.sqrMagnitude < .1f) up = body.up;
             Vector3 forward = Vector3.Cross(body.right, up).normalized;
             if (forward.sqrMagnitude < .1f) forward = body.forward;
-            float depth = SoldierModel.SlingDepth(soldier.CurrentOutfit) * .62f + .01f;
+            float depth = SoldierModel.SlingDepth(soldier.CurrentOutfit) * .55f;
             // الحقيبة الخام: +Z المحلي نحو الخارج (الخلف)، لذا نوجّه +Z عكس اتجاه الجندي.
+            bag.localScale = Vector3.one * .82f;
             bag.SetPositionAndRotation(pivot - forward * depth + up * .38f, Quaternion.LookRotation(-forward, up));
         }
 
