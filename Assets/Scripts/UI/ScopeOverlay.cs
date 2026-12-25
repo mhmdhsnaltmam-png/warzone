@@ -154,6 +154,7 @@ namespace WarZone
 
         // عدسة M4: الوجه الخلفي للسكوب (أزرار + نافذة شفافة) يملأ الشاشة، وشبكة الحلقة بلون السكوب.
         Sprite iceFrame, lavaFrame;
+        bool lastReal3d;
         string tintedFor;
         const float RectFrameSide = .85f;      // ضلع صورة الإطار نسبةً لارتفاع الشاشة
         const float RectWindowDrop = .178f;    // مركز النافذة فوق مركز الصورة (نسبةً لضلعها)
@@ -186,11 +187,14 @@ namespace WarZone
         void FitRectFrame()
         {
             float h = root.rect.height;
-            if (h <= 1f || (Mathf.Approximately(h, lastH) && Mathf.Approximately(lastFrac, -2f))) return;
-            lastH = h; lastFrac = -2f;
+            // منظور ثالث: السكوب الحقيقي ثلاثي الأبعاد هو الإطار، فلا نرسم صورة الإطار المسطحة.
+            bool real3d = CameraRig.I != null && !CameraRig.I.firstPerson;
+            if (bezel != null) bezel.enabled = !real3d;
+            if (h <= 1f || (Mathf.Approximately(h, lastH) && Mathf.Approximately(lastFrac, -2f) && real3d == lastReal3d)) return;
+            lastH = h; lastFrac = -2f; lastReal3d = real3d;
             float side = h * RectFrameSide;
             holeRt.sizeDelta = new Vector2(side, side);
-            holeRt.anchoredPosition = new Vector2(0f, -RectWindowDrop * side);
+            holeRt.anchoredPosition = real3d ? Vector2.zero : new Vector2(0f, -RectWindowDrop * side);
             leftBar.gameObject.SetActive(false); rightBar.gameObject.SetActive(false);
             upperBar.gameObject.SetActive(false); lowerBar.gameObject.SetActive(false);
             tintRt.sizeDelta = Vector2.zero;
@@ -351,6 +355,7 @@ namespace WarZone
         // فتحة المنظار تتبع ارتفاع الشاشة؛ الشبكة تتناسب معها
         void FitMask(float glassFrac)
         {
+            if (bezel != null) bezel.enabled = true;
             float h = root.rect.height;
             if (h <= 1f || (Mathf.Approximately(h, lastH) && Mathf.Approximately(glassFrac, lastFrac))) return;
             lastH = h; lastFrac = glassFrac;

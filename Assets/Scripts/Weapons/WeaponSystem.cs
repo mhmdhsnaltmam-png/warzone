@@ -657,6 +657,8 @@ namespace WarZone
                 holder.GetComponentsInChildren<Renderer>(false,rs);
                 // M4 الثلجية/النارية: يبقى السلاح ظاهراً ويُخفى مجسم السكوب فقط (الإطار الخلفي يرسمه ScopeOverlay).
                 bool keepGun = Current.s.id == "m4_ice" || Current.s.id == "m4_fire";
+                // منظور ثالث: مجسم السكوب الحقيقي يبقى ظاهراً والكاميرا تنظر من خلف نافذته (انظر AlignCameraToSight).
+                if (keepGun && rig != null && !rig.firstPerson) return;
                 for (int i = 0; i < rs.Count; i++)
                 {
                     if (rs[i] == null || !rs[i].enabled) continue;
@@ -666,6 +668,68 @@ namespace WarZone
                 if (keepGun) return;
             }
             if (rig.body != null && !rig.firstPerson) rig.body.SetVisible(false);
+        }
+
+        // ---------- تصويب M4 عبر السكوب الحقيقي ----------
+        // الكاميرا تتحرك إلى خلف نافذة مجسم السكوب على محور السلاح، فيبقى السكوب جزءاً من السلاح
+        // (يتحرك مع الارتداد والاهتزاز) بدل إطار مسطح على الشاشة.
+        float sightBlend;
+        GameObject sightCacheFor;
+        readonly System.Collections.Generic.List<MeshFilter> sightFilters = new System.Collections.Generic.List<MeshFilter>(4);
+        static readonly Vector3[] boxCorners = new Vector3[8];
+
+        void CacheSightFilters()
+        {
+            sightCacheFor = Current != null ? Current.model : null;
+            sightFilters.Clear();
+            if (sightCacheFor == null) return;
+            var all = sightCacheFor.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < all.Length; i++)
+                if (all[i].sharedMesh != null && IsUnderSight(all[i].transform)) sightFilters.Add(all[i]);
+        }
+
+        void AlignCameraToSight(float dt)
+        {
+            bool eligible = Current != null && rig != null && !rig.firstPerson && Aiming &&
+                            (Current.s.id == "m4_ice" || Current.s.id == "m4_fire");
+            sightBlend = Mathf.MoveTowards(sightBlend, eligible ? 1f : 0f, dt * 7f);
+            if (sightBlend <= 0f || holder == null) return;
+            if (sightCacheFor != Current.model) CacheSightFilters();
+            if (sightFilters.Count == 0) return;
+
+            // أبعاد السكوب في إحداثيات السلاح العالمية: يمين/أعلى/أمام.
+            Vector3 o = holder.position, rt = holder.right, up = holder.up, fw = holder.forward;
+            float xmin = 1e9f, xmax = -1e9f, ymin = 1e9f, ymax = -1e9f, zmin = 1e9f;
+            for (int i = 0; i < sightFilters.Count; i++)
+            {
+                var mf = sightFilters[i];
+                if (mf == null) continue;
+                Bounds b = mf.sharedMesh.bounds;
+                int n = 0;
+                for (int x = -1; x <= 1; x += 2)
+                    for (int y = -1; y <= 1; y += 2)
+                        for (int z = -1; z <= 1; z += 2)
+                            boxCorners[n++] = mf.transform.TransformPoint(b.center + Vector3.Scale(b.extents, new Vector3(x, y, z)));
+                for (int k = 0; k < 8; k++)
+                {
+                    Vector3 d = boxCorners[k] - o;
+                    float px = Vector3.Dot(d, rt), py = Vector3.Dot(d, up), pz = Vector3.Dot(d, fw);
+                    if (px < xmin) xmin = px; if (px > xmax) xmax = px;
+                    if (py < ymin) ymin = py; if (py > ymax) ymax = py;
+                    if (pz < zmin) zmin = pz;
+                }
+            }
+            float h = ymax - ymin;
+            if (h < .005f) return;
+            // مركز النافذة ≈ 71.5% من ارتفاع الوجه الخلفي، وارتفاعها ≈ 32% منه.
+            float winH = .324f * h;
+            // نافذة السكوب تشغل ≈19% من ارتفاع الشاشة عند الزوم النهائي.
+            float fov = Mathf.Max(20f, Current.s.adsFov);
+            float dist = winH / .19f / (2f * Mathf.Tan(fov * .5f * Mathf.Deg2Rad));
+            Vector3 eye = o + rt * ((xmin + xmax) * .5f) + up * (ymin + .715f * h) + fw * (zmin - dist);
+            float k01 = sightBlend * sightBlend * (3f - 2f * sightBlend);
+            var ct2 = rig.cam.transform;
+            ct2.position = Vector3.Lerp(ct2.position, eye, k01);
         }
 
         static bool IsUnderSight(Transform t)
@@ -787,6 +851,8 @@ namespace WarZone
                 soldier.ApplyArmIK(modelRoot.TransformPoint(rightLocal),
                                    modelRoot.TransformPoint(leftLocal), holder.rotation, 1f);
             }
+
+            AlignCameraToSight(dt);
 
             // أعد التسجيل عند العودة للمنظور الثالث أو عند تبديل السلاح، حتى لا تبقى قراءة قديمة.
             if (wasFirstPerson && !rig.firstPerson) weaponAnchorDiagnosticLogged = false;
