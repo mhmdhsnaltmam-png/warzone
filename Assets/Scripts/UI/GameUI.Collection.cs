@@ -70,6 +70,7 @@ namespace WarZone
         {
             var right=new Vector2(1,.5f);
             collectionPanel=Rt("WeaponPicker",safe,right,right,new Vector2(-392,0),new Vector2(754,740));
+            PanelReveal.Attach(collectionPanel.gameObject);
             Img(collectionPanel,new Color(.025f,.055f,.10f,.97f),null,true);
             collectionTitle=Txt(Rt("Title",collectionPanel,MapCenter,MapCenter,new Vector2(-30,322),new Vector2(595,64)),"",32,accent);
             PBtn(collectionPanel,"×",new Vector2(327,322),new Vector2(66,60),CloseCollection,out _);

@@ -103,6 +103,7 @@ namespace WarZone
             mr.sharedMaterial = mat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             go.AddComponent<RiverFlow>().material = mat;
+            go.AddComponent<WaterSurface>().Bind(mr,mat,new Color(.09f,.27f,.30f));
         }
 
         /// A solid deck wherever a road segment (ax, az, bx, bz) crosses the river.

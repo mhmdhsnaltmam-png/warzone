@@ -19,6 +19,7 @@ namespace WarZone
         const float EnemyCapsuleHeight = Phase1CharacterFactory.StandingHeight;
         const float EnemyCapsuleRadius = .3f;
         const float EnemyGravity = -22f;
+        GroundContactFx contacts;
         const float GroundStickVelocity = -2f;
         static readonly float[] SteerAngles = { 0f, 40f, 80f, 120f };
 
@@ -475,6 +476,7 @@ namespace WarZone
             if ((collisionFlags & CollisionFlags.Below) != 0)
                 verticalVelocity = GroundStickVelocity;
 
+            contacts.Sample(transform.position,transform.right,!enemyController.isGrounded,false,true);
             Vector3 actualMovement = transform.position - previousPosition;
             actualMovement.y = 0f;
             currentMoveSpeed = actualMovement.magnitude / dt;

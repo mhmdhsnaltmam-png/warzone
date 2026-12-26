@@ -49,6 +49,7 @@ namespace WarZone
         {
             var right = new Vector2(1,.5f);
             dancePanel = Rt("DancePicker", safe, right,right,new Vector2(-345,0),new Vector2(604,760));
+            PanelReveal.Attach(dancePanel.gameObject);
             Img(dancePanel, new Color(.025f,.055f,.10f,.96f),null,true);
             Txt(Rt("Title",dancePanel,MapCenter,MapCenter,new Vector2(-30,332),new Vector2(450,64)),
                 "الحركات والرقصات",34,Color.white);

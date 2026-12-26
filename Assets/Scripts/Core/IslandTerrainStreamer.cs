@@ -156,6 +156,7 @@ namespace WarZone
             if (renderer != null && waterMaterial != null)
             {
                 renderer.sharedMaterial = waterMaterial;
+                water.AddComponent<WaterSurface>().Bind(renderer as MeshRenderer,waterMaterial,new Color(.035f,.20f,.30f));
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
             }

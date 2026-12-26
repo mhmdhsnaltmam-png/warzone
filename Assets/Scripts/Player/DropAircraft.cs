@@ -10,6 +10,8 @@ namespace WarZone
         static readonly float[] Centers = { 8.76f, 6.20f, 6.69f };
         internal byte Index { get; private set; }
         GameObject model;
+        readonly bool localFlight;
+        internal DropAircraft(bool localFlight=false) { this.localFlight=localFlight; }
         internal bool Visible => model && model.activeSelf;
 
         internal bool Select(byte index, Transform parent)
@@ -25,6 +27,25 @@ namespace WarZone
             Clear();
             model = next;
             model.SetActive(false);
+            // Remote cabin copies share the route. Only one motor per listener.
+            if (localFlight)
+            {
+                var clip=Resources.Load<AudioClip>("Audio/jet_engine");
+                if (clip)
+                {
+                    var motor=model.AddComponent<AudioSource>();
+                    motor.clip=clip;
+                    motor.loop=true;
+                    motor.playOnAwake=true;
+                    motor.spatialBlend=1;
+                    motor.rolloffMode=AudioRolloffMode.Linear;
+                    motor.minDistance=16;
+                    motor.maxDistance=280;
+                    motor.pitch=.74f;
+                    motor.volume=.4f;
+                    motor.dopplerLevel=.2f;
+                }
+            }
             Index = index;
             return true;
         }

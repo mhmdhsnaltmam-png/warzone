@@ -107,7 +107,7 @@ namespace WarZone
         }
 
         /// mine = this device's player did it, so he receives the weapon.
-        public static void Apply(int i, byte state, bool mine)
+        public static void Apply(int i, byte state, bool mine, bool snapshot=false)
         {
             if (inst == null || i < 0 || i >= states.Length || state > Taken) return;
             if (state <= states[i]) return;
@@ -116,6 +116,12 @@ namespace WarZone
             if (crate.root != null && crate.root.activeSelf)
             {
                 inst.Refresh(crate, state);
+                if (!snapshot && state==Open && Fx.DistanceSquared(crate.pos)<32f*32f)
+                {
+                    Sfx.Play("latch",crate.pos,.7f,1f,1f);
+                    Fx.Burst(crate.pos+Vector3.up*.25f,Vector3.up,new Color(1,.82f,.42f,.83f),
+                        new Color(.98f,.62f,.21f,.25f),6,.85f,.035f,.48f,.04f,40,false);
+                }
                 if (crate.lid != null && !inst.moving.Contains(i)) inst.moving.Add(i);
             }
             if (mine && state == Taken && inst.weapons != null)

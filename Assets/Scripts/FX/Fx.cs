@@ -314,7 +314,16 @@ namespace WarZone
             ps.Play();
         }
 
-        public static void Muzzle(Transform muzzle)
+        internal static void OutfitChange(Vector3 feet,int outfit)
+        {
+            if (DistanceSquared(feet)>25*25) return;
+            Sfx.Play("fabric",feet,.34f,1.28f,1f);
+            if (outfit<5 || AdaptiveGraphics.ActiveQuality==0) return;
+            Color tint=outfit==14 ? new Color(1,.4f,.16f,.7f) : new Color(.34f,.78f,1,.64f);
+            Burst(feet+Vector3.up*.22f,Vector3.up,tint,Color.white,10,2.35f,.05f,.66f,.04f,22,false);
+        }
+
+        public static void Muzzle(Transform muzzle,string weapon=null)
         {
             if (!muzzle) return;
             // Mobile devices use one short flash only at low detail. No per-shot light.
@@ -324,8 +333,12 @@ namespace WarZone
                 Burst(muzzle.position, muzzle.forward, new Color(1f, .9f, .5f),
                     new Color(1f, .5f, .1f), flashCount, 6f, .14f, .07f, 0, 18, false);
                 if (MobileDetail(muzzle.position)>=2)
-                    Burst(muzzle.position,muzzle.forward,new Color(.7f,.68f,.63f,.22f),
+                {
+                    Color vapor=weapon=="m4_ice" ? new Color(.55f,.89f,1f,.3f) :
+                        weapon=="m4_fire" ? new Color(1,.52f,.23f,.27f) : new Color(.7f,.68f,.63f,.22f);
+                    Burst(muzzle.position,muzzle.forward,vapor,
                         new Color(.42f,.44f,.46f,.1f),2,1.1f,.13f,.28f,-.04f,14,true);
+                }
                 return;
             }
 
@@ -486,10 +499,21 @@ namespace WarZone
             return c;
         }
 
+        internal static void PrepareDetails()
+        {
+            Get("earth"); Get("stone"); Get("water"); Get("tyre"); Get("fabric");
+            Get("open"); Get("close"); Get("latch"); Get("heal"); Get("shield");
+            Get("alert"); Get("win"); Get("end"); Get("spark");
+        }
+
         static AudioClip Make(string id)
         {
             switch (id)
             {
+                case "earth": case "water": case "stone": case "tyre": case "fabric":
+                case "open": case "close": case "heal": case "shield": case "alert":
+                case "win": case "end": case "spark": case "latch":
+                    return Resources.Load<AudioClip>("Audio/Details/"+id);
                 case "shot_camo4": return Resources.Load<AudioClip>("Audio/shot_camo4") ?? Gun(id, .52f, 13f, 96f, .78f, .44f);
                 case "shot_gold8": return Resources.Load<AudioClip>("Audio/shot_gold8") ?? Gun(id, 1.05f, 6.8f, 61f, .94f, .26f);
                 case "shot_rifle": return Gun(id, .45f, 14f, 85f, .8f, .35f);
@@ -611,23 +635,26 @@ namespace WarZone
         public static void Play(string id, Vector3 pos, float vol = 1f, float pitch = 1f, float spatial = .8f)
         {
             int priority = 32;
+            float reach=150f;
             if (spatial > 0f)
             {
                 float distance = Mathf.Sqrt(Fx.DistanceSquared(pos));
                 bool blast = id == "explosion";
-                float reach = blast ? 330f : 150f;
+                bool detail = id=="earth" || id=="stone" || id=="water" || id=="tyre" ||
+                    id=="spark" || id=="fabric" || id=="latch";
+                reach = blast ? 330f : detail ? 46f : 150f;
                 if (distance >= reach) return;
                 // Fade the remaining 2D component too, including the final rolloff interval.
                 vol *= 1f - Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(reach*.55f,reach,distance));
                 spatial = Mathf.Lerp(spatial,1f,Mathf.InverseLerp(4f,32f,distance));
-                priority = distance < 8f ? 48 : blast ? 72 : distance < 45f ? 96 : 160;
+                priority = detail ? (distance<8f ? 100 : 192) : distance < 8f ? 48 : blast ? 72 : distance < 45f ? 96 : 160;
             }
             var clip = Get(id);
             if (clip == null) return;
             var a = AcquireVoice();
             if (a.isPlaying && a.priority < priority) return;
             a.priority = priority;
-            a.maxDistance = id == "explosion" ? 330f : 150f;
+            a.maxDistance = reach;
             a.transform.position = pos;
             a.clip = clip;
             a.volume = vol;

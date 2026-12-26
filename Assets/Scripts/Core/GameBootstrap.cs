@@ -27,6 +27,8 @@ namespace WarZone
             var root = new GameObject("WarZoneRoot").transform;
             root.gameObject.AddComponent<AdaptiveGraphics>();
             IslandTerrainStreamer.LoadRanges();
+            Sfx.PrepareDetails();
+            FootprintPool.Prepare(root);
             var birds = Resources.Load<AudioClip>("Audio/ForestLoop");
             if (birds != null)
             {
@@ -57,6 +59,9 @@ namespace WarZone
             if (cam.GetComponent<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
 
             Fx.BindListener(cam.transform);
+            var storm=new GameObject("Zone weather");
+            storm.transform.SetParent(root,false);
+            storm.AddComponent<StormView>().Bind(cam.transform);
 
             var pgo = new GameObject("Player");
             pgo.transform.SetParent(root);

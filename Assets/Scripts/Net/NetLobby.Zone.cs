@@ -10,6 +10,8 @@ namespace WarZone.Net
         double zoneStart;
         float nextZoneTick;
         bool zoneLive, wasOutside;
+        internal static bool StormActive => inst && InRoom && inst.zoneLive && !inst.roundEnding &&
+            inst.wasOutside && inst.playerHp && !inst.playerHp.IsDead;
         static readonly Vector3 ZoneCenter = new Vector3(0f, 0f, -10f);
 
         internal static float RouteElapsed => inst != null && InRoom && inst.zoneLive &&
@@ -161,7 +163,12 @@ namespace WarZone.Net
             var jet = JetFlight.Instance;
             Vector3 pos = jet != null && jet.Piloted ? jet.transform.position : pc.transform.position;
             bool outside = Outside(pos, radius);
-            if (outside && !wasOutside) Toast("خارج المنطقة الآمنة، عد إلى الدائرة");
+            if (outside && !wasOutside)
+            {
+                Sfx.Play2D("alert",.58f);
+                Toast("خارج المنطقة الآمنة، عد إلى الدائرة");
+            }
+            else if (!outside && wasOutside) Sfx.Play2D("open",.32f);
             wasOutside = outside;
             if (!nm.IsServer) return;
             float damage = radius > 150f ? 3f : radius > 35f ? 6f : 12f;

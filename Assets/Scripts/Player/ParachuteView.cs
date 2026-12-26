@@ -19,6 +19,7 @@ namespace WarZone
 
         public void Show(bool visible)
         {
+            bool opening=visible && (!sail || !sail.gameObject.activeSelf);
             if (sail == null)
             {
                 if (!visible) return;
@@ -31,6 +32,7 @@ namespace WarZone
                 sail.gameObject.AddComponent<MeshFilter>().sharedMesh = canopy;
                 sail.gameObject.AddComponent<MeshRenderer>().sharedMaterials = new[] { fabric, trim };
             }
+            if (opening) Sfx.Play("fabric",transform.position,.68f,.91f,1f);
             if (!visible) inflation = 0f;
             if (visible && inflation == 0f) sail.localScale = new Vector3(.12f,.65f,.12f);
             if (sail.gameObject.activeSelf != visible) sail.gameObject.SetActive(visible);

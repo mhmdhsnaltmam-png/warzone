@@ -39,7 +39,7 @@ namespace WarZone.Net
                 h.muzzle == null || !h.muzzle.gameObject.activeInHierarchy) return;
             if (!ValidIndex(h.idx) || catalog[h.idx].series == 24 || Arsenal.Blade(catalog[h.idx].series)) return;
             if (catalog[h.idx].PrivateRifle || catalog[h.idx].series >= 0) h.lastRifleShot = Time.time;
-            Fx.Muzzle(h.muzzle);
+            Fx.Muzzle(h.muzzle,catalog[h.idx].id);
         }
 
         struct Look { public byte weapon, carried, stance, gesture, companion, bagCode, dance; public uint danceStart; public float started; public ushort castTick, kit, backKit; }
@@ -343,11 +343,14 @@ namespace WarZone.Net
                 int outfit = SoldierModel.NormalizeOutfit(((look.stance >> 2) & 7) | ((look.weapon & 128) >> 4));
                 if (known && rp.Outfit != outfit && NetLobby.ChangeOutfit(rp, outfit))
                 {
+                    if (bodies.ContainsKey(rp.ClientId) && rp.Alive && rp.AirMode==0)
+                        Fx.OutfitChange(rp.transform.position,rp.Outfit);
                     bodies.Remove(rp.ClientId);
                     if (h != null) { h.hand = null; h.handSearched = false; }
                 }
                 int poseIndex = look.stance & 3;
                 var stance = known && poseIndex <= (int)Stance.Prone ? (Stance)poseIndex : Stance.Stand;
+                rp.Crouched = stance == Stance.Crouch;
                 rp.Prone = stance == Stance.Prone;
                 var body = Pose(rp, stance, known, look.weapon, ((look.carried >> 4)-7)*10f);
                 bool visible = known && rp.Alive && BodyVisible(rp);
@@ -522,7 +525,10 @@ namespace WarZone.Net
                 b.animator.speed > 0f && Time.deltaTime > 0f;
             bool jumped = (flags & 16) != 0;
             if (known && b.seen && b.jumpParity != jumped && posing && b.canJump && rp.Alive && rp.AirMode == 0)
+            {
                 b.animator.SetTrigger("Jump");
+                Sfx.Play("fabric",rp.transform.position,.15f,1.65f,1f);
+            }
             b.jumpParity = jumped;
             b.pitch = Mathf.Lerp(b.pitch, known ? pitch : 0f, 1f-Mathf.Exp(-16f*Time.deltaTime));
             bool hit = (flags & 64) != 0;

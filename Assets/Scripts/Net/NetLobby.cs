@@ -19,7 +19,7 @@ namespace WarZone.Net
         public bool Alive = true;
         public int AirMode;
         internal float ReloadBlend;
-        internal bool Prone, Reverse, SupportsReverse, Dropping;
+        internal bool Crouched, Prone, Reverse, SupportsReverse, Dropping;
         internal float LegAngle;
         internal int Outfit;
         internal float NextOutfit;
@@ -46,7 +46,7 @@ namespace WarZone.Net
         const float SendInterval = .1f;
         const float PuppetTimeout = 6f;
 
-        class Puppet { public Transform t, shell; public Vector3 shellPos; public Vector3 pos, lastGround; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
+        class Puppet { public GroundContactFx contacts; public AirWake wake; public Transform t, shell; public Vector3 shellPos; public Vector3 pos, lastGround; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
                              public DropAircraft cabin;
                              public ushort flightPose; public Renderer[] gDown, gUp; public bool gearIsDown = true; public JetEngineLoop jsound; }
 
@@ -694,9 +694,13 @@ namespace WarZone.Net
             roundEnding = false;
         }
 
+        float lastEndCue=-10f;
         void ToastRoundEnd()
         {
+            if (Time.unscaledTime-lastEndCue<1f) return;
+            lastEndCue=Time.unscaledTime;
             bool a = playerHp == null || !playerHp.IsDead;
+            Sfx.Play2D(a ? "win" : "end",.6f);
             Toast(a ? "فزت بالجولة! جولة جديدة بعد قليل" : "انتهت الجولة. جولة جديدة بعد قليل", 4f);
         }
 
@@ -835,7 +839,7 @@ namespace WarZone.Net
                 for (int i = 0; i < count; ++i)
                 {
                     r.ReadValueSafe(out byte value);
-                    if (value != WeaponCrates.Closed) WeaponCrates.Apply(i, value, false);
+                    if (value != WeaponCrates.Closed) WeaponCrates.Apply(i, value, false, true);
                 }
                 bool waitForZone = false;
                 if (r.TryBeginRead(1)) r.ReadValueSafe(out waitForZone);
@@ -892,6 +896,12 @@ namespace WarZone.Net
                 Vector3 oldShell = showShell ? pp.shell.position : Vector3.zero;
                 Vector3 before = pp.t.position;
                 pp.t.position = Vector3.Lerp(pp.t.position, target, k);
+                if (pp.airMode==0 && pp.rp && pp.rp.Alive && !pp.rp.Prone && (target-before).sqrMagnitude<9f)
+                    pp.contacts.Sample(pp.t.position-Vector3.up*pp.yOff,pp.t.right,pp.rp.Dropping,pp.rp.Crouched,true);
+                else pp.contacts=default;
+                if (pp.airMode>=1 && pp.airMode<=3 && pp.rp && pp.rp.Alive)
+                    pp.wake.Sample(pp.t.position,pp.airMode);
+                else pp.wake=default;
                 if (pp.anim != null)
                 {
                     float dtu = Mathf.Max(.0001f, Time.unscaledDeltaTime);
@@ -997,6 +1007,7 @@ namespace WarZone.Net
             var close = MakeButton(panel.transform, "إغلاق", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(150, -450), new Vector2(240, 60), new Color(.3f, .3f, .35f, 1), 28);
             close.onClick.AddListener(() => panel.SetActive(false));
             panel.SetActive(false);
+            PanelReveal.Attach(panel);
             bannerText = MakeText(cgo.transform, "", new Vector2(0, -110), new Vector2(1100, 80), 44, new Color(1f, .8f, .2f));
         }
 

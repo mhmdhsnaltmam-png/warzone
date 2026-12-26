@@ -59,6 +59,9 @@ namespace WarZone
             BuildControls(); BuildHud(); BuildCompanions(); BuildIslandMap(); BuildBag(); BuildPause(); BuildDead(); BuildPowers();
             ws.AmmoSpent += RefreshSpentAmmo; ws.Changed += RefreshWeapon; ws.HitMarker += OnHit; hp.Changed += OnHealth; hp.Died += OnDied;
             ApplySettings(); RefreshWeapon(); OnHealth(hp);
+            PanelReveal.Attach(go,true);
+            PanelReveal.Attach(bag);
+            PanelReveal.Attach(deadPanel,true);
         }
 
         // ---------- أدوات بناء ----------
@@ -157,6 +160,9 @@ namespace WarZone
         /// وضع الطيران: إخفاء أزرار القتال الأرضي (تبقى عصا الحركة وسحب الكاميرا)
         TouchButton islandButton;
         UavFlight scanSource;
+        AirWake wake;
+        Transform flightActor;
+        int wakeMode;
         internal bool IslandMapOpen => islandMapPanel != null && islandMapPanel.activeSelf;
 
         public void SetFlight(bool f) => SetFlight(f, null);
@@ -164,6 +170,19 @@ namespace WarZone
         internal void SetFlight(bool f, UavFlight uav)
         {
             if (uav != null) scanSource = uav;
+            flightActor=null;
+            wake=default;
+            if (f && pc && !pc.OnTransport && !TrainingCar.Instance)
+            {
+                if (uav) { flightActor=uav.transform; wakeMode=2; }
+                else if (JetFlight.Instance && JetFlight.Instance.Piloted)
+                { flightActor=JetFlight.Instance.transform; wakeMode=3; }
+                else
+                {
+                    var mini=FindFirstObjectByType<MiniDroneProjectile>();
+                    if (mini) { flightActor=mini.transform; wakeMode=1; }
+                }
+            }
             if (!f && flight && IslandMapOpen) SetIslandMap(false);
             if (f && collectionPanel) CloseCollection();
             if (f && dancePanel) dancePanel.gameObject.SetActive(false);
@@ -1166,7 +1185,9 @@ namespace WarZone
         void SetOutfitSelection(int outfitId)
         {
             if (rig == null || rig.body == null) return;
+            int old=rig.body.CurrentOutfit;
             rig.body.SetOutfit(outfitId);
+            if (old!=rig.body.CurrentOutfit) Fx.OutfitChange(pc.transform.position,rig.body.CurrentOutfit);
             RefreshOutfitButtons();
         }
 
@@ -1192,6 +1213,7 @@ namespace WarZone
 
         void SetPause(bool on)
         {
+            if (pausePanel.activeSelf!=on) Sfx.Play2D(on ? "open" : "close",.31f);
             if (layoutPanel != null) Destroy(layoutPanel.gameObject);
             leftFireHeld = rightFireHeld = false;
             if (!on && wardrobe) wardrobe.SetActive(false);
@@ -1242,6 +1264,7 @@ namespace WarZone
             if (grenade != null) grenade.ResetRound();
             if (bag != null) bag.SetActive(false);
             deadPanel.SetActive(false); pc.enabled = true; ws.enabled = true;
+            tracksHealth=false; dmgT=recoveryPulse=0f;
             hp.Init(100f, 50f); ws.ResetAmmo(); if (miniDrones != null) miniDrones.ResetCharges(); pc.Teleport(spawn); rig.yaw = 0; rig.pitch = 0;
         }
 
@@ -1438,10 +1461,24 @@ namespace WarZone
             RefreshWeapon();
         }
 
+        float previousArmor, recoveryPulse;
+        bool tracksHealth;
         void OnHealth(Health h)
         {
             RefreshBag();
-            if (h.health < lastHp) dmgT = 1f;
+            if (tracksHealth && h.health<lastHp)
+            {
+                dmgT=1f;
+                recoveryPulse=0;
+                if (previousArmor>0 && h.armor<=0f) Sfx.Play2D("shield",.55f);
+            }
+            else if (tracksHealth && lastHp>0 && h.health>lastHp && h.armor<=previousArmor)
+            {
+                recoveryPulse=1f;
+                Sfx.Play2D("heal",.46f);
+            }
+            previousArmor=h.armor;
+            tracksHealth=true;
             lastHp = h.health;
             healthFill.anchorMax = new Vector2(Mathf.Clamp01(h.health / h.maxHealth), 1);
             armorFill.anchorMax = new Vector2(h.maxArmor > 0 ? Mathf.Clamp01(h.armor / h.maxArmor) : 0, 1);
@@ -1462,6 +1499,7 @@ namespace WarZone
             leftFireHeld = rightFireHeld = false;
             if (bag != null) bag.SetActive(false);
             if (animalPanel) animalPanel.SetActive(false);
+            Sfx.Play2D("end",.38f);
             deadPanel.SetActive(true); pc.enabled = false; ws.PressFire(false); ws.enabled = false;
         }
 
@@ -1493,6 +1531,7 @@ namespace WarZone
         void Update()
         {
             ApplySafeArea();
+            if (flight && flightActor) wake.Sample(flightActor.position,wakeMode);
             if (collectionPanel && collectionPanel.gameObject.activeSelf && !CanPickWeapon()) CloseCollection();
             if (dancePanel && dancePanel.gameObject.activeSelf && (hp.IsDead || pc.Dropping || Time.timeScale == 0f)) dancePanel.gameObject.SetActive(false);
             if (boardingHud != pc.OnTransport)
@@ -1549,7 +1588,8 @@ namespace WarZone
 
             if (hitT > 0f) { hitT -= dt; if (hitT <= 0f) hitMarker.SetActive(false); }
             if (dmgT > 0f) dmgT = Mathf.MoveTowards(dmgT, 0f, dt * 1.5f);
-            vignette.color = new Color(.8f, 0, 0, dmgT * .45f);
+            if (recoveryPulse>0) recoveryPulse=Mathf.MoveTowards(recoveryPulse,0,dt*1.8f);
+            vignette.color = dmgT>0 ? new Color(.8f,0,0,dmgT*.45f) : new Color(.09f,.85f,.58f,recoveryPulse*.2f);
             msgTxt.enabled = ws.Reloading;
             if (miniDrones != null)
             {

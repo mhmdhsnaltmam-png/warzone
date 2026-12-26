@@ -56,6 +56,14 @@ namespace WarZone
             var ui=GameUI.Instance;
             bool detailed=age<5f && viewer && (viewer.position-point).sqrMagnitude<240f*240f;
             if(ui && ui.Signals) ui.Signals.Play(type,point,age,detailed);
+            // An extra near-field accent only for a live cast, never replay historical events.
+            if (age<.18f && detailed && AdaptiveGraphics.ActiveQuality>=2 && Fx.DistanceSquared(point)<32*32)
+            {
+                Color edge=Tints[type];
+                edge.a=.58f;
+                Fx.Burst(point+Vector3.up*.24f,Vector3.up,edge,Color.white,
+                    9,4.4f,.085f,.54f,.28f,74,false);
+            }
             if(type==7)
             {
                 bool visibleRewind=false;

@@ -75,6 +75,14 @@ namespace WarZone
                 var output = AnimationPlayableOutput.Create(graph, "Pose", animator);
                 output.SetSourcePlayable(move);
                 graph.Play();
+                if (unchecked((int)(Clock-started))<400 && Fx.DistanceSquared(animator.transform.position)<24*24)
+                {
+                    Vector3 at=animator.transform.position+Vector3.up*.14f;
+                    Sfx.Play("spark",at,.22f,1f,1f);
+                    if (AdaptiveGraphics.ActiveQuality>0)
+                        Fx.Burst(at,Vector3.up,new Color(.27f,.8f,1,.7f),new Color(1,.8f,.37f,.65f),
+                            8,1.75f,.046f,.6f,.13f,38,false);
+                }
             }
             if (!graph.IsValid()) return false;
             float elapsed = Mathf.Max(0, unchecked((int)(Clock - Started))) * .001f;

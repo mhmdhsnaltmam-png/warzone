@@ -40,7 +40,14 @@ Shader "WarZone/ForestFoliage"
             Varyings vert(Attributes i)
             {
                 Varyings o;
-                o.positionCS = TransformObjectToHClip(i.positionOS.xyz);
+                float3 world = TransformObjectToWorld(i.positionOS.xyz);
+                // Top half of atlas contains leaf cards. Trunks and impostors stay anchored.
+                float weight = saturate((i.uv.y - 0.502) * 2.02);
+                float3 eyeDelta = world - _WorldSpaceCameraPos;
+                weight *= saturate(1.0 - dot(eyeDelta,eyeDelta) / 14400.0);
+                float gust = sin(dot(world.xz,float2(0.37,0.19)) + _Time.y * 1.48);
+                world.xz += float2(0.065,0.024) * (weight * gust);
+                o.positionCS = TransformWorldToHClip(world);
                 o.uv = i.uv;
                 half3 n = normalize(TransformObjectToWorldNormal(i.normalOS));
                 Light l = GetMainLight();

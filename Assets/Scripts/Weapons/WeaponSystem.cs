@@ -544,7 +544,7 @@ namespace WarZone
             }
 
             if (soldier != null) soldier.PlayFireAnimation();
-            if (s.series != 24) Fx.Muzzle(c.muzzle);
+            if (s.series != 24) Fx.Muzzle(c.muzzle,s.id);
             EnemyAI.NotifyGunshot(mp, s.cls == WeaponClass.Pistol ? 45f : 90f);
             Sfx.Play(s.sound, mp, 1f, Random.Range(.96f, 1.04f));
             NetShot?.Invoke(mp, firstEnd, s.sound);

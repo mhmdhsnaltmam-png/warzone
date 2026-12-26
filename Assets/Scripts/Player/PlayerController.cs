@@ -59,7 +59,7 @@ namespace WarZone
         internal bool ChuteOpen => chuteOpen;
         internal bool Dropping => dropping;
 
-        readonly DropAircraft transport = new DropAircraft();
+        readonly DropAircraft transport = new DropAircraft(true);
         Vector3 cabinPosition;
         internal byte AircraftIndex => transport.Index;
         internal bool CanSwitchAircraft => OnTransport && (!sharedRoute || Net.NetLobby.RouteHost);
@@ -150,7 +150,8 @@ namespace WarZone
             deployBlend = 0f;
             chuteOpen = dropping = false;
         }
-        void OnDisable() { CloseChute(); }
+        GroundContactFx contacts;
+        void OnDisable() { contacts=default; CloseChute(); }
         float height = Phase1CharacterFactory.StandingHeight;
         float jumpBuffer;
         float coyote;
@@ -273,6 +274,7 @@ namespace WarZone
         {
             CloseChute();
             cc.enabled = false;
+            contacts=default;
             transform.position = p;
             cc.enabled = true;
 
@@ -421,6 +423,7 @@ namespace WarZone
                 grounded = false;
                 GroundedNow = false;
 
+                Sfx.Play("fabric",transform.position,.15f,1.65f,.5f);
                 Jumped?.Invoke();
             }
             else
@@ -447,6 +450,8 @@ namespace WarZone
             GroundedNow = (flags & CollisionFlags.Below) != 0 && vy <= 0f;
 
             if (dropping && GroundedNow) CloseChute();
+            if (stance == Stance.Prone) contacts=default;
+            else contacts.Sample(transform.position,transform.right,!GroundedNow,stance==Stance.Crouch,false);
             float targetHeight =
                 stance == Stance.Crouch ? CrouchHeight :
                 stance == Stance.Prone ? ProneHeight :
