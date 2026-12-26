@@ -157,8 +157,9 @@ namespace WarZone
         Sprite iceFrame, lavaFrame;
         bool lastReal3d;
         string tintedFor;
-        const float RectFrameSide = .85f;      // ضلع صورة الإطار نسبةً لارتفاع الشاشة
-        const float RectWindowDrop = .178f;    // مركز النافذة فوق مركز الصورة (نسبةً لضلعها)
+        // 512 x 640 crop. The optical axis is at (256, 208) from the top.
+        const float RectFrameSide = 640f / 864f;
+        const float RectWindowDrop = 112f / 640f;
         static bool IsTintedM4(WeaponStats st) { return st != null && IsM4Id(st.id); }
         static bool IsM4Id(string id) { return id == "m4_ice" || id == "m4_fire"; }
 
@@ -167,6 +168,7 @@ namespace WarZone
             string id = IsTintedM4(stats) ? stats.id : null;
             if (id == tintedFor) return;
             tintedFor = id;
+            ws.HoloFrameId = null;
             Color c = id == "m4_ice" ? new Color(.2f, 1f, .95f, 1f) : id == "m4_fire" ? new Color(1f, .5f, .08f, 1f) : Red;
             if (id == null)
             {
@@ -176,10 +178,10 @@ namespace WarZone
             else
             {
                 bool ice = id == "m4_ice";
-                if (ice && iceFrame == null) iceFrame = LoadFrame(Resources.Load<Texture2D>("Reticles/scope_frame_ice"));
-                if (!ice && lavaFrame == null) lavaFrame = LoadFrame(Resources.Load<Texture2D>("Reticles/scope_frame_lava"));
+                if (ice && iceFrame == null) iceFrame = LoadFrame(Resources.Load<Texture2D>("Reticles/ads_ice"));
+                if (!ice && lavaFrame == null) lavaFrame = LoadFrame(Resources.Load<Texture2D>("Reticles/ads_lava"));
                 var f = ice ? iceFrame : lavaFrame;
-                if (f != null) { bezel.sprite = f; bezel.color = Color.white; }
+                if (f != null) { ws.HoloFrameId = id; bezel.sprite = f; bezel.color = Color.white; }
             }
             foreach (var im in holoSet.GetComponentsInChildren<Image>(true)) im.color = c;
             lastFrac = -1f; sightScale = -1f;
@@ -188,19 +190,18 @@ namespace WarZone
         void FitRectFrame()
         {
             float h = root.rect.height;
-            // في المنظورين: السكوب الحقيقي ثلاثي الأبعاد هو الإطار، فلا نرسم صورة الإطار المسطحة.
-            bool real3d = ws != null && ws.HasMountedHolo;
+            bool real3d = ws != null && ws.HoloFrameId == null && ws.HasMountedHolo;
             if (bezel != null) bezel.enabled = !real3d;
             if (h <= 1f || (Mathf.Approximately(h, lastH) && Mathf.Approximately(lastFrac, -2f) && real3d == lastReal3d)) return;
             lastH = h; lastFrac = -2f; lastReal3d = real3d;
             float side = h * RectFrameSide;
-            holeRt.sizeDelta = new Vector2(side, side);
+            holeRt.sizeDelta = new Vector2(side * .8f, side);
             holeRt.anchoredPosition = real3d ? Vector2.zero : new Vector2(0f, -RectWindowDrop * side);
             leftBar.gameObject.SetActive(false); rightBar.gameObject.SetActive(false);
             upperBar.gameObject.SetActive(false); lowerBar.gameObject.SetActive(false);
             tintRt.sizeDelta = Vector2.zero;
-            float s3 = real3d ? .58f : 1f;   // النافذة الحقيقية أصغر من الإطار المسطح
-            float k = h / 1080f * (real3d ? .56f : .50f);
+            float s3 = .58f;   // النافذة الحقيقية أصغر من الإطار المسطح
+            float k = h / 1080f * .56f;
             holoSet.transform.localScale = new Vector3(k, k, 1f);
             float kc = h / 1080f * .21f * s3;   // نافذة السكوب الصغير ≈ 27% من الارتفاع، فتُصغَّر شبكة المالك لتناسبها
             customRoot.localScale = new Vector3(kc, kc, 1f);
@@ -208,7 +209,9 @@ namespace WarZone
 
         void OnDestroy()
         {
-            if (ws != null) ws.Changed -= RefreshFrame;
+            if (ws != null) { ws.Changed -= RefreshFrame; ws.HoloFrameId = null; }
+            if (iceFrame) Destroy(iceFrame);
+            if (lavaFrame) Destroy(lavaFrame);
             foreach (var frame in frames) if (frame) Destroy(frame);
         }
 
@@ -326,6 +329,8 @@ namespace WarZone
             bool masked = aiming && (scopedOptic || (custom && ReticleLibrary.IsTinted(selectedReticleStyle)));
 
             if (weapon != shownWeapon || want != shown || masked != shownMasked) { shownWeapon = weapon; shown = want; shownMasked = masked; ApplyReticleVisibility(); lastFrac = -1f; }
+            if (aiming && weapon != null && weapon == ws.HoloFrameId)
+                alpha = rig.AdsProgress > .55f ? 1f : 0f;
             group.alpha = aiming ? alpha : 0f;
             if (aiming && !custom && !scopedOptic)
             {

@@ -255,6 +255,7 @@ namespace WarZone
         }
 
         Transform sling;
+        Vector3 slingCenter;
         Slot carried;
         /// السلاح المحمول على الظهر (-1 لا يوجد)، ليراه الآخرون.
         public int CarriedIndex => slots == null || carried == null ? -1 : System.Array.IndexOf(slots, carried);
@@ -280,6 +281,8 @@ namespace WarZone
                 sling.gameObject.SetActive(false);
             }
             carried.model.transform.SetParent(sling, false);
+            sling.localScale = Vector3.one * .72f;
+            slingCenter = SoldierModel.SlingCenter(carried.model.transform);
         }
 
         void UpdateSling()
@@ -289,18 +292,8 @@ namespace WarZone
                 soldier.BodyVisible && soldier.isActiveAndEnabled && player.isActiveAndEnabled;
             if (sling.gameObject.activeSelf != show) sling.gameObject.SetActive(show);
             if (!show) return;
-            Transform bone = soldier.CarryBone;
-            Transform body = player.transform;
-            Vector3 pivot = bone != null ? bone.position : body.position + Vector3.up * (player.EyeHeight - .35f);
-            Vector3 up = bone != null && soldier.CarryHips != null ? (bone.position - soldier.CarryHips.position).normalized : body.up;
-            if (up.sqrMagnitude < .1f) up = body.up;
-            Vector3 right = body.right;
-            Vector3 forward = Vector3.Cross(right, up).normalized;
-            if (forward.sqrMagnitude < .1f) forward = body.forward;
-            bool packed = BackPack.Selected >= 0;   // مع الحقيبة يُحمل السلاح خلفها لا داخلها
-            sling.localScale = Vector3.one * .72f;   // السلاح على الظهر أصغر حتى لا يبدو ضخماً
-            sling.SetPositionAndRotation(pivot - forward * (SoldierModel.SlingDepth(soldier.CurrentOutfit) + (packed ? .17f : 0f)) - up * (packed ? .02f : .18f) + right * (packed ? .06f : .10f),
-                Quaternion.LookRotation(up - right * .48f, -forward));
+            SoldierModel.PlaceSling(sling, slingCenter, player.transform, soldier.CarryBone,
+                soldier.CarryHips, soldier.CurrentOutfit, BackPack.Selected >= 0);
         }
 
         public void Select(int i)
@@ -618,6 +611,7 @@ namespace WarZone
 
         // ---------- رؤية المنظار المكبّر ----------
         // عند التصويب بمنظار ACOG/قناص نُخفي الجندي والسلاح حتى لا يحجبا الصورة داخل المنظار.
+        internal string HoloFrameId { get; set; }
         bool scopeHidden;
         GameObject scopeModel;
         readonly System.Collections.Generic.List<Renderer> scopeHiddenRenderers =
@@ -648,7 +642,7 @@ namespace WarZone
         readonly System.Collections.Generic.List<Renderer> scopeScratch = new System.Collections.Generic.List<Renderer>(32);
         void HideForScope()
         {
-            if (HasMountedHolo) return;
+            if (HasMountedHolo && HoloFrameId != Current.s.id) return;
             scopeHidden = true;
             scopeModel = Current.model;
             scopeHiddenRenderers.Clear();

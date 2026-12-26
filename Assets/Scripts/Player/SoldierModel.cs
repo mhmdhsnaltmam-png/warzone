@@ -277,6 +277,29 @@ namespace WarZone
         }
 
         /// يثبّت اليد اليمنى على مقبض السلاح واليسرى على الحامل الأمامي مع كوع طبيعي.
+        // GunModels centers the mesh at Pivot, while the root is near the grip.
+        internal static Vector3 SlingCenter(Transform model)
+        {
+            var pivot = model.Find("Pivot");
+            return pivot != null ? pivot.localPosition : Vector3.zero;
+        }
+
+        internal static void PlaceSling(Transform mount, Vector3 center, Transform body,
+            Transform chest, Transform hips, int outfit, bool packed)
+        {
+            Vector3 anchor = chest != null ? chest.position : body.position + body.up * 1.2f;
+            Vector3 up = chest != null && hips != null
+                ? Vector3.ProjectOnPlane(anchor - hips.position, body.right).normalized : body.up;
+            if (up.sqrMagnitude < .1f) up = body.up;
+            Vector3 back = Vector3.Cross(up, body.right).normalized;
+            float depth = SlingDepth(outfit);
+            // Match the pack anchor and clear its outer face.
+            if (packed) depth = depth * .38f + .27f;
+            Vector3 target = anchor + up * (packed ? .27f : .22f) + back * depth;
+            Quaternion rotation = Quaternion.LookRotation(up - body.right * .62f, back);
+            mount.SetPositionAndRotation(target - rotation * Vector3.Scale(center, mount.localScale), rotation);
+        }
+
         internal static float SlingDepth(int outfit) => NormalizeOutfit(outfit) != 0 ? .325f : .24f;
 
         internal void CastGesture(Quaternion aim,float progress,byte skill)

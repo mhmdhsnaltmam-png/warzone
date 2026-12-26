@@ -24,6 +24,7 @@ namespace WarZone.Net
             public float lastRifleShot = -1f;
             public bool handSearched;
             public GameObject back;
+            public Vector3 backCenter;
             public int backIdx = -1;
         }
 
@@ -532,20 +533,13 @@ namespace WarZone.Net
                 h.backSight = sight;
                 h.backIdx = idx;
                 if (h.back == null) return;
+                h.back.transform.localScale = Vector3.one * .72f;
+                h.backCenter = h.back.transform.childCount == 1
+                    ? SoldierModel.SlingCenter(h.back.transform.GetChild(0)) : Vector3.zero;
             }
             if (!h.back.activeSelf) h.back.SetActive(true);
-
-            // same place on the back as the player sees on his own soldier
-            Transform t = rp.transform;
-            Vector3 pivot = body != null && body.chest != null ? body.chest.position : t.position + Vector3.up * 1.3f;
-            Vector3 up = body != null && body.chest != null && body.hips != null
-                ? (body.chest.position - body.hips.position).normalized : t.up;
-            if (up.sqrMagnitude < .1f) up = t.up;
-            Vector3 right = t.right;
-            Vector3 forward = Vector3.Cross(right, up).normalized;
-            if (forward.sqrMagnitude < .1f) forward = t.forward;
-            h.back.transform.SetPositionAndRotation(pivot - forward * SoldierModel.SlingDepth(rp.Outfit) - up * .18f + right * .10f,
-                Quaternion.LookRotation(up - right * .48f, -forward));
+            SoldierModel.PlaceSling(h.back.transform, h.backCenter, rp.transform,
+                body != null ? body.chest : null, body != null ? body.hips : null, rp.Outfit, false);
         }
 
         static bool BodyVisible(RemotePlayer rp)
