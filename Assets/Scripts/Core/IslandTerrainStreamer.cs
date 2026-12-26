@@ -408,6 +408,7 @@ namespace WarZone
                 float w = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(44f, 75f, Mathf.Sqrt(dx * dx + dz * dz)));
                 height = Mathf.Lerp(height, padLevels[i], w);
             }
+            height = IslandDistrictBuilder.RoadBed(x,z,height);
             float original=height;
             foreach(var cut in cuts)
             {

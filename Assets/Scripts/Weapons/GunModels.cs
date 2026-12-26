@@ -238,6 +238,14 @@ namespace WarZone
                 if (frontArea > rearArea * 1.25f) q = Quaternion.AngleAxis(180f, Vector3.up) * q;
             }
 
+            // Side projections of this collection face +Z, except the three blades.
+            if (s.series >= 0)
+            {
+                q = Quaternion.identity;
+                if (s.series == 13) q = Quaternion.Inverse(Quaternion.LookRotation(Vector3.right,Vector3.up));
+                else if (Arsenal.Blade(s.series)) q = Quaternion.Inverse(Quaternion.LookRotation(Vector3.up,Vector3.left));
+            }
+
             Vector3 mn2 = q * pts[0], mx2 = mn2;
             foreach (var p in pts) { Vector3 r = q * p; mn2 = Vector3.Min(mn2, r); mx2 = Vector3.Max(mx2, r); }
             Vector3 size2 = mx2 - mn2;

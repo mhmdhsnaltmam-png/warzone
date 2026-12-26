@@ -33,9 +33,13 @@ namespace WarZone
 
         internal float VisualKick => id == "gold8" ? 1.35f : id == "camo4" ? .78f : 1f;
 
-        public static WeaponStats[] CreateAll()
+        static readonly WeaponStats[] Defaults = OriginalStats();
+        internal static WeaponStats CopyPreset(int i) => (WeaponStats)Defaults[i].MemberwiseClone();
+        public static WeaponStats[] CreateAll() => Arsenal.Expand(OriginalStats());
+
+        static WeaponStats[] OriginalStats()
         {
-            return Arsenal.Expand(new[]
+            return new[]
             {
                 new WeaponStats
                 {
@@ -190,7 +194,7 @@ namespace WarZone
                     hasGrip = true, gripR = new Vector3(0, -.11f, .024f),
                     gripL = new Vector3(0, -.028f, .34f), color = new Color(.85f,.62f,.2f)
                 }
-            });
+            };
         }
     }
 }

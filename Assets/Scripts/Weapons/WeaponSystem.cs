@@ -67,12 +67,9 @@ namespace WarZone
 
         int ownedMask = -1;
         int chosenSeries = -1;
-        internal bool ArsenalUnlocked { get; private set; }
-        internal void UnlockArsenal() => ArsenalUnlocked = true;
-
         internal bool EquipSeries(int n, int sight)
         {
-            if (!ArsenalUnlocked || !Arsenal.Valid(n, sight) || Reloading || Striking || slots == null) return false;
+            if (!Arsenal.Valid(n, sight) || !CollectionLocks.IsOpen(n) || Reloading || Striking || slots == null) return false;
             int target = Arsenal.First + n;
             var slot = slots[target];
             var stats = Arsenal.Create(n, sight);
@@ -111,7 +108,7 @@ namespace WarZone
         internal bool Available(int i)
         {
             if (slots == null || i < 0 || i >= slots.Length || slots[i]?.s == null) return false;
-            if (slots[i].s.series >= 0) return ArsenalUnlocked && i == chosenSeries && slots[i].model != null;
+            if (slots[i].s.series >= 0) return i == chosenSeries && slots[i].model != null;
             if (slots[i].s.PrivateRifle) return RiflesUnlocked && slots[i].imported;
             return (ownedMask & (1 << i)) != 0;
         }
@@ -124,7 +121,7 @@ namespace WarZone
 
         internal void SetLootMode(bool limited)
         {
-            if (limited) { RiflesUnlocked = false; ArsenalUnlocked = false; chosenSeries = -1; }
+            if (limited) { RiflesUnlocked = false; chosenSeries = -1; }
             if (!limited) { ownedMask = -1; Changed?.Invoke(); return; }
             if (slots == null) return;
             for (int i = 0; i < slots.Length; i++)
@@ -612,7 +609,7 @@ namespace WarZone
             if (h == null || h.IsDead || !explosionSeen.Add(h)) return;
             float d = Vector3.Distance(pos, col.bounds.ClosestPoint(pos));
             float damage = s.damage * (1f - Mathf.Clamp01(d / s.blast));
-            var remote = s.series == 13 ? col.GetComponentInParent<Net.RemotePlayer>() : null;
+            var remote = s.series >= 0 && s.blast > 0 ? col.GetComponentInParent<Net.RemotePlayer>() : null;
             if (remote != null)
             {
                 if (remote.Alive && damage > 0f) { NetHit?.Invoke(remote.ClientId, damage); anyHit = true; }

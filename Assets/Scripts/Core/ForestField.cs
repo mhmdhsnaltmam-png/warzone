@@ -194,9 +194,9 @@ namespace WarZone
                 l.Add(new Vector4(-225f, rc, 225f, rc));
             }
             Vector2[] ends = { new Vector2(-1250, 900), new Vector2(1450, -1050), new Vector2(-1450, -1150), new Vector2(1050, 1050), new Vector2(-950, -250) };
+            l.Add(new Vector4(-1450,0,1450,0));
             foreach (var e in ends)
             {
-                l.Add(new Vector4(0f, 0f, e.x, 0f));
                 l.Add(new Vector4(e.x, 0f, e.x, e.y));
             }
             Vector2[] ring = { new Vector2(-1500, -1500), new Vector2(0, -1750), new Vector2(1500, -1500), new Vector2(1750, 0),

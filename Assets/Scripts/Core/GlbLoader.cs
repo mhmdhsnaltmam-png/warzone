@@ -349,13 +349,24 @@ namespace WarZone
             var meshes = new List<Mesh>();
             if (scenes != null && scenes.Count > 0)
                 foreach (var n in A(O(scenes[sceneIdx])["nodes"])) BuildNode(c, (int)(double)n, holder.transform, meshes);
+            if (name.StartsWith("wz_drop", StringComparison.Ordinal))
+            {
+                foreach (var mesh in meshes)
+                    if (mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0)) mesh.RecalculateTangents();
+                foreach (var texture in c.images.Values)
+                    if (texture && texture.isReadable) texture.Apply(false,true);
+            }
             return holder;
         }
 
         static readonly Dictionary<string, GameObject> templates = new Dictionary<string, GameObject>();
         static Transform hidden;
 
-        public static bool Available(string name) { return Resources.Load<TextAsset>("Real/" + name) != null; }
+        public static bool Available(string name)
+        {
+            if (templates.TryGetValue(name,out var cached) && cached) return true;
+            return Resources.Load<TextAsset>("Real/" + name) != null;
+        }
 
         static GameObject GetTemplate(string name)
         {
@@ -364,6 +375,7 @@ namespace WarZone
                 var ta = Resources.Load<TextAsset>("Real/" + name);
                 try { tpl = ta == null ? null : Parse(ta.bytes, name); }
                 catch (Exception e) { Debug.LogError("GLB " + name + ": " + e.Message); tpl = null; }
+                if (ta && name.StartsWith("wz_drop",StringComparison.Ordinal)) Resources.UnloadAsset(ta);
                 if (tpl != null)
                 {
                     if (hidden == null) { hidden = new GameObject("GlbTemplates").transform; hidden.position = new Vector3(0, -5000, 0); hidden.gameObject.SetActive(false); }

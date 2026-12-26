@@ -90,22 +90,45 @@ namespace WarZone
                 roadMat.mainTextureScale = new Vector2(2f, 6f);
             }
             var lineMat = Gfx.Mat(new Color(.78f,.72f,.48f), .18f);
-            Vector2 hub = Vector2.zero;
-            for (int i = 1; i < Districts.Length; i++)
+            // The first entries are the existing GameBootstrap city grid.
+            var roads = ForestField.Roads;
+            for (int i = GameBootstrap.RoadCoords.Length*2; i < roads.Length; i++)
             {
-                Vector2 end = Districts[i].center;
-                Vector2 mid = new Vector2(end.x, 0f);
-                RoadSegment(hub, mid, 13f, roadMat, lineMat);
-                RoadSegment(mid, end, 13f, roadMat, lineMat);
+                var r = roads[i];
+                bool coastal = r.x != r.z && r.y != r.w;
+                RoadSegment(new Vector2(r.x,r.y),new Vector2(r.z,r.w),coastal ? 10f : 13f,roadMat,lineMat);
             }
-            // Main coastal ring road, split into short straight sections for mobile-friendly geometry.
-            Vector2[] ring = {
-                new Vector2(-1500,-1500), new Vector2(0,-1750),
-                new Vector2(1500,-1500), new Vector2(1750,0),
-                new Vector2(1500,1500), new Vector2(0,1750),
-                new Vector2(-1500,1500), new Vector2(-1750,0)
-            };
-            for (int i=0;i<ring.Length;i++) RoadSegment(ring[i],ring[(i+1)%ring.Length],10f,roadMat,lineMat);
+        }
+
+        // Match the existing district pads. The central grid and coastal loop stay level.
+        static readonly float[] PadHeights = { 0, 8, 1.5f, 6, 4, 3 };
+        static float RoadHeight(Vector2 point)
+        {
+            for (int i=1;i<Districts.Length;i++)
+                if (Districts[i].center == point) return PadHeights[i];
+            return 0f;
+        }
+
+        internal static float RoadBed(float x, float z, float ground)
+        {
+            float nearest = 95f*95f, level = 0;
+            var point = new Vector2(x,z);
+            foreach (var road in ForestField.Roads)
+            {
+                if (x < Mathf.Min(road.x,road.z)-95 || x > Mathf.Max(road.x,road.z)+95 ||
+                    z < Mathf.Min(road.y,road.w)-95 || z > Mathf.Max(road.y,road.w)+95) continue;
+                var a = new Vector2(road.x,road.y);
+                var b = new Vector2(road.z,road.w);
+                var axis = b-a;
+                float t = Mathf.Clamp01(Vector2.Dot(point-a,axis)/axis.sqrMagnitude);
+                float distance = (point-a-axis*t).sqrMagnitude;
+                if (distance >= nearest) continue;
+                nearest = distance;
+                level = Mathf.Lerp(RoadHeight(a),RoadHeight(b),t);
+            }
+            if (nearest >= 95f*95f || River.Distance(x,z)<13f) return ground;
+            float blend = Mathf.InverseLerp(37,95,Mathf.Sqrt(nearest));
+            return Mathf.SmoothStep(level,ground,blend);
         }
 
         void RoadSegment(Vector2 a, Vector2 b, float width, Material road, Material marking)
@@ -114,23 +137,30 @@ namespace WarZone
             float length=delta.magnitude;
             if(length<1f) return;
             roadSegs.Add(new Vector4(a.x,a.y,b.x,b.y));
-            float yaw=Mathf.Atan2(delta.x,delta.y)*Mathf.Rad2Deg;
+            float start = RoadHeight(a), end = RoadHeight(b);
             int pieces=Mathf.Max(1,Mathf.CeilToInt(length/34f));
             float pieceLength=length/pieces;
             for(int i=0;i<pieces;i++)
             {
                 Vector2 p=Vector2.Lerp(a,b,(i+.5f)/pieces);
-                float y=(River.Distance(p.x,p.y)<20f?0f:IslandTerrainStreamer.SampleHeight(p.x,p.y))+(River.Distance(p.x,p.y)<20f?-.06f:.16f);
-                var slab=Gfx.Prim(PrimitiveType.Cube,transform,new Vector3(p.x,y,p.y),
-                    new Vector3(width,.2f,pieceLength+.65f),new Color(.11f,.12f,.13f),false,.1f);
-                slab.transform.rotation=Quaternion.Euler(0,yaw,0);
+                float lo = Mathf.Lerp(start,end,(float)i/pieces);
+                float hi = Mathf.Lerp(start,end,(float)(i+1)/pieces);
+                var axis = new Vector3(delta.x/pieces,hi-lo,delta.y/pieces);
+                var rotation = Quaternion.LookRotation(axis);
+                var top = new Vector3(p.x,(lo+hi)*.5f+.045f,p.y);
+                var up = rotation * Vector3.up;
+                float overlap = width == 10f ? 4f : .02f;
+                var slab=Gfx.Prim(PrimitiveType.Cube,transform,top-up*.1f,
+                    new Vector3(width,.2f,axis.magnitude+overlap),new Color(.11f,.12f,.13f),true,.1f);
+                slab.transform.rotation=rotation;
+                streamedColliders.Add(slab.GetComponent<Collider>());
                 var sr=slab.GetComponent<Renderer>();
                 if(sr!=null) { if(road!=null) sr.sharedMaterial=road; streamedRenderers.Add(sr); }
                 if(i%2==0)
                 {
-                    var dash=Gfx.Prim(PrimitiveType.Cube,transform,new Vector3(p.x,y+.115f,p.y),
+                    var dash=Gfx.Prim(PrimitiveType.Cube,transform,top+up*.015f,
                         new Vector3(.2f,.035f,Mathf.Min(7f,pieceLength*.42f)),new Color(.82f,.75f,.48f),false);
-                    dash.transform.rotation=Quaternion.Euler(0,yaw,0);
+                    dash.transform.rotation=rotation;
                     var dr=dash.GetComponent<Renderer>();
                     if(dr!=null) { if(marking!=null) dr.sharedMaterial=marking; streamedRenderers.Add(dr); }
                 }

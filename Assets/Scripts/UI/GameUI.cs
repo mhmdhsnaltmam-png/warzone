@@ -165,6 +165,7 @@ namespace WarZone
         {
             if (uav != null) scanSource = uav;
             if (!f && flight && IslandMapOpen) SetIslandMap(false);
+            if (f && collectionPanel) CloseCollection();
             if (f && dancePanel) dancePanel.gameObject.SetActive(false);
             if (f && bag != null) bag.SetActive(false);
             if (animal) animal.Suspend(f);
@@ -564,6 +565,7 @@ namespace WarZone
             RBtn("gear", TopRightAnchor, TRp(1540, 52), 62, 62, out tmp).onDown = () => SetPause(true);
             BuildReticleButton();
             BuildDanceButton();
+            BuildCollectionButton();
             RBtn("jet",BL,BLp(107,504),138,138,out tmp).onDown=BoardStealthJet;
             var med=RBtn("medicine",BR,BRp(1456,755),114,114,out tmp);
             med.onDown=TakeMedicine;
@@ -1281,18 +1283,7 @@ namespace WarZone
                 shownGunIcon = gunIcon;
                 if (primary.s.series >= 0)
                 {
-                    if (!refSprites.TryGetValue(gunIcon, out var weaponSprite))
-                    {
-                        var atlas = Resources.Load<Texture2D>("Arsenal/Icons");
-                        if (atlas)
-                        {
-                            int id = primary.s.series;
-                            float w = atlas.width / 8f, h = atlas.height / 5f;
-                            refSprites[gunIcon] = weaponSprite = Sprite.Create(atlas,
-                                new Rect(id%8*w,(4-id/8)*h,w,h),MapCenter);
-                        }
-                    }
-                    priIcon.sprite = weaponSprite;
+                    priIcon.sprite = CollectionIcon(primary.s.series);
                 }
                 else
                 {
@@ -1502,6 +1493,7 @@ namespace WarZone
         void Update()
         {
             ApplySafeArea();
+            if (collectionPanel && collectionPanel.gameObject.activeSelf && !CanPickWeapon()) CloseCollection();
             if (dancePanel && dancePanel.gameObject.activeSelf && (hp.IsDead || pc.Dropping || Time.timeScale == 0f)) dancePanel.gameObject.SetActive(false);
             if (boardingHud != pc.OnTransport)
             {
