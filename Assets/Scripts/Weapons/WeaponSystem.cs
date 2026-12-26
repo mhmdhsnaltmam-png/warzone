@@ -53,7 +53,7 @@ namespace WarZone
             for (int i = 0; i < all.Length; i++)
             {
                 WeaponProgression.Apply(all[i]);
-                if (all[i].PrivateRifle) Sfx.Get(all[i].sound);
+                if (all[i].series < 0) Sfx.Get(all[i].sound);
                 var sl = new Slot { s = all[i], mag = all[i].mag, reserve = all[i].reserve };
                 if (all[i].series >= 0) { slots[i] = sl; continue; }
                 sl.model = BuildModel(all[i], out sl.muzzle);
@@ -73,6 +73,7 @@ namespace WarZone
             int target = Arsenal.First + n;
             var slot = slots[target];
             var stats = Arsenal.Create(n, sight);
+            Sfx.Get(stats.sound);
             WeaponProgression.Apply(stats);
             var model = Arsenal.Build(stats, out var muzzle);
             if (!model) return false;
@@ -339,6 +340,8 @@ namespace WarZone
             player.sprinting = false;
             nextFire = Time.time + .68f;
             strikeUntil = Time.time + .38f;
+            bool blade = Current != null && Arsenal.Blade(Current.s.series);
+            if (blade) Sfx.Play2D(Current.s.sound, .65f);
             var eye = player.transform.position + Vector3.up * (player.EyeHeight - .12f);
             var camera = rig.cam.transform;
             Vector3 point = camera.position + camera.forward * 8f;
@@ -352,6 +355,7 @@ namespace WarZone
             if (victim == null || victim.IsDead || victim.gameObject == player.gameObject)
             {
                 Fx.Impact(hit.point, hit.normal, false);
+                if (blade) Sfx.Play("spark", hit.point, .45f, Current.s.series == 3 ? 1.2f : .78f);
                 return;
             }
             float strikeDamage = Current != null && Arsenal.Blade(Current.s.series) ? Current.s.damage : 45f;
@@ -377,12 +381,18 @@ namespace WarZone
         IEnumerator ReloadRoutine(Slot c)
         {
             Reloading = true; reloadT = 0; Changed?.Invoke();
-            Sfx.Play2D("mag_out", .6f);
+            Sfx.Play2D("release", .6f);
             bool inPlayed = false;
+            bool rackPending = c.mag == 0 && c.s.blast <= 0f;
             for (float t = 0; t < c.s.reloadTime; t += Time.deltaTime)
             {
                 reloadT = t / c.s.reloadTime;
-                if (!inPlayed && reloadT > .6f) { Sfx.Play2D("mag_in", .7f); inPlayed = true; }
+                if (!inPlayed && reloadT > .6f) { Sfx.Play2D("seat", .7f); inPlayed = true; }
+                if (rackPending && reloadT >= .82f)
+                {
+                    rackPending = false;
+                    Sfx.Play2D("slide", .64f, c.s.cls == WeaponClass.Pistol ? 1.15f : 1f);
+                }
                 yield return null;
             }
             int take = Mathf.Min(c.s.mag - c.mag, c.reserve);
@@ -544,9 +554,9 @@ namespace WarZone
             }
 
             if (soldier != null) soldier.PlayFireAnimation();
-            if (s.series != 24) Fx.Muzzle(c.muzzle,s.id);
+            if (s.series != 24) Fx.Muzzle(c.muzzle,s);
             EnemyAI.NotifyGunshot(mp, s.cls == WeaponClass.Pistol ? 45f : 90f);
-            Sfx.Play(s.sound, mp, 1f, Random.Range(.96f, 1.04f));
+            Sfx.PlayWeapon(s.sound, mp, Random.Range(.96f, 1.04f));
             NetShot?.Invoke(mp, firstEnd, s.sound);
             float am = Aiming ? .7f : 1f;
             rig.AddRecoil(s.recoilUp * am * Random.Range(.85f, 1.15f), Random.Range(-s.recoilSide, s.recoilSide) * am);

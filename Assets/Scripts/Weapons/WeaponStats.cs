@@ -48,7 +48,7 @@ namespace WarZone
                     nameAr = "M4 الجليدية",
                     nameEn = "M4 Ice",
                     model = "wz_m4_ice_hd",
-                    sound = "shot_rifle",
+                    sound = "shot_w00",
                     damage = 30f,
                     fireRate = 10f,
                     reloadTime = 2.1f,
@@ -75,7 +75,7 @@ namespace WarZone
                     nameAr = "قناصة الجليد",
                     nameEn = "Ice Sniper",
                     model = "wz_sniper",
-                    sound = "shot_sniper",
+                    sound = "shot_w01",
                     damage = 100f,
                     fireRate = 1f,
                     reloadTime = 3f,
@@ -99,7 +99,7 @@ namespace WarZone
                 new WeaponStats
                 {
                     id = "m4_fire", hasGrip = true, gripR = new Vector3(0f, -.12f, .07f), gripL = new Vector3(0f, -.10f, .36f), cls = WeaponClass.AssaultRifle, nameAr = "M4 النارية", nameEn = "M4 Fire",
-                    model = "wz_m4_hd", sound = "shot_rifle",
+                    model = "wz_m4_hd", sound = "shot_w02",
                     damage = 32f, fireRate = 9f, reloadTime = 2.2f, range = 170f,
                     spreadHip = 2.2f, spreadAds = 0.45f, recoilUp = 0.55f, recoilSide = 0.18f,
                     adsFov = 42f, optic = Optic.Acog, mag = 30, reserve = 150, auto = true,
@@ -110,7 +110,7 @@ namespace WarZone
                 new WeaponStats
                 {
                     id = "smg", cls = WeaponClass.SMG, nameAr = "رشاش", nameEn = "SMG",
-                    model = "wz_smg", sound = "shot_smg",
+                    model = "wz_smg", sound = "shot_w03",
                     damage = 22f, fireRate = 13f, reloadTime = 1.8f, range = 90f,
                     spreadHip = 2.4f, spreadAds = 0.8f, recoilUp = 0.32f, recoilSide = 0.18f,
                     adsFov = 54f, optic = Optic.RedDot, mag = 35, reserve = 175, auto = true,
@@ -121,7 +121,7 @@ namespace WarZone
                 new WeaponStats
                 {
                     id = "lmg", hasGrip = true, gripR = new Vector3(0f, -.18f, .06f), gripL = new Vector3(0f, -.08f, .38f), cls = WeaponClass.AssaultRifle, nameAr = "ثقيل", nameEn = "LMG",
-                    model = "wz_lmg", sound = "shot_rifle",
+                    model = "wz_lmg", sound = "shot_w04",
                     damage = 34f, fireRate = 8f, reloadTime = 4f, range = 200f,
                     spreadHip = 3.2f, spreadAds = 0.7f, recoilUp = 0.62f, recoilSide = 0.25f,
                     adsFov = 40f, optic = Optic.Holo, mag = 75, reserve = 225, auto = true,
@@ -132,7 +132,7 @@ namespace WarZone
                 new WeaponStats
                 {
                     id = "shotgun", cls = WeaponClass.Shotgun, nameAr = "صيد", nameEn = "Shotgun",
-                    model = "wz_shotgun", sound = "shot_shotgun",
+                    model = "wz_shotgun", sound = "shot_w05",
                     damage = 14f, fireRate = 1.2f, reloadTime = 2.8f, range = 45f,
                     spreadHip = 5f, spreadAds = 3.5f, recoilUp = 2f, recoilSide = 0.5f,
                     adsFov = 56f, optic = Optic.RedDot, mag = 8, reserve = 40, auto = false, pellets = 8,
@@ -143,7 +143,7 @@ namespace WarZone
                 new WeaponStats
                 {
                     id = "pistol", hasGrip = true, gripR = new Vector3(0f, -.035f, .03f), gripL = new Vector3(-.02f, -.045f, .06f), cls = WeaponClass.Pistol, nameAr = "مسدس", nameEn = "Pistol",
-                    model = "wz_pistol", sound = "shot_pistol",
+                    model = "wz_pistol", sound = "shot_w06",
                     damage = 28f, fireRate = 5f, reloadTime = 1.4f, range = 60f,
                     spreadHip = 2.2f, spreadAds = 0.8f, recoilUp = 0.7f, recoilSide = 0.2f,
                     adsFov = 58f, mag = 15, reserve = 90, auto = false,
@@ -154,7 +154,7 @@ namespace WarZone
                 new WeaponStats
                 {
                     id = "launcher", hasGrip = true, gripR = new Vector3(0f, -.25f, -.11f), gripL = new Vector3(0f, -.12f, .12f), cls = WeaponClass.Shotgun, nameAr = "قاذف", nameEn = "Launcher",
-                    model = "wz_launcher", sound = "shot_shotgun",
+                    model = "wz_launcher", sound = "shot_w07",
                     damage = 120f, fireRate = 0.8f, reloadTime = 3.2f, range = 120f,
                     spreadHip = 1.5f, spreadAds = 0.5f, recoilUp = 2.4f, recoilSide = 0.4f,
                     adsFov = 50f, optic = Optic.Holo, mag = 6, reserve = 18, auto = false, blast = 6f,
@@ -164,7 +164,7 @@ namespace WarZone
                 new WeaponStats
                 {
                     id = "energy", nameAr = "الطاقة 4×", nameEn = "Energy Rifle",
-                    cls = WeaponClass.AssaultRifle, model = "wz_energy_rifle", sound = "shot_rifle",
+                    cls = WeaponClass.AssaultRifle, model = "wz_energy_rifle", sound = "shot_w08",
                     damage = 34f, fireRate = 9f, reloadTime = 2.2f, range = 300f,
                     spreadHip = 2.1f, spreadAds = .2f, recoilUp = .62f, recoilSide = .2f,
                     adsFov = 22f, optic = Optic.Acog, mag = 30, reserve = 150, auto = true, scope = true,

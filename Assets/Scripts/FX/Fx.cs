@@ -242,6 +242,21 @@ namespace WarZone
         static int nextBurst;
         // Presentation only. Local and replicated effects share the active audio viewpoint.
         static Transform listener;
+        static float lastPass = -1f;
+        internal static void BulletPass(Vector3 start, Vector3 end)
+        {
+            if (!listener || Time.unscaledTime - lastPass < .075f) return;
+            Vector3 ray = end - start;
+            float length = ray.sqrMagnitude;
+            if (length < 9f) return;
+            float u = Vector3.Dot(listener.position - start, ray) / length;
+            if (!(u > 0f && u < 1f) || u*u*length < 4f) return;
+            Vector3 close = start + ray*u;
+            float distance = DistanceSquared(close);
+            if (distance >= 6.25f) return;
+            lastPass = Time.unscaledTime;
+            Sfx.Play("passby", close, .52f*(1f-distance/6.25f), 1f, 1f);
+        }
         internal static void BindListener(Transform view) => listener = view;
         internal static float DistanceSquared(Vector3 point) =>
             listener ? (listener.position - point).sqrMagnitude : 0f;
@@ -323,27 +338,32 @@ namespace WarZone
             Burst(feet+Vector3.up*.22f,Vector3.up,tint,Color.white,10,2.35f,.05f,.66f,.04f,22,false);
         }
 
-        public static void Muzzle(Transform muzzle,string weapon=null)
+        public static void Muzzle(Transform muzzle, WeaponStats weapon = null)
         {
-            if (!muzzle) return;
-            // Mobile devices use one short flash only at low detail. No per-shot light.
-            if (Application.isMobilePlatform)
-            {
-                int flashCount = DistanceSquared(muzzle.position) > 180f*180f ? 2 : 6;
-                Burst(muzzle.position, muzzle.forward, new Color(1f, .9f, .5f),
-                    new Color(1f, .5f, .1f), flashCount, 6f, .14f, .07f, 0, 18, false);
-                if (MobileDetail(muzzle.position)>=2)
-                {
-                    Color vapor=weapon=="m4_ice" ? new Color(.55f,.89f,1f,.3f) :
-                        weapon=="m4_fire" ? new Color(1,.52f,.23f,.27f) : new Color(.7f,.68f,.63f,.22f);
-                    Burst(muzzle.position,muzzle.forward,vapor,
-                        new Color(.42f,.44f,.46f,.1f),2,1.1f,.13f,.28f,-.04f,14,true);
-                }
-                return;
-            }
-
-            Burst(muzzle.position, muzzle.forward, new Color(1f, .9f, .5f), new Color(1f, .5f, .1f), 6, 6f, .14f, .07f, 0, 18, false);
-            Burst(muzzle.position, muzzle.forward, new Color(.75f, .75f, .75f, .5f), new Color(.5f, .5f, .5f, .3f), 2, 1.2f, .25f, .7f, -.05f, 20, true);
+            if (!muzzle || (weapon != null && Arsenal.Blade(weapon.series))) return;
+            Vector3 pos = muzzle.position, dir = muzzle.forward;
+            int tier = Application.isMobilePlatform ? MobileDetail(pos) : 3;
+            bool suppressed = weapon?.series == 5;
+            bool launcher = weapon != null && weapon.blast > 0f;
+            bool heavy = weapon?.cls == WeaponClass.Sniper || weapon?.cls == WeaponClass.Shotgun;
+            bool compact = weapon?.cls == WeaponClass.Pistol || weapon?.cls == WeaponClass.SMG;
+            bool cold = weapon?.id == "m4_ice" || weapon?.id == "ice_sniper" || weapon?.series == 8;
+            bool energy = weapon?.id == "energy" || weapon?.series == 16;
+            bool fire = weapon?.id == "m4_fire" || weapon?.series == 6;
+            Color core = cold ? new Color(.82f,.97f,1f) : new Color(1f,.94f,.74f);
+            Color edge = energy ? new Color(.55f,.34f,1f) : cold ? new Color(.38f,.8f,1f) :
+                fire ? new Color(1,.26f,.04f) : new Color(1,.58f,.17f);
+            float size = suppressed ? .036f : launcher ? .19f : heavy ? .17f : compact ? .088f : .13f;
+            int count = suppressed ? 1 : tier == 0 ? 2 : heavy ? 7 : compact ? 3 : 5;
+            Burst(pos,dir,core,edge,count,suppressed ? 1f : 5f,size,heavy ? .064f : .044f,0,heavy ? 24 : 13,false);
+            // Mobile devices use one short flash only at low detail.
+            if (tier < 1 || suppressed) return;
+            Color smoke = cold ? new Color(.55f,.89f,1f,.26f) : new Color(.72f,.69f,.64f,.21f);
+            Burst(pos,dir,smoke,new Color(.42f,.44f,.46f,.08f),launcher ? 5 : 2,
+                launcher ? 2.6f : 1.1f,size,launcher ? .53f : .24f,-.05f,18,true);
+            if (tier >= 2 && (heavy || fire || energy))
+                Burst(pos,dir,edge,core,3,7f,.026f,.11f,.6f,28,false);
+            if (Application.isMobilePlatform) return;
             var go = new GameObject("MuzzleLight");
             go.transform.position = muzzle.position;
             var l = go.AddComponent<Light>();
@@ -501,6 +521,9 @@ namespace WarZone
 
         internal static void PrepareDetails()
         {
+            Get("shot_rifle"); Get("shot_smg"); Get("shot_pistol"); Get("shot_sniper"); Get("shot_shotgun");
+            Get("mag_in"); Get("mag_out"); Get("rack"); Get("passby"); Get("seat"); Get("release"); Get("slide");
+            Get("field_far0"); Get("field_far1"); Get("field_far2");
             Get("earth"); Get("stone"); Get("water"); Get("tyre"); Get("fabric");
             Get("open"); Get("close"); Get("latch"); Get("heal"); Get("shield");
             Get("alert"); Get("win"); Get("end"); Get("spark");
@@ -508,25 +531,38 @@ namespace WarZone
 
         static AudioClip Make(string id)
         {
+            if (id.Length == 8 && id.StartsWith("shot_w", System.StringComparison.Ordinal) &&
+                id[6] >= '0' && id[6] <= '3' && id[7] >= '0' && id[7] <= '9')
+            {
+                if (id != "shot_w14" && id != "shot_w24" && id != "shot_w25")
+                {
+                    var mixed = Resources.Load<AudioClip>("Audio/Details/field_" + id.Substring(5));
+                    if (mixed != null) return mixed;
+                }
+                return Resources.Load<AudioClip>("Audio/Details/" + id);
+            }
             switch (id)
             {
+                case "field_far0": case "field_far1": case "field_far2":
+                case "release": case "seat": case "slide":
+                case "passby": case "rack":
                 case "earth": case "water": case "stone": case "tyre": case "fabric":
                 case "open": case "close": case "heal": case "shield": case "alert":
                 case "win": case "end": case "spark": case "latch":
                     return Resources.Load<AudioClip>("Audio/Details/"+id);
                 case "shot_camo4": return Resources.Load<AudioClip>("Audio/shot_camo4") ?? Gun(id, .52f, 13f, 96f, .78f, .44f);
                 case "shot_gold8": return Resources.Load<AudioClip>("Audio/shot_gold8") ?? Gun(id, 1.05f, 6.8f, 61f, .94f, .26f);
-                case "shot_rifle": return Gun(id, .45f, 14f, 85f, .8f, .35f);
-                case "shot_smg": return Gun(id, .3f, 20f, 110f, .6f, .45f);
-                case "shot_pistol": return Gun(id, .3f, 22f, 130f, .5f, .5f);
-                case "shot_shotgun": return Gun(id, .7f, 9f, 60f, 1f, .25f);
-                case "shot_sniper": return Gun(id, 1.1f, 6f, 50f, 1f, .2f);
+                case "shot_rifle": return Resources.Load<AudioClip>("Audio/Details/shot_rifle") ?? Gun(id, .45f, 14f, 85f, .8f, .35f);
+                case "shot_smg": return Resources.Load<AudioClip>("Audio/Details/shot_smg") ?? Gun(id, .3f, 20f, 110f, .6f, .45f);
+                case "shot_pistol": return Resources.Load<AudioClip>("Audio/Details/shot_pistol") ?? Gun(id, .3f, 22f, 130f, .5f, .5f);
+                case "shot_shotgun": return Resources.Load<AudioClip>("Audio/Details/shot_shotgun") ?? Gun(id, .7f, 9f, 60f, 1f, .25f);
+                case "shot_sniper": return Resources.Load<AudioClip>("Audio/Details/shot_sniper") ?? Gun(id, 1.1f, 6f, 50f, 1f, .2f);
                 case "drone_start": return Gun(id, .65f, 3f, 125f, .65f, .3f);
                 case "drone_motor": return Motor(id);
                 case "uav_large_motor": return LargeUavMotor(id);
                 case "explosion": return Gun(id, 2.2f, 2.2f, 40f, 1f, .06f);
-                case "mag_out": return Click(id, 900f, .05f);
-                case "mag_in": return Click(id, 600f, .07f);
+                case "mag_out": return Resources.Load<AudioClip>("Audio/Details/mag_out") ?? Click(id, 900f, .05f);
+                case "mag_in": return Resources.Load<AudioClip>("Audio/Details/mag_in") ?? Click(id, 600f, .07f);
                 case "bolt": return Click(id, 1400f, .06f);
                 case "empty": return Click(id, 2200f, .03f);
                 case "hit": return Click(id, 3000f, .04f);
@@ -632,6 +668,21 @@ namespace WarZone
             return c;
         }
 
+        internal static void PlayWeapon(string id, Vector3 position, float pitch)
+        {
+            bool suppressed = id == "shot_w16";
+            if (!suppressed && id != "shot_w07" && id != "shot_w18" && id != "shot_w08" &&
+                Fx.DistanceSquared(position) > 65f * 65f)
+            {
+                string distant = id == "shot_w01" || id == "shot_w11" || id == "shot_w19" ||
+                    id == "shot_w21" || id == "shot_gold8" ? "field_far1" :
+                    id == "shot_w04" || id == "shot_w20" ? "field_far0" : "field_far2";
+                Play(distant, position, .78f, pitch, 1f);
+                return;
+            }
+            Play(id, position, suppressed ? .42f : .9f, pitch, .9f);
+        }
+
         public static void Play(string id, Vector3 pos, float vol = 1f, float pitch = 1f, float spatial = .8f)
         {
             int priority = 32;
@@ -641,8 +692,8 @@ namespace WarZone
                 float distance = Mathf.Sqrt(Fx.DistanceSquared(pos));
                 bool blast = id == "explosion";
                 bool detail = id=="earth" || id=="stone" || id=="water" || id=="tyre" ||
-                    id=="spark" || id=="fabric" || id=="latch";
-                reach = blast ? 330f : detail ? 46f : 150f;
+                    id=="release" || id=="seat" || id=="slide" || id=="mag_in" || id=="mag_out" || id=="rack" || id=="spark" || id=="fabric" || id=="latch";
+                reach = id == "shot_w16" ? 55f : blast ? 330f : detail ? 46f : 150f;
                 if (distance >= reach) return;
                 // Fade the remaining 2D component too, including the final rolloff interval.
                 vol *= 1f - Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(reach*.55f,reach,distance));

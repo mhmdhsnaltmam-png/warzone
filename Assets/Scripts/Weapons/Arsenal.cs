@@ -24,6 +24,7 @@ namespace WarZone
             s.series = n;
             s.id = s.model = s.nameEn = "wz_drop" + (n==19 ? 20 : n).ToString("D2",System.Globalization.CultureInfo.InvariantCulture);
             s.nameAr = Names[n];
+            s.sound = "shot_w" + (First+n).ToString("D2", System.Globalization.CultureInfo.InvariantCulture);
             if (Blade(n))
             {
                 s.damage = 45; s.mag = 1; s.reserve = 0;

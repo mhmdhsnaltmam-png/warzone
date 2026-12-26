@@ -21,6 +21,8 @@ namespace WarZone.Net
             public int idx = -1, sight = -1, backSight = -1;
             public Transform hand, muzzle;
             public float reloadBlend;
+            public bool swinging;
+            public float insertAt = -1f;
             public AnimalCompanion companion;
             public float lastRifleShot = -1f;
             public bool handSearched;
@@ -39,7 +41,7 @@ namespace WarZone.Net
                 h.muzzle == null || !h.muzzle.gameObject.activeInHierarchy) return;
             if (!ValidIndex(h.idx) || catalog[h.idx].series == 24 || Arsenal.Blade(catalog[h.idx].series)) return;
             if (catalog[h.idx].PrivateRifle || catalog[h.idx].series >= 0) h.lastRifleShot = Time.time;
-            Fx.Muzzle(h.muzzle,catalog[h.idx].id);
+            Fx.Muzzle(h.muzzle,catalog[h.idx]);
         }
 
         struct Look { public byte weapon, carried, stance, gesture, companion, bagCode, dance; public uint danceStart; public float started; public ushort castTick, kit, backKit; }
@@ -416,6 +418,7 @@ namespace WarZone.Net
                     h.root = BuildGun(idx, sight, out h.muzzle);
                     h.sight = sight;
                     h.reloadBlend = 0f;
+                    h.insertAt = -1f;
                     h.lastRifleShot = -1f;
                     h.idx = idx;
                     if (h.root == null) continue;
@@ -443,10 +446,25 @@ namespace WarZone.Net
                         pos = h.hand.position + yaw * new Vector3(0f, .12f, -gripZ);
                     }
                 }
+                // Reuse the existing reload bit. Empty-mag status is local only.
+                if ((look.stance & ReloadBit) == 0) h.insertAt = -1f;
+                else if (h.insertAt < 0f)
+                {
+                    h.insertAt = Time.time + .6f * s.reloadTime;
+                    Sfx.Play("release", pos, .43f, 1f, 1f);
+                }
+                else if (Time.time >= h.insertAt)
+                {
+                    h.insertAt = float.PositiveInfinity;
+                    Sfx.Play("seat", pos, .51f, 1f, 1f);
+                }
                 h.reloadBlend = Mathf.MoveTowards(h.reloadBlend,
                     (look.stance & ReloadBit) != 0 ? 1f : 0f, Time.unscaledDeltaTime * 6f);
                 rp.ReloadBlend = h.reloadBlend;
                 float strike = (look.stance & 32) != 0 ? 1f : 0f;
+                if (strike > 0f && !h.swinging && Arsenal.Blade(s.series))
+                    Sfx.Play(s.sound, pos, .56f, 1f, 1f);
+                h.swinging = strike > 0f;
                 float aimBlend = body != null ? body.aim * (1f - h.reloadBlend) : 0f;
                 pos += yaw * new Vector3(-.055f * aimBlend, .065f * aimBlend, strike * .2f + .035f * aimBlend);
                 Quaternion tilt = Quaternion.Euler((body != null ? body.pitch : 0f) - 22f * h.reloadBlend, -strike * 24f, 32f * h.reloadBlend);

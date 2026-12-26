@@ -344,7 +344,7 @@ namespace WarZone
                 nextSee = now + perceptionInterval;
                 Perceive(now);
             }
-            if (reloading && now >= reloadEnd) { reloading = false; mag = 30; }
+            if (reloading && now >= reloadEnd) { reloading = false; mag = 30; Sfx.Play("mag_in", transform.position, .45f, 1f, 1f); }
 
             switch (state)
             {
@@ -549,6 +549,7 @@ namespace WarZone
                 else Fx.Impact(hit.point, hit.normal, false);
             }
             Fx.Tracer(o, end);
+            Fx.BulletPass(o, end);
             if (d < 45f) Fx.Muzzle(muzzle);
             Sfx.Play("shot_rifle", o, .8f, Random.Range(.9f, 1.1f));
         }

@@ -452,7 +452,9 @@ namespace WarZone.Net
             if (puppets.TryGetValue(id, out var shooter) && shooter.airMode == 0 &&
                 shooter.rp != null && shooter.rp.Alive) NetWeaponSync.Flash(id);
             Fx.Tracer(a, b);
-            if (!string.IsNullOrEmpty(snd)) Sfx.Play(snd, a, 1f, UnityEngine.Random.Range(.96f, 1.04f));
+            if (snd != null && snd.StartsWith("shot_", System.StringComparison.Ordinal) && snd != "shot_shotgun" && snd != "shot_w07" && snd != "shot_w18")
+                Fx.BulletPass(a, b);
+            if (!string.IsNullOrEmpty(snd)) Sfx.PlayWeapon(snd, a, UnityEngine.Random.Range(.96f, 1.04f));
         }
 
         // ---- الإصابة ----
