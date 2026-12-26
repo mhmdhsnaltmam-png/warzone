@@ -284,19 +284,29 @@ namespace WarZone
             return pivot != null ? pivot.localPosition : Vector3.zero;
         }
 
-        internal static void PlaceSling(Transform mount, Vector3 center, Transform body,
-            Transform chest, Transform hips, int outfit, bool packed)
+        internal static void BackAxes(Transform body, Transform chest, Transform hips,
+            out Vector3 anchor, out Vector3 up, out Vector3 back)
         {
-            Vector3 anchor = chest != null ? chest.position : body.position + body.up * 1.2f;
-            Vector3 up = chest != null && hips != null
+            anchor = chest != null ? chest.position : body.position + body.up * 1.2f;
+            up = chest != null && hips != null
                 ? Vector3.ProjectOnPlane(anchor - hips.position, body.right).normalized : body.up;
             if (up.sqrMagnitude < .1f) up = body.up;
-            Vector3 back = Vector3.Cross(up, body.right).normalized;
+            back = Vector3.Cross(up, body.right).normalized;
+        }
+
+        internal static void PlaceSling(Transform mount, Vector3 center, Transform body,
+            Transform chest, Transform hips, int outfit, int bagIndex)
+        {
+            BackAxes(body, chest, hips, out var anchor, out var up, out var back);
+            bool packed = bagIndex >= 0;
             float depth = SlingDepth(outfit);
             // Match the pack anchor and clear its outer face.
-            if (packed) depth = depth * .38f + .27f;
+            // Outer Z of Sakura is .2046 m, Ice/Dragon .2264 m, all scaled by .95.
+            if (packed) depth = depth * .38f + (bagIndex == 2 ? .2046f : .2264f) * .95f + .055f;
             Vector3 target = anchor + up * (packed ? .27f : .22f) + back * depth;
-            Quaternion rotation = Quaternion.LookRotation(up - body.right * .62f, back);
+            Vector3 axis = up - body.right * .62f;
+            // Rest the broad side on the pack, with the magazine parallel to the back.
+            Quaternion rotation = Quaternion.LookRotation(axis, packed ? Vector3.Cross(axis, back) : back);
             mount.SetPositionAndRotation(target - rotation * Vector3.Scale(center, mount.localScale), rotation);
         }
 

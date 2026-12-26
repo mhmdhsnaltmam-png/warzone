@@ -25,6 +25,8 @@ namespace WarZone.Net
             public bool handSearched;
             public GameObject back;
             public Vector3 backCenter;
+            public Transform bag;
+            public int bagIndex = -1;
             public int backIdx = -1;
         }
 
@@ -39,7 +41,7 @@ namespace WarZone.Net
             Fx.Muzzle(h.muzzle);
         }
 
-        struct Look { public byte weapon, carried, stance, gesture, companion; public float started; public ushort castTick, kit, backKit; }
+        struct Look { public byte weapon, carried, stance, gesture, companion, bagCode; public float started; public ushort castTick, kit, backKit; }
         const byte None = 15;
 
         // Optional V5 trailer. Each word carries an independent model and sight.
@@ -57,6 +59,13 @@ namespace WarZone.Net
 
         static void ReadKits(FastBufferReader reader, ref Look view)
         {
+            // Optional bag code before the two kit words. Legacy packets have 0 or 4 bytes.
+            int left = reader.Length - reader.Position;
+            if (left == 1 || left == 5)
+            {
+                reader.ReadValueSafe(out byte code);
+                if (code <= BackPack.Models.Length) view.bagCode = code;
+            }
             if (reader.Length - reader.Position != 4) return;
             reader.ReadValueSafe(out view.kit);
             reader.ReadValueSafe(out view.backKit);
@@ -161,6 +170,7 @@ namespace WarZone.Net
                 float progress = ui ? ui.CastProgress : -1f;
                 var mine = new Look
                 {
+                    bagCode = (byte)(BackPack.Selected + 1),
                     companion = localCompanion ? localCompanion.State : (byte)0,
                     gesture = progress>=0 && progress<1 ? ui.CastingSkill : (byte)0,
                     kit = Pack(localWeapons.Current?.s),
@@ -176,7 +186,7 @@ namespace WarZone.Net
                     mine.castTick = unchecked((ushort)((long)(nm.ServerTime.Time * 1000d) -
                         Mathf.RoundToInt(progress * GameUI.CastDuration(mine.gesture) * 1000f)));
                 // a change goes out at once; the repeat is for players who joined later
-                bool changed = mine.kit != lastSent.kit || mine.backKit != lastSent.backKit || mine.companion != lastSent.companion || mine.gesture != lastSent.gesture || mine.weapon != lastSent.weapon || mine.carried != lastSent.carried || mine.stance != lastSent.stance;
+                bool changed = mine.bagCode != lastSent.bagCode || mine.kit != lastSent.kit || mine.backKit != lastSent.backKit || mine.companion != lastSent.companion || mine.gesture != lastSent.gesture || mine.weapon != lastSent.weapon || mine.carried != lastSent.carried || mine.stance != lastSent.stance;
                 if (changed || Time.unscaledTime >= nextSend)
                 {
                     nextSend = Time.unscaledTime + SendInterval;
@@ -197,6 +207,19 @@ namespace WarZone.Net
             }
         }
 
+        static void WriteAppearance(FastBufferWriter w, Look look)
+        {
+            bool extra = look.kit != 0 || look.backKit != 0;
+            if (look.bagCode != 0 || extra || look.gesture != 0 || look.companion != 0)
+            {
+                w.WriteValueSafe(look.gesture);
+                w.WriteValueSafe(look.companion);
+            }
+            if (look.gesture != 0) w.WriteValueSafe(look.castTick);
+            if (look.bagCode != 0) w.WriteValueSafe(look.bagCode);
+            if (extra) { w.WriteValueSafe(look.kit); w.WriteValueSafe(look.backKit); }
+        }
+
         void SendMine(NetworkManager nm, Look look)
         {
             try
@@ -205,14 +228,7 @@ namespace WarZone.Net
                 using (var w = new FastBufferWriter(12, Allocator.Temp))
                 {
                     w.WriteValueSafe(look.weapon); w.WriteValueSafe(look.carried); w.WriteValueSafe(look.stance);
-                    bool extra = look.kit != 0 || look.backKit != 0;
-                    if (extra || look.gesture != 0 || look.companion != 0)
-                    {
-                        w.WriteValueSafe(look.gesture);
-                        w.WriteValueSafe(look.companion);
-                    }
-                    if (look.gesture != 0) w.WriteValueSafe(look.castTick);
-                    if (extra) { w.WriteValueSafe(look.kit); w.WriteValueSafe(look.backKit); }
+                    WriteAppearance(w, look);
                     nm.CustomMessagingManager.SendNamedMessage(MsgToServer, NetworkManager.ServerClientId, w, NetworkDelivery.ReliableSequenced);
                 }
             }
@@ -227,14 +243,7 @@ namespace WarZone.Net
                 using (var w = new FastBufferWriter(20, Allocator.Temp))
                 {
                     w.WriteValueSafe(id); w.WriteValueSafe(look.weapon); w.WriteValueSafe(look.carried); w.WriteValueSafe(look.stance);
-                    bool extra = look.kit != 0 || look.backKit != 0;
-                    if (extra || look.gesture != 0 || look.companion != 0)
-                    {
-                        w.WriteValueSafe(look.gesture);
-                        w.WriteValueSafe(look.companion);
-                    }
-                    if (look.gesture != 0) w.WriteValueSafe(look.castTick);
-                    if (extra) { w.WriteValueSafe(look.kit); w.WriteValueSafe(look.backKit); }
+                    WriteAppearance(w, look);
                     nm.CustomMessagingManager.SendNamedMessage(MsgToClients, cid, w, NetworkDelivery.ReliableSequenced);
                 }
             }
@@ -328,6 +337,21 @@ namespace WarZone.Net
                 if (h != null && h.companion)
                     h.companion.Receive(look.companion, body != null ? body.lArm : null,
                         !visible || rp.Dropping || rp.AirMode != 0, rp.Prone);
+                if (h == null && visible && look.bagCode != 0)
+                {
+                    h = new Held();
+                    held[rp.ClientId] = h;
+                }
+                if (h != null)
+                {
+                    BackPack.UpdateModel(ref h.bag, ref h.bagIndex, look.bagCode - 1);
+                    if (h.bag != null)
+                    {
+                        if (h.bag.gameObject.activeSelf != visible) h.bag.gameObject.SetActive(visible);
+                        if (visible) BackPack.Place(h.bag, rp.transform, body != null ? body.chest : null,
+                            body != null ? body.hips : null, rp.Outfit);
+                    }
+                }
                 int idx = Decode(look.weapon & 15, look.kit, out int sight);
                 if (!visible || !ValidIndex(idx))
                 {
@@ -539,7 +563,7 @@ namespace WarZone.Net
             }
             if (!h.back.activeSelf) h.back.SetActive(true);
             SoldierModel.PlaceSling(h.back.transform, h.backCenter, rp.transform,
-                body != null ? body.chest : null, body != null ? body.hips : null, rp.Outfit, false);
+                body != null ? body.chest : null, body != null ? body.hips : null, rp.Outfit, h.bag != null ? h.bagIndex : -1);
         }
 
         static bool BodyVisible(RemotePlayer rp)
@@ -582,6 +606,7 @@ namespace WarZone.Net
             {
                 if (h.root != null) Destroy(h.root);
                 if (h.back != null) Destroy(h.back);
+                if (h.bag != null) Destroy(h.bag.gameObject);
                 if (h.companion) Destroy(h.companion);
             }
             held.Remove(id);
@@ -595,6 +620,7 @@ namespace WarZone.Net
             {
                 if (kv.Value.root != null) Destroy(kv.Value.root);
                 if (kv.Value.back != null) Destroy(kv.Value.back);
+                if (kv.Value.bag != null) Destroy(kv.Value.bag.gameObject);
                 if (kv.Value.companion) Destroy(kv.Value.companion);
             }
             held.Clear();

@@ -30,33 +30,33 @@ namespace WarZone
             if (soldier == null) soldier = GetComponentInChildren<SoldierModel>(true);
             if (soldier == null) return;
             int want = Selected;
-            if (want != shown) Rebuild(want);
+            UpdateModel(ref bag, ref shown, want);
             if (bag == null) return;
             bool show = soldier.BodyVisible && soldier.isActiveAndEnabled;
             if (bag.gameObject.activeSelf != show) bag.gameObject.SetActive(show);
             if (!show) return;
-            Transform bone = soldier.CarryBone;
-            Transform body = player != null ? player.transform : transform;
-            Vector3 pivot = bone != null ? bone.position : body.position + Vector3.up * 1.2f;
-            Vector3 up = body.up;   // الحقيبة تبقى عمودية مع الجسم ولا تميل مع عظم العمود الفقري
-            if (up.sqrMagnitude < .1f) up = body.up;
-            Vector3 forward = Vector3.Cross(body.right, up).normalized;
-            if (forward.sqrMagnitude < .1f) forward = body.forward;
-            float depth = SoldierModel.SlingDepth(soldier.CurrentOutfit) * .38f;
-            // الحقيبة الخام: +Z المحلي نحو الخارج (الخلف)، لذا نوجّه +Z عكس اتجاه الجندي.
-            bag.SetPositionAndRotation(pivot - forward * depth + up * .27f, Quaternion.LookRotation(-forward, up));
+            Place(bag, player != null ? player.transform : transform, soldier.CarryBone,
+                soldier.CarryHips, soldier.CurrentOutfit);
         }
 
-        void Rebuild(int want)
+        internal static void Place(Transform model, Transform body, Transform chest, Transform hips, int outfit)
         {
+            SoldierModel.BackAxes(body, chest, hips, out var anchor, out var up, out var back);
+            model.SetPositionAndRotation(anchor + up * .27f + back * (SoldierModel.SlingDepth(outfit) * .38f),
+                Quaternion.LookRotation(back, up));
+        }
+
+        internal static void UpdateModel(ref Transform model, ref int shown, int want)
+        {
+            if (want == shown) return;
             shown = want;
-            if (bag != null) { Destroy(bag.gameObject); bag = null; }
-            if (want < 0 || !GlbLoader.Available(Models[want])) return;
+            if (model != null) { model.gameObject.SetActive(false); Destroy(model.gameObject); model = null; }
+            if (want < 0 || want >= Models.Length || !GlbLoader.Available(Models[want])) return;
             var go = GlbLoader.Clone(Models[want], null);
             if (go == null) return;
             go.name = "BackPack";
-            bag = go.transform;
-            bag.localScale = Vector3.one * .95f;
+            model = go.transform;
+            model.localScale = Vector3.one * .95f;
             var mat = HdWeapon.GetPbr(Stems[want]);
             foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
             foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
@@ -70,6 +70,7 @@ namespace WarZone
             }
         }
 
+        void OnDisable() { if (bag != null) bag.gameObject.SetActive(false); }
         void OnDestroy() { if (bag != null) Destroy(bag.gameObject); }
     }
 }

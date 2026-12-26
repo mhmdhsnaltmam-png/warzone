@@ -293,7 +293,7 @@ namespace WarZone
             if (sling.gameObject.activeSelf != show) sling.gameObject.SetActive(show);
             if (!show) return;
             SoldierModel.PlaceSling(sling, slingCenter, player.transform, soldier.CarryBone,
-                soldier.CarryHips, soldier.CurrentOutfit, BackPack.Selected >= 0);
+                soldier.CarryHips, soldier.CurrentOutfit, BackPack.Selected);
         }
 
         public void Select(int i)
