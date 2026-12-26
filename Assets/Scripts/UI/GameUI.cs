@@ -1160,8 +1160,8 @@ namespace WarZone
             }
             MakeSlider(p, "حساسية الكاميرا", 201.5f, .3f, 2.5f, CameraRig.Sens, v => CameraRig.Sens = v);
             MakeSlider(p, "مجال الرؤية", 108.5f, 60f, 100f, rig.baseFov, v => { rig.SetBaseFov(v); PlayerPrefs.SetFloat("fov", rig.baseFov); });
-            Txt(Rt("QL",p,MapCenter,MapCenter,MenuPos(768,322),new Vector2(460,36)),"جودة الرسومات",24,Color.white);
-            string[] names={"منخفضة","متوسطة","عالية","فائقة"};
+            qualityTitle=Txt(Rt("QL",p,MapCenter,MapCenter,MenuPos(768,322),new Vector2(720,36)),"جودة الرسومات",24,Color.white);
+            var names=QualityLabels;
             qImgs=new Image[4];
             for(int i=0;i<4;i++)
             {
@@ -1224,6 +1224,17 @@ namespace WarZone
         }
 
         void ApplySettings() { SetQuality(PlayerPrefs.GetInt("q", 3), true); SetFps(PlayerPrefs.GetInt("fps", 0), true); }
+
+        Text qualityTitle;
+        static readonly string[] QualityLabels={"منخفضة","متوسطة","عالية","فائقة"};
+        int displayedQuality=-1;
+        void RefreshQualityTitle()
+        {
+            int level=Mathf.Clamp(AdaptiveGraphics.ActiveQuality,0,3);
+            if (!qualityTitle || level==displayedQuality) return;
+            displayedQuality=level;
+            SetT(qualityTitle,"جودة الرسومات الحالية • "+QualityLabels[level]);
+        }
 
         void SetQuality(int i, bool apply = true)
         {
@@ -1531,6 +1542,7 @@ namespace WarZone
         void Update()
         {
             ApplySafeArea();
+            if (pausePanel && pausePanel.activeSelf) RefreshQualityTitle();
             if (flight && flightActor) wake.Sample(flightActor.position,wakeMode);
             if (collectionPanel && collectionPanel.gameObject.activeSelf && !CanPickWeapon()) CloseCollection();
             if (dancePanel && dancePanel.gameObject.activeSelf && (hp.IsDead || pc.Dropping || Time.timeScale == 0f)) dancePanel.gameObject.SetActive(false);

@@ -36,6 +36,7 @@ namespace WarZone
             material = new Material(shader) { name = "Grass" };
             material.SetTexture("_BaseMap", tex);
             material.SetFloat("_Cutoff", .35f);
+            material.SetFloat("_Grass",1f);
         }
 
         void Update()
@@ -56,7 +57,7 @@ namespace WarZone
         {
             int q = AdaptiveGraphics.ActiveQuality;
             float range = q >= 3 ? 34f : q == 2 ? 27f : q == 1 ? 18f : 0f;
-            if (p.y > 25f) range = 0f;   // too high to see grass (flying)
+            if (range>0f && p.y>25f && p.y-IslandTerrainStreamer.MeshHeight(p.x,p.z)>25f) range=0f;
             var p2 = new Vector2(p.x, p.z);
 
             stale.Clear();
@@ -105,6 +106,7 @@ namespace WarZone
             if (parts.Count == 0) { cells[key] = null; return; }
             var mesh = new Mesh { name = "Grass" };
             mesh.CombineMeshes(parts.ToArray(), true, true);
+            mesh.UploadMeshData(true);
             var go = new GameObject("GrassCell");
             go.transform.SetParent(transform, false);
             go.transform.position = origin;
@@ -114,6 +116,13 @@ namespace WarZone
             mr.shadowCastingMode = ShadowCastingMode.Off;
             mr.receiveShadows = false;
             cells[key] = go;
+        }
+
+        void OnDestroy()
+        {
+            foreach (var go in cells.Values)
+                if (go) Destroy(go.GetComponent<MeshFilter>().sharedMesh);
+            if (material) Destroy(material);
         }
 
         void Remove(Vector2Int key)

@@ -214,6 +214,7 @@ namespace WarZone
             var mat = Gfx.NewMat(col, 1f - Mathf.Clamp01(roughness), Mathf.Clamp01(metallic));
             if (mat == null) return null;
             if (baseColor != null) mat.mainTexture = baseColor;
+            if (mat.HasProperty("_RawGLTF")) mat.SetFloat("_RawGLTF",1f);
 
             if (normal != null && mat.HasProperty("_BumpMap"))
             {
@@ -224,7 +225,8 @@ namespace WarZone
 
             if (orm != null && mat.HasProperty("_MetallicGlossMap"))
             {
-                Texture2D metallicGloss = ConvertMetallicRoughness(orm);
+                // The shared shader can sample glTF G/B directly, without duplicating the texture.
+                Texture2D metallicGloss = mat.HasProperty("_RawGLTF") ? orm : ConvertMetallicRoughness(orm);
                 if (metallicGloss != null)
                 {
                     mat.SetTexture("_MetallicGlossMap", metallicGloss);
@@ -315,6 +317,9 @@ namespace WarZone
                     {
                         if (c.materials[mi] == null) c.materials[mi] = MakeMaterial(c, mi);
                         mr.sharedMaterial = c.materials[mi];
+                        if (c.materials[mi] && c.materials[mi].IsKeywordEnabled("_NORMALMAP") &&
+                            m.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0))
+                            m.RecalculateTangents();
                     }
                     else mr.sharedMaterial = Gfx.Mat(new Color(.7f, .7f, .7f));
                     mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
@@ -349,13 +354,9 @@ namespace WarZone
             var meshes = new List<Mesh>();
             if (scenes != null && scenes.Count > 0)
                 foreach (var n in A(O(scenes[sceneIdx])["nodes"])) BuildNode(c, (int)(double)n, holder.transform, meshes);
-            if (name.StartsWith("wz_drop", StringComparison.Ordinal))
-            {
-                foreach (var mesh in meshes)
-                    if (mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0)) mesh.RecalculateTangents();
-                foreach (var texture in c.images.Values)
-                    if (texture && texture.isReadable) texture.Apply(false,true);
-            }
+            // Release linear staging pixels only after all primitives have shared their images.
+            foreach (var texture in c.images.Values)
+                if (texture && texture.isReadable) texture.Apply(false,true);
             return holder;
         }
 

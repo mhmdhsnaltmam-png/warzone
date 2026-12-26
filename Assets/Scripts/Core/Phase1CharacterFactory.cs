@@ -138,6 +138,23 @@ namespace WarZone
                     if (fresh == null) { dst[i] = old; continue; }
                     fresh.hideFlags = HideFlags.DontSave;
                     fresh.mainTexture = tex;
+                    if (old && fresh.HasProperty("_RawGLTF"))
+                    {
+                        if (old.HasProperty("_Smoothness")) fresh.SetFloat("_Smoothness",old.GetFloat("_Smoothness"));
+                        else if (old.HasProperty("_Glossiness")) fresh.SetFloat("_Smoothness",old.GetFloat("_Glossiness"));
+                        if (old.HasProperty("_Metallic")) fresh.SetFloat("_Metallic",old.GetFloat("_Metallic"));
+                        if (old.HasProperty("_BumpMap") && old.GetTexture("_BumpMap"))
+                        {
+                            fresh.SetTexture("_BumpMap",old.GetTexture("_BumpMap"));
+                            if (old.HasProperty("_BumpScale")) fresh.SetFloat("_BumpScale",old.GetFloat("_BumpScale"));
+                            fresh.EnableKeyword("_NORMALMAP");
+                        }
+                        if (old.HasProperty("_MetallicGlossMap") && old.GetTexture("_MetallicGlossMap"))
+                        {
+                            fresh.SetTexture("_MetallicGlossMap",old.GetTexture("_MetallicGlossMap"));
+                            fresh.EnableKeyword("_METALLICGLOSSMAP");
+                        }
+                    }
                     if (tex == null)
                     {
                         Color tint = resourceName.Contains("Enemy") ? new Color(.55f, .18f, .15f) :

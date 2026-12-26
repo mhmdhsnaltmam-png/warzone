@@ -1,7 +1,7 @@
 using UnityEditor;
 using UnityEngine;
 
-/// صور الأسلحة عالية الدقة: بأبعادها الأصلية (حتى 8192) مع ضغط ASTC لتوفير ذاكرة الهاتف.
+/// Preserve source resolution. Limit Android imports by texture role.
 public class WeaponHdImporter : AssetPostprocessor
 {
     void OnPreprocessTexture()
@@ -20,7 +20,7 @@ public class WeaponHdImporter : AssetPostprocessor
         t.maxTextureSize = 8192;
         var a = t.GetPlatformTextureSettings("Android");
         a.overridden = true;
-        a.maxTextureSize = 8192;
+        a.maxTextureSize = assetPath.Contains("/m4_") && !assetPath.EndsWith("_glow.png") ? 4096 : 2048;
         a.format = normal ? TextureImporterFormat.ASTC_5x5 : TextureImporterFormat.ASTC_6x6;
         t.SetPlatformTextureSettings(a);
     }

@@ -58,7 +58,7 @@ namespace WarZone
                 for (int k = 0; k < mats.Length; k++)
                 {
                     var m = mats[k];
-                    if (m == null || m.name.StartsWith("HD_")) continue;   // الأسلحة عالية الدقة تحتفظ بخرائطها
+                    if (m == null || m.HasProperty("_RawGLTF") || m.name.StartsWith("HD_")) continue;   // الأسلحة عالية الدقة تحتفظ بخرائطها
                     // فقط خامات GLB التي تحمل خريطة معدنية/لمعان (لا نلمس خامات المجسمات البدائية المشتركة).
                     if (!m.HasProperty("_MetallicGlossMap") || m.GetTexture("_MetallicGlossMap") == null) continue;
                     if (!fixedMats.Add(m.GetInstanceID())) continue;

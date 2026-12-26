@@ -143,20 +143,25 @@ namespace WarZone
             QualitySettings.maximumLODLevel = tier == 3 ? 0 : tier == 2 ? 1 : 2;
 
             QualitySettings.anisotropicFiltering = tier >= 2 ? AnisotropicFiltering.ForceEnable : AnisotropicFiltering.Enable;
-            QualitySettings.globalTextureMipmapLimit = 0;   // full-resolution textures on every tier
+            // Keep texture residency tied to the user/device cap, not transient FPS fluctuations.
+            int textureTier = Mathf.Min(requestedQuality,hardwareCeiling);
+            int skip = textureTier==0 ? 2 : textureTier==1 ? 1 : 0;
+            if (QualitySettings.globalTextureMipmapLimit!=skip) QualitySettings.globalTextureMipmapLimit=skip;
 
             // URP ignores QualitySettings.antiAliasing; resolution and MSAA live on the pipeline asset.
             var urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
             if (urp != null)
             {
                 urp.shadowDistance = QualitySettings.shadowDistance;
-                urp.renderScale = tier >= 3 ? 1.25f : tier == 2 ? 1f : tier == 1 ? .9f : .8f;   // tier 3: supersampled for a sharper HD image
+                // Keep Ultra at native resolution. Avoid stacking supersampling on top of 4x MSAA.
+                urp.renderScale = tier >= 3 ? 1f : tier == 2 ? .95f : tier == 1 ? .90f : .8f;
+                urp.useSRPBatcher = true;
                 urp.msaaSampleCount = tier >= 3 ? 4 : tier == 2 ? 2 : 1;
             }
 
             if (Application.platform == RuntimePlatform.Android)
                 QualitySettings.resolutionScalingFixedDPIFactor =
-                    tier >= 2 ? 1f : tier == 1 ? .85f : .75f;
+                    urp != null ? 1f : tier >= 2 ? 1f : tier == 1 ? .85f : .75f;
         }
 
         int downgrades;

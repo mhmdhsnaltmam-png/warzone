@@ -4,6 +4,7 @@ Shader "WarZone/ForestFoliage"
     Properties
     {
         _BaseMap("Atlas", 2D) = "white" {}
+        _Grass("Grass",Float)=0
         _Cutoff("Alpha cutoff", Range(0,1)) = 0.4
     }
     SubShader
@@ -25,7 +26,7 @@ Shader "WarZone/ForestFoliage"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             CBUFFER_START(UnityPerMaterial)
-                half _Cutoff;
+                half _Cutoff, _Grass;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; half4 color : COLOR; };
@@ -43,6 +44,7 @@ Shader "WarZone/ForestFoliage"
                 float3 world = TransformObjectToWorld(i.positionOS.xyz);
                 // Top half of atlas contains leaf cards. Trunks and impostors stay anchored.
                 float weight = saturate((i.uv.y - 0.502) * 2.02);
+                weight=lerp(weight,saturate(i.uv.y),_Grass);
                 float3 eyeDelta = world - _WorldSpaceCameraPos;
                 weight *= saturate(1.0 - dot(eyeDelta,eyeDelta) / 14400.0);
                 float gust = sin(dot(world.xz,float2(0.37,0.19)) + _Time.y * 1.48);

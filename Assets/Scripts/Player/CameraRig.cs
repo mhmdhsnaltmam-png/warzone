@@ -63,6 +63,7 @@ namespace WarZone
             cam.fieldOfView = baseFov;
             cam.nearClipPlane = .03f;
             cam.farClipPlane = 1500f;
+            cam.useOcclusionCulling = true; // Only baked occluders participate.
 
             if (body != null)
                 body.SetVisible(!firstPerson);
