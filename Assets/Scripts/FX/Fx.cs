@@ -240,11 +240,31 @@ namespace WarZone
 
         static readonly ParticleSystem[] bursts = new ParticleSystem[32];
         static int nextBurst;
+        // Presentation only. Local and replicated effects share the active audio viewpoint.
+        static Transform listener;
+        internal static void BindListener(Transform view) => listener = view;
+        internal static float DistanceSquared(Vector3 point) =>
+            listener ? (listener.position - point).sqrMagnitude : 0f;
+
+        static int MobileDetail(Vector3 point)
+        {
+            int tier = AdaptiveGraphics.ActiveQuality;
+            float d = DistanceSquared(point);
+            if (d > 100f*100f) return 0;
+            if (d > 35f*35f) return Mathf.Min(tier,1);
+            return tier;
+        }
 
         static ParticleSystem AcquireBurst()
         {
             int slot = nextBurst;
-            nextBurst = (nextBurst + 1) % bursts.Length;
+            // Prefer a finished burst to interrupting long smoke with a short flash.
+            for (int offset=0; offset<bursts.Length; offset++)
+            {
+                int i = (nextBurst+offset) % bursts.Length;
+                if (!bursts[i] || !bursts[i].IsAlive(false)) { slot=i; break; }
+            }
+            nextBurst = (slot + 1) % bursts.Length;
             var ps = bursts[slot];
             if (ps == null)
             {
@@ -262,7 +282,12 @@ namespace WarZone
         public static void Burst(Vector3 pos, Vector3 dir, Color c0, Color c1, int count, float speed, float size,
             float life, float gravity, float angle, bool grow, bool sphere = false)
         {
-            if (Application.isMobilePlatform) count = Mathf.Min(count, count > 12 ? 12 : 6);
+            if (Application.isMobilePlatform)
+            {
+                int tier = MobileDetail(pos);
+                int cap = tier == 0 ? 6 : tier == 1 ? 8 : 12;
+                count = Mathf.Min(count,cap);
+            }
             var ps = AcquireBurst();
             var go = ps.gameObject;
             go.transform.position = pos;
@@ -291,12 +316,16 @@ namespace WarZone
 
         public static void Muzzle(Transform muzzle)
         {
-            // Mobile devices use one short flash only: avoid extra smoke systems
-            // and a transient point light for every shot in automatic fire.
+            if (!muzzle) return;
+            // Mobile devices use one short flash only at low detail. No per-shot light.
             if (Application.isMobilePlatform)
             {
+                int flashCount = DistanceSquared(muzzle.position) > 180f*180f ? 2 : 6;
                 Burst(muzzle.position, muzzle.forward, new Color(1f, .9f, .5f),
-                    new Color(1f, .5f, .1f), 6, 6f, .14f, .07f, 0, 18, false);
+                    new Color(1f, .5f, .1f), flashCount, 6f, .14f, .07f, 0, 18, false);
+                if (MobileDetail(muzzle.position)>=2)
+                    Burst(muzzle.position,muzzle.forward,new Color(.7f,.68f,.63f,.22f),
+                        new Color(.42f,.44f,.46f,.1f),2,1.1f,.13f,.28f,-.04f,14,true);
                 return;
             }
 
@@ -313,10 +342,15 @@ namespace WarZone
         {
             if (Application.isMobilePlatform)
             {
+                // Keep distant hits visible through high-magnification optics.
+                bool far = DistanceSquared(pos)>150f*150f;
                 if (flesh)
-                    Burst(pos, normal, new Color(.7f, .05f, .05f), new Color(.4f, 0, 0), 6, 3f, .08f, .3f, 1.5f, 40, false);
+                    Burst(pos, normal, new Color(.7f, .05f, .05f), new Color(.4f, 0, 0), far ? 2 : 6, 3f, .08f, .3f, 1.5f, 40, false);
                 else
-                    Burst(pos, normal, new Color(1f, .85f, .4f), new Color(1f, .6f, .2f), 5, 4f, .05f, .22f, 2f, 35, false);
+                    Burst(pos, normal, new Color(1f, .85f, .4f), new Color(1f, .6f, .2f), far ? 2 : 5, 4f, .05f, .22f, 2f, 35, false);
+                if (!flesh && MobileDetail(pos)>=2)
+                    Burst(pos,normal,new Color(.62f,.59f,.53f,.4f),new Color(.46f,.44f,.42f,.2f),
+                        3,1.1f,.22f,.42f,-.04f,32,true);
                 return;
             }
 
@@ -333,12 +367,15 @@ namespace WarZone
         {
             if (Application.isMobilePlatform)
             {
-                // Two bursts retain a fireball and smoke while avoiding a third
-                // particle object and a transient dynamic point light on mobile.
+                // Two bursts retain a fireball and smoke at every tier.
+                // No dynamic point light on mobile. Near high-tier blasts also throw sparks.
                 Burst(pos, Vector3.up, new Color(1f, .8f, .3f), new Color(1f, .35f, .05f),
                     12, radius * 1.5f, 1.4f, .45f, 0, 180, true, true);
                 Burst(pos, Vector3.up, new Color(.25f, .25f, .25f, .8f), new Color(.1f, .1f, .1f, .6f),
                     6, radius * .6f, 2.2f, 1.4f, -.06f, 180, true, true);
+                if (MobileDetail(pos)>=2)
+                    Burst(pos,Vector3.up,new Color(1f,.84f,.35f),new Color(1f,.32f,.06f),
+                        10,radius*1.9f,.085f,.72f,1.3f,80,false);
                 return;
             }
 
@@ -426,12 +463,14 @@ namespace WarZone
                 }
             }
 
-            // If all voices are occupied, recycle the oldest one rather than allocate.
+            // Unity priorities run from 0 (critical) to 256 (least important).
+            // Recycle the oldest voice in the least important band.
             int oldest = 0;
             float oldestTime = voiceStartedAt[0];
             for (int i = 1; i < VoiceCount; i++)
             {
-                if (voiceStartedAt[i] < oldestTime)
+                if (voices[i].priority > voices[oldest].priority ||
+                    (voices[i].priority == voices[oldest].priority && voiceStartedAt[i] < oldestTime))
                 {
                     oldest = i;
                     oldestTime = voiceStartedAt[i];
@@ -571,9 +610,24 @@ namespace WarZone
 
         public static void Play(string id, Vector3 pos, float vol = 1f, float pitch = 1f, float spatial = .8f)
         {
+            int priority = 32;
+            if (spatial > 0f)
+            {
+                float distance = Mathf.Sqrt(Fx.DistanceSquared(pos));
+                bool blast = id == "explosion";
+                float reach = blast ? 330f : 150f;
+                if (distance >= reach) return;
+                // Fade the remaining 2D component too, including the final rolloff interval.
+                vol *= 1f - Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(reach*.55f,reach,distance));
+                spatial = Mathf.Lerp(spatial,1f,Mathf.InverseLerp(4f,32f,distance));
+                priority = distance < 8f ? 48 : blast ? 72 : distance < 45f ? 96 : 160;
+            }
             var clip = Get(id);
             if (clip == null) return;
             var a = AcquireVoice();
+            if (a.isPlaying && a.priority < priority) return;
+            a.priority = priority;
+            a.maxDistance = id == "explosion" ? 330f : 150f;
             a.transform.position = pos;
             a.clip = clip;
             a.volume = vol;

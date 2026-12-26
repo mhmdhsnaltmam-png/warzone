@@ -56,6 +56,8 @@ namespace WarZone
             SkyDome.Create(root, cam, RenderSettings.sun);
             if (cam.GetComponent<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
 
+            Fx.BindListener(cam.transform);
+
             var pgo = new GameObject("Player");
             pgo.transform.SetParent(root);
             pgo.transform.position = new Vector3(0, .05f, -10f);
