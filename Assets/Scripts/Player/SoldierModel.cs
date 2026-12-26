@@ -20,6 +20,7 @@ namespace WarZone
         Renderer[] realModelRenderers;
         SkinnedMeshRenderer[] firstPersonArmsRenderers;
         Transform realModelRoot;
+        internal Animator DanceAnimator => playerDeathAnimationPlayed ? null : realAnimator;
         Animator realAnimator;
         bool hasFireTrigger;
         bool hasJumpTrigger;

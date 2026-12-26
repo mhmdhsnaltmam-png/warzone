@@ -165,6 +165,7 @@ namespace WarZone
         {
             if (uav != null) scanSource = uav;
             if (!f && flight && IslandMapOpen) SetIslandMap(false);
+            if (f && dancePanel) dancePanel.gameObject.SetActive(false);
             if (f && bag != null) bag.SetActive(false);
             if (animal) animal.Suspend(f);
             if (f && animalPanel) animalPanel.SetActive(false);
@@ -562,6 +563,7 @@ namespace WarZone
             RBtn("crouch", BL, BLp(100, 748), 134, 134, out crouchImg).onDown = () => pc.ToggleCrouch();
             RBtn("gear", TopRightAnchor, TRp(1540, 52), 62, 62, out tmp).onDown = () => SetPause(true);
             BuildReticleButton();
+            BuildDanceButton();
             RBtn("jet",BL,BLp(107,504),138,138,out tmp).onDown=BoardStealthJet;
             var med=RBtn("medicine",BR,BRp(1456,755),114,114,out tmp);
             med.onDown=TakeMedicine;
@@ -1500,6 +1502,7 @@ namespace WarZone
         void Update()
         {
             ApplySafeArea();
+            if (dancePanel && dancePanel.gameObject.activeSelf && (hp.IsDead || pc.Dropping || Time.timeScale == 0f)) dancePanel.gameObject.SetActive(false);
             if (boardingHud != pc.OnTransport)
             {
                 boardingHud=pc.OnTransport;
@@ -1610,6 +1613,7 @@ namespace WarZone
 
         void OnDestroy()
         {
+            foreach (var icon in danceIcons) if (icon) Destroy(icon);
             if(mapDisk) { Destroy(mapDisk.texture); Destroy(mapDisk); }
             LockPowers();
             if (animal) Destroy(animal);

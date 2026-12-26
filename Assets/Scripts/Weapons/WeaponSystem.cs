@@ -285,6 +285,20 @@ namespace WarZone
             slingCenter = SoldierModel.SlingCenter(carried.model.transform);
         }
 
+        internal readonly DanceMotion Dance = new DanceMotion();
+        bool CanDance => soldier && player && player.isActiveAndEnabled && !player.OnTransport &&
+            !player.Dropping && player.GroundedNow && !player.IsMoving && player.stance == Stance.Stand &&
+            !Aiming && !Reloading && !fireHeld && Time.time >= pendingUntil && !Striking &&
+            (!GameUI.Instance || GameUI.Instance.CastProgress < 0f);
+
+        internal bool BeginDance(byte id)
+        {
+            if (!CanDance) return false;
+            if (Dance.Sample(soldier.DanceAnimator, id, DanceMotion.Clock)) return true;
+            Dance.Stop();
+            return false;
+        }
+
         void UpdateSling()
         {
             if (sling == null) return;
@@ -300,6 +314,7 @@ namespace WarZone
         {
             if (!Available(i) || i == index) return;
             if (slots[i] == null || slots[i].s == null || slots[i].model == null) return;
+            Dance.Stop();
             StopAllCoroutines(); Reloading = false; reloadT = 0;
             if (scopeHidden) RestoreScopeView();
             StowPrevious();
@@ -619,6 +634,7 @@ namespace WarZone
 
         void OnDisable()
         {
+            Dance.Stop();
             if (scopeHidden) RestoreScopeView();
             if (sling != null) sling.gameObject.SetActive(false);
             fireHeld = false;
@@ -736,6 +752,16 @@ namespace WarZone
             UpdateScopeView();
             UpdateSling();
             usedArmRig = false;
+            if (Dance.Id != 0)
+            {
+                if (CanDance && !rig.firstPerson && Dance.Sample(soldier.DanceAnimator, Dance.Id, Dance.Started))
+                {
+                    holder.SetPositionAndRotation(ct.position - ct.up * 2f - ct.forward, ct.rotation);
+                    UpdateSling();
+                    return;
+                }
+                Dance.Stop();
+            }
             float gesture = GameUI.Instance ? GameUI.Instance.CastProgress : -1f;
             if (gesture >= 0f)
             {
