@@ -114,7 +114,7 @@ namespace WarZone
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = material;
             mr.shadowCastingMode = ShadowCastingMode.Off;
-            mr.receiveShadows = false;
+            mr.receiveShadows = true;
             cells[key] = go;
         }
 

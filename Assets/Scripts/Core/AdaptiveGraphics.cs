@@ -8,6 +8,9 @@ namespace WarZone
     {
         static AdaptiveGraphics instance;
 
+        Light sun;
+        static readonly int DetailId = Shader.PropertyToID("_WZDetail");
+        int profileCount;
         int hardwareCeiling = 2;
         int requestedQuality = 3;
         int activeQuality = 2;
@@ -33,6 +36,7 @@ namespace WarZone
             }
 
             instance = this;
+            profileCount = QualitySettings.names?.Length ?? 0;
 
             // One-time migration: honour the newly approved high-quality adaptive default.
             if (PlayerPrefs.GetInt("adaptive_graphics_v1", 0) == 0)
@@ -125,10 +129,24 @@ namespace WarZone
             instance.recoveryClock = 0f;
         }
 
+        internal void BindSun(Light directional)
+        {
+            sun = directional;
+            ApplySun(activeQuality);
+        }
+
+        void ApplySun(int tier)
+        {
+            if (!sun) return;
+            sun.shadows = tier == 0 ? LightShadows.None : tier == 1 ? LightShadows.Hard : LightShadows.Soft;
+        }
+
         void ApplyProfile(int tier)
         {
             tier = Mathf.Clamp(tier, 0, 3);
-            int levels = QualitySettings.names != null ? QualitySettings.names.Length : 0;
+            ApplySun(tier);
+            Shader.SetGlobalFloat(DetailId, tier);
+            int levels = profileCount;
             if (levels > 0)
                 QualitySettings.SetQualityLevel(Mathf.RoundToInt(tier / 3f * (levels - 1)), true);
 
@@ -140,7 +158,7 @@ namespace WarZone
             QualitySettings.pixelLightCount = tier == 3 ? 4 : tier == 2 ? 2 : tier == 1 ? 1 : 0;
             QualitySettings.antiAliasing = tier >= 3 ? 4 : tier == 2 ? 2 : 0;
             QualitySettings.lodBias = tier == 3 ? 2f : tier == 2 ? 1.35f : tier == 1 ? .9f : .65f;
-            QualitySettings.maximumLODLevel = tier == 3 ? 0 : tier == 2 ? 1 : 2;
+            QualitySettings.maximumLODLevel = 0; // Keep close geometry at every tier, scale distance via lodBias.
 
             QualitySettings.anisotropicFiltering = tier >= 2 ? AnisotropicFiltering.ForceEnable : AnisotropicFiltering.Enable;
             // Keep texture residency tied to the user/device cap, not transient FPS fluctuations.
@@ -152,7 +170,8 @@ namespace WarZone
             var urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
             if (urp != null)
             {
-                urp.shadowDistance = QualitySettings.shadowDistance;
+                urp.shadowDistance = tier == 0 ? 0f : QualitySettings.shadowDistance;
+                urp.shadowCascadeCount = tier >= 2 ? 2 : 1;
                 // Keep Ultra at native resolution. Avoid stacking supersampling on top of 4x MSAA.
                 urp.renderScale = tier >= 3 ? 1f : tier == 2 ? .95f : tier == 1 ? .90f : .8f;
                 urp.useSRPBatcher = true;
@@ -218,7 +237,9 @@ namespace WarZone
 
         void OnDestroy()
         {
-            if (instance == this) instance = null;
+            if (instance != this) return;
+            Shader.SetGlobalFloat(DetailId, 0f);
+            instance = null;
         }
     }
 }

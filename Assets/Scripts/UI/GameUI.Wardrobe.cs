@@ -52,6 +52,7 @@ namespace WarZone
             {
                 var panel=Stretch("Wardrobe",settingsPage);
                 wardrobe=panel.gameObject;
+                PanelReveal.Attach(wardrobe,true);
                 Img(panel,new Color(.025f,.06f,.095f),null,true);
                 var art=Resources.Load<Texture2D>("MenuArt/Locker");
                 if(art)
@@ -114,11 +115,18 @@ namespace WarZone
                     if (actor) { actor.Update(0f); actor.enabled = false; }
                     var snap = model.GetComponent<CharGroundSnap>();
                     if (snap) snap.enabled = false;
-                    foreach (var part in model.GetComponentsInChildren<Renderer>(true))
+                    var parts = model.GetComponentsInChildren<Renderer>(true);
+                    Bounds frame = default;
+                    bool framed = false;
+                    foreach (var part in parts)
                     {
                         part.gameObject.layer = 30;
                         part.enabled = !part.forceRenderingOff && !part.name.StartsWith("FirstPersonArmsMesh_");
                         part.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                        if (!part.enabled || !part.gameObject.activeInHierarchy) continue;
+                        if (!framed) frame = part.bounds;
+                        else frame.Encapsulate(part.bounds);
+                        framed = true;
                     }
                     var camera = new GameObject("PortraitCamera").AddComponent<Camera>();
                     camera.transform.SetParent(stage, false);
@@ -128,13 +136,20 @@ namespace WarZone
                     camera.clearFlags = CameraClearFlags.SolidColor;
                     camera.backgroundColor = new Color(.15f,.22f,.27f);
                     camera.orthographic = true;
+                    const float aspect = 155f / 250f;
                     camera.orthographicSize = 1.06f;
+                    // Fit tall crowns and wide wings without changing the actor's actual scale.
+                    if (framed && frame.size.y > .2f && frame.size.y < 4f && frame.size.x < 4f)
+                    {
+                        camera.transform.position = frame.center + Vector3.forward*3f;
+                        camera.orthographicSize = Mathf.Max(.93f,1.08f*Mathf.Max(frame.extents.y,frame.extents.x/aspect));
+                    }
                     camera.farClipPlane = 6f;
                     camera.allowHDR = false;
                     camera.allowMSAA = false;
                     portraits[i] = new RenderTexture(155,250,16,RenderTextureFormat.ARGB32);
                     camera.targetTexture = portraits[i];
-                    camera.aspect = 155f / 250f;
+                    camera.aspect = aspect;
                     yield return new WaitForEndOfFrame();
                     if (portraits[i].IsCreated())
                     {
@@ -143,7 +158,7 @@ namespace WarZone
                     }
                     camera.enabled = false;
                     camera.targetTexture = null;
-                    foreach (var part in model.GetComponentsInChildren<Renderer>(true))
+                    foreach (var part in parts)
                         foreach (var mat in part.sharedMaterials)
                             if (!part.forceRenderingOff && mat && mat.hideFlags == HideFlags.DontSave) Destroy(mat);
                 }

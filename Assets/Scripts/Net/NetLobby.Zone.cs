@@ -12,7 +12,7 @@ namespace WarZone.Net
         bool zoneLive, wasOutside;
         internal static bool StormActive => inst && InRoom && inst.zoneLive && !inst.roundEnding &&
             inst.wasOutside && inst.playerHp && !inst.playerHp.IsDead;
-        static readonly Vector3 ZoneCenter = new Vector3(0f, 0f, -10f);
+        internal static readonly Vector3 ZoneCenter = new Vector3(0f, 0f, -10f);
 
         internal static float RouteElapsed => inst != null && InRoom && inst.zoneLive &&
             inst.nm != null && inst.nm.IsListening ? Mathf.Max(0f,(float)(inst.nm.ServerTime.Time-inst.zoneStart)) : -1f;

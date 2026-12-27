@@ -26,8 +26,19 @@ namespace WarZone
             bool water=point.y<River.Level && River.Distance(point.x,point.z)<12;
             if (water) point.y=River.Level;
             if (jet) Sfx.Play("tyre",point,.72f,.73f,1f);
-            if (jet || water || !ForestField.HardSurface(point.x,point.z))
-                GroundContactFx.Spray(point,water,jet ? 1.8f : mode==1 ? .6f : 1.15f);
+            if (!jet && !water && (!IslandTerrainStreamer.IsTerrain(hit.collider) ||
+                ForestField.HardSurface(point.x,point.z))) return;
+            float strength = jet ? 1.8f : (mode==1 ? .6f : 1.15f) *
+                Mathf.Lerp(1f,.29f,Mathf.Clamp01((hit.distance-.3f)/reach));
+            if (!jet && AdaptiveGraphics.ActiveQuality>=2)
+            {
+                float angle = Time.time*6.4f;
+                Vector3 outward = new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
+                Vector3 offset = outward*(mode==1 ? .22f : .76f);
+                GroundContactFx.Spray(point+offset,water,strength,outward*1.65f);
+                GroundContactFx.Spray(point-offset,water,strength,-outward*1.65f);
+            }
+            else GroundContactFx.Spray(point,water,strength);
         }
     }
 }

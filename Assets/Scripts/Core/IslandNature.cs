@@ -29,7 +29,7 @@ namespace WarZone
             var shader = Resources.Load<Shader>("Shaders/ForestFoliage");
             var albedo = Resources.Load<Texture2D>("Forest/rock_albedo");
             if (rockMeshes[0] == null || shader == null || albedo == null) return;
-            var rockMat = new Material(shader) { name = "MossyRock" };
+            var rockMat = new Material(shader) { name = "MossyRock", enableInstancing = true };
             rockMat.SetTexture("_BaseMap", albedo);
             rockMat.SetFloat("_Cutoff", 0f);
             var rockMats = new[] { rockMat };

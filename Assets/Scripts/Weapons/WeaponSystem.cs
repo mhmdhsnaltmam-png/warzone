@@ -13,7 +13,8 @@ namespace WarZone
 
         public Slot[] slots;
         public int index = -1;
-        public static System.Action<Vector3, Vector3, string> NetShot;
+        public delegate void ShotEvent(Vector3 start, Vector3 end, string sound, byte contact = 0);
+        public static ShotEvent NetShot;
         public static System.Action<ulong, float> NetHit;
         public Slot Current => slots != null && index >= 0 && index < slots.Length ? slots[index] : null;
         public bool Reloading { get; private set; }
@@ -512,6 +513,7 @@ namespace WarZone
                 if (assist.HasValue) { aim = Vector3.Slerp(ct.forward, assist.Value, .35f); spread *= .5f; }
             }
 
+            byte firstContact = 0;
             Vector3 firstEnd = ct.position + ct.forward * s.range;
             for (int p = 0; p < s.pellets; p++)
             {
@@ -521,6 +523,7 @@ namespace WarZone
                 if (TraceShot(ct.position, dir, s.range, out var hit))
                 {
                     end = hit.point;
+                    if (p == 0) firstEnd = end;
                     if (s.blast > 0f)
                     {
                         Explode(hit.point + hit.normal * .2f, s, ref anyHit, ref kill);
@@ -531,25 +534,29 @@ namespace WarZone
                     var remote = hit.collider.GetComponentInParent<WarZone.Net.RemotePlayer>();
                     if (remote != null && remote.Alive)
                     {
-                        if (p == 0) firstEnd = end;
                         NetHit?.Invoke(remote.ClientId, dmg);
                         anyHit = true;
-                        Fx.Impact(hit.point, hit.normal, true);
+                        byte actorCue = ImpactCue.Show(hit,true);
+                        if (p == 0) firstContact = actorCue;
                         if (p < tracerLimit) Fx.Tracer(mp, end);
                         continue;
                     }
                     var h = hit.collider.GetComponentInParent<Health>();
-                    if (h != null && !h.IsDead)
+                    bool actor = h != null && !h.IsDead;
+                    if (actor)
                     {
                         if (hit.collider.name == "Head" || HitHead(ct.position, dir, hit)) dmg *= 2f;
                         h.Damage(dmg, gameObject);
                         anyHit = true; kill |= h.IsDead;
-                        Fx.Impact(hit.point, hit.normal, true);
                     }
-                    else Fx.Impact(hit.point, hit.normal, false);
+                    byte cue = ImpactCue.Show(hit,actor);
+                    if (p == 0) firstContact = cue;
                 }
-                else end = ct.position + dir * s.range;
-                if (p == 0) firstEnd = end;
+                else
+                {
+                    end = ct.position + dir * s.range;
+                    if (p == 0) firstEnd = end;
+                }
                 if (p < tracerLimit) Fx.Tracer(mp, end);
             }
 
@@ -557,7 +564,7 @@ namespace WarZone
             if (s.series != 24) Fx.Muzzle(c.muzzle,s);
             EnemyAI.NotifyGunshot(mp, s.cls == WeaponClass.Pistol ? 45f : 90f);
             Sfx.PlayWeapon(s.sound, mp, Random.Range(.96f, 1.04f));
-            NetShot?.Invoke(mp, firstEnd, s.sound);
+            NetShot?.Invoke(mp, firstEnd, s.sound, firstContact);
             float am = Aiming ? .7f : 1f;
             rig.AddRecoil(s.recoilUp * am * Random.Range(.85f, 1.15f), Random.Range(-s.recoilSide, s.recoilSide) * am);
             bloom = Mathf.Min(bloom + s.spreadHip * .12f, s.spreadHip * .8f);

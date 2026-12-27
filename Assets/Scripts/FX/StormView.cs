@@ -5,7 +5,9 @@ namespace WarZone
     // Visual feedback for the existing zone only. No damage or zone timing here.
     internal sealed class StormView : MonoBehaviour
     {
+        static readonly int StormId = Shader.PropertyToID("_WZStorm");
         Transform eye;
+        StormFront front;
         ParticleSystem drops;
         AudioSource wind;
         Material material;
@@ -16,6 +18,7 @@ namespace WarZone
         internal void Bind(Transform camera)
         {
             eye=camera;
+            front=new StormFront(transform.parent);
             clearDensity=RenderSettings.fogDensity;
             clearColor=RenderSettings.fogColor;
             wind=gameObject.AddComponent<AudioSource>();
@@ -53,6 +56,7 @@ namespace WarZone
         void LateUpdate()
         {
             if (!eye || !wind || Time.deltaTime<=0f) return;
+            front?.Sample(eye.position);
             bool storm=Net.NetLobby.StormActive;
             if (!storm && strength<=0) return;
             strength=Mathf.MoveTowards(strength,storm ? 1 : 0,Time.deltaTime*1.35f);
@@ -61,6 +65,7 @@ namespace WarZone
                 nextCheck=Time.time+.25f;
                 exposed=!Physics.Raycast(eye.position,Vector3.up,28f,~(1<<2),QueryTriggerInteraction.Ignore);
             }
+            Shader.SetGlobalFloat(StormId,strength);
             float amount=strength*(exposed ? 1f : .25f);
             RenderSettings.fogDensity=clearDensity*(1+amount*.6f);
             RenderSettings.fogColor=Color.Lerp(clearColor,new Color(.48f,.62f,.78f),amount*.65f);
@@ -82,6 +87,8 @@ namespace WarZone
 
         void OnDisable()
         {
+            front?.Hide();
+            Shader.SetGlobalFloat(StormId,0);
             if (wind) wind.Stop();
             if (drops) drops.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
             if (strength>0)
@@ -92,6 +99,6 @@ namespace WarZone
             }
         }
 
-        void OnDestroy() { if (material) Destroy(material); }
+        void OnDestroy() { front?.Release(); if (material) Destroy(material); }
     }
 }

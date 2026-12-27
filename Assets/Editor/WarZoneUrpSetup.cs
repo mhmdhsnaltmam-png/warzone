@@ -113,6 +113,7 @@ public static class WarZoneUrpSetup
             return;
 
         EnsureFolders();
+        WarZone.EditorTools.WarZonePbrTextureImporter.PrepareSurfaces(RenderingFolder);
 
         var rendererData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RendererPath);
         bool createdRenderer = rendererData == null;
@@ -130,6 +131,14 @@ public static class WarZoneUrpSetup
             AssetDatabase.CreateAsset(pipeline, PipelinePath);
         }
 
+        // The URP 14 default disables soft shadows and strips their player variants.
+        var settings = new SerializedObject(pipeline);
+        var soft = settings.FindProperty("m_SoftShadowsSupported");
+        if (soft != null && !soft.boolValue)
+        {
+            soft.boolValue = true;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+        }
         bool changed = createdRenderer || createdPipeline;
         if (GraphicsSettings.defaultRenderPipeline != pipeline)
         {

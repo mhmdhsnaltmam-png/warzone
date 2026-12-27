@@ -9,6 +9,9 @@ namespace WarZone
         readonly Transform[] marks=new Transform[Limit];
         readonly float[] expiry=new float[Limit];
         static FootprintPool pool;
+        static readonly int Tint=Shader.PropertyToID("_Color");
+        readonly Renderer[] surfaces=new Renderer[Limit];
+        MaterialPropertyBlock fade;
         Material ink;
         Mesh sole;
         int next;
@@ -24,6 +27,7 @@ namespace WarZone
             mark.SetPositionAndRotation(point+normal*.009f,
                 Quaternion.LookRotation(Vector3.ProjectOnPlane(motion,normal),normal));
             pool.expiry[i]=Time.time+3.2f;
+            pool.surfaces[i].SetPropertyBlock(null);
             mark.gameObject.SetActive(true);
         }
 
@@ -39,6 +43,7 @@ namespace WarZone
         {
             var shader=Shader.Find("Sprites/Default");
             if (!shader) return;
+            fade=new MaterialPropertyBlock();
             ink=new Material(shader) { color=new Color(.11f,.073f,.039f,.34f) };
             sole=new Mesh { name="Boot tread" };
             var verts=new Vector3[20];
@@ -64,6 +69,7 @@ namespace WarZone
                 marks[i].SetParent(transform,false);
                 go.AddComponent<MeshFilter>().sharedMesh=sole;
                 var r=go.AddComponent<MeshRenderer>();
+                surfaces[i]=r;
                 r.sharedMaterial=ink;
                 r.receiveShadows=false;
                 r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -73,11 +79,22 @@ namespace WarZone
         void Update()
         {
             for (int i=0;i<Limit;i++)
-                if (expiry[i]>0 && Time.time>=expiry[i])
+            {
+                if (expiry[i]<=0) continue;
+                float left=expiry[i]-Time.time;
+                if (left<=0)
                 {
                     marks[i].gameObject.SetActive(false);
                     expiry[i]=0;
                 }
+                else if (left<.65f)
+                {
+                    var color=ink.color;
+                    color.a*=Mathf.SmoothStep(0,1,left/.65f);
+                    fade.SetColor(Tint,color);
+                    surfaces[i].SetPropertyBlock(fade);
+                }
+            }
         }
 
         void OnDestroy()

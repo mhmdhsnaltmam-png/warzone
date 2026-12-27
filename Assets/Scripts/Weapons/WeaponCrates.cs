@@ -119,6 +119,7 @@ namespace WarZone
                 if (!snapshot && state==Open && Fx.DistanceSquared(crate.pos)<32f*32f)
                 {
                     Sfx.Play("latch",crate.pos,.7f,1f,1f);
+                    FlashLighting.Pulse(crate.pos+Vector3.up*.46f,new Color(1,.72f,.36f),1.65f,.94f,.37f);
                     Fx.Burst(crate.pos+Vector3.up*.25f,Vector3.up,new Color(1,.82f,.42f,.83f),
                         new Color(.98f,.62f,.21f,.25f),6,.85f,.035f,.48f,.04f,40,false);
                 }
@@ -154,7 +155,8 @@ namespace WarZone
                 var c = crates[moving[j]];
                 if (c.lid == null || !c.root.activeSelf) { moving.RemoveAt(j); continue; }
                 c.angle = Mathf.MoveTowards(c.angle, -105f, 220f * Time.deltaTime);
-                c.lid.localRotation = Quaternion.Euler(c.angle, 0f, 0f);
+                float eased = Mathf.SmoothStep(0f, -105f, c.angle / -105f);
+                c.lid.localRotation = Quaternion.Euler(eased, 0f, 0f);
                 if (c.angle == -105f) moving.RemoveAt(j);
             }
             // the last scan may be a quarter of a second old: check the state again

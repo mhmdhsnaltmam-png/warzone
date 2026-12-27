@@ -5,14 +5,15 @@ namespace WarZone
     // The same transform is driven by the local driver or by received vehicle poses.
     internal sealed class VehicleTrail : MonoBehaviour
     {
-        bool water;
+        bool water,lateral;
         Vector3 previous;
-        float nextSpray,nextRoll,pace;
+        float nextSpray,nextRoll,pace,nextExhaust,lastSpeed;
         AudioSource motor;
 
-        internal void Init(bool boat)
+        internal void Init(bool boat,bool sideways)
         {
             water=boat;
+            lateral=sideways;
             motor=gameObject.AddComponent<AudioSource>();
             motor.playOnAwake=false;
             motor.loop=true;
@@ -28,7 +29,7 @@ namespace WarZone
         void OnEnable() { previous=transform.position; }
         void OnDisable()
         {
-            pace=0;
+            pace=lastSpeed=0;
             if (motor) { motor.Stop(); motor.volume=0; }
         }
 
@@ -53,15 +54,30 @@ namespace WarZone
             if (!motor.isPlaying && motor.clip && Application.isFocused) motor.Play();
             motor.pitch=.7f+.83f*pace;
             motor.volume=Mathf.Min(.58f,pace*1.3f);
+            if (speed<3) lastSpeed=0;
             if (speed<3 || Time.time<nextSpray || Fx.DistanceSquared(at)>38*38) return;
             nextSpray=Time.time+(AdaptiveGraphics.ActiveQuality>=2 ? .12f : .24f);
-            var back=at-delta.normalized*1.7f;
+            Vector3 travel=delta.normalized;
+            var back=at-travel*1.7f;
+            float gain=speed-lastSpeed;
+            lastSpeed=speed;
+            if (water) back.y=River.Level;
+            if (!water && AdaptiveGraphics.ActiveQuality>=2 && Time.time>=nextExhaust &&
+                gain>.6f && Fx.DistanceSquared(at)<22*22)
+            {
+                nextExhaust=Time.time+.43f;
+                Vector3 front=lateral ? transform.right : transform.forward;
+                Vector3 pipe=at-front*2.16f+Vector3.up*.28f+Vector3.Cross(Vector3.up,front)*.52f;
+                Fx.Burst(pipe,Vector3.up*.31f-front,new Color(.24f,.24f,.23f,.23f),
+                    new Color(.37f,.35f,.31f,.12f),3,1.2f,.18f,.39f,-.07f,21,true);
+            }
             bool road=!water && ForestField.HardSurface(at.x,at.z);
             if (!road)
             {
-                Vector3 side=Vector3.Cross(Vector3.up,delta.normalized)*.73f;
-                GroundContactFx.Spray(back+side,water,.8f+pace);
-                if (AdaptiveGraphics.ActiveQuality>=2) GroundContactFx.Spray(back-side,water,.8f+pace);
+                Vector3 side=Vector3.Cross(Vector3.up,travel)*.73f;
+                Vector3 wake=-travel*(water ? .75f : .95f)*pace;
+                GroundContactFx.Spray(back+side,water,.8f+pace,wake+side*.58f);
+                if (AdaptiveGraphics.ActiveQuality>=2) GroundContactFx.Spray(back-side,water,.8f+pace,wake-side*.58f);
             }
             if ((water || road && speed>11f) && Time.time>=nextRoll)
             {

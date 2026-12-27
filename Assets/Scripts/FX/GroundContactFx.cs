@@ -42,7 +42,8 @@ namespace WarZone
                 || hit.normal.y<.6f) return;
             at=hit.point;
             bool wet=at.y<River.Level && River.Distance(at.x,at.z)<12f;
-            bool hard=!wet && ForestField.HardSurface(at.x,at.z);
+            bool hard=!wet && (!IslandTerrainStreamer.IsTerrain(hit.collider) ||
+                at.y>42f || ForestField.HardSurface(at.x,at.z));
             if (wet) at.y=River.Level;
             float gain=landing ? .81f : crouch ? .14f : run ? .49f : .32f;
             Sfx.Play(wet ? "water" : hard ? "stone" : "earth",at,gain,
@@ -54,12 +55,13 @@ namespace WarZone
             Spray(at,wet,landing ? 1.3f : .72f);
         }
 
-        internal static void Spray(Vector3 at,bool wet,float strength)
+        internal static void Spray(Vector3 at,bool wet,float strength,Vector3 drift=default)
         {
-            Color tint=wet ? new Color(.68f,.88f,1f,.55f) : new Color(.61f,.49f,.32f,.32f);
-            Fx.Burst(at+Vector3.up*.04f,Vector3.up,tint,new Color(tint.r,tint.g,tint.b,.09f),
-                AdaptiveGraphics.ActiveQuality>=2 ? 5 : 3,(wet ? 2.4f : 1.2f)*strength,
-                (wet ? .09f : .23f)*strength,wet ? .33f : .47f,wet ? .85f : -.02f,52,!wet);
+            if (wet) { Fx.Splash(at+Vector3.up*.035f,strength,drift); return; }
+            Color tint=new Color(.61f,.49f,.32f,.42f);
+            Fx.Burst(at+Vector3.up*.04f,Vector3.up+drift,tint,new Color(tint.r,tint.g,tint.b,.09f),
+                AdaptiveGraphics.ActiveQuality>=2 ? 5 : 3,1.2f*strength,
+                .28f*strength,.57f,-.02f,52,true);
         }
     }
 }

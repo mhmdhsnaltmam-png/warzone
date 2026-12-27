@@ -25,6 +25,9 @@ namespace WarZone
             public MeshCollider collider;
         }
 
+        static readonly HashSet<Collider> terrain = new HashSet<Collider>();
+        internal static bool IsTerrain(Collider hit) => hit && terrain.Contains(hit);
+
         readonly Dictionary<Vector2Int, Chunk> loaded = new Dictionary<Vector2Int, Chunk>();
         readonly Queue<Vector2Int> pendingChunks = new Queue<Vector2Int>(9);
         readonly HashSet<Vector2Int> wanted = new HashSet<Vector2Int>();
@@ -95,22 +98,23 @@ namespace WarZone
             Debug.LogWarning("[Island] Player recovered to the central safe spawn.");
         }
 
-        int WorldToCell(float value)
+        static int WorldToCell(float value)
         {
             return Mathf.Clamp(Mathf.FloorToInt((value + HalfWorld) / CellSize), 0, CellsPerAxis - 1);
         }
 
         void BuildMaterials()
         {
-            terrainMaterial = Gfx.NewMat(new Color(.93f, .98f, .86f), .08f);
-            if (terrainMaterial == null) terrainMaterial = Gfx.Mat(new Color(.35f, .43f, .25f), .05f);
-            Texture2D ground = Resources.Load<Texture2D>("Tex/forest_floor");
-            if (terrainMaterial != null && ground != null)
+            terrainMaterial = WorldSurface.Load("Forest_Ground_01");
+            if (!terrainMaterial)
             {
-                terrainMaterial.mainTexture = ground;
-                terrainMaterial.mainTextureScale = new Vector2(CellSize / 5f, CellSize / 5f);   // one tile every 5 m
-                ground.anisoLevel = 8;   // يبقى العشب واضحاً عند النظر بزاوية منخفضة
-                terrainMaterial.enableInstancing = true;
+                terrainMaterial = Gfx.NewMat(new Color(.93f,.98f,.86f),.08f);
+                if (terrainMaterial)
+                {
+                    terrainMaterial.mainTexture = Resources.Load<Texture2D>("Tex/forest_floor");
+                    terrainMaterial.mainTextureScale = Vector2.one * (CellSize / 5f);
+                }
+                else terrainMaterial = Gfx.Mat(new Color(.35f,.43f,.25f),.05f);
             }
 
             bankMaterial = Gfx.NewMat(new Color(.9f, .9f, .9f), .2f);
@@ -123,23 +127,20 @@ namespace WarZone
             }
             else bankMaterial = Gfx.Mat(new Color(.3f, .25f, .18f), .2f);
 
-            sandMaterial = Gfx.Mat(new Color(.72f,.63f,.44f),.08f);
-            rockMaterial = Gfx.NewMat(new Color(.82f,.80f,.74f),.09f);
-            var rock = Resources.Load<Texture2D>("Forest/rock_albedo");
-            if (rockMaterial && ground != null)
+            sandMaterial = WorldSurface.Load("Coast_Sand_Rocks_02");
+            if (!sandMaterial) sandMaterial = Gfx.Mat(new Color(.72f,.63f,.44f),.08f);
+            rockMaterial = WorldSurface.Load("Aerial_Rocks_02");
+            if (!rockMaterial)
             {
-                // rock_albedo.png شديدة العتمة (متوسطها 46/255) فكانت التلال تظهر سوداء؛ نستعمل أرضية الغابة بلون صخري فاتح.
-                rockMaterial.color = new Color(.80f, .76f, .66f);
-                rockMaterial.mainTexture = ground;
-                rockMaterial.mainTextureScale = new Vector2(CellSize / 5f, CellSize / 5f);
+                rockMaterial = Gfx.NewMat(new Color(.80f,.76f,.66f),.09f);
+                var ground = Resources.Load<Texture2D>("Tex/forest_floor");
+                if (rockMaterial && ground)
+                {
+                    rockMaterial.mainTexture = ground;
+                    rockMaterial.mainTextureScale = Vector2.one * (CellSize / 5f);
+                }
+                else rockMaterial = Gfx.Mat(new Color(.34f,.36f,.37f),.06f);
             }
-            else if (rockMaterial && rock)
-            {
-                rockMaterial.color = new Color(2.4f, 2.4f, 2.0f);
-                rockMaterial.mainTexture = rock;
-                rockMaterial.mainTextureScale = Vector2.one*40f;
-            }
-            else rockMaterial = Gfx.Mat(new Color(.34f,.36f,.37f),.06f);
             waterMaterial = Gfx.Mat(new Color(.035f, .20f, .30f), .82f);
         }
 
@@ -183,6 +184,7 @@ namespace WarZone
             for (int i = 0; i < remove.Count; i++)
             {
                 Chunk chunk = loaded[remove[i]];
+                terrain.Remove(chunk.collider);
                 if (chunk.gameObject != null) Destroy(chunk.gameObject);
                 if (chunk.mesh != null) Destroy(chunk.mesh);
                 if (chunk.colliderMesh != null) Destroy(chunk.colliderMesh);
@@ -268,6 +270,7 @@ namespace WarZone
             renderer.receiveShadows = true;
             var solid = go.AddComponent<MeshCollider>();
             solid.sharedMesh = colliderMesh;
+            terrain.Add(solid);
 
             return new Chunk { gameObject = go, mesh = mesh, colliderMesh = colliderMesh, vertices=vertices, collider=solid };
         }
@@ -313,23 +316,28 @@ namespace WarZone
             return HeightAt(wx, wz);
         }
 
-        /// Height of the rendered terrain triangle (not the smooth noise), so props never float.
+        /// Sample the same cell-local vertices and stitched edges as BuildChunk and SetCut.
         public static float MeshHeight(float x, float z)
         {
-            int cellX = Mathf.Clamp(Mathf.FloorToInt((x + HalfWorld) / CellSize), 0, CellsPerAxis - 1);
-            int cellZ = Mathf.Clamp(Mathf.FloorToInt((z + HalfWorld) / CellSize), 0, CellsPerAxis - 1);
-            float step = CellSize / SegmentsFor(cellX, cellZ);
-            float gx = (x + HalfWorld) / step, gz = (z + HalfWorld) / step;
+            int cellX = WorldToCell(x), cellZ = WorldToCell(z);
+            int segments = SegmentsFor(cellX, cellZ);
+            float originX = cellX * CellSize - HalfWorld, originZ = cellZ * CellSize - HalfWorld;
+            float step = CellSize / segments;
+            float gx = (x - originX) / step, gz = (z - originZ) / step;
             int ix = Mathf.FloorToInt(gx), iz = Mathf.FloorToInt(gz);
+            if (ix == segments && x <= HalfWorld) ix--;
+            if (iz == segments && z <= HalfWorld) iz--;
             float fx = gx - ix, fz = gz - iz;
-            float x0 = ix * step - HalfWorld, z0 = iz * step - HalfWorld;
-            float h10 = HeightAt(x0 + step, z0), h01 = HeightAt(x0, z0 + step);
+            float x0 = originX + ix * step, z0 = originZ + iz * step;
+            float x1 = originX + (ix + 1) * step, z1 = originZ + (iz + 1) * step;
+            float h10 = VertexHeight(x1, z0, ix + 1, iz, segments);
+            float h01 = VertexHeight(x0, z1, ix, iz + 1, segments);
             if (fx + fz <= 1f)
             {
-                float h00 = HeightAt(x0, z0);
+                float h00 = VertexHeight(x0, z0, ix, iz, segments);
                 return h00 + (h10 - h00) * fx + (h01 - h00) * fz;
             }
-            float h11 = HeightAt(x0 + step, z0 + step);
+            float h11 = VertexHeight(x1, z1, ix + 1, iz + 1, segments);
             return h11 + (h01 - h11) * (1f - fx) + (h10 - h11) * (1f - fz);
         }
 
@@ -466,6 +474,7 @@ namespace WarZone
         {
             foreach (var pair in loaded)
             {
+                terrain.Remove(pair.Value.collider);
                 if (pair.Value.gameObject != null) Destroy(pair.Value.gameObject);
                 if (pair.Value.mesh != null) Destroy(pair.Value.mesh);
                 if (pair.Value.colliderMesh != null) Destroy(pair.Value.colliderMesh);

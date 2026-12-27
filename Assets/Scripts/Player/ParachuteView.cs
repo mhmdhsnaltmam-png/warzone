@@ -8,13 +8,26 @@ namespace WarZone
         static Mesh canopy;
         static Material fabric, trim;
         Transform sail;
-        float inflation;
+        float inflation, flightTime;
         void Update()
         {
-            if (!sail || !sail.gameObject.activeSelf || inflation >= 1f) return;
-            inflation = Mathf.MoveTowards(inflation, 1f, Time.deltaTime*1.45f);
-            float width = Mathf.SmoothStep(.12f,1f,inflation);
-            sail.localScale = new Vector3(width, Mathf.Lerp(.6f,1f,width), width);
+            if (!sail || !sail.gameObject.activeSelf) return;
+            float dt = Time.deltaTime;
+            if (dt <= 0) return;
+            flightTime += dt;
+            if (inflation < 1f)
+            {
+                inflation = Mathf.MoveTowards(inflation,1f,dt*1.45f);
+                float width = Mathf.SmoothStep(.12f,1f,inflation);
+                sail.localScale = new Vector3(width,Mathf.Lerp(.6f,1f,width),width);
+            }
+            if (Fx.DistanceSquared(transform.position) > 110f*110f) return;
+            float settle = Mathf.Exp(-flightTime*3.4f)*Mathf.Sin(flightTime*8f);
+            float roll = 1.6f*Mathf.Sin(flightTime*1.74f)*inflation;
+            // Rotate around the harness so the suspension lines stay attached.
+            var sway = Quaternion.Euler(7f*settle,0,roll);
+            var harness = Vector3.up*(1.42f*sail.localScale.y);
+            sail.SetLocalPositionAndRotation(harness-sway*harness,sway);
         }
 
         public void Show(bool visible)
@@ -33,6 +46,11 @@ namespace WarZone
                 sail.gameObject.AddComponent<MeshRenderer>().sharedMaterials = new[] { fabric, trim };
             }
             if (opening) Sfx.Play("fabric",transform.position,.68f,.91f,1f);
+            if (opening)
+            {
+                flightTime = 0;
+                sail.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
+            }
             if (!visible) inflation = 0f;
             if (visible && inflation == 0f) sail.localScale = new Vector3(.12f,.65f,.12f);
             if (sail.gameObject.activeSelf != visible) sail.gameObject.SetActive(visible);

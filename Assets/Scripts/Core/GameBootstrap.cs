@@ -25,7 +25,7 @@ namespace WarZone
             }
 
             var root = new GameObject("WarZoneRoot").transform;
-            root.gameObject.AddComponent<AdaptiveGraphics>();
+            var graphics = root.gameObject.AddComponent<AdaptiveGraphics>();
             IslandTerrainStreamer.LoadRanges();
             Sfx.PrepareDetails();
             FootprintPool.Prepare(root);
@@ -41,6 +41,7 @@ namespace WarZone
                 forest.Play();
             }
             BuildWorld(root);
+            if (graphics) graphics.BindSun(RenderSettings.sun);
             BuildPlayer(root);
         }
 
@@ -114,7 +115,7 @@ namespace WarZone
             RenderSettings.sun = sun;
             sun.transform.rotation = Quaternion.Euler(32, -42, 0);
             sun.intensity = 1.18f; sun.color = new Color(1f, .94f, .83f);
-            sun.shadows = LightShadows.Soft; sun.shadowStrength = .78f;
+            sun.shadowStrength = .78f;
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(.5f, .55f, .65f);
@@ -129,8 +130,9 @@ namespace WarZone
 
             // طرق
             var road = new Color(.1f, .1f, .11f);
-            var rTex = Resources.Load<Texture2D>("Tex/road");
-            Material roadZ = null, roadX = null;
+            var roadZ = WorldSurface.Load("Asphalt_02");
+            var roadX = roadZ;
+            var rTex = roadZ ? null : Resources.Load<Texture2D>("Tex/road");
             if (rTex != null)
             {
                 roadZ = Gfx.NewMat(Color.white, .15f); roadZ.mainTexture = rTex; roadZ.mainTextureScale = new Vector2(2f, 75f);

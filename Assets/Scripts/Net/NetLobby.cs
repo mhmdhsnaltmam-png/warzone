@@ -69,7 +69,8 @@ namespace WarZone.Net
             if(inst && inst.panel) inst.panel.SetActive(!inst.panel.activeSelf);
         }
         public static void Toast(string s, float t = 3f) { if (inst != null) inst.ShowBanner(s, t); }
-        Text bannerText; float bannerUntil;
+        Text bannerText; float bannerUntil, bannerStart;
+        CanvasGroup banner;
         bool roundEnding; float graceUntil, nextCheck;
         bool handlersRegistered, busy, cratesSynced; float nextCrateAsk;
         float sendTimer;
@@ -405,29 +406,38 @@ namespace WarZone.Net
         }
 
         // ---- الإطلاق ----
-        void OnLocalShot(Vector3 a, Vector3 b, string snd)
+        void OnLocalShot(Vector3 a, Vector3 b, string snd, byte contact)
         {
             if (nm == null || !nm.IsListening || session == null) return;
             try
             {
-                if (nm.IsServer) { BroadcastFx(nm.LocalClientId, a, b, snd); return; }
+                if (nm.IsServer) { BroadcastFx(nm.LocalClientId, a, b, snd, contact); return; }
                 using (var w = new FastBufferWriter(160, Allocator.Temp))
                 {
                     w.WriteValueSafe(a); w.WriteValueSafe(b); w.WriteValueSafe(snd ?? "");
+                    if (contact != 0) w.WriteValueSafe(contact);
                     nm.CustomMessagingManager.SendNamedMessage(MsgFire, NetworkManager.ServerClientId, w, NetworkDelivery.Unreliable);
                 }
             }
             catch (Exception) { }
         }
 
+        static byte ReadContact(FastBufferReader reader)
+        {
+            if (reader.Length - reader.Position != 1) return 0;
+            reader.ReadValueSafe(out byte value);
+            return ImpactCue.Valid(value) ? value : (byte)0;
+        }
+
         void OnServerGotFire(ulong sender, FastBufferReader r)
         {
             r.ReadValueSafe(out Vector3 a); r.ReadValueSafe(out Vector3 b); r.ReadValueSafe(out string snd);
-            PlayFx(sender, a, b, snd);
-            BroadcastFx(sender, a, b, snd);
+            byte contact = ReadContact(r);
+            PlayFx(sender, a, b, snd, contact);
+            BroadcastFx(sender, a, b, snd, contact);
         }
 
-        void BroadcastFx(ulong id, Vector3 a, Vector3 b, string snd)
+        void BroadcastFx(ulong id, Vector3 a, Vector3 b, string snd, byte contact)
         {
             foreach (var cid in nm.ConnectedClientsIds)
             {
@@ -435,6 +445,7 @@ namespace WarZone.Net
                 using (var w = new FastBufferWriter(192, Allocator.Temp))
                 {
                     w.WriteValueSafe(id); w.WriteValueSafe(a); w.WriteValueSafe(b); w.WriteValueSafe(snd ?? "");
+                    if (contact != 0) w.WriteValueSafe(contact);
                     nm.CustomMessagingManager.SendNamedMessage(MsgFx, cid, w, NetworkDelivery.Unreliable);
                 }
             }
@@ -444,14 +455,15 @@ namespace WarZone.Net
         {
             r.ReadValueSafe(out ulong id); r.ReadValueSafe(out Vector3 a); r.ReadValueSafe(out Vector3 b); r.ReadValueSafe(out string snd);
             if (id == nm.LocalClientId) return;
-            PlayFx(id, a, b, snd);
+            PlayFx(id, a, b, snd, ReadContact(r));
         }
 
-        void PlayFx(ulong id, Vector3 a, Vector3 b, string snd)
+        void PlayFx(ulong id, Vector3 a, Vector3 b, string snd, byte contact)
         {
             if (puppets.TryGetValue(id, out var shooter) && shooter.airMode == 0 &&
                 shooter.rp != null && shooter.rp.Alive) NetWeaponSync.Flash(id);
             Fx.Tracer(a, b);
+            ImpactCue.Replay(b,contact);
             if (snd != null && snd.StartsWith("shot_", System.StringComparison.Ordinal) && snd != "shot_shotgun" && snd != "shot_w07" && snd != "shot_w18")
                 Fx.BulletPass(a, b);
             if (!string.IsNullOrEmpty(snd)) Sfx.PlayWeapon(snd, a, UnityEngine.Random.Range(.96f, 1.04f));
@@ -673,7 +685,10 @@ namespace WarZone.Net
         {
             if (bannerText == null) return;
             bannerText.text = ArabicText.Fix(s);
-            bannerUntil = Time.unscaledTime + t;
+            bannerStart = Time.unscaledTime;
+            bannerUntil = bannerStart + Mathf.Max(t,.25f);
+            banner.alpha = 0;
+            banner.gameObject.SetActive(true);
         }
 
         void CheckRound()
@@ -865,7 +880,20 @@ namespace WarZone.Net
                 if (airborne)
                     foreach (var kv in puppets) if (kv.Value.enemy != null) kv.Value.enemy.RevealFor(.8f);
             }
-            if (bannerText != null && bannerUntil > 0f && Time.unscaledTime > bannerUntil) { bannerText.text = ""; bannerUntil = 0f; }
+            if (banner && bannerUntil > 0)
+            {
+                float remain = bannerUntil-Time.unscaledTime;
+                if (remain <= 0)
+                {
+                    banner.gameObject.SetActive(false);
+                    bannerUntil = 0;
+                }
+                else
+                {
+                    float fade = Mathf.Min((Time.unscaledTime-bannerStart)*8,remain*5);
+                    banner.alpha = Mathf.SmoothStep(0,1,Mathf.Clamp01(fade));
+                }
+            }
             if (nm != null && nm.IsListening && nm.IsServer && session != null && InRoom && !roundEnding &&
                 Time.unscaledTime > graceUntil && Time.unscaledTime > nextCheck)
             {
@@ -1010,7 +1038,21 @@ namespace WarZone.Net
             close.onClick.AddListener(() => panel.SetActive(false));
             panel.SetActive(false);
             PanelReveal.Attach(panel);
-            bannerText = MakeText(cgo.transform, "", new Vector2(0, -110), new Vector2(1100, 80), 44, new Color(1f, .8f, .2f));
+            var notice = new GameObject("Round notice",typeof(RectTransform)).GetComponent<RectTransform>();
+            notice.SetParent(cgo.transform,false);
+            notice.anchorMin = notice.anchorMax = notice.pivot = new Vector2(.5f,1);
+            notice.anchoredPosition = new Vector2(0,-110);
+            notice.sizeDelta = new Vector2(1000,80);
+            banner = notice.gameObject.AddComponent<CanvasGroup>();
+            banner.blocksRaycasts = false;
+            var plate = notice.gameObject.AddComponent<Image>();
+            plate.color = new Color(.025f,.065f,.10f,.89f);
+            plate.raycastTarget = false;
+            bannerText = MakeText(notice,"",Vector2.zero,new Vector2(968,80),42,new Color(1f,.81f,.41f));
+            bannerText.resizeTextForBestFit = true;
+            bannerText.resizeTextMinSize = 22;
+            bannerText.resizeTextMaxSize = 42;
+            notice.gameObject.SetActive(false);
         }
 
         Text MakeText(Transform parent, string s, Vector2 pos, Vector2 size, int fs, Color col, bool fix = true)

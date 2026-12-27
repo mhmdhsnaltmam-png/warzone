@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace WarZone
 {
@@ -142,14 +143,19 @@ namespace WarZone
         }
 
         // ---------- بناء ----------
-        static Texture2D LoadTexture(Ctx c, int texIndex, bool linear = false)
+        static Texture2D LoadTexture(Ctx c, int texIndex, bool linear = false, bool readable = false)
         {
-            var tex = O(A(c.root["textures"])[texIndex]);
+            if (!Has(c.root,"textures") || !Has(c.root,"images")) return null;
+            var textures = A(c.root["textures"]);
+            if ((uint)texIndex >= (uint)textures.Count) return null;
+            var tex = O(textures[texIndex]);
             if (!Has(tex, "source")) return null;
-            var img = O(A(c.root["images"])[I(tex, "source")]);
+            var images = A(c.root["images"]);
+            if ((uint)I(tex,"source") >= (uint)images.Count) return null;
+            var img = O(images[I(tex,"source")]);
             if (!Has(img, "bufferView")) return null;
             // materials often share one image: decode it once (saves a lot of memory)
-            string key = I(tex, "source") + (linear ? "L" : "");
+            string key = I(tex, "source") + (readable ? "R" : linear ? "L" : "");
             Texture2D cached;
             if (c.images.TryGetValue(key, out cached)) return cached;
             var bv = O(A(c.root["bufferViews"])[I(img, "bufferView")]);
@@ -157,7 +163,7 @@ namespace WarZone
             off = c.Offset(off, len);
             var bytes = new byte[len]; Buffer.BlockCopy(c.bin, off, bytes, 0, len);
             var t = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear);
-            if (!t.LoadImage(bytes, !linear)) { UnityEngine.Object.Destroy(t); return null; }
+            if (!t.LoadImage(bytes, !readable)) { UnityEngine.Object.Destroy(t); return null; }
             t.anisoLevel = 8; t.filterMode = FilterMode.Trilinear;   // أوضح عند النظر بزاوية
             t.wrapMode = TextureWrapMode.Repeat;
             c.images[key] = t;
@@ -183,50 +189,113 @@ namespace WarZone
             return result;
         }
 
+        static void ConfigureSurface(Ctx c, Dictionary<string,object> source, Material mat, int mask)
+        {
+            if (Has(source,"doubleSided") && (bool)source["doubleSided"])
+                mat.SetFloat("_Cull",(float)CullMode.Off);
+            string mode = Has(source,"alphaMode") ? source["alphaMode"] as string : null;
+            if (mode == "MASK")
+            {
+                mat.SetFloat("_Cutoff",Has(source,"alphaCutoff") ? Mathf.Clamp01(Fl(source["alphaCutoff"])) : .5f);
+                mat.SetOverrideTag("RenderType","TransparentCutout");
+                mat.renderQueue = (int)RenderQueue.AlphaTest;
+            }
+            else if (mode == "BLEND")
+            {
+                mat.SetFloat("_SrcBlend",(float)BlendMode.SrcAlpha);
+                mat.SetFloat("_DstBlend",(float)BlendMode.OneMinusSrcAlpha);
+                mat.SetFloat("_ZWrite",0);
+                mat.SetOverrideTag("RenderType","Transparent");
+                mat.renderQueue = (int)RenderQueue.Transparent;
+                mat.SetShaderPassEnabled("ShadowCaster",false);
+            }
+
+            // Only use red for occlusion when the asset explicitly shares its ORM image.
+            if (mask >= 0 && Has(source,"occlusionTexture"))
+            {
+                var ao = O(source["occlusionTexture"]);
+                if (I(ao,"index",-1) == mask)
+                    mat.SetFloat("_OcclusionStrength",Has(ao,"strength") ? Mathf.Clamp01(Fl(ao["strength"])) : 1f);
+            }
+            if (!Has(source,"emissiveFactor")) return;
+            var rgb = A(source["emissiveFactor"]);
+            if (rgb == null || rgb.Count < 3) return;
+            Color color = new Color(Fl(rgb[0]),Fl(rgb[1]),Fl(rgb[2]));
+            if (color.maxColorComponent <= 0) return;
+            var ext = Has(source,"extensions") ? O(source["extensions"]) : null;
+            if (Has(ext,"KHR_materials_emissive_strength"))
+            {
+                var khr = O(ext["KHR_materials_emissive_strength"]);
+                if (Has(khr,"emissiveStrength")) color *= Mathf.Max(0,Fl(khr["emissiveStrength"]));
+            }
+            if (Has(source,"emissiveTexture"))
+            {
+                var glow = LoadTexture(c,I(O(source["emissiveTexture"]),"index",-1));
+                if (!glow) return;
+                mat.SetTexture("_EmissionMap",glow);
+            }
+            color.a = 1;
+            mat.SetColor("_EmissionColor",color.gamma);
+        }
+
         static Material MakeMaterial(Ctx c, int index)
         {
             Color col = Color.white;
             Texture2D baseColor = null, normal = null, orm = null;
-            float metallic = 1f, roughness = 1f;
+            float metallic = 1f, roughness = 1f, normalScale = 1f;
+            int maskIndex = -1;
+            Dictionary<string,object> m = null;
             if (index >= 0 && Has(c.root, "materials"))
             {
-                var m = O(A(c.root["materials"])[index]);
+                m = O(A(c.root["materials"])[index]);
                 var pbr = Has(m, "pbrMetallicRoughness") ? O(m["pbrMetallicRoughness"]) : null;
                 if (pbr != null)
                 {
                     if (Has(pbr, "baseColorFactor"))
                     {
                         var f = A(pbr["baseColorFactor"]);
-                        col = new Color(Fl(f[0]), Fl(f[1]), Fl(f[2]), 1f);
+                        col = new Color(Fl(f[0]), Fl(f[1]), Fl(f[2]), f.Count > 3 ? Fl(f[3]) : 1f);
                     }
                     if (Has(pbr, "metallicFactor")) metallic = Fl(pbr["metallicFactor"]);
                     if (Has(pbr, "roughnessFactor")) roughness = Fl(pbr["roughnessFactor"]);
                     if (Has(pbr, "baseColorTexture"))
                         baseColor = LoadTexture(c, I(O(pbr["baseColorTexture"]), "index"));
                     if (Has(pbr, "metallicRoughnessTexture"))
-                        orm = LoadTexture(c, I(O(pbr["metallicRoughnessTexture"]), "index"), true);
+                        maskIndex = I(O(pbr["metallicRoughnessTexture"]), "index",-1);
                 }
                 if (Has(m, "normalTexture"))
-                    normal = LoadTexture(c, I(O(m["normalTexture"]), "index"), true);
+                {
+                    var map = O(m["normalTexture"]);
+                    normal = LoadTexture(c, I(map, "index",-1), true);
+                    if (Has(map,"scale")) normalScale = Fl(map["scale"]);
+                }
             }
 
+            if (!Has(m,"alphaMode") || (string)m["alphaMode"] == "OPAQUE") col.a = 1;
             col = col.gamma;
             var mat = Gfx.NewMat(col, 1f - Mathf.Clamp01(roughness), Mathf.Clamp01(metallic));
             if (mat == null) return null;
             if (baseColor != null) mat.mainTexture = baseColor;
-            if (mat.HasProperty("_RawGLTF")) mat.SetFloat("_RawGLTF",1f);
+            bool raw = mat.HasProperty("_RawGLTF");
+            if (raw)
+            {
+                mat.SetFloat("_RawGLTF",1f);
+                ConfigureSurface(c,m,mat,maskIndex);
+            }
 
             if (normal != null && mat.HasProperty("_BumpMap"))
             {
                 mat.SetTexture("_BumpMap", normal);
-                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1f);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", normalScale);
                 mat.EnableKeyword("_NORMALMAP");
             }
 
-            if (orm != null && mat.HasProperty("_MetallicGlossMap"))
+            if (maskIndex >= 0 && mat.HasProperty("_MetallicGlossMap"))
+                orm = LoadTexture(c, maskIndex, true, !raw);
+            if (orm != null)
             {
                 // The shared shader can sample glTF G/B directly, without duplicating the texture.
-                Texture2D metallicGloss = mat.HasProperty("_RawGLTF") ? orm : ConvertMetallicRoughness(orm);
+                Texture2D metallicGloss = raw ? orm : ConvertMetallicRoughness(orm);
                 if (metallicGloss != null)
                 {
                     mat.SetTexture("_MetallicGlossMap", metallicGloss);
@@ -273,7 +342,25 @@ namespace WarZone
             return mesh;
         }
 
-        static void BuildNode(Ctx c, int nodeIndex, Transform parent, List<Mesh> meshCache)
+        static void SetTangents(Ctx c, Dictionary<string,object> attributes, Mesh mesh)
+        {
+            if (Has(attributes,"TANGENT"))
+            {
+                var tf = ReadFloats(c,I(attributes,"TANGENT"),out int channels,out int count);
+                if (channels == 4 && count == mesh.vertexCount)
+                {
+                    var tangents = new Vector4[count];
+                    // Both X and texture V were reflected. Together they preserve handedness.
+                    for (int i=0; i<count; i++)
+                        tangents[i] = new Vector4(-tf[4*i],tf[4*i+1],tf[4*i+2],tf[4*i+3]);
+                    mesh.tangents = tangents;
+                    return;
+                }
+            }
+            mesh.RecalculateTangents();
+        }
+
+        static void BuildNode(Ctx c, int nodeIndex, Transform parent, List<MeshFilter> meshCache)
         {
             var node = O(A(c.root["nodes"])[nodeIndex]);
             var go = new GameObject(Has(node, "name") ? (string)node["name"] : "node" + nodeIndex);
@@ -308,9 +395,10 @@ namespace WarZone
                     var prim = O(po);
                     var m = BuildPrimitive(c, prim);
                     if (m == null) continue;
-                    meshCache.Add(m);
                     var child = new GameObject("prim"); child.transform.SetParent(go.transform, false);
-                    child.AddComponent<MeshFilter>().sharedMesh = m;
+                    var filter = child.AddComponent<MeshFilter>();
+                    filter.sharedMesh = m;
+                    meshCache.Add(filter);
                     var mr = child.AddComponent<MeshRenderer>();
                     int mi = Has(prim, "material") ? I(prim, "material") : -1;
                     if (mi >= 0 && c.materials != null)
@@ -319,7 +407,7 @@ namespace WarZone
                         mr.sharedMaterial = c.materials[mi];
                         if (c.materials[mi] && c.materials[mi].IsKeywordEnabled("_NORMALMAP") &&
                             m.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0))
-                            m.RecalculateTangents();
+                            SetTangents(c,O(prim["attributes"]),m);
                     }
                     else mr.sharedMaterial = Gfx.Mat(new Color(.7f, .7f, .7f));
                     mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
@@ -351,12 +439,13 @@ namespace WarZone
             var holder = new GameObject(name);
             var scenes = A(root["scenes"]);
             int sceneIdx = Has(root, "scene") ? I(root, "scene") : 0;
-            var meshes = new List<Mesh>();
+            var meshes = new List<MeshFilter>();
             if (scenes != null && scenes.Count > 0)
                 foreach (var n in A(O(scenes[sceneIdx])["nodes"])) BuildNode(c, (int)(double)n, holder.transform, meshes);
-            // Release linear staging pixels only after all primitives have shared their images.
+            // Only the fallback mask conversion needs CPU staging pixels.
             foreach (var texture in c.images.Values)
                 if (texture && texture.isReadable) texture.Apply(false,true);
+            DistanceMeshes.Attach(holder, data.Length, meshes);
             return holder;
         }
 

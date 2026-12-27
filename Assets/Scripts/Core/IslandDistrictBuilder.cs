@@ -81,9 +81,9 @@ namespace WarZone
 
         void BuildRoadNetwork()
         {
-            var asphalt = Resources.Load<Texture2D>("Tex/road");
-            var roadMat = Gfx.Mat(new Color(.105f,.115f,.12f), .12f);
-            if (asphalt != null)
+            var roadMat = WorldSurface.Load("Asphalt_02");
+            var asphalt = roadMat ? null : Resources.Load<Texture2D>("Tex/road");
+            if (asphalt)
             {
                 roadMat = Gfx.NewMat(new Color(.8f,.8f,.8f), .12f);
                 roadMat.mainTexture = asphalt;

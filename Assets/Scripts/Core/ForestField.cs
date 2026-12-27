@@ -32,7 +32,7 @@ namespace WarZone
 
         struct Tree { public Vector3 pos; public float height, yaw; public bool pine; public Color32 tint; public int seed; }
 
-        sealed class Cell { public GameObject go, col; public Mesh mesh; public int lod; }
+        sealed class Cell { public GameObject go, col; public Mesh mesh; public MeshRenderer renderer; public int lod; }
 
         // Atlas rectangles (see Tools/art/gen_forest_atlas.py)
         static readonly Rect LeafUv = new Rect(.002f, .502f, .496f, .496f);
@@ -139,12 +139,27 @@ namespace WarZone
             UpdateColliders(p);
         }
 
+        int lastTier = -1;
+        Vector2 planCenter;
+        System.Comparison<Vector2Int> compareCells;
+        int FartherFirst(Vector2Int a,Vector2Int b)
+        {
+            return (Center(b)-planCenter).sqrMagnitude.CompareTo((Center(a)-planCenter).sqrMagnitude);
+        }
+
         void Plan(Vector3 p)
         {
             int q = AdaptiveGraphics.ActiveQuality;
             float near = q >= 3 ? 110f : q == 2 ? 85f : 60f;
             float far = q >= 3 ? 430f : q == 2 ? 340f : 260f;
 
+            if (lastTier != q)
+            {
+                lastTier = q;
+                foreach (var cell in cells.Values)
+                    if (cell.renderer && cell.lod == 0)
+                        cell.renderer.shadowCastingMode = q >= 2 ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            }
             wanted.Clear();
             pending.Clear();
             int cx = Mathf.FloorToInt(p.x / CellSize), cz = Mathf.FloorToInt(p.z / CellSize);
@@ -164,7 +179,9 @@ namespace WarZone
                     if (!exists || have.lod != lod) pending.Add(key);
                 }
             // nearest cells are taken from the end of the list first
-            pending.Sort((a, b) => (Center(b) - p2).sqrMagnitude.CompareTo((Center(a) - p2).sqrMagnitude));
+            planCenter = p2;
+            if (compareCells == null) compareCells = FartherFirst;
+            pending.Sort(compareCells);
 
             stale.Clear();
             foreach (var kv in cells) if (!wanted.ContainsKey(kv.Key)) stale.Add(kv.Key);
@@ -320,8 +337,9 @@ namespace WarZone
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = material;
-            mr.shadowCastingMode = ShadowCastingMode.Off;
-            mr.receiveShadows = false;
+            cell.renderer = mr;
+            mr.shadowCastingMode = lod == 0 && lastTier >= 2 ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            mr.receiveShadows = true;
             cell.go = go;
             cell.mesh = mesh;
         }

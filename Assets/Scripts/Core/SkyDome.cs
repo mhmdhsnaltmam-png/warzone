@@ -36,7 +36,7 @@ namespace WarZone
                 if (fallback == null) { Destroy(g); return; }
                 dome.sky = new Material(fallback);
             }
-            dome.sky.renderQueue = 1000;
+            dome.sky.renderQueue = dome.clouds ? 2500 : 1000;
             dome.sphere = BuildMesh();
             g.AddComponent<MeshFilter>().sharedMesh = dome.sphere;
             var renderer = g.AddComponent<MeshRenderer>();

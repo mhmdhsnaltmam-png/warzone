@@ -9,15 +9,44 @@ Shader "WarZone/Lit"
         _BumpScale("Normal scale",Float)=1
         _MetallicGlossMap("Metal and gloss",2D)="white" {}
         _RawGLTF("glTF maps",Float)=0
+        _PackedARM("Packed AO, roughness and metal", Float)=0
+        _OcclusionStrength("Ambient occlusion",Range(0,1))=0
+        _OcclusionMap("Unity occlusion",2D)="white" {}
+        [HDR] _EmissionColor("Emission", Color)=(0,0,0,0)
+        _EmissionMap("Emission map",2D)="white" {}
+        [HideInInspector] _Cull("Cull",Float)=2
+        [HideInInspector] _Cutoff("Alpha cutoff",Float)=0
+        [HideInInspector] _SrcBlend("Source",Float)=1
+        [HideInInspector] _DstBlend("Destination",Float)=0
+        [HideInInspector] _ZWrite("Write depth",Float)=1
         [MainTexture] _BaseMap("Texture", 2D) = "white" {}
     }
     SubShader
     {
         Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" "Queue"="Geometry" }
 
+        Cull [_Cull]
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+        TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
+        TEXTURE2D(_MetallicGlossMap); SAMPLER(sampler_MetallicGlossMap);
+        TEXTURE2D(_OcclusionMap); SAMPLER(sampler_OcclusionMap);
+        TEXTURE2D(_EmissionMap); SAMPLER(sampler_EmissionMap);
+        CBUFFER_START(UnityPerMaterial)
+            half _Metallic, _Smoothness, _BumpScale, _RawGLTF;
+            half _PackedARM, _OcclusionStrength, _Cutoff, _ZWrite;
+            half4 _EmissionColor;
+            float4 _BaseMap_ST;
+            half4 _BaseColor;
+        CBUFFER_END
+        ENDHLSL
+
         Pass
         {
             Name "ForwardLit"
+            Blend [_SrcBlend] [_DstBlend]
+            ZWrite [_ZWrite]
             Tags { "LightMode"="UniversalForward" }
             HLSLPROGRAM
             #pragma target 3.0
@@ -29,18 +58,11 @@ Shader "WarZone/Lit"
             #pragma multi_compile_instancing
             #pragma multi_compile_local _ _NORMALMAP
             #pragma multi_compile_local _ _METALLICGLOSSMAP
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
-            TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
-            TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
-            TEXTURE2D(_MetallicGlossMap); SAMPLER(sampler_MetallicGlossMap);
-            CBUFFER_START(UnityPerMaterial)
-                half _Metallic, _Smoothness, _BumpScale, _RawGLTF;
-                float4 _BaseMap_ST;
-                half4 _BaseColor;
-            CBUFFER_END
+            #include "WarZoneSurface.hlsl"
 
+            half _WZDetail, _WZStorm;
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0;
                 float4 tangentOS : TANGENT;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
@@ -69,56 +91,123 @@ Shader "WarZone/Lit"
                 o.positionWS = p.positionWS;
                 o.normalWS = TransformObjectToWorldNormal(i.normalOS);
                 o.uv = TRANSFORM_TEX(i.uv, _BaseMap);
+                // World metres keep UVs continuous across road slabs and streamed terrain.
+                // The procedural terrain has no tangent buffer. Derive the basis for each projection.
+                #if defined(_NORMALMAP)
+                if (_PackedARM > .5h)
+                {
+                    float3 n = o.normalWS;
+                    float2 plane = p.positionWS.xz;
+                    o.tangentWS = half4(1,0,0,n.y < 0 ? 1 : -1);
+                    if (abs(n.y) < .05)
+                    {
+                        bool side = abs(n.x) > abs(n.z);
+                        plane = side ? p.positionWS.zy : p.positionWS.xy;
+                        o.tangentWS = side ? half4(0,0,1,-sign(n.x)) : half4(1,0,0,sign(n.z));
+                    }
+                    o.uv = TRANSFORM_TEX(plane, _BaseMap);
+                }
+                #endif
                 o.fogFactor = ComputeFogFactor(p.positionCS.z);
                 return o;
             }
 
-            half4 frag(Varyings i) : SV_Target
+            half4 frag(Varyings i, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 half4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv);
+                UNITY_BRANCH if (_PackedARM > .5h && _WZDetail >= 2)
+                {
+                    // A second, rotated octave of the same albedo breaks up tile repetition.
+                    float2 broad = float2(i.uv.x+i.uv.y, i.uv.y-i.uv.x) * .093;
+                    half3 macro = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,broad).rgb;
+                    tex.rgb = lerp(tex.rgb,macro,.19h);
+                }
+                half alpha = tex.a * _BaseColor.a;
+                if (_Cutoff > 0) clip(alpha - _Cutoff);
                 half3 albedo = tex.rgb * _BaseColor.rgb;
                 half3 n = normalize(i.normalWS);
                 #if defined(_NORMALMAP)
                 half4 data=SAMPLE_TEXTURE2D(_BumpMap,sampler_BumpMap,i.uv);
                 half3 mapped=UnpackNormal(data);
-                if (_RawGLTF>.5h) mapped=data.xyz*2.0h-1.0h;
-                half3 tangent=i.tangentWS.xyz-n*dot(n,i.tangentWS.xyz);
-                if (dot(tangent,tangent)>.0001h && abs(i.tangentWS.w)>.5h)
+                if (_RawGLTF>.5h)
                 {
-                    tangent=normalize(tangent);
-                    half3 b=cross(n,tangent)*i.tangentWS.w;
-                    n=normalize(max(mapped.z,.05h)*n+_BumpScale*(mapped.x*tangent+mapped.y*b));
+                    // BuildPrimitive flips V for Unity. Invert the bitangent component
+                    // only on the unimported glTF normals to match that reflected UV basis.
+                    mapped=data.xyz*2.0h-1.0h;
+                    mapped.y=-mapped.y;
                 }
+                n = WZNormal(n, i.tangentWS, mapped, _BumpScale);
                 #endif
-                half metal=_Metallic;
-                half smooth=_Smoothness;
+                n *= IS_FRONT_VFACE(facing, 1.0h, -1.0h);
+                half metal = _Metallic;
+                half smooth = _Smoothness;
+                half ao = 1;
                 #if defined(_METALLICGLOSSMAP)
-                half4 mask=SAMPLE_TEXTURE2D(_MetallicGlossMap,sampler_MetallicGlossMap,i.uv);
-                metal=lerp(mask.r,mask.b*_Metallic,_RawGLTF);
-                smooth=lerp(mask.a*_Smoothness,1.0h-mask.g*(1.0h-_Smoothness),_RawGLTF);
+                half4 mask = SAMPLE_TEXTURE2D(_MetallicGlossMap,sampler_MetallicGlossMap,i.uv);
+                bool arm = _RawGLTF > .5h || _PackedARM > .5h;
+                metal = arm ? mask.b * _Metallic : mask.r;
+                smooth = arm ? 1.0h - mask.g * (1.0h - _Smoothness) : mask.a * _Smoothness;
+                if (arm) ao = lerp(1.0h, mask.r, _OcclusionStrength);
                 #endif
-                float4 sc = TransformWorldToShadowCoord(i.positionWS);
-                Light l = GetMainLight(sc);
-                half ndl = saturate(dot(n, l.direction));
-                half3 ambient = SampleSH(n);
-                half3 eye=SafeNormalize(GetWorldSpaceViewDir(i.positionWS));
-                half3 halfway=SafeNormalize(l.direction+eye);
-                half3 f0=lerp(half3(.04,.04,.04),albedo,metal);
-                half shine=pow(saturate(dot(n,halfway)),exp2(2.0h+smooth*7.0h));
-                half3 direct=l.color*ndl*l.shadowAttenuation;
-                half3 col=albedo*(direct+ambient)*(1.0h-metal*.46h);
-                col+=direct*f0*shine*(.15h+smooth*1.35h);
-                #if defined(_METALLICGLOSSMAP)
-                half3 reflected=reflect(-eye,n);
-                half3 env=GlossyEnvironmentReflection(reflected,1.0h-smooth,1.0h);
-                col+=env*f0*(.22h+.52h*smooth);
-                #endif
-                col = MixFog(col, i.fogFactor);
-                return half4(col, 1);
+                UNITY_BRANCH if (_OcclusionStrength > 0 && _RawGLTF < .5h && _PackedARM < .5h)
+                    ao = lerp(1.0h,SAMPLE_TEXTURE2D(_OcclusionMap,sampler_OcclusionMap,i.uv).g,_OcclusionStrength);
+                if (_PackedARM > .5h)
+                {
+                    half wetness = _WZStorm * saturate(n.y);
+                    smooth = lerp(smooth,max(smooth,.68h),wetness * .8h);
+                    albedo *= 1.0h - wetness * .17h;
+                }
+                half3 col = WZShade(albedo,metal,smooth,ao,n,i.positionWS,_WZDetail >= 2 && _PackedARM < .5h && (_Metallic > 0 || _Smoothness > .45h));
+                UNITY_BRANCH if (any(_EmissionColor.rgb > 0))
+                    col += SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb * _EmissionColor.rgb;
+                return half4(MixFog(WZDisplay(col), i.fogFactor), _ZWrite > .5h ? 1.0h : alpha);
             }
             ENDHLSL
         }
 
-        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
+        // Match the forward pass layout, instancing and silhouette on the directional sun.
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode"="ShadowCaster" }
+            ColorMask 0
+            ZWrite On
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex shadowVert
+            #pragma fragment shadowFrag
+            #pragma multi_compile_instancing
+            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/CommonMaterial.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            float3 _LightDirection;
+            struct ShadowInput
+            {
+                float4 pos : POSITION;
+                float3 normal : NORMAL;
+                float2 uv : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+            struct ShadowOutput { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
+            ShadowOutput shadowVert(ShadowInput i)
+            {
+                UNITY_SETUP_INSTANCE_ID(i);
+                ShadowOutput o;
+                float3 world = TransformObjectToWorld(i.pos.xyz);
+                o.pos = TransformWorldToHClip(ApplyShadowBias(world,TransformObjectToWorldNormal(i.normal),_LightDirection));
+                #if UNITY_REVERSED_Z
+                o.pos.z = min(o.pos.z,o.pos.w * UNITY_NEAR_CLIP_VALUE);
+                #else
+                o.pos.z = max(o.pos.z,o.pos.w * UNITY_NEAR_CLIP_VALUE);
+                #endif
+                o.uv = TRANSFORM_TEX(i.uv,_BaseMap);
+                return o;
+            }
+            half4 shadowFrag(ShadowOutput i) : SV_Target
+            {
+                if (_Cutoff > 0) clip(SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).a * _BaseColor.a - _Cutoff);
+                return 0;
+            }
+            ENDHLSL
+        }
     }
 }

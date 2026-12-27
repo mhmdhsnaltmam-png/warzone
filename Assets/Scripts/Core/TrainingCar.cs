@@ -75,7 +75,7 @@ namespace WarZone
             var launch = GetComponent<RiverLaunch>();
             Boat = launch != null;
             Index = Boat ? launch.Slot : (byte)(transform.position.z < 0f ? 0 : 1);
-            gameObject.AddComponent<VehicleTrail>().Init(Boat);
+            gameObject.AddComponent<VehicleTrail>().Init(Boat, lateral);
             Cars.Add(this);
             parked = transform.position;
             facing = transform.rotation;

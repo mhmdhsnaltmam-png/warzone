@@ -279,7 +279,6 @@ namespace WarZone.EditorTools
 
             int sourceWidth, sourceHeight;
             textureImporter.GetSourceTextureWidthAndHeight(out sourceWidth, out sourceHeight);
-            LimitColorTextureSize(textureImporter, sourceWidth, sourceHeight);
             Texture2D texture = AssetDatabase.LoadAssetAtPath<Texture2D>(colorPath);
             if (texture == null)
                 throw new InvalidOperationException("Extracted Color image could not be loaded: " + colorPath);
@@ -287,14 +286,6 @@ namespace WarZone.EditorTools
                 " sourceWidth=" + sourceWidth + " sourceHeight=" + sourceHeight +
                 " importedWidth=" + texture.width + " importedHeight=" + texture.height + " path=" + colorPath);
             return texture;
-        }
-
-        static void LimitColorTextureSize(TextureImporter importer, int width, int height)
-        {
-            if (width <= 2048 && height <= 2048) return;
-            if (importer.maxTextureSize == 1024) return;
-            importer.maxTextureSize = 1024;
-            importer.SaveAndReimport();
         }
 
         static void ApplyCharacterColorMaterial(GameObject instance, string rigName, Texture2D colorTexture)
@@ -309,6 +300,7 @@ namespace WarZone.EditorTools
             if (!material.HasProperty("_MainTex"))
                 throw new InvalidOperationException("Standard material has no _MainTex property: " + rigName);
             material.SetTexture("_MainTex", colorTexture);
+            CharacterSurfaceImporter.Bind(material,rigName);
             EditorUtility.SetDirty(material);
             int assignedRenderers = AssignCharacterMaterial(instance, material);
             AssetDatabase.SaveAssets();

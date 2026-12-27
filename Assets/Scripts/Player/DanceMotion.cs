@@ -28,6 +28,7 @@ namespace WarZone
             "161", "162", "163", "164", "165", "166", "167", "168", "169", "170",
             "171", "172", "173", "174", "175", "176", "177", "178", "179"
         };
+        Transform firstHand, secondHand;
         internal byte Id { get; private set; }
         internal uint Started { get; private set; }
         Animator target;
@@ -79,6 +80,11 @@ namespace WarZone
                 {
                     Vector3 at=animator.transform.position+Vector3.up*.14f;
                     Sfx.Play("spark",at,.22f,1f,1f);
+                    if (AdaptiveGraphics.ActiveQuality>=2)
+                    {
+                        firstHand=animator.GetBoneTransform(HumanBodyBones.LeftHand);
+                        secondHand=animator.GetBoneTransform(HumanBodyBones.RightHand);
+                    }
                     if (AdaptiveGraphics.ActiveQuality>0)
                         Fx.Burst(at,Vector3.up,new Color(.27f,.8f,1,.7f),new Color(1,.8f,.37f,.65f),
                             8,1.75f,.046f,.6f,.13f,38,false);
@@ -93,12 +99,23 @@ namespace WarZone
             }
             move.SetTime(Mathf.Min(duration, elapsed));
             graph.Evaluate(0);
+            if (firstHand && elapsed>=.12f)
+            {
+                if (elapsed<.4f) Fx.DanceAccent(firstHand.position,-animator.transform.right,id);
+                firstHand=null;
+            }
+            if (secondHand && elapsed>=.4f)
+            {
+                if (elapsed<.68f) Fx.DanceAccent(secondHand.position,animator.transform.right,id);
+                secondHand=null;
+            }
             return true;
         }
 
         internal void Stop()
         {
             if (graph.IsValid()) graph.Destroy();
+            firstHand=secondHand=null;
             target = null;
             Id = 0;
         }

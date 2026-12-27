@@ -61,6 +61,7 @@ namespace WarZone
             ApplySettings(); RefreshWeapon(); OnHealth(hp);
             PanelReveal.Attach(go,true);
             PanelReveal.Attach(bag);
+            PanelReveal.Attach(pausePanel,true);
             PanelReveal.Attach(deadPanel,true);
         }
 
@@ -749,7 +750,9 @@ namespace WarZone
                 r.localRotation = Quaternion.Euler(0, 0, i == 0 ? 45 : -45); hitBars[i] = Img(r, Color.white);
             }
             hitMarker.SetActive(false);
-            vignette = Img(Stretch("Vignette", cv), new Color(.8f, 0, 0, 0));
+            edgeMask = MakeEdgeMask();
+            vignette = Img(Stretch("Vignette", cv), Color.clear, edgeMask);
+            vignette.enabled = false;
         }
 
         // ---------- خريطة تكتيكية مصغرة ----------
@@ -1202,10 +1205,33 @@ namespace WarZone
                     selectedCards[i].SetActive(index==i);
         }
 
+        // A single reusable border leaves the reticle and world centre unobstructed.
+        Sprite edgeMask;
+        static Sprite MakeEdgeMask()
+        {
+            const int w=160,h=90;
+            var tex=new Texture2D(w,h,TextureFormat.RGBA32,false) { wrapMode=TextureWrapMode.Clamp };
+            var pixels=new Color32[w*h];
+            for (int y=0;y<h;y++)
+                for (int x=0;x<w;x++)
+                {
+                    float u=2*(x+.5f)/w-1, v=2*(y+.5f)/h-1;
+                    float d=u*u*u*u+v*v*v*v;
+                    float alpha=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.055f,1.2f,d));
+                    pixels[y*w+x]=new Color32(255,255,255,(byte)(255*alpha));
+                }
+            tex.SetPixels32(pixels);
+            tex.Apply(false,true);
+            return Sprite.Create(tex,new Rect(0,0,w,h),new Vector2(.5f,.5f),100,0,SpriteMeshType.FullRect);
+        }
+
         void BuildDead()
         {
-            deadPanel = Stretch("Dead", cv).gameObject; Img(deadPanel.GetComponent<RectTransform>(), new Color(.25f, 0, 0, .75f), null, true);
+            deadPanel = Stretch("Dead", cv).gameObject;
+            Img(deadPanel.GetComponent<RectTransform>(), new Color(.014f,.038f,.061f,.74f), null, true);
+            Img(Stretch("Edge",deadPanel.transform),new Color(.45f,.058f,.021f,.55f),edgeMask);
             var c = new Vector2(.5f, .5f); Image tmp;
+            Img(Rt("Rule",deadPanel.transform,c,c,new Vector2(0,9),new Vector2(420,3)),GoldEdge);
             Txt(Rt("T", deadPanel.transform, c, c, new Vector2(0, 100), new Vector2(800, 120)), "لقد قُتلت", 100, Color.white);
             PBtn(deadPanel.transform, "إعادة المحاولة", new Vector2(0, -80), new Vector2(420, 90), Respawn, out tmp);
             deadPanel.SetActive(false);
@@ -1276,6 +1302,7 @@ namespace WarZone
             if (bag != null) bag.SetActive(false);
             deadPanel.SetActive(false); pc.enabled = true; ws.enabled = true;
             tracksHealth=false; dmgT=recoveryPulse=0f;
+            if (vignette) vignette.enabled=false;
             hp.Init(100f, 50f); ws.ResetAmmo(); if (miniDrones != null) miniDrones.ResetCharges(); pc.Teleport(spawn); rig.yaw = 0; rig.pitch = 0;
         }
 
@@ -1472,7 +1499,22 @@ namespace WarZone
             RefreshWeapon();
         }
 
-        float previousArmor, recoveryPulse;
+        float previousArmor, recoveryPulse, injury;
+        bool armorBreak;
+
+        void TickHealthFeedback(float dt)
+        {
+            if (dmgT <= 0 && recoveryPulse <= 0) return;
+            dmgT = Mathf.MoveTowards(dmgT,0,dt*1.65f);
+            recoveryPulse = Mathf.MoveTowards(recoveryPulse,0,dt*1.48f);
+            vignette.enabled = dmgT > 0 || recoveryPulse > 0;
+            if (!vignette.enabled) return;
+            float shield = armorBreak ? Mathf.InverseLerp(.68f,1f,dmgT) : 0;
+            var red = new Color(.84f,.074f,.031f,injury*dmgT*dmgT);
+            var blue = new Color(.27f,.77f,1f,.68f);
+            vignette.color = dmgT > 0 ? Color.Lerp(red,blue,shield) :
+                new Color(.11f,.84f,.61f,Mathf.Sin(recoveryPulse*Mathf.PI)*.36f);
+        }
         bool tracksHealth;
         void OnHealth(Health h)
         {
@@ -1481,7 +1523,9 @@ namespace WarZone
             {
                 dmgT=1f;
                 recoveryPulse=0;
-                if (previousArmor>0 && h.armor<=0f) Sfx.Play2D("shield",.55f);
+                injury=Mathf.Lerp(.37f,.85f,Mathf.Clamp01((lastHp-h.health)/42f));
+                armorBreak=previousArmor>0 && h.armor<=0f;
+                if (armorBreak) Sfx.Play2D("shield",.55f);
             }
             else if (tracksHealth && lastHp>0 && h.health>lastHp && h.armor<=previousArmor)
             {
@@ -1599,9 +1643,7 @@ namespace WarZone
             }
 
             if (hitT > 0f) { hitT -= dt; if (hitT <= 0f) hitMarker.SetActive(false); }
-            if (dmgT > 0f) dmgT = Mathf.MoveTowards(dmgT, 0f, dt * 1.5f);
-            if (recoveryPulse>0) recoveryPulse=Mathf.MoveTowards(recoveryPulse,0,dt*1.8f);
-            vignette.color = dmgT>0 ? new Color(.8f,0,0,dmgT*.45f) : new Color(.09f,.85f,.58f,recoveryPulse*.2f);
+            TickHealthFeedback(dt);
             msgTxt.enabled = ws.Reloading;
             if (miniDrones != null)
             {
@@ -1657,6 +1699,7 @@ namespace WarZone
 
         void OnDestroy()
         {
+            if (edgeMask) { Destroy(edgeMask.texture); Destroy(edgeMask); }
             foreach (var icon in danceIcons) if (icon) Destroy(icon);
             if(mapDisk) { Destroy(mapDisk.texture); Destroy(mapDisk); }
             LockPowers();

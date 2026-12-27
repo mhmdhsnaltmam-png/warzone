@@ -93,7 +93,7 @@ namespace WarZone
                     float v = .82f + .09f * w;
                     px[y * 128 + x] = new Color(v, v, v);
                 }
-            ripples.SetPixels(px); ripples.Apply();
+            ripples.SetPixels(px); ripples.Apply(true,true);
             mat.mainTexture = ripples;
 
             var go = new GameObject("River_Water");
@@ -109,8 +109,10 @@ namespace WarZone
         /// A solid deck wherever a road segment (ax, az, bx, bz) crosses the river.
         public static void BuildBridges(Transform parent, IEnumerable<Vector4> roads)
         {
-            var deck = Gfx.Mat(new Color(.30f, .29f, .27f), .08f);
-            var rail = Gfx.Mat(new Color(.22f, .17f, .11f), .05f);
+            var deck = WorldSurface.Load("Concrete_Floor_Worn_001");
+            if (!deck) deck = Gfx.Mat(new Color(.30f, .29f, .27f), .08f);
+            var rail = WorldSurface.Load("Green_Metal_Rust");
+            if (!rail) rail = Gfx.Mat(new Color(.22f, .17f, .11f), .05f);
             foreach (var s in roads)
             {
                 Vector2 a = new Vector2(s.x, s.y), r = new Vector2(s.z - s.x, s.w - s.y);

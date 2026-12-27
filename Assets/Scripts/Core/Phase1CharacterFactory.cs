@@ -140,6 +140,24 @@ namespace WarZone
                     fresh.mainTexture = tex;
                     if (old && fresh.HasProperty("_RawGLTF"))
                     {
+                        string uvMap = old.HasProperty("_BaseMap") ? "_BaseMap" : "_MainTex";
+                        if (old.HasProperty(uvMap))
+                        {
+                            fresh.mainTextureScale = old.GetTextureScale(uvMap);
+                            fresh.mainTextureOffset = old.GetTextureOffset(uvMap);
+                        }
+                        if (old.HasProperty("_OcclusionMap") && old.GetTexture("_OcclusionMap"))
+                        {
+                            fresh.SetTexture("_OcclusionMap",old.GetTexture("_OcclusionMap"));
+                            fresh.SetFloat("_OcclusionStrength",old.HasProperty("_OcclusionStrength") ?
+                                old.GetFloat("_OcclusionStrength") : 1f);
+                        }
+                        if (old.IsKeywordEnabled("_EMISSION") && old.HasProperty("_EmissionColor"))
+                        {
+                            fresh.SetColor("_EmissionColor",old.GetColor("_EmissionColor"));
+                            if (old.HasProperty("_EmissionMap") && old.GetTexture("_EmissionMap"))
+                                fresh.SetTexture("_EmissionMap",old.GetTexture("_EmissionMap"));
+                        }
                         if (old.HasProperty("_Smoothness")) fresh.SetFloat("_Smoothness",old.GetFloat("_Smoothness"));
                         else if (old.HasProperty("_Glossiness")) fresh.SetFloat("_Smoothness",old.GetFloat("_Glossiness"));
                         if (old.HasProperty("_Metallic")) fresh.SetFloat("_Metallic",old.GetFloat("_Metallic"));

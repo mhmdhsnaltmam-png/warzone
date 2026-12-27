@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Style = WarZone.BurstVisuals.Style;
 
 namespace WarZone
 {
@@ -153,17 +154,35 @@ namespace WarZone
 
         sealed class TracerPoolDriver : MonoBehaviour
         {
-            void Update() { UpdateTracers(Time.unscaledTime); }
+            void Update() { UpdateTracers(Time.unscaledTime); FlashLighting.Tick(); }
+            void OnDestroy()
+            {
+                if (tracerRoot != gameObject) return;
+                FlashLighting.Clear();
+                visuals?.Release();
+                visuals = null;
+                if (_mat)
+                {
+                    if (_mat.mainTexture) Destroy(_mat.mainTexture);
+                    Destroy(_mat);
+                }
+                tracerRoot = null;
+                tracers = null;
+                tracerExpiry = null;
+                System.Array.Clear(bursts,0,bursts.Length);
+                System.Array.Clear(renderers,0,renderers.Length);
+            }
         }
 
         static void EnsureTracerPool()
         {
-            if (tracers != null) return;
+            if (tracerRoot && tracers != null) return;
             tracerRoot = new GameObject("WAR ZONE Tracer Pool");
             Object.DontDestroyOnLoad(tracerRoot);
             tracerRoot.AddComponent<TracerPoolDriver>();
             tracers = new LineRenderer[TracerPoolSize];
             tracerExpiry = new float[TracerPoolSize];
+            visuals = new BurstVisuals(Mat);
         }
 
         static LineRenderer CreateTracer(int index)
@@ -234,11 +253,13 @@ namespace WarZone
                     float a = Mathf.Clamp01(1f - d); a *= a;
                     t.SetPixel(x, y, new Color(1, 1, 1, a));
                 }
-            t.Apply();
+            t.Apply(false,true);
             return t;
         }
 
         static readonly ParticleSystem[] bursts = new ParticleSystem[32];
+        static readonly ParticleSystemRenderer[] renderers = new ParticleSystemRenderer[bursts.Length];
+        static BurstVisuals visuals;
         static int nextBurst;
         // Presentation only. Local and replicated effects share the active audio viewpoint.
         static Transform listener;
@@ -257,7 +278,16 @@ namespace WarZone
             lastPass = Time.unscaledTime;
             Sfx.Play("passby", close, .52f*(1f-distance/6.25f), 1f, 1f);
         }
-        internal static void BindListener(Transform view) => listener = view;
+        internal static void BindListener(Transform view)
+        {
+            listener = view;
+            EnsureTracerPool();
+            FlashLighting.Clear();
+            for (int i=0; i<bursts.Length; i++)
+                if (bursts[i]) bursts[i].Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear);
+            int warm = AdaptiveGraphics.ActiveQuality >= 2 ? 12 : 6;
+            for (int i=0; i<warm; i++) if (!bursts[i]) CreateBurst(i);
+        }
         internal static float DistanceSquared(Vector3 point) =>
             listener ? (listener.position - point).sqrMagnitude : 0f;
 
@@ -270,7 +300,28 @@ namespace WarZone
             return tier;
         }
 
-        static ParticleSystem AcquireBurst()
+        static ParticleSystem CreateBurst(int slot)
+        {
+            EnsureTracerPool();
+            var go = new GameObject("Pooled burst");
+            go.transform.SetParent(tracerRoot.transform,false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(false,ParticleSystemStopBehavior.StopEmittingAndClear);
+            var renderer = go.GetComponent<ParticleSystemRenderer>();
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.sharedMaterial = Mat;
+            renderers[slot] = renderer;
+            var main = ps.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.maxParticles = 64;
+            main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+            bursts[slot] = ps;
+            return ps;
+        }
+
+        static ParticleSystem AcquireBurst(out ParticleSystemRenderer renderer)
         {
             int slot = nextBurst;
             // Prefer a finished burst to interrupting long smoke with a short flash.
@@ -280,16 +331,8 @@ namespace WarZone
                 if (!bursts[i] || !bursts[i].IsAlive(false)) { slot=i; break; }
             }
             nextBurst = (slot + 1) % bursts.Length;
-            var ps = bursts[slot];
-            if (ps == null)
-            {
-                EnsureTracerPool();
-                var go = new GameObject("Pooled burst");
-                go.transform.SetParent(tracerRoot.transform, false);
-                ps = go.AddComponent<ParticleSystem>();
-                go.GetComponent<ParticleSystemRenderer>().sharedMaterial = Mat;
-                bursts[slot] = ps;
-            }
+            var ps = bursts[slot] ? bursts[slot] : CreateBurst(slot);
+            renderer = renderers[slot];
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             return ps;
         }
@@ -297,20 +340,25 @@ namespace WarZone
         public static void Burst(Vector3 pos, Vector3 dir, Color c0, Color c1, int count, float speed, float size,
             float life, float gravity, float angle, bool grow, bool sphere = false)
         {
-            if (Application.isMobilePlatform)
-            {
-                int tier = MobileDetail(pos);
-                int cap = tier == 0 ? 6 : tier == 1 ? 8 : 12;
-                count = Mathf.Min(count,cap);
-            }
-            var ps = AcquireBurst();
+            Emit(pos,dir,c0,c1,count,speed,size,life,gravity,angle,grow,sphere,grow ? Style.Smoke : Style.Sprite);
+        }
+
+        static void Emit(Vector3 pos, Vector3 dir, Color c0, Color c1, int count, float speed, float size,
+            float life, float gravity, float angle, bool grow, bool sphere, Style style)
+        {
+            if (count <= 0 || life <= 0) return;
+            int tier = MobileDetail(pos);
+            int cap = tier == 0 ? 6 : tier == 1 ? 8 : tier == 2 ? 12 : 16;
+            count = Mathf.Min(count,cap);
+            var ps = AcquireBurst(out var renderer);
             var go = ps.gameObject;
-            go.transform.position = pos;
-            go.transform.rotation = Quaternion.LookRotation(dir.sqrMagnitude < .001f ? Vector3.up : dir);
+            if (dir.sqrMagnitude < .001f) dir = Vector3.up;
+            Vector3 up = Mathf.Abs(dir.normalized.y) > .99f ? Vector3.forward : Vector3.up;
+            go.transform.SetPositionAndRotation(pos,Quaternion.LookRotation(dir,up));
 
             var m = ps.main;
-            m.duration = .5f; m.loop = false; m.playOnAwake = false;
-            m.startLifetime = life;
+            m.duration = .1f;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(life*.74f,life);
             m.startSpeed = new ParticleSystem.MinMaxCurve(speed * .5f, speed);
             m.startSize = new ParticleSystem.MinMaxCurve(size * .5f, size);
             m.startColor = new ParticleSystem.MinMaxGradient(c0, c1);
@@ -322,10 +370,10 @@ namespace WarZone
             var s = ps.shape;
             s.shapeType = sphere ? ParticleSystemShapeType.Sphere : ParticleSystemShapeType.Cone;
             s.angle = angle; s.radius = sphere ? .3f : .02f;
-            var col = ps.colorOverLifetime; col.enabled = true;
-            col.color = LifetimeGradient;
-            var sz = ps.sizeOverLifetime; sz.enabled = true;
-            sz.size = new ParticleSystem.MinMaxCurve(1f, grow ? GrowCurve : ShrinkCurve);
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            if (style != Style.Smoke && style != Style.Fire) col.color = LifetimeGradient;
+            visuals.Apply(ps,renderer,Mat,style,grow ? GrowCurve : ShrinkCurve);
             ps.Play();
         }
 
@@ -334,15 +382,29 @@ namespace WarZone
             if (DistanceSquared(feet)>25*25) return;
             Sfx.Play("fabric",feet,.34f,1.28f,1f);
             if (outfit<5 || AdaptiveGraphics.ActiveQuality==0) return;
-            Color tint=outfit==14 ? new Color(1,.4f,.16f,.7f) : new Color(.34f,.78f,1,.64f);
-            Burst(feet+Vector3.up*.22f,Vector3.up,tint,Color.white,10,2.35f,.05f,.66f,.04f,22,false);
+            bool warm=outfit==14;
+            Color tint=warm ? new Color(1,.4f,.16f,.7f) : new Color(.34f,.78f,1,.64f);
+            Vector3 origin=feet+Vector3.up*.22f;
+            Emit(origin,Vector3.up,tint,new Color(.97f,.98f,1,.58f),9,2.35f,.035f,.58f,
+                warm ? -.06f : .31f,26,false,false,warm ? Style.Spark : Style.Chip);
+            FlashLighting.Pulse(origin+Vector3.up*.4f,tint,1.42f,.64f,.35f);
+        }
+
+        internal static void DanceAccent(Vector3 hand, Vector3 outwards, int dance)
+        {
+            if (AdaptiveGraphics.ActiveQuality<2 || DistanceSquared(hand)>14*14) return;
+            int palette=dance%3;
+            Color light=palette==0 ? new Color(.35f,.76f,1,.72f) :
+                palette==1 ? new Color(1,.63f,.28f,.76f) : new Color(.57f,.94f,.78f,.66f);
+            Emit(hand,Vector3.up+outwards,light,new Color(1,.94f,.77f,.54f),4,1.32f,.021f,.34f,
+                .3f,29,false,false,Style.Spark);
         }
 
         public static void Muzzle(Transform muzzle, WeaponStats weapon = null)
         {
             if (!muzzle || (weapon != null && Arsenal.Blade(weapon.series))) return;
             Vector3 pos = muzzle.position, dir = muzzle.forward;
-            int tier = Application.isMobilePlatform ? MobileDetail(pos) : 3;
+            int tier = MobileDetail(pos);
             bool suppressed = weapon?.series == 5;
             bool launcher = weapon != null && weapon.blast > 0f;
             bool heavy = weapon?.cls == WeaponClass.Sniper || weapon?.cls == WeaponClass.Shotgun;
@@ -355,71 +417,81 @@ namespace WarZone
                 fire ? new Color(1,.26f,.04f) : new Color(1,.58f,.17f);
             float size = suppressed ? .036f : launcher ? .19f : heavy ? .17f : compact ? .088f : .13f;
             int count = suppressed ? 1 : tier == 0 ? 2 : heavy ? 7 : compact ? 3 : 5;
-            Burst(pos,dir,core,edge,count,suppressed ? 1f : 5f,size,heavy ? .064f : .044f,0,heavy ? 24 : 13,false);
+            Emit(pos,dir,core,edge,count,suppressed ? 1f : 5f,size,heavy ? .064f : .048f,0,
+                heavy ? 24 : 13,false,false,Style.Flash);
             // Mobile devices use one short flash only at low detail.
             if (tier < 1 || suppressed) return;
             Color smoke = cold ? new Color(.55f,.89f,1f,.26f) : new Color(.72f,.69f,.64f,.21f);
             Burst(pos,dir,smoke,new Color(.42f,.44f,.46f,.08f),launcher ? 5 : 2,
                 launcher ? 2.6f : 1.1f,size,launcher ? .53f : .24f,-.05f,18,true);
             if (tier >= 2 && (heavy || fire || energy))
-                Burst(pos,dir,edge,core,3,7f,.026f,.11f,.6f,28,false);
-            if (Application.isMobilePlatform) return;
-            var go = new GameObject("MuzzleLight");
-            go.transform.position = muzzle.position;
-            var l = go.AddComponent<Light>();
-            l.type = LightType.Point; l.color = new Color(1f, .7f, .3f); l.range = 6; l.intensity = 2.5f; l.shadows = LightShadows.None;
-            Object.Destroy(go, .05f);
+                Emit(pos,dir,edge,core,3,7f,.024f,.11f,.6f,28,false,false,Style.Spark);
+            FlashLighting.Pulse(pos+dir*.12f,edge,heavy ? 2.8f : 1.8f,compact ? .37f : .71f,.065f);
+        }
+
+        internal static void Splash(Vector3 pos, float strength, Vector3 drift=default)
+        {
+            Emit(pos,Vector3.up+drift,new Color(.76f,.9f,1f,.68f),new Color(.48f,.72f,.84f,.31f),
+                7,2.6f*strength,.052f*strength,.39f,1f,41f,false,false,Style.Splash);
+            if (MobileDetail(pos)>=2)
+                Burst(pos,Vector3.up,new Color(.77f,.91f,1,.37f),new Color(.78f,.91f,1,.21f),
+                    3,.72f*strength,.29f*strength,.38f,.18f,75f,true);
         }
 
         public static void Impact(Vector3 pos, Vector3 normal, bool flesh)
         {
-            if (Application.isMobilePlatform)
+            Contact(pos,normal,flesh ? ImpactKind.Actor : ImpactKind.Hard);
+        }
+
+        internal static void Contact(Vector3 pos, Vector3 normal, ImpactKind kind)
+        {
+            int detail = MobileDetail(pos);
+            bool far = DistanceSquared(pos)>150f*150f;
+            if (kind == ImpactKind.Water)
             {
-                // Keep distant hits visible through high-magnification optics.
-                bool far = DistanceSquared(pos)>150f*150f;
-                if (flesh)
-                    Burst(pos, normal, new Color(.7f, .05f, .05f), new Color(.4f, 0, 0), far ? 2 : 6, 3f, .08f, .3f, 1.5f, 40, false);
-                else
-                    Burst(pos, normal, new Color(1f, .85f, .4f), new Color(1f, .6f, .2f), far ? 2 : 5, 4f, .05f, .22f, 2f, 35, false);
-                if (!flesh && MobileDetail(pos)>=2)
-                    Burst(pos,normal,new Color(.62f,.59f,.53f,.4f),new Color(.46f,.44f,.42f,.2f),
-                        3,1.1f,.22f,.42f,-.04f,32,true);
+                pos.y = River.Level;
+                Splash(pos,.82f);
                 return;
             }
-
-            if (flesh)
-                Burst(pos, normal, new Color(.7f, .05f, .05f), new Color(.4f, 0, 0), 8, 3f, .08f, .4f, 1.5f, 40, false);
-            else
+            pos += normal*.018f;
+            if (kind == ImpactKind.Actor)
             {
-                Burst(pos, normal, new Color(1f, .85f, .4f), new Color(1f, .6f, .2f), 6, 5f, .05f, .3f, 2f, 35, false);
-                Burst(pos, normal, new Color(.6f, .58f, .52f, .6f), new Color(.45f, .43f, .4f, .4f), 3, 1.2f, .3f, .6f, -.05f, 30, true);
+                Burst(pos,normal,new Color(.54f,.06f,.04f,.84f),new Color(.25f,.035f,.025f,.6f),
+                    far ? 2 : 6,2.4f,.054f,.24f,1.2f,38,false);
+                return;
             }
+            bool soil = kind == ImpactKind.Soil;
+            if (!soil)
+                Emit(pos,normal,new Color(1f,.87f,.54f),new Color(1f,.49f,.14f),far ? 2 : 5,
+                    4.6f,.032f,.17f,1.3f,38,false,false,Style.Spark);
+            if (soil || detail>=1)
+                Burst(pos,normal,soil ? new Color(.52f,.42f,.27f,.67f) : new Color(.62f,.61f,.57f,.48f),
+                    new Color(.4f,.36f,.31f,.26f),soil ? 5 : 3,1.65f,soil ? .32f : .21f,.46f,.07f,41,true);
+            if (detail>=2)
+                Emit(pos,normal,new Color(.36f,.32f,.25f),new Color(.19f,.17f,.13f),4,
+                    3.15f,.043f,.35f,1.5f,54,false,false,Style.Chip);
         }
 
         public static void Explosion(Vector3 pos, float radius)
         {
-            if (Application.isMobilePlatform)
+            int tier = MobileDetail(pos);
+            // Two bursts retain a fireball and smoke even at the lowest tier.
+            // A short material pulse replaces a dynamic point light on mobile.
+            float scale = Mathf.Clamp(radius*.15f,.48f,1.45f);
+            var point = pos+Vector3.up*(.22f*scale);
+            Emit(point,Vector3.up,new Color(1,.91f,.61f),new Color(1,.54f,.17f),12,
+                6.2f*scale,1.38f*scale,.34f,-.1f,90,true,true,Style.Fire);
+            Burst(point,Vector3.up,new Color(.32f,.30f,.28f,.88f),new Color(.12f,.13f,.14f,.75f),
+                8,3.3f*scale,2.05f*scale,1.82f,-.1f,61,true);
+            if (tier>=1)
+                Emit(point,Vector3.up,new Color(1,.82f,.36f),new Color(1,.38f,.06f),
+                    12,11f*scale,.062f,.61f,1.5f,76,false,false,Style.Spark);
+            if (tier>=2)
             {
-                // Two bursts retain a fireball and smoke at every tier.
-                // No dynamic point light on mobile. Near high-tier blasts also throw sparks.
-                Burst(pos, Vector3.up, new Color(1f, .8f, .3f), new Color(1f, .35f, .05f),
-                    12, radius * 1.5f, 1.4f, .45f, 0, 180, true, true);
-                Burst(pos, Vector3.up, new Color(.25f, .25f, .25f, .8f), new Color(.1f, .1f, .1f, .6f),
-                    6, radius * .6f, 2.2f, 1.4f, -.06f, 180, true, true);
-                if (MobileDetail(pos)>=2)
-                    Burst(pos,Vector3.up,new Color(1f,.84f,.35f),new Color(1f,.32f,.06f),
-                        10,radius*1.9f,.085f,.72f,1.3f,80,false);
-                return;
+                Emit(point,Vector3.up,new Color(.27f,.24f,.2f),new Color(.1f,.09f,.08f),
+                    9,6.6f*scale,.13f,.84f,1.65f,65,false,false,Style.Chip);
+                FlashLighting.Pulse(point+Vector3.up*.5f,new Color(1,.58f,.23f),7*scale,1.8f,.23f);
             }
-
-            Burst(pos, Vector3.up, new Color(1f, .8f, .3f), new Color(1f, .35f, .05f), 40, radius * 1.5f, 1.4f, .6f, 0, 180, true, true);
-            Burst(pos, Vector3.up, new Color(.25f, .25f, .25f, .8f), new Color(.1f, .1f, .1f, .6f), 25, radius * .6f, 2.8f, 3f, -.06f, 180, true, true);
-            Burst(pos, Vector3.up, new Color(1f, .8f, .4f), new Color(1f, .4f, .1f), 30, radius * 2.2f, .12f, 1.2f, 1.2f, 180, false, true);
-            var go = new GameObject("ExplosionLight");
-            go.transform.position = pos + Vector3.up;
-            var l = go.AddComponent<Light>();
-            l.type = LightType.Point; l.color = new Color(1f, .6f, .25f); l.range = radius * 3f; l.intensity = 8f; l.shadows = LightShadows.None;
-            Object.Destroy(go, .25f);
         }
 
         public static void Tracer(Vector3 a, Vector3 b)
