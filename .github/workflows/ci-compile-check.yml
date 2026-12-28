@@ -107,14 +107,14 @@ jobs:
                   }
                   foreach (string[] keys in variants)
                   {
-                      foreach (var stage in new[]{ShaderType.Vertex, ShaderType.Fragment})
+                      // GLES3 emits the linked pair in the vertex request. Supply fragment keywords too.
+                      const ShaderType stage = ShaderType.Vertex;
                       {
                           attempts++;
                           string label = shader.name+" "+passIndex+" "+stage+" "+string.Join(",",keys);
                           try
                           {
-                              var inputs = stage == ShaderType.Vertex ? keys.Where(x=>x!="_SHADOWS_SOFT" && x!="WZ_WATER_SCENE").ToArray() : keys;
-                              var r = pass.CompileVariant(stage, inputs, api, Android);
+                              var r = pass.CompileVariant(stage, keys, api, Android);
                               if (r.Messages != null)
                                   foreach (var m in r.Messages)
                                   {
@@ -122,8 +122,12 @@ jobs:
                                       if (m.severity.ToString()=="Error" || m.message.Contains("LerpWhiteTo") || m.message.Contains("WZSunlight")) issues++;
                                   }
                               int size = r.ShaderData == null ? 0 : r.ShaderData.Length;
-                              Debug.Log("WZ_STAGE "+label+" ok="+r.Success+" bytes="+size);
-                              if (r.Success && size>0) success++; else failed++;
+                              var code = size==0 ? "" : System.Text.Encoding.UTF8.GetString(r.ShaderData);
+                              bool vertex = code.Contains("VERTEX") || code.Contains("gl_Position");
+                              bool fragment = code.Contains("FRAGMENT") || code.Contains("SV_Target") || code.Contains("gl_FragColor");
+                              bool pair = vertex && fragment;
+                              Debug.Log("WZ_STAGE "+label+" ok="+r.Success+" bytes="+size+" vertex="+vertex+" fragment="+fragment+" mains="+(code.Split(new[]{"void main"},StringSplitOptions.None).Length-1)+" shore="+code.Contains("_WZShoreBlend"));
+                              if (r.Success && size>0 && pair) success++; else failed++;
                           }
                           catch (Exception e) { Debug.Log("WZ_STAGE_EXCEPTION "+label+" "+e); failed++; }
                       }
@@ -153,12 +157,12 @@ jobs:
                   Check(files[6],0,light,soft,inst,"_NORMALMAP","_METALLICGLOSSMAP"); Check(files[6],1,inst);
                   Check(files[7],0,light,soft,"WZ_HOLO WZ_ICE_RAIL");
                   Debug.Log("WZ_TOTAL attempts="+attempts+" success="+success+" failed="+failed+" issues="+issues);
-                  if (!built || success!=220 || failed!=0 || issues!=0) throw new Exception("Android shader check incomplete");
+                  if (!built || success!=110 || failed!=0 || issues!=0) throw new Exception("Android shader check incomplete");
               }
           }
           CS
           "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZoneGlesProbe.Run -logFile "$PWD/gles.log"
-          grep -F 'WZ_TOTAL attempts=220 success=220 failed=0 issues=0' gles.log
+          grep -F 'WZ_TOTAL attempts=110 success=110 failed=0 issues=0' gles.log
           if grep -E 'Shader error|Shader warning.*(WZSunlight|LerpWhiteTo)|error CS[0-9]+' gles.log; then exit 1; fi
           rm Assets/Editor/WarZoneGlesProbe.cs
       - name: Capture GLES compiler evidence
