@@ -97,7 +97,7 @@ namespace WarZone
 
         public void AddRecoil(float up, float side)
         {
-            recoil += new Vector2(up, side);
+            recoil += new Vector2(up, side * .45f);   // الانحراف الجانبي العشوائي أقل لتثبيت الكاميرا
         }
 
         public static void Shake(float m)
@@ -162,7 +162,7 @@ namespace WarZone
             }
 
             // ارتداد السلاح بشكل تدريجي.
-            Vector2 recoilStep = recoil * (1f - Mathf.Exp(-18f * dt));
+            Vector2 recoilStep = recoil * (1f - Mathf.Exp(-9f * dt));   // أنعم: لا نفضة سريعة مع كل طلقة
             recoil -= recoilStep;
 
             pitch = Mathf.Clamp(pitch - recoilStep.x, -80f, 80f);

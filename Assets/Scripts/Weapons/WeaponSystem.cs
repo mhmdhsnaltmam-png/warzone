@@ -745,6 +745,7 @@ namespace WarZone
         // الكاميرا تتحرك إلى خلف نافذة مجسم السكوب على محور السلاح، فيبقى السكوب جزءاً من السلاح
         // (يتحرك مع الارتداد والاهتزاز) بدل إطار مسطح على الشاشة.
         float sightBlend;
+        Vector3 restPos; Quaternion restRot = Quaternion.identity;   // وضع السلاح بدون ارتداد
         GameObject sightCacheFor;
         Transform mountedHolo;
         readonly System.Collections.Generic.List<MeshFilter> sightScratch = new System.Collections.Generic.List<MeshFilter>(8);
@@ -778,7 +779,10 @@ namespace WarZone
             float height = mountedHolo.TransformVector(Vector3.up * .0675f).magnitude;
             float halfFov = Mathf.Clamp(rig.cam.fieldOfView, 10f, 120f) * .5f * Mathf.Deg2Rad;
             float distance = height / (2f * .56f * Mathf.Tan(halfFov));
-            return Quaternion.Inverse(holder.rotation) * (rear - holder.position) - Vector3.forward * distance;
+            // الكاميرا تتبع السكوب بدون ارتداد المجسم، فلا تهتز مع كل طلقة.
+            Vector3 rearLocal = Quaternion.Inverse(holder.rotation) * (rear - holder.position);
+            rearLocal = restPos + restRot * (Quaternion.Inverse(modelRoot.localRotation) * (rearLocal - modelRoot.localPosition));
+            return rearLocal - Vector3.forward * distance;
         }
 
         void AlignCameraToSight(float dt)
@@ -911,8 +915,12 @@ namespace WarZone
             // The camera already kicks. Keep the reflex lens in front of the near plane.
             if (rig.firstPerson && Aiming && Current.s.series >= 0 && Current.s.sight >= 0 &&
                 Arsenal.Zoom(Current.s.sight) == 1) visualKick *= .24f;
-            modelRoot.localPosition = new Vector3(-strike * .09f, -rl * .12f - switchAnim * .25f, strike * .23f - visualKick * .05f);
-            modelRoot.localRotation = Quaternion.Euler(rl * 40f + switchAnim * 50f - visualKick * 3f, -strike * 24f, strike * 16f);
+            // ارتداد المجسم البصري أخف (خاصة أثناء التصويب) حتى لا يبدو السلاح مرتجفاً.
+            visualKick *= Aiming ? .3f : .65f;
+            restPos = new Vector3(-strike * .09f, -rl * .12f - switchAnim * .25f, strike * .23f);
+            restRot = Quaternion.Euler(rl * 40f + switchAnim * 50f, -strike * 24f, strike * 16f);
+            modelRoot.localPosition = restPos + new Vector3(0f, 0f, -visualKick * .05f);
+            modelRoot.localRotation = restRot * Quaternion.Euler(-visualKick * 3f, 0f, 0f);
             // Sample this frame's muzzle after the holder has followed the shoulder or camera.
             if (rocket) DispatchShot();
 
