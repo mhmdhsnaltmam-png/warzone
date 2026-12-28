@@ -10,7 +10,7 @@ on:
   workflow_dispatch: {}
 
 concurrency:
-  group: warzone-compile-${{ github.ref }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/release/merged-test' && !contains(github.event.head_commit.message, '[unity-check]') && github.run_id || 'active' }}
+  group: warzone-compile-${{ github.run_id }}-${{ github.ref }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/release/merged-test' && !contains(github.event.head_commit.message, '[unity-check]') && github.run_id || 'active' }}
   cancel-in-progress: true
 
 jobs:
@@ -72,6 +72,101 @@ jobs:
           license: personal
           username: ${{ secrets.UNITY_EMAIL }}
           password: ${{ secrets.UNITY_PASSWORD }}
+      - name: Verify WarZone Android GLES3 shaders without player
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/merged-test' && contains(github.event.head_commit.message, '[gles-probe]')
+        timeout-minutes: 45
+        run: |
+          set -eu
+          cat > Assets/Editor/WarZoneGlesProbe.cs <<'CS'
+          using System;
+          using System.IO;
+          using System.Linq;
+          using System.Collections.Generic;
+          using UnityEditor;
+          using UnityEditor.Rendering;
+          using UnityEngine;
+          using UnityEngine.Rendering;
+
+          public static class WarZoneGlesProbe
+          {
+              const BuildTarget Android = BuildTarget.Android;
+              static int attempts, success, failed, issues;
+              static void Check(string file, int passIndex, params string[] axes)
+              {
+                  string path = "Assets/" + file + ".shader";
+                  Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
+                  var pass = ShaderUtil.GetShaderData(shader).GetSubshader(0).GetPass(passIndex);
+                  var api = (ShaderCompilerPlatform)Enum.Parse(typeof(ShaderCompilerPlatform),"GLES3x",true);
+                  var variants = new List<string[]> { new string[0] };
+                  foreach (string axis in axes)
+                  {
+                      var prior = variants.ToArray();
+                      foreach (var keyword in axis.Split(' '))
+                          foreach (var row in prior)
+                              variants.Add(row.Concat(new[]{keyword}).ToArray());
+                  }
+                  foreach (string[] keys in variants)
+                  {
+                      foreach (var stage in new[]{ShaderType.Vertex, ShaderType.Fragment})
+                      {
+                          attempts++;
+                          string label = shader.name+" "+passIndex+" "+stage+" "+string.Join(",",keys);
+                          try
+                          {
+                              var inputs = stage == ShaderType.Vertex ? keys.Where(x=>x!="_SHADOWS_SOFT" && x!="WZ_WATER_SCENE").ToArray() : keys;
+                              var r = pass.CompileVariant(stage, inputs, api, Android);
+                              if (r.Messages != null)
+                                  foreach (var m in r.Messages)
+                                  {
+                                      Debug.Log("WZ_MSG "+label+" "+m.severity+" "+m.file+" "+m.line+" "+m.message);
+                                      if (m.severity.ToString()=="Error" || m.message.Contains("LerpWhiteTo") || m.message.Contains("WZSunlight")) issues++;
+                                  }
+                              int size = r.ShaderData == null ? 0 : r.ShaderData.Length;
+                              Debug.Log("WZ_STAGE "+label+" ok="+r.Success+" bytes="+size);
+                              if (r.Success && size>0) success++; else failed++;
+                          }
+                          catch (Exception e) { Debug.Log("WZ_STAGE_EXCEPTION "+label+" "+e); failed++; }
+                      }
+                  }
+                  Debug.Log("WZ_PASS "+shader.name+" "+passIndex+" variants="+variants.Count);
+              }
+              public static void Run()
+              {
+                  if (EditorUserBuildSettings.activeBuildTarget != Android) throw new Exception("Expected Android");
+                  PlayerSettings.SetUseDefaultGraphicsAPIs(Android,false);
+                  PlayerSettings.SetGraphicsAPIs(Android,new[]{GraphicsDeviceType.OpenGLES3});
+                  WarZoneUrpSetup.ConfigureForBuild();
+                  var files = new[]{"Resources/Shaders/ForestFoliage","Resources/Shaders/IslandGround","Resources/Shaders/IslandSkyline","Resources/Shaders/IslandWater","Resources/Shaders/IvoryLinen","Resources/Sky/SkyHDR","Shaders/WarZoneLit","Shaders/WarZoneWeapon"};
+                  string dir="Temp/WZShaderBundle";
+                  Directory.CreateDirectory(dir);
+                  var bundle = new AssetBundleBuild { assetBundleName="wzgles3", assetNames=files.Select(x=>"Assets/"+x+".shader").ToArray() };
+                  var output=BuildPipeline.BuildAssetBundles(dir,new[]{bundle},BuildAssetBundleOptions.ForceRebuildAssetBundle|BuildAssetBundleOptions.UncompressedAssetBundle,Android);
+                  bool built=output!=null && File.Exists(dir+"/wzgles3") && new FileInfo(dir+"/wzgles3").Length>0;
+                  Debug.Log("WZ_BUNDLE "+built+" target="+Android+" graphics="+string.Join(",",PlayerSettings.GetGraphicsAPIs(Android)));
+                  const string light="_MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE", soft="_SHADOWS_SOFT", inst="INSTANCING_ON";
+                  Check(files[0],0,light,soft,inst); Check(files[0],1,inst);
+                  Check(files[1],0,light,soft); Check(files[1],1);
+                  Check(files[2],0,inst);
+                  Check(files[3],0,light,soft,"WZ_WATER_SCENE");
+                  Check(files[4],0,light,soft);
+                  Check(files[5],0);
+                  Check(files[6],0,light,soft,inst,"_NORMALMAP","_METALLICGLOSSMAP"); Check(files[6],1,inst);
+                  Check(files[7],0,light,soft,"WZ_HOLO WZ_ICE_RAIL");
+                  Debug.Log("WZ_TOTAL attempts="+attempts+" success="+success+" failed="+failed+" issues="+issues);
+                  if (!built || success!=220 || failed!=0 || issues!=0) throw new Exception("Android shader check incomplete");
+              }
+          }
+          CS
+          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZoneGlesProbe.Run -logFile "$PWD/gles.log"
+          grep -F 'WZ_TOTAL attempts=220 success=220 failed=0 issues=0' gles.log
+          if grep -E 'Shader error|Shader warning.*(WZSunlight|LerpWhiteTo)|error CS[0-9]+' gles.log; then exit 1; fi
+          rm Assets/Editor/WarZoneGlesProbe.cs
+      - name: Capture GLES compiler evidence
+        if: always() && hashFiles('gles.log') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: gles-compiler-result
+          path: gles.log
       - name: Unity editor compile and asset import (no APK)
         timeout-minutes: 70
         run: |
