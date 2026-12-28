@@ -567,13 +567,13 @@ namespace WarZone
             var fire = RBtn("fire", BR, BRp(1619, 665), 150, 150, out tmp);
             fire.onDown = () => SetFireTouch(false, true);
             fire.onUp = () => SetFireTouch(false, false);
-            fire.onDrag = d => rig.AddLook(d);
+            fire.onDrag = d => rig.AddLook(SoftDead(d));   // رعشة الإصبع على زر الإطلاق لا تحرك الكاميرا
             var leftFire = RBtn("fire", new Vector2(0, 1), TLp(99, 195), 100, 100, out tmp);
             leftFire.onDown = () => SetFireTouch(true, true);
             leftFire.onUp = () => SetFireTouch(true, false);
             var aimButton = RBtn("aim", BR, BRp(1650, 541), 90, 90, out aimImg);
             aimButton.onDown = () => ws.ToggleAim();
-            aimButton.onDrag = d => rig.AddLook(d);
+            aimButton.onDrag = d => rig.AddLook(SoftDead(d));
             var drone = RBtn("drone", BR, BRp(1518, 452), 138, 138, out tmp);
             drone.onDown = () => { if (!pc.Dropping) miniDrones.TryLaunch(); };
             droneCount = Label(drone.transform, c, new Vector2(52 * K, 46 * K), 40, 26, 24, Color.white);
@@ -1709,6 +1709,13 @@ namespace WarZone
             if (ws != null) { ws.AmmoSpent -= RefreshSpentAmmo; ws.Changed -= RefreshWeapon; ws.HitMarker -= OnHit; }
             if (hp != null) { hp.Changed -= OnHealth; hp.Died -= OnDied; }
             if (Instance == this) Instance = null;
+        }
+
+        // منطقة ميتة ناعمة: تُنقص ~1.2 بكسل من كل حدث سحب، فتُهمل الرعشات الصغيرة وتبقى الحركات المقصودة.
+        static Vector2 SoftDead(Vector2 d)
+        {
+            float m = d.magnitude;
+            return m <= 1.2f ? Vector2.zero : d * ((m - 1.2f) / m);
         }
 
         void UpdateAimGyro()

@@ -92,9 +92,11 @@ namespace WarZone
             }
             float k = 200f / Screen.height * Sens * zoomK * Mathf.Lerp(1f, gain, aimEase);
 
-            yaw += px.x * k;
-            pitch = Mathf.Clamp(pitch - px.y * k, -80f, 80f);
+            // لا نطبّق السحب فوراً: نجمعه ثم نمرّره تدريجياً في LateUpdate، فيختفي اختلاف توزيع
+            // أحداث اللمس بين الإطارات (هو سبب عدم ثبات الكاميرا أثناء المشي والجري والإطلاق).
+            pendingLook += new Vector2(px.x * k, -px.y * k);
         }
+        Vector2 pendingLook;
 
         public void AddRecoil(float up, float side)
         {
@@ -161,6 +163,17 @@ namespace WarZone
                 cam.fieldOfView=baseFov;
                 return;
             }
+
+            // تمرير السحب المتراكم بنعومة (~25ms) بدل القفز بقيمة كل حدث لمس.
+            if (pendingLook.sqrMagnitude > 1e-8f)
+            {
+                Vector2 step = pendingLook * (1f - Mathf.Exp(-40f * dt));
+                pendingLook -= step;
+                if (pendingLook.sqrMagnitude < 1e-6f) { step += pendingLook; pendingLook = Vector2.zero; }
+                yaw += step.x;
+                pitch = Mathf.Clamp(pitch + step.y, -80f, 80f);
+            }
+            else pendingLook = Vector2.zero;
 
             // ارتداد السلاح بشكل تدريجي.
             Vector2 recoilStep = recoil * (1f - Mathf.Exp(-9f * dt));   // أنعم: لا نفضة سريعة مع كل طلقة
