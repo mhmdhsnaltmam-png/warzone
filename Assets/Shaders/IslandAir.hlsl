@@ -12,13 +12,14 @@ float2 WZCloudUV(float3 origin, float3 ray)
 
 half WZSunlight(float3 world)
 {
+    half sunlight = 1.0h;
     UNITY_BRANCH if (_WZCloudGain > .001h)
     {
         float2 uv=WZCloudUV(world,_MainLightPosition.xyz);
         float density=SAMPLE_TEXTURE2D_LOD(_WZCloudField,sampler_WZCloudField,uv,1.45).r;
-        return 1.0h-half(smoothstep(.44,.65,density))*_WZCloudGain;
+        sunlight = 1.0h-half(smoothstep(.44,.65,density))*_WZCloudGain;
     }
-    return 1.0h;
+    return sunlight;
 }
 
 // This scene sets exponential fog at runtime. It starts with fog off in Main.unity,

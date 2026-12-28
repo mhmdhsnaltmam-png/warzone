@@ -129,6 +129,8 @@ Shader "WarZone/IslandGround"
             #pragma vertex shadowVert
             #pragma fragment shadowFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            // URP 14.0.12 Shadows.hlsl uses LerpWhiteTo even in this standalone caster.
+            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/CommonMaterial.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             float3 _LightDirection;
             float4 shadowVert(float3 pos:POSITION,float3 normal:NORMAL):SV_POSITION
