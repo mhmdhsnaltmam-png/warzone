@@ -28,6 +28,7 @@ namespace WarZone
                 return;
             }
             bool landing=airTime>.18f;
+            float impact = Mathf.InverseLerp(.18f,1.05f,airTime);
             airTime=0;
             delta.y=0;
             float distance=delta.magnitude;
@@ -41,10 +42,11 @@ namespace WarZone
             if (!Physics.Raycast(at+Vector3.up*.34f,Vector3.down,out var hit,.69f,~(1<<2),QueryTriggerInteraction.Ignore)
                 || hit.normal.y<.6f) return;
             at=hit.point;
-            bool wet=at.y<River.Level && River.Distance(at.x,at.z)<12f;
+            float surface = at.y < River.Level ? River.SurfaceAt(at) : River.Level;
+            bool wet=at.y<surface;
             bool hard=!wet && (!IslandTerrainStreamer.IsTerrain(hit.collider) ||
                 at.y>42f || ForestField.HardSurface(at.x,at.z));
-            if (wet) at.y=River.Level;
+            if (wet) at.y=surface;
             float gain=landing ? .81f : crouch ? .14f : run ? .49f : .32f;
             Sfx.Play(wet ? "water" : hard ? "stone" : "earth",at,gain,
                 landing ? .72f : left ? .96f : 1.045f,remote ? 1f : .48f);
@@ -52,7 +54,11 @@ namespace WarZone
             if (!wet && AdaptiveGraphics.ActiveQuality>=2 && distance>.001f)
                 FootprintPool.Print(at,hit.normal,delta);
             if (!landing && !run && !wet) return;
-            Spray(at,wet,landing ? 1.3f : .72f);
+            float strength = landing ? Mathf.Lerp(.86f,1.46f,impact) : .72f;
+            var drift = -Vector3.ClampMagnitude(delta / dt,6f)*.075f;
+            Spray(at,wet,strength,drift);
+            if (impact > .5f && AdaptiveGraphics.ActiveQuality >= 2 && Fx.DistanceSquared(at)<16*16)
+                Spray(at + right*(left ? .21f : -.21f),wet,strength*.68f,drift + right*(left ? .78f : -.78f));
         }
 
         internal static void Spray(Vector3 at,bool wet,float strength,Vector3 drift=default)

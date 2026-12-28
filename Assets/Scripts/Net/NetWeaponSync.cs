@@ -98,6 +98,7 @@ namespace WarZone.Net
             public Transform visual, hips, spine, chest, lThigh, lCalf, lFoot, rThigh, rCalf, rFoot;
             public Quaternion backBasis;
             public CharGroundSnap snap;
+            public GaitResponse gait;
             public CapsuleCollider capsule;
             public float crouch, prone, phase, crawl, aim, impact;
             public bool seen, hitParity, jumpParity, canJump;
@@ -361,7 +362,7 @@ namespace WarZone.Net
                 var stance = known && poseIndex <= (int)Stance.Prone ? (Stance)poseIndex : Stance.Stand;
                 rp.Crouched = stance == Stance.Crouch;
                 rp.Prone = stance == Stance.Prone;
-                var body = Pose(rp, stance, known, look.weapon, ((look.carried >> 4)-7)*10f);
+                var body = Pose(rp, stance, known, look.weapon, ((look.carried >> 4)-7)*10f, (look.stance & 64) != 0);
                 bool visible = known && rp.Alive && body != null && body.visual.gameObject.activeSelf;
                 if ((look.companion & 3) != 0 && known)
                 {
@@ -478,6 +479,11 @@ namespace WarZone.Net
                 pos += yaw * new Vector3(-.055f * aimBlend, .065f * aimBlend, strike * .2f + .035f * aimBlend);
                 Quaternion tilt = Quaternion.Euler((body != null ? body.pitch : 0f) - 22f * h.reloadBlend, -strike * 24f, 32f * h.reloadBlend);
                 Quaternion aim=yaw*tilt;
+                if (body != null && strike == 0f && h.reloadBlend < .01f && Time.time-h.lastRifleShot > .14f)
+                {
+                    float lower = body.gait.Carry * (1f-body.aim);
+                    aim *= Quaternion.Euler(lower*14f,lower*-8f,0f);
+                }
                 if (body != null && body.rArm && body.lArm && strike == 0f)
                 {
                     s.GetGrips(true, out _, out Vector3 support);
@@ -496,7 +502,7 @@ namespace WarZone.Net
         }
 
         /// يحني جسم اللاعب الآخر أو يمدده حسب وضعه، ويضبط مكان إصابته على ذلك.
-        Body Pose(RemotePlayer rp, Stance stance, bool known, byte flags, float pitch)
+        Body Pose(RemotePlayer rp, Stance stance, bool known, byte flags, float pitch, bool canopy)
         {
             Body b;
             if (!bodies.TryGetValue(rp.ClientId, out b) || b.visual == null)
@@ -566,7 +572,18 @@ namespace WarZone.Net
             b.hitParity = hit;
             b.impact = Mathf.MoveTowards(b.impact, 0f, Time.deltaTime * 5f);
             b.aim = Mathf.MoveTowards(b.aim, known && (flags & 32) != 0 ? 1f : 0f, Time.deltaTime * 8f);
+            posing &= !b.snap || b.snap.PoseCurrent;
             bool onFoot = posing && rp.Alive && rp.AirMode == 0;
+            if (onFoot && Fx.DistanceSquared(rp.transform.position) < 40f*40f)
+            {
+                // Use the existing replicated transform. No additional position or pose packets.
+                bool supported = !rp.Dropping && Physics.Raycast(rp.transform.position+Vector3.up*.16f,
+                    Vector3.down,out var floor,.30f,~(1<<2),QueryTriggerInteraction.Ignore) &&
+                    floor.normal.y > .5f && !floor.transform.IsChildOf(rp.transform);
+                b.gait.Sample(rp.transform,b.animator,supported,rp.Dropping && canopy,Time.deltaTime);
+            }
+            else b.gait = default;
+            if (b.snap) b.snap.airborne = rp.Dropping || b.gait.InAir;
             if (onFoot && !rp.Dropping)
                 SoldierModel.AlignPelvis(b.visual, b.hips, b.lThigh, b.rThigh);
             if (onFoot && b.prone < .05f && b.spine != null)
@@ -587,16 +604,9 @@ namespace WarZone.Net
                     b.lThigh, b.lCalf, b.lFoot, b.rThigh, b.rCalf, b.rFoot);
             }
             else b.crawl = 0f;
-            if (posing && b.crouch > .001f)
-            {
-                Vector3 left = b.lFoot.position, right = b.rFoot.position;
-                Quaternion leftRot = b.lFoot.rotation, rightRot = b.rFoot.rotation;
-                b.hips.position += Vector3.down * (.42f * b.crouch);
-                SoldierModel.SolveTwoBone(b.lThigh, b.lCalf, b.lFoot, left, rp.transform.forward, 1f);
-                SoldierModel.SolveTwoBone(b.rThigh, b.rCalf, b.rFoot, right, rp.transform.forward, 1f);
-                b.lFoot.rotation = leftRot;
-                b.rFoot.rotation = rightRot;
-            }
+            if (onFoot)
+                b.gait.Pose(rp.transform,b.hips,b.chest,b.lThigh,b.lCalf,b.lFoot,
+                    b.rThigh,b.rCalf,b.rFoot,b.crouch,b.prone,b.aim);
 
             if (b.capsule != null)
             {

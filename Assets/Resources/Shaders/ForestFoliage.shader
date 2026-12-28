@@ -5,6 +5,9 @@ Shader "WarZone/ForestFoliage"
     {
         _BaseMap("Atlas",2D)="white" {}
         _Grass("Grass",Float)=0
+        _TreeBlend("Tree transition",Float)=1
+        _Horizon("Far crowns",Float)=0
+        _TreeRange("Planar forest falloff",Vector)=(0,0,0,0)
         _Cutoff("Alpha cutoff",Range(0,1))=.4
     }
     SubShader
@@ -13,10 +16,12 @@ Shader "WarZone/ForestFoliage"
         Cull Off
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../../Shaders/IslandAir.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
         CBUFFER_START(UnityPerMaterial)
-            half _Cutoff, _Grass;
+            half _Cutoff, _Grass, _TreeBlend, _Horizon;
+            float4 _TreeRange;
         CBUFFER_END
         half _WZStorm, _WZDetail;
         struct Attributes
@@ -47,10 +52,10 @@ Shader "WarZone/ForestFoliage"
             Tags { "LightMode"="UniversalForward" }
             AlphaToMask On
             HLSLPROGRAM
-            #pragma target 3.0
+            #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
-            #pragma multi_compile_fog
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_instancing
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             struct Varyings
@@ -76,25 +81,46 @@ Shader "WarZone/ForestFoliage"
                 half3 transmission = half3(.21h,.32h,.12h)*leaf*saturate(-ndl);
                 half root = lerp(1.0h,lerp(.56h,1.0h,saturate(i.uv.y)),_Grass);
                 half3 tint = i.color.rgb * root;
-                o.ambientFog = half4(tint*SampleSH(n),ComputeFogFactor(o.pos.z));
+                if (_Cutoff<=0)
+                {
+                    // Lichen on upward-facing rock, dark moist undersides towards the river.
+                    half moss = smoothstep(.32h,.88h,n.y);
+                    tint *= lerp(half3(.75,.72,.71),half3(.92,1,.83),moss);
+                    tint *= 1.0h-.14h*max(_WZStorm,1.0h-smoothstep(-.3,1.0,o.world.y));
+                }
+                o.ambientFog = half4(tint*SampleSH(n),WZAir(o.pos.z,o.world.y));
                 half fade = 1;
                 if (_Grass > .5h)
                 {
                     float end = _WZDetail >= 3 ? 34 : _WZDetail >= 2 ? 27 : 18;
                     fade = 1 - smoothstep(end*.63,end,distance(_WorldSpaceCameraPos,o.world));
                 }
-                o.directFade = half4(tint*sun.color*(wrap*.83h+transmission),fade);
+                else if (_TreeRange.w > 0)
+                {
+                    float d = distance(_TreeRange.xy,o.world.xz);
+                    fade = _Horizon > .5h ? smoothstep(_TreeRange.z,_TreeRange.z+76,d)
+                        * (1-smoothstep(_TreeRange.w-230,_TreeRange.w,d)) :
+                        1-smoothstep(_TreeRange.z,_TreeRange.w,d);
+                }
+                o.directFade = half4(tint*sun.color*(wrap*.83h+transmission)*WZSunlight(o.world),fade);
                 return o;
             }
             half4 frag(Varyings i) : SV_Target
             {
                 half4 tex = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv);
-                half edge = tex.a*i.directFade.a - _Cutoff;
+                half edge = tex.a * lerp(1.0h,i.directFade.a,_Grass) - _Cutoff;
+                // Complementary screen-door masks share the depth buffer and keep opaque sorting.
+                UNITY_BRANCH if (_Grass < .5h && (_TreeBlend < 1 || i.directFade.a < 1))
+                {
+                    float noise = frac(52.982f*frac(dot(floor(i.pos.xy),float2(.06711056,.00583715))));
+                    clip(i.directFade.a-noise-.00001);
+                    clip(_TreeBlend < 0 ? noise+1+_TreeBlend : _TreeBlend-noise-.00001);
+                }
                 half coverage = saturate(.5h + edge / max(fwidth(edge),.025h));
                 clip(edge);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.world),i.world,half4(1,1,1,1));
                 half3 light = i.ambientFog.rgb + i.directFade.rgb*sun.shadowAttenuation;
-                return half4(MixFog(tex.rgb*light,i.ambientFog.a),coverage);
+                return half4(WZHaze(tex.rgb*light,i.ambientFog.a),coverage);
             }
             ENDHLSL
         }
@@ -105,7 +131,7 @@ Shader "WarZone/ForestFoliage"
             ColorMask 0
             ZWrite On
             HLSLPROGRAM
-            #pragma target 3.0
+            #pragma target 3.5
             #pragma vertex shadowVert
             #pragma fragment shadowFrag
             #pragma multi_compile_instancing

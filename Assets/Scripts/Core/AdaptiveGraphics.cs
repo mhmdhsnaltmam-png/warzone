@@ -17,7 +17,7 @@ namespace WarZone
         int targetFps = 30;
         float fpsAverage;
         float sampleClock;
-        int frames;
+        int frames, lateFrames;
         float recoveryClock;
         int slowSamples;
 
@@ -107,7 +107,7 @@ namespace WarZone
             if (instance == null) return;
             instance.requestedQuality = Mathf.Clamp(quality, 0, 3);
             instance.activeQuality = Mathf.Min(instance.requestedQuality, instance.hardwareCeiling);
-            instance.slowSamples = instance.frames = 0;
+            instance.slowSamples = instance.frames = instance.lateFrames = 0;
             instance.sampleClock = 0f;
             instance.recoveryClock = 0f;
             instance.ApplyProfile(instance.activeQuality);
@@ -124,7 +124,7 @@ namespace WarZone
             instance.targetFps = ResolveTarget(fps, instance.hardwareCeiling);
             Application.targetFrameRate = instance.targetFps;
             instance.fpsAverage = instance.targetFps;
-            instance.slowSamples = instance.frames = 0;
+            instance.slowSamples = instance.frames = instance.lateFrames = 0;
             instance.sampleClock = 0f;
             instance.recoveryClock = 0f;
         }
@@ -193,14 +193,18 @@ namespace WarZone
 
             if (Time.timeScale <= 0f || !Application.isFocused) return;
             frames++;
+            // Tolerate timer jitter. A missed refresh on a 60/120 Hz screen exceeds this margin.
+            if (dt * targetFps > 1.25f) lateFrames++;
             sampleClock += dt;
             if (sampleClock < 4f) return;
             // Frames per elapsed second avoids bias toward short frames during stutter.
             fpsAverage = frames / sampleClock;
-            frames = 0;
+            bool uneven = lateFrames * 8 >= frames;
+            bool paced = lateFrames * 50 <= frames;
+            frames = lateFrames = 0;
             sampleClock = 0f;
 
-            if (fpsAverage < targetFps - 8f)
+            if (fpsAverage < targetFps - 8f || uneven)
             {
                 slowSamples++;
                 recoveryClock = 0f;
@@ -215,7 +219,7 @@ namespace WarZone
             else
             {
                 slowSamples = 0;
-                if (fpsAverage > targetFps - 3f)
+                if (paced && fpsAverage > targetFps - 3f)
                 {
                     recoveryClock += 4f;
                     if (recoveryClock >= 24f + 60f * downgrades && activeQuality < requestedQuality &&

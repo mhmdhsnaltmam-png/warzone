@@ -8,7 +8,7 @@ namespace WarZone
     /// الواجهة بالكامل تُبنى من الكود: أزرار لمس، HUD، إعدادات، شاشة الموت — بالعربية
     public partial class GameUI : MonoBehaviour
     {
-        PlayerController pc; CameraRig rig; WeaponSystem ws; Health hp; MiniDroneSystem miniDrones; Text miniDroneLabel;
+        PlayerController pc; CameraRig rig; WeaponSystem ws; Health hp; MiniDroneSystem miniDrones;
         Font font; Sprite circle, ring, icePanel; Transform cv; RectTransform safe;
         Rect appliedSafeArea; Vector2Int appliedScreenSize;
         readonly System.Collections.Generic.List<GameObject> flightHide = new System.Collections.Generic.List<GameObject>();
@@ -33,8 +33,10 @@ namespace WarZone
 
         public static GameUI Instance;
         ErrorOverlay diagnostics;
-        public void Init(PlayerController p, CameraRig r, WeaponSystem w, Health h)
+        SkyDome daylight;
+        public void Init(PlayerController p, CameraRig r, WeaponSystem w, Health h, SkyDome sky = null)
         {
+            daylight = sky;
             Instance = this;
             diagnostics = gameObject.AddComponent<ErrorOverlay>();
             diagnostics.Bind(p, w);
@@ -537,6 +539,15 @@ namespace WarZone
             hp.Heal(25f);
         }
 
+        void FrameView(TraversalFrame.Mode mode)
+        {
+            moreRoot.SetActive(false);
+            if (!rig || !ws || !pc || !pc.isActiveAndEnabled || flight || hp.IsDead || pc.OnTransport ||
+                ws.Aiming || ws.TriggerActive || ws.Striking || CastProgress >= 0f) return;
+            if (rig.firstPerson && mode != TraversalFrame.Mode.Follow) rig.ToggleView();
+            rig.SelectFrame(mode);
+        }
+
         void SetFireTouch(bool left, bool down)
         {
             bool held = leftFireHeld || rightFireHeld;
@@ -548,7 +559,7 @@ namespace WarZone
         void BuildControls()
         {
             var look = Stretch("LookArea", cv); Img(look, Color.clear, null, true);
-            look.gameObject.AddComponent<TouchButton>().onDrag = d => rig.AddLook(d);
+            look.gameObject.AddComponent<TouchButton>().onDrag = d => rig.LookPad(d);
 
             safe = Stretch("Safe", cv);
             ApplySafeArea();
@@ -627,6 +638,18 @@ namespace WarZone
                     if (Net.NetLobby.InRoom || flight || hp.IsDead || !pc.isActiveAndEnabled ||
                         !pc.GroundedNow || pc.Dropping) { Net.NetLobby.Toast("متاح على الأرض في التدريب الفردي"); return; }
                     pc.StartDrop(pc.transform.position);
+                }, out _);
+            PBtnAt(moreRoot.transform, "دوران أمامي", TopRightAnchor, TRp(1408, 300),
+                new Vector2(195, 58), () => FrameView(TraversalFrame.Mode.Front), out _);
+            PBtnAt(moreRoot.transform, "بانوراما", TopRightAnchor, TRp(1408, 367),
+                new Vector2(195, 58), () => FrameView(TraversalFrame.Mode.Panorama), out _);
+            PBtnAt(moreRoot.transform, "عودة للعب", TopRightAnchor, TRp(1408, 434),
+                new Vector2(195, 58), () => FrameView(TraversalFrame.Mode.Follow), out _);
+            PBtnAt(moreRoot.transform, "نهار / غروب", TopRightAnchor, TRp(1408, 501),
+                new Vector2(195, 58), () =>
+                {
+                    moreRoot.SetActive(false);
+                    if (daylight) daylight.ToggleTrainingLight();
                 }, out _);
             moreRoot.SetActive(false);
 
@@ -1303,7 +1326,7 @@ namespace WarZone
             deadPanel.SetActive(false); pc.enabled = true; ws.enabled = true;
             tracksHealth=false; dmgT=recoveryPulse=0f;
             if (vignette) vignette.enabled=false;
-            hp.Init(100f, 50f); ws.ResetAmmo(); if (miniDrones != null) miniDrones.ResetCharges(); pc.Teleport(spawn); rig.yaw = 0; rig.pitch = 0;
+            hp.Init(100f, 50f); ws.ResetAmmo(); if (miniDrones != null) miniDrones.ResetCharges(); pc.Teleport(spawn); rig.ResetFraming(); rig.yaw = 0; rig.pitch = 0;
         }
 
         // ---------- أحداث ----------
@@ -1610,7 +1633,7 @@ namespace WarZone
                 cross[0].anchoredPosition = new Vector2(0, g + 9); cross[1].anchoredPosition = new Vector2(0, -g - 9);
                 cross[2].anchoredPosition = new Vector2(-g - 9, 0); cross[3].anchoredPosition = new Vector2(g + 9, 0);
             }
-            crossRoot.SetActive(!flight && !(ws.Aiming && ws.Current != null && scopeOverlay != null));
+            crossRoot.SetActive(!flight && !rig.Viewing && !(ws.Aiming && ws.Current != null && scopeOverlay != null));
             // النصوص تُبنى فقط عند تغيّر القيمة: تجنّب تخصيص ذاكرة (GC) كل إطار.
             int countdown = Net.NetLobby.ZoneSeconds;
             bool zone = countdown >= 0;
@@ -1651,8 +1674,6 @@ namespace WarZone
                 if (droneKey != lastDroneKey)
                 {
                     lastDroneKey = droneKey;
-                    if (miniDroneLabel != null)
-                        SetT(miniDroneLabel, "مسيّرة " + miniDrones.Charges + "/" + miniDrones.MaxCharges);
                     if (droneCount != null) droneCount.text = miniDrones.Charges.ToString();
                 }
             }

@@ -10,6 +10,25 @@ namespace WarZone
         [UnityEngine.Serialization.FormerlySerializedAs("collider")]
         public bool createCollider = true;
         public bool enterable;
+        internal MeshRenderer exterior;
+        static readonly int Exterior = Shader.PropertyToID("_WZExterior");
+        MeshRenderer[] details;
+        MaterialPropertyBlock fade;
+        float shell=1f, targetShell=1f;
+
+        void BlendShell(float fraction)
+        {
+            shell=fraction;
+            bool transition=fraction>0f && fraction<1f;
+            if (fraction>0f) fade.SetFloat(Exterior,fraction);
+            exterior.enabled=fraction>0;
+            exterior.SetPropertyBlock(transition ? fade : null);
+            for (int i=0; i<details.Length; i++)
+                if (details[i])
+                {
+                    details[i].SetPropertyBlock(fraction>0f ? fade : null);
+                }
+        }
         public float orbitRadius; public Vector3 orbitCenter; float ang;
         GameObject inst; static Transform player;
 
@@ -17,6 +36,8 @@ namespace WarZone
 
         void Update()
         {
+            if (exterior && details != null && fractures==0 && inst && inst.activeSelf && shell!=targetShell)
+                BlendShell(Mathf.MoveTowards(shell,targetShell,Time.deltaTime*2.85f));
             if (orbitRadius <= 0f) return;
             ang += Time.deltaTime * .12f;
             var p = orbitCenter + new Vector3(Mathf.Cos(ang), 0, Mathf.Sin(ang)) * orbitRadius;
@@ -28,7 +49,9 @@ namespace WarZone
         float restoreAt;
         internal void Break(PowerDebris effect)
         {
-            if (++fractures!=1 || !inst || !inst.activeSelf) return;
+            if (++fractures!=1) return;
+            if (exterior) exterior.enabled=false;
+            if (!inst || !inst.activeSelf) return;
             if(effect) effect.Fracture(inst);
             inst.SetActive(false);
         }
@@ -57,6 +80,11 @@ namespace WarZone
                     inst = GlbLoader.Spawn(res, size, transform, transform.position, transform.eulerAngles.y + yaw, createCollider, useHeight, enterable, enterable);
                     if (inst && enterable && res != "Bld_Tower")
                         inst.transform.localScale = new Vector3(1.08f,1f,1.08f);
+                    if (inst && exterior)
+                    {
+                        details=inst.GetComponentsInChildren<MeshRenderer>(true);
+                        fade=new MaterialPropertyBlock();
+                    }
                     if (inst == null) enabled = false;   // ملف غير موجود
                 }
                 else if (!inst.activeSelf)
@@ -73,6 +101,22 @@ namespace WarZone
                 // Keep the instance cached but inactive to reduce mobile loading stutter.
                 inst.SetActive(false);
             }
+            if (!exterior) return;
+            if (details==null || !inst || !inst.activeSelf)
+            {
+                shell=targetShell=1f;
+                exterior.SetPropertyBlock(null);
+                exterior.enabled=true;
+                return;
+            }
+            // Do not defer collider activation or extend gameplay range for a visual transition.
+            targetShell = d > (near+12f)*(near+12f) ? 1f : 0f;
+            if (d < 64f*64f || Gfx.Unlit)
+            {
+                if (shell!=0f) BlendShell(0f);
+                targetShell=0f;
+            }
+            else if (shell==1f && targetShell==0f) BlendShell(1f);
         }
     }
 

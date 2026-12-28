@@ -15,20 +15,35 @@ namespace WarZone
         // The existing view toggle still allows switching to first-person.
         public bool firstPerson = false;
         public float yaw, pitch, baseFov = 70f;
-        float dropView;
+        TraversalFrame frame;
+        float pivotY;
+        internal VehicleOrbit VehicleView;
+
+        internal void LookPad(Vector2 pixels)
+        {
+            if (isActiveAndEnabled) { AddLook(pixels); return; }
+            if (Screen.height <= 0 || Time.timeScale <= 0f ||
+                !(TrainingCar.Instance || (JetFlight.Instance && JetFlight.Instance.Piloted))) return;
+            float scale = 200f / Screen.height * Sens;
+            VehicleView.Drag(pixels.x * scale, -pixels.y * scale);
+        }
+        Vector2 pendingLook;
+        bool restoreAim;
         bool transportView;
+        float departure;
+        WeaponSystem combat;
+        internal void BindCombat(WeaponSystem weapons) => combat = weapons;
         public bool aiming;
 
         float adsFov = 45f;
         float requestedAdsFov = 45f;
         float shake;
-        float pivotY; bool pivotYReady;
         float shakeClock;
 
         Vector2 recoil;
 
         Vector3 smoothPosition;
-        Vector3 positionVelocity;
+        float dropTilt;
         bool cameraReady;
 
         float bobPhase;
@@ -63,21 +78,21 @@ namespace WarZone
 
             cam.fieldOfView = baseFov;
             cam.nearClipPlane = .03f;
-            cam.farClipPlane = 1500f;
+            cam.farClipPlane = 2400f;
             cam.useOcclusionCulling = true; // Only baked occluders participate.
 
             if (body != null)
                 body.SetVisible(!firstPerson);
 
             cameraReady = false;
-            positionVelocity = Vector3.zero; distReady = false;
+            dropTilt = 0f; distReady = false;
         }
 
         /// إدخال السحب بالبكسل، مستقل عن دقة الشاشة.
         public void AddLook(Vector2 px)
         {
             // الحساسية تتناسب مع التكبير: منظار 8x أبطأ بكثير من نقطة حمراء.
-            if (Time.timeScale <= 0f || Screen.height <= 0) return;
+            if (!isActiveAndEnabled || Time.timeScale <= 0f || Screen.height <= 0) return;
             float current = cam != null ? cam.fieldOfView : baseFov;
             float zoomK = Mathf.Clamp(Mathf.Tan(current * Mathf.Deg2Rad * .5f) /
                 Mathf.Tan(Mathf.Max(1f, baseFov) * Mathf.Deg2Rad * .5f), .06f, 1f);
@@ -92,15 +107,13 @@ namespace WarZone
             }
             float k = 200f / Screen.height * Sens * zoomK * Mathf.Lerp(1f, gain, aimEase);
 
-            // لا نطبّق السحب فوراً: نجمعه ثم نمرّره تدريجياً في LateUpdate، فيختفي اختلاف توزيع
-            // أحداث اللمس بين الإطارات (هو سبب عدم ثبات الكاميرا أثناء المشي والجري والإطلاق).
+            if (frame.Drag(px.x * k, -px.y * k, pitch)) return;
             pendingLook += new Vector2(px.x * k, -px.y * k);
         }
-        Vector2 pendingLook;
 
         public void AddRecoil(float up, float side)
         {
-            recoil += new Vector2(up, side * .45f);   // الانحراف الجانبي العشوائي أقل لتثبيت الكاميرا
+            recoil += new Vector2(up, side * .45f);
         }
 
         public static void Shake(float m)
@@ -121,6 +134,7 @@ namespace WarZone
 
         public void SetAim(bool a, float zoomFov, Optic optic = Optic.Iron)
         {
+            if (a) CombatView();
             aiming = a;
             requestedAdsFov = zoomFov;
             float magnification = optic == Optic.Scope8 ? 8f : optic == Optic.Acog ? 4f : 1f;
@@ -130,15 +144,49 @@ namespace WarZone
             activeOptic = optic;
         }
 
+        internal bool Viewing => frame.Viewing || restoreAim;
+        internal bool OffsetView => Viewing || Mathf.Abs(dropTilt) > .01f || departure > 0;
+
+        internal void SelectFrame(TraversalFrame.Mode mode)
+        {
+            if (firstPerson || !isActiveAndEnabled || !player || player.OnTransport || aiming) return;
+            pendingLook = Vector2.zero;
+            frame.Select(mode, pitch);
+        }
+
+        // Also covers actions requested before this frame's LateUpdate (grenade/melee).
+        internal Ray CombatView()
+        {
+            restoreAim |= OffsetView;
+            if (restoreAim) { frame = default; departure = dropTilt = 0f; }
+            if (restoreAim && player)
+                return new Ray(player.transform.position + Vector3.up * player.EyeHeight,
+                    Quaternion.Euler(pitch, yaw, 0f) * Vector3.forward);
+            return cam ? new Ray(cam.transform.position, cam.transform.forward) : default;
+        }
+
+        void OnDisable() => ResetFraming();
+
+        internal void ResetFraming()
+        {
+            VehicleView = default;
+            pendingLook = recoil = Vector2.zero;
+            shake = 0f;
+            frame = default;
+            departure = dropTilt = 0f;
+            restoreAim = cameraReady = distReady = false;
+        }
+
         public void ToggleView()
         {
+            frame = default;
             firstPerson = !firstPerson;
 
             if (body != null)
-                body.SetVisible(!firstPerson);
+                body.SetVisible(!firstPerson && !transportView);
 
             cameraReady = false;
-            positionVelocity = Vector3.zero; distReady = false;
+            departure = dropTilt = 0f; distReady = false;
         }
 
         void LateUpdate()
@@ -149,20 +197,6 @@ namespace WarZone
             float dt = Time.deltaTime;
             if (dt <= 0f)
                 return;
-
-            if (transportView != player.OnTransport)
-            {
-                transportView=player.OnTransport;
-                if (body != null) body.SetVisible(!transportView && !firstPerson);
-                cameraReady=false;
-            }
-            if (transportView)
-            {
-                var orbit=Quaternion.Euler(Mathf.Clamp(18f+pitch,5f,65f),yaw,0f);
-                cam.transform.SetPositionAndRotation(player.transform.position+orbit*Vector3.back*69f,orbit);
-                cam.fieldOfView=baseFov;
-                return;
-            }
 
             // تمرير السحب المتراكم بنعومة (~25ms) بدل القفز بقيمة كل حدث لمس.
             if (pendingLook.sqrMagnitude > 1e-8f)
@@ -175,8 +209,25 @@ namespace WarZone
             }
             else pendingLook = Vector2.zero;
 
+            if (transportView != player.OnTransport)
+            {
+                frame = default;
+                departure = !player.OnTransport && player.Dropping && !firstPerson && !aiming ? 1f : 0f;
+                if (departure > 0) dropTilt = Mathf.Clamp(18f+pitch,5f,65f)-pitch;
+                transportView=player.OnTransport;
+                if (body != null) body.SetVisible(!transportView && !firstPerson);
+                cameraReady = distReady = false;
+            }
+            if (transportView)
+            {
+                var orbit=Quaternion.Euler(Mathf.Clamp(18f+pitch,5f,65f),yaw,0f);
+                cam.transform.SetPositionAndRotation(player.transform.position+orbit*Vector3.back*69f,orbit);
+                cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, baseFov, 1f - Mathf.Exp(-10f * dt));
+                return;
+            }
+
             // ارتداد السلاح بشكل تدريجي.
-            Vector2 recoilStep = recoil * (1f - Mathf.Exp(-9f * dt));   // أنعم: لا نفضة سريعة مع كل طلقة
+            Vector2 recoilStep = recoil * (1f - Mathf.Exp(-9f * dt));
             recoil -= recoilStep;
 
             pitch = Mathf.Clamp(pitch - recoilStep.x, -80f, 80f);
@@ -184,15 +235,25 @@ namespace WarZone
 
             player.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
-            dropView = Mathf.MoveTowards(dropView, player.Dropping && !firstPerson && !aiming ? 1f : 0f, dt*3.5f);
-            Quaternion rot = Quaternion.Euler(Mathf.Clamp(pitch + 18f*dropView,-80f,80f), yaw, 0f);
-
-            Vector3 pivot = player.transform.position
-                            + Vector3.up * player.EyeHeight;
-
-            // انتقال ناعم لدرجة التكبير عند التصويب.
-            float targetFov = aiming ? adsFov : baseFov;
-
+            bool firing = combat && combat.isActiveAndEnabled && combat.TriggerActive;
+            bool precise = firstPerson || aiming || restoreAim || !player.isActiveAndEnabled;
+            if (precise) { frame = default; departure = 0f; }
+            else
+            {
+                frame.Tick(dt, player.GroundedNow, player.Dropping, player.HorizontalSpeed);
+                departure *= Mathf.Exp(-4.8f*dt);
+                if (departure < .0001f) departure = 0;
+            }
+            float flight = frame.Flight;
+            dropTilt = precise || firing ? 0f :
+                Mathf.Lerp(dropTilt, player.Dropping ? 13f : 0f, 1f - Mathf.Exp(-7f * dt));
+            float wide = frame.Wide;
+            float focus = frame.Focus;
+            float pace = frame.Pace;
+            Quaternion rot = Quaternion.Euler(Mathf.Clamp(pitch + frame.Elevation + dropTilt * (1f - focus), -80f, 80f),
+                yaw + frame.Orbit, 0f);
+            Vector3 pivot = player.transform.position + Vector3.up * player.EyeHeight;
+            float targetFov = aiming ? adsFov : Mathf.Min(105f, baseFov + pace * 2.4f + flight * 5f + wide * 5f);
             cam.fieldOfView = Mathf.Lerp(
                 cam.fieldOfView,
                 targetFov,
@@ -207,70 +268,42 @@ namespace WarZone
             if (firstPerson)
             {
                 desiredPosition = pivot + GetHeadBob(rot, dt);
-                pivotYReady = false;
             }
             else
             {
                 // منبطحاً أو منحنياً: لا تنزل كاميرا المنظور الثالث إلى مستوى رأس الجندي.
-                pivot.y = Mathf.Max(pivot.y, player.transform.position.y + .95f);
-                // تنعيم الارتفاع فقط: درجات الأرض والمطبات لا تُهزّ الكاميرا أثناء المشي (القفزات الكبيرة فورية).
-                if (!pivotYReady || Mathf.Abs(pivot.y - pivotY) > 1.2f) pivotY = pivot.y;
-                else pivotY = Mathf.Lerp(pivotY, pivot.y, 1f - Mathf.Exp(-14f * dt));
-                pivotYReady = true;
-                pivot.y = pivotY;
-
-                Vector3 desired =
-                    pivot
-                    + rot * Vector3.right * Mathf.Lerp(.65f, .45f, aimK)
-                    - rot * Vector3.forward * Mathf.Lerp(Mathf.Lerp(1.75f,1.35f,aimK),8f,dropView)
-                    + Vector3.up * (1.35f*dropView)
-                    + Vector3.up * .2f;
-
-                Vector3 direction = desired - pivot;
-                float distance = direction.magnitude;
-
-                if (distance > .001f)
+                float height = Mathf.Max(pivot.y, player.transform.position.y + .95f);
+                // Preserve the existing vertical filter on foot. No lag on ADS or fast drops.
+                if (!cameraReady || aiming || restoreAim || !player.GroundedNow || Mathf.Abs(height - pivotY) > 1.2f)
+                    pivotY = height;
+                else pivotY = Mathf.Lerp(pivotY, height, 1f - Mathf.Exp(-14f * dt));
+                // When prone the desired pivot may lie above a low ceiling. Start at the actual eye.
+                float lift = pivotY - pivot.y;
+                float clearance = Mathf.Max(.1f, CameraClearance.Corner(cam.nearClipPlane, cam.aspect, cam.fieldOfView));
+                if (lift > .001f && !Physics.CheckSphere(pivot, clearance, IgnoreMask, QueryTriggerInteraction.Ignore))
                 {
-                    direction /= distance;
-
-                    bool onGround = false;
-                    float groundY = 0f;
-                    if (Physics.SphereCast(
-                        pivot,
-                        .2f,
-                        direction,
-                        out RaycastHit hit,
-                        distance,
-                        IgnoreMask,
-                        QueryTriggerInteraction.Ignore))
-                    {
-                        // الأرض ليست جداراً: لا نسحب الكاميرا إلى رأس الجندي، بل نبقيها فوق الأرض.
-                        onGround = hit.normal.y > .6f;
-                        if (onGround) groundY = hit.point.y + .25f;
-                        else distance = Mathf.Clamp(
-                            hit.distance - .04f,
-                            .3f,
-                            distance
-                        );
-                    }
-
-                    desiredPosition = pivot + direction * distance;
-                    if (onGround) desiredPosition.y = Mathf.Max(desiredPosition.y, groundY);
+                    if (Physics.SphereCast(pivot, clearance, Vector3.up, out var ceiling, lift, IgnoreMask,
+                        QueryTriggerInteraction.Ignore)) lift = Mathf.Max(0f, ceiling.distance - .03f);
+                    pivot.y += lift;
                 }
-                else
-                {
-                    desiredPosition = pivot;
-                }
+                else if (lift < 0f) pivot = CameraClearance.Offset(cam, pivot, Vector3.up * lift, clearance, IgnoreMask);
+                float shoulder = Mathf.Lerp(.65f, .45f, aimK) * (1f - focus) * (1f-departure);
+                float boom = Mathf.Lerp(1.75f + .22f * pace, 1.35f, aimK);
+                boom = Mathf.Lerp(boom, 8f, flight);
+                boom = Mathf.Lerp(boom, Mathf.Lerp(3.15f + 2.4f * flight, 9.5f, wide), focus);
+                boom = Mathf.Lerp(boom,69f,departure);
+                Vector3 off = rot * new Vector3(shoulder, 0f, -boom) +
+                    Vector3.up * (.2f - .54f * focus + 1.35f * flight + wide * 1.6f);
+                desiredPosition = CameraClearance.Offset(cam, pivot, off, .21f, IgnoreMask);
             }
+            restoreAim = false;
 
             // The desired third-person position was already sphere-cast above.
-            // Avoid repeating the same physics query every rendered frame.
-
-            // تهيئة موقع الكاميرا أول مرة أو عند تغيير المنظور.
+            // Contract immediately on contact and release gradually over the same safe segment.
             if (!cameraReady)
             {
                 smoothPosition = desiredPosition;
-                positionVelocity = Vector3.zero; distReady = false;
+                distReady = false;
                 cameraReady = true;
             }
 
@@ -295,10 +328,12 @@ namespace WarZone
                     distReady = true;
                     smoothPosition = pivot + off / len * smoothDist;
                 }
-                else smoothPosition = desiredPosition;
+                else { smoothPosition = desiredPosition; smoothDist = 0f; }
             }
 
-            Vector3 finalPosition = smoothPosition + GetSmoothShake(dt);
+            Vector3 tremor = Vector3.ClampMagnitude(GetSmoothShake(dt), .075f) * (1f - .65f * focus);
+            Vector3 finalPosition = firstPerson ? smoothPosition + tremor :
+                CameraClearance.Offset(cam, smoothPosition, tremor, .09f, IgnoreMask);
 
             // اهتزاز تنفّس خفيف عند المنظار المكبّر (أقل عند الانحناء/الانبطاح).
             if (aiming && adsFov < 30f)
@@ -309,7 +344,15 @@ namespace WarZone
                 rot *= Quaternion.Euler(Mathf.Sin(t * 1.3f) * amp, Mathf.Sin(t * .9f + 1.7f) * amp, 0f);
             }
 
-            cam.transform.SetPositionAndRotation(finalPosition, rot);
+            cam.transform.SetPositionAndRotation(firstPerson ? ConstrainEye(finalPosition) : finalPosition, rot);
+        }
+
+        // Shared by head bob and the physical reflex sight. Both displacements start at the eye.
+        internal Vector3 ConstrainEye(Vector3 desired)
+        {
+            if (!player) return desired;
+            Vector3 eye = player.transform.position + Vector3.up * player.EyeHeight;
+            return cam ? CameraClearance.Offset(cam, eye, desired - eye, .105f, IgnoreMask) : desired;
         }
 
         Vector3 GetHeadBob(Quaternion rotation, float dt)

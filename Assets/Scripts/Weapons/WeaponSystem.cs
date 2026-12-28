@@ -45,6 +45,7 @@ namespace WarZone
         public void Init(PlayerController p, CameraRig r)
         {
             player = p; rig = r;
+            if (rig) rig.BindCombat(this);
             if (rockets == null) rockets = new RpgProjectiles(1, DetonateRocket);
             else rockets.Clear();
             soldier = p != null ? p.GetComponentInChildren<SoldierModel>(true) : null;
@@ -182,7 +183,15 @@ namespace WarZone
 
         // ---------- أوامر الإدخال ----------
         internal void ShowHolder(bool visible) { if (holder != null) holder.gameObject.SetActive(visible); }
-        public void PressFire(bool down) { fireHeld = down; if (down) pendingUntil = Time.time + .25f; }
+        internal bool TriggerActive => fireHeld || Time.time < pendingUntil;
+
+        public void PressFire(bool down)
+        {
+            fireHeld = down;
+            if (!down) return;
+            if (rig && rig.OffsetView) rig.CombatView();
+            pendingUntil = Time.time + .25f;
+        }
         public void SetAim(bool a)
         {
             if (a && Current != null && Arsenal.Blade(Current.s.series)) return;
@@ -348,12 +357,11 @@ namespace WarZone
             bool blade = Current != null && Arsenal.Blade(Current.s.series);
             if (blade) Sfx.Play2D(Current.s.sound, .65f);
             var eye = player.transform.position + Vector3.up * (player.EyeHeight - .12f);
-            var camera = rig.cam.transform;
-            Vector3 point = camera.position + camera.forward * 8f;
-            if (Physics.Raycast(camera.position, camera.forward, out var aimHit, 12f, IgnoreMask,
-                QueryTriggerInteraction.Ignore)) point = aimHit.point;
+            Ray ray = rig.CombatView();
+            Vector3 point = ray.GetPoint(8f);
+            if (Physics.Raycast(ray, out var aimHit, 12f, IgnoreMask, QueryTriggerInteraction.Ignore)) point = aimHit.point;
             var forward = (point - eye).normalized;
-            if (Vector3.Dot(forward, camera.forward) < .2f ||
+            if (Vector3.Dot(forward, ray.direction) < .2f ||
                 !Physics.SphereCast(eye, .14f, forward, out var hit, 1.65f, IgnoreMask,
                     QueryTriggerInteraction.Ignore)) return;
             var victim = hit.collider.GetComponentInParent<Health>();
@@ -793,7 +801,7 @@ namespace WarZone
             Vector3 eye = holder.position + holder.rotation * HoloEyeOffset();
             float k01 = sightBlend * sightBlend * (3f - 2f * sightBlend);
             var ct2 = rig.cam.transform;
-            ct2.position = Vector3.Lerp(ct2.position, eye, k01);
+            ct2.position = rig.ConstrainEye(Vector3.Lerp(ct2.position, eye, k01));
         }
 
         static bool IsUnderSight(Transform t)
@@ -891,9 +899,10 @@ namespace WarZone
                 if (usedArmRig)
                 {
                     // وضعية حمل احترافية: السلاح عند الكتف باتجاه التصويب، واليدان تمسكانه بـ IK.
-                    float lower = player.sprinting && !Aiming && !fireHeld ? 1f : 0f;
+                    float lower = Aiming || TriggerActive || Reloading || Striking ? 0f :
+                        Mathf.Max(player.sprinting && player.GroundedNow ? 1f : 0f, soldier.AirCarry);
                     loweredBlend = Mathf.MoveTowards(loweredBlend, lower, dt * 4f);
-                    soldier.ApplyAimPose(rig.pitch, 1f - loweredBlend * .6f);
+                    soldier.ApplyAimPose(rig.pitch, 1f - loweredBlend * .6f, Aiming);
                     Quaternion gunRot = r * Quaternion.Euler(loweredBlend * 14f, loweredBlend * -8f, 0f);
                     holder.SetPositionAndRotation(soldier.HoldOrigin(gunRot, Current.s, leftLocal), gunRot);
                 }

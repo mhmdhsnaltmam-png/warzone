@@ -73,6 +73,20 @@ namespace WarZone
             return m;
         }
 
+        // Only for private NewMat instances. Cached Mat and TexturedMat resources are shared.
+        internal static void ReleasePrivate(Material owned)
+        {
+            if (!owned) return;
+            for (int i=all.Count-1; i>=0; i--)
+            {
+                if (all[i].Item1 != owned) continue;
+                all[i] = all[all.Count-1];
+                all.RemoveAt(all.Count-1);
+                break;
+            }
+            Object.Destroy(owned);
+        }
+
         public static Material TexturedMat(Color c, Texture texture)
         {
             var key = (c, texture == null ? 0 : texture.GetInstanceID());
@@ -377,6 +391,21 @@ namespace WarZone
             ps.Play();
         }
 
+        internal static void Mantle(Vector3 at, bool warm, Vector3 velocity)
+        {
+            // Cosmetic calls yield to combat bursts when the shared pool is busy.
+            int available = 0;
+            for (int i=0; i<bursts.Length && available<4; i++)
+                if (!bursts[i] || !bursts[i].IsAlive(false)) available++;
+            if (available < 4) return;
+            Color edge = warm ? new Color(1,.25f,.025f,.83f) : new Color(.16f,.61f,1,.68f);
+            Emit(at,Vector3.up-velocity*.14f,edge,new Color(1,.96f,.72f,.65f),2,
+                1.05f,.026f,.42f,-.045f,24,false,false,Style.Spark);
+            if (warm && AdaptiveGraphics.ActiveQuality == 3)
+                Emit(at,Vector3.up-velocity*.07f,edge,new Color(1,.66f,.16f,.26f),1,
+                    .48f,.09f,.32f,-.035f,14,false,false,Style.Fire);
+        }
+
         internal static void OutfitChange(Vector3 feet,int outfit)
         {
             if (DistanceSquared(feet)>25*25) return;
@@ -388,6 +417,15 @@ namespace WarZone
             Emit(origin,Vector3.up,tint,new Color(.97f,.98f,1,.58f),9,2.35f,.035f,.58f,
                 warm ? -.06f : .31f,26,false,false,warm ? Style.Spark : Style.Chip);
             FlashLighting.Pulse(origin+Vector3.up*.4f,tint,1.42f,.64f,.35f);
+            if (warm && AdaptiveGraphics.ActiveQuality >= 2)
+            {
+                SurfaceMarks.Wave(origin,1.48f,true);
+                Color gold = new Color(1f,.69f,.24f,.55f);
+                Emit(origin,Vector3.up,gold,new Color(1f,.94f,.76f,.36f),12,3.15f,.055f,.41f,
+                    .02f,82,false,false,Style.Spark);
+                Emit(origin,Vector3.up,gold,new Color(1f,.98f,.89f,.25f),1,.1f,1.15f,.28f,
+                    0,1,true,false,Style.Sprite);
+            }
         }
 
         internal static void DanceAccent(Vector3 hand, Vector3 outwards, int dance)
@@ -431,6 +469,7 @@ namespace WarZone
 
         internal static void Splash(Vector3 pos, float strength, Vector3 drift=default)
         {
+            SurfaceMarks.Wave(pos,strength,false);
             Emit(pos,Vector3.up+drift,new Color(.76f,.9f,1f,.68f),new Color(.48f,.72f,.84f,.31f),
                 7,2.6f*strength,.052f*strength,.39f,1f,41f,false,false,Style.Splash);
             if (MobileDetail(pos)>=2)
@@ -449,7 +488,7 @@ namespace WarZone
             bool far = DistanceSquared(pos)>150f*150f;
             if (kind == ImpactKind.Water)
             {
-                pos.y = River.Level;
+                pos.y = River.SurfaceAt(pos);
                 Splash(pos,.82f);
                 return;
             }

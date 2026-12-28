@@ -13,12 +13,25 @@ namespace WarZone
         readonly Dictionary<Vector2Int, GameObject> cells = new Dictionary<Vector2Int, GameObject>();
         readonly List<Vector2Int> pending = new List<Vector2Int>();
         readonly List<Vector2Int> stale = new List<Vector2Int>();
+        // Reuse both cell placements and the 1023-instance submission buffer.
+        sealed class Patch
+        {
+            internal readonly Matrix4x4[] transforms = new Matrix4x4[36];
+            internal int count;
+        }
+        readonly Dictionary<Vector2Int, Patch> patches = new Dictionary<Vector2Int, Patch>(36);
+        readonly Stack<Patch> unused = new Stack<Patch>(36);
+        readonly Matrix4x4[] batch = new Matrix4x4[1023];
         readonly List<CombineInstance> parts = new List<CombineInstance>(40);
+        bool instanced, changed;
+        int batchSize;
         Mesh clump;
         Material material;
         Transform player;
+        IslandTerrainStreamer terrain;
         internal void BindPlayer(PlayerController owner)
         {
+            terrain = GetComponent<IslandTerrainStreamer>();
             player = owner ? owner.transform : null;
         }
 
@@ -37,6 +50,10 @@ namespace WarZone
             material.SetTexture("_BaseMap", tex);
             material.SetFloat("_Cutoff", .35f);
             material.SetFloat("_Grass",1f);
+            instanced = SystemInfo.supportsInstancing && shader.isSupported;
+            material.enableInstancing = instanced;
+            if (instanced)
+                for (int i = 0; i < 36; i++) unused.Push(new Patch());
         }
 
         void Update()
@@ -51,6 +68,20 @@ namespace WarZone
                 pending.RemoveAt(pending.Count - 1);
                 if (!cells.ContainsKey(key)) Build(key);
             }
+            if (!instanced) return;
+            if (changed)
+            {
+                batchSize = 0;
+                foreach (var patch in patches.Values)
+                {
+                    System.Array.Copy(patch.transforms, 0, batch, batchSize, patch.count);
+                    batchSize += patch.count;
+                }
+                changed = false;
+            }
+            if (batchSize != 0)
+                Graphics.DrawMeshInstanced(clump,0,material,batch,batchSize,null,ShadowCastingMode.Off,
+                    true,gameObject.layer,null,LightProbeUsage.Off);
         }
 
         void Plan(Vector3 p)
@@ -82,19 +113,28 @@ namespace WarZone
         void Build(Vector2Int key)
         {
             parts.Clear();
-            var rnd = new System.Random(key.x * 92837111 ^ key.y * 689287499);
+            // Fall back to a combined cell on non-instancing hardware or when the batch is full.
+            var patch = instanced && unused.Count > 0 && patches.Count < batch.Length / 36 ? unused.Pop() : null;
+            if (patch != null) patch.count = 0;
+            var rnd = new FoliageNoise(key.x * 92837111 ^ key.y * 689287499);
             var origin = new Vector3(key.x * CellSize, 0f, key.y * CellSize);
             int n = Mathf.RoundToInt(CellSize / Spacing);
             float step = CellSize / n;
             for (int gz = 0; gz < n; gz++)
                 for (int gx = 0; gx < n; gx++)
                 {
-                    float x = origin.x + (gx + (float)rnd.NextDouble()) * step;
-                    float z = origin.z + (gz + (float)rnd.NextDouble()) * step;
-                    float size = .9f + (float)rnd.NextDouble() * .8f, yaw = (float)rnd.NextDouble() * 360f;
+                    float x = origin.x + (gx + rnd.Next()) * step;
+                    float z = origin.z + (gz + rnd.Next()) * step;
+                    float size = .9f + rnd.Next() * .8f, yaw = rnd.Next() * 360f;
                     if (ForestField.HardSurface(x, z) || River.Distance(x, z) < 12f) continue;
-                    float y = IslandTerrainStreamer.MeshHeight(x, z);
+                    float y = terrain ? terrain.VegetationHeight(x,z) : IslandTerrainStreamer.MeshHeight(x,z);
                     if (y < -.6f || y > 42f) continue;
+                    if (patch != null)
+                    {
+                        patch.transforms[patch.count++] = Matrix4x4.TRS(new Vector3(x,y-.03f,z),
+                            Quaternion.Euler(0f,yaw,0f),new Vector3(size*1.7f,size,size*1.7f));
+                        continue;
+                    }
                     parts.Add(new CombineInstance
                     {
                         mesh = clump,
@@ -103,6 +143,13 @@ namespace WarZone
                     });
                 }
 
+            if (patch != null)
+            {
+                if (patch.count > 0) { patches.Add(key,patch); changed = true; }
+                else unused.Push(patch);
+                cells[key] = null;
+                return;
+            }
             if (parts.Count == 0) { cells[key] = null; return; }
             var mesh = new Mesh { name = "Grass" };
             mesh.CombineMeshes(parts.ToArray(), true, true);
@@ -123,10 +170,17 @@ namespace WarZone
             foreach (var go in cells.Values)
                 if (go) Destroy(go.GetComponent<MeshFilter>().sharedMesh);
             if (material) Destroy(material);
+            if (clump) Destroy(clump);
         }
 
         void Remove(Vector2Int key)
         {
+            if (patches.TryGetValue(key, out var patch))
+            {
+                unused.Push(patch);
+                patches.Remove(key);
+                changed = true;
+            }
             var go = cells[key];
             if (go != null) { Destroy(go.GetComponent<MeshFilter>().sharedMesh); Destroy(go); }
             cells.Remove(key);
