@@ -7,6 +7,7 @@ namespace WarZone.Net
 {
     /// يزامن شكل كل لاعب: السلاح في اليد، السلاح على الظهر، والوقوف/الانحناء/الانبطاح.
     /// مستقل عن NetLobby: رسائل مسماة خاصة به، ويجد اللاعبين الآخرين عبر RemotePlayer.
+    [DefaultExecutionOrder(120)] // Resolve the remote back pose after CharGroundSnap.
     public class NetWeaponSync : MonoBehaviour
     {
         const string MsgToServer = "wz_look_c";
@@ -95,6 +96,7 @@ namespace WarZone.Net
             public PowerHands hands;
             public Transform rArm,rElbow,rHand,lArm,lElbow,lHand;
             public Transform visual, hips, spine, chest, lThigh, lCalf, lFoot, rThigh, rCalf, rFoot;
+            public Quaternion backBasis;
             public CharGroundSnap snap;
             public CapsuleCollider capsule;
             public float crouch, prone, phase, crawl, aim, impact;
@@ -125,8 +127,12 @@ namespace WarZone.Net
         void Awake() { instance = this; }
 
         /// يعطي مكان سلاح لاعب آخر وبياناته، ليثبّت WeaponViewPolish يديه عليه.
-        public static bool TryGetGun(ulong id, out Transform root, out WeaponStats stats)
+        public static bool TryGetGun(ulong id, out Transform root, out WeaponStats stats) =>
+            TryGetGun(id, out root, out stats, out _);
+
+        internal static bool TryGetGun(ulong id, out Transform root, out WeaponStats stats, out PowerHands hands)
         {
+            hands = null;
             root = null; stats = null;
             if (instance == null || catalog == null) return false;
             Held h;
@@ -134,6 +140,7 @@ namespace WarZone.Net
             if (h.idx < 0 || h.idx >= catalog.Length) return false;
             root = h.root.transform;
             stats = catalog[h.idx];
+            if (instance.bodies.TryGetValue(id, out var body)) hands = body.hands;
             return true;
         }
 
@@ -355,7 +362,7 @@ namespace WarZone.Net
                 rp.Crouched = stance == Stance.Crouch;
                 rp.Prone = stance == Stance.Prone;
                 var body = Pose(rp, stance, known, look.weapon, ((look.carried >> 4)-7)*10f);
-                bool visible = known && rp.Alive && BodyVisible(rp);
+                bool visible = known && rp.Alive && body != null && body.visual.gameObject.activeSelf;
                 if ((look.companion & 3) != 0 && known)
                 {
                     if (h == null) { h = new Held(); held[rp.ClientId] = h; }
@@ -377,12 +384,14 @@ namespace WarZone.Net
                         dancing = h.dance.Sample(body.animator, look.dance, look.danceStart);
                     else h.dance.Stop();
                     BackPack.UpdateModel(ref h.bag, ref h.bagIndex, look.bagCode - 1);
-                    if (h.bag != null)
-                    {
-                        if (h.bag.gameObject.activeSelf != visible) h.bag.gameObject.SetActive(visible);
-                        if (visible) BackPack.Place(h.bag, rp.transform, body != null ? body.chest : null,
-                            body != null ? body.hips : null, rp.Outfit);
-                    }
+                }
+                var backPose = body != null
+                    ? SoldierModel.BackPose(body.visual, body.chest, body.backBasis)
+                    : SoldierModel.BackPose(rp.transform, null, Quaternion.identity);
+                if (h != null && h.bag != null)
+                {
+                    if (h.bag.gameObject.activeSelf != visible) h.bag.gameObject.SetActive(visible);
+                    if (visible) BackPack.Place(h.bag, backPose, rp.Outfit);
                 }
                 int idx = Decode(look.weapon & 15, look.kit, out int sight);
                 if (!visible || !ValidIndex(idx))
@@ -394,7 +403,7 @@ namespace WarZone.Net
 
                 if (h == null) { h = new Held(); held[rp.ClientId] = h; }
                 int back = Decode(look.carried & 15, look.backKit, out int backSight);
-                ShowCarried(rp, h, body, back, backSight);
+                ShowCarried(rp, h, backPose, back, backSight);
                 if (dancing)
                 {
                     if (h.root && h.root.activeSelf) h.root.SetActive(false);
@@ -471,8 +480,9 @@ namespace WarZone.Net
                 Quaternion aim=yaw*tilt;
                 if (body != null && body.rArm && body.lArm && strike == 0f)
                 {
-                    float depth=s.stockLen>.01f ? .08f+s.stockLen : .36f;
-                    pos=body.rArm.position+aim*new Vector3(-.035f,.02f,depth)+Vector3.up*(.14f*body.prone);
+                    s.GetGrips(true, out _, out Vector3 support);
+                    pos = SoldierModel.HoldOrigin(body.rArm.position, body.lArm.position,
+                        body.hands?.LeftReach ?? 0f, aim, s, support, body.prone);
                 }
                 if ((s.PrivateRifle || s.series >= 0) && h.lastRifleShot >= 0f)
                 {
@@ -516,6 +526,7 @@ namespace WarZone.Net
                     b.hips = anim.GetBoneTransform(HumanBodyBones.Hips);
                     b.chest = anim.GetBoneTransform(HumanBodyBones.Chest);
                     if (b.chest == null) b.chest = anim.GetBoneTransform(HumanBodyBones.Spine);
+                    b.backBasis = SoldierModel.BindBack(visual, b.chest, b.hips, b.lArm, b.rArm);
                     b.lThigh = anim.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
                     b.lCalf = anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
                     b.lFoot = anim.GetBoneTransform(HumanBodyBones.LeftFoot);
@@ -599,7 +610,7 @@ namespace WarZone.Net
             return b;
         }
 
-        void ShowCarried(RemotePlayer rp, Held h, Body body, int idx, int sight)
+        void ShowCarried(RemotePlayer rp, Held h, Pose backPose, int idx, int sight)
         {
             if (!ValidIndex(idx))
             {
@@ -614,18 +625,13 @@ namespace WarZone.Net
                 h.backIdx = idx;
                 if (h.back == null) return;
                 h.back.transform.localScale = Vector3.one * .72f;
-                h.backCenter = h.back.transform.childCount == 1
-                    ? SoldierModel.SlingCenter(h.back.transform.GetChild(0)) : Vector3.zero;
+                // Collection models expose Pivot directly. Standard guns have a RemoteGun wrapper.
+                Transform model = h.back.transform;
+                if (catalog[idx].series < 0 && model.childCount == 1) model = model.GetChild(0);
+                h.backCenter = SoldierModel.SlingCenter(model);
             }
             if (!h.back.activeSelf) h.back.SetActive(true);
-            SoldierModel.PlaceSling(h.back.transform, h.backCenter, rp.transform,
-                body != null ? body.chest : null, body != null ? body.hips : null, rp.Outfit, h.bag != null ? h.bagIndex : -1);
-        }
-
-        static bool BodyVisible(RemotePlayer rp)
-        {
-            var v = rp.transform.Find("V");
-            return v != null && v.gameObject.activeSelf;
+            SoldierModel.PlaceSling(h.back.transform, h.backCenter, backPose, rp.Outfit, h.bag != null ? h.bagIndex : -1);
         }
 
         static bool ValidIndex(int idx)

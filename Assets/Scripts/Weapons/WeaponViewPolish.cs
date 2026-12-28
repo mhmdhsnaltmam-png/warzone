@@ -3,7 +3,8 @@ using UnityEngine;
 namespace WarZone
 {
     /// Scales the first-person weapon. Third-person positioning belongs to WeaponSystem.
-    [DefaultExecutionOrder(500)]
+    // Scale before WeaponSystem (100) samples grip and muzzle positions.
+    [DefaultExecutionOrder(90)]
     public class WeaponViewPolish : MonoBehaviour
     {
         // قيم قابلة للضبط بسهولة بعد التجربة على الجهاز.
@@ -101,21 +102,16 @@ namespace WarZone
 
             Transform gun;
             WeaponStats stats;
-            if (!WarZone.Net.NetWeaponSync.TryGetGun(rp.ClientId, out gun, out stats)) return;
+            if (!WarZone.Net.NetWeaponSync.TryGetGun(rp.ClientId, out gun, out stats, out var hands)) return;
 
-            float gz = Mathf.Clamp(stats.bodyLen * .3f, .05f, .16f);
-            Vector3 rightLocal = new Vector3(0f, -.12f, gz);
-            Vector3 leftLocal = stats.stockLen > .01f
-                ? new Vector3(0f, -.075f, stats.bodyLen * .9f + stats.barrelLen * .22f)
-                : new Vector3(-.02f, -.13f, gz);
-            if (stats.hasGrip) { rightLocal = stats.gripR; leftLocal = stats.gripL; }
-
+            stats.GetGrips(true, out Vector3 rightLocal, out Vector3 leftLocal);
             if (stats.magH > 0f)
                 leftLocal = Vector3.Lerp(leftLocal, new Vector3(-.035f, -.09f - stats.magH,
                     stats.bodyLen * .55f), rp.ReloadBlend);
             Quaternion aim = gun.rotation;
-            SoldierModel.Grip(rUp, rLo, rHand, gun.TransformPoint(rightLocal), aim, 1f, 1f);
-            SoldierModel.Grip(lUp, lLo, lHand, gun.TransformPoint(leftLocal), aim, -1f, 1f);
+            SoldierModel.Grip(rUp, rLo, rHand, gun.TransformPoint(rightLocal), aim, 1f);
+            SoldierModel.Grip(lUp, lLo, lHand, gun.TransformPoint(leftLocal), aim, -1f);
+            hands?.Hold(rHand, lHand, aim, stats.IsHandgun, 1f - rp.ReloadBlend);
         }
     }
 }

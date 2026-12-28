@@ -6,6 +6,10 @@ namespace WarZone
     internal sealed class PowerHands
     {
         readonly Transform[] digits = new Transform[30];
+        internal readonly float RightReach, LeftReach;
+        readonly Quaternion rightPalm, leftPalm;
+        readonly bool rightArticulated, leftArticulated;
+        readonly Quaternion[] tipRest = new Quaternion[10];
         static readonly AnimationCurve Gather = new AnimationCurve(
             new Keyframe(0,0), new Keyframe(.25f,.48f), new Keyframe(.56f,1), new Keyframe(.92f,0));
         static readonly AnimationCurve Release = new AnimationCurve(
@@ -15,6 +19,62 @@ namespace WarZone
         {
             for (int i = 0; i < digits.Length; i++)
                 digits[i] = animator.GetBoneTransform((HumanBodyBones)((int)HumanBodyBones.LeftThumbProximal + i));
+            for (int i = 0; i < tipRest.Length; i++)
+                if (digits[i*3+2]) tipRest[i] = digits[i*3+2].localRotation;
+            RightReach = BindArm(animator, true, out rightPalm, out rightArticulated);
+            LeftReach = BindArm(animator, false, out leftPalm, out leftArticulated);
+        }
+
+        float BindArm(Animator animator, bool right, out Quaternion palm, out bool articulated)
+        {
+            Transform upper = animator.GetBoneTransform(right ? HumanBodyBones.RightUpperArm : HumanBodyBones.LeftUpperArm);
+            Transform lower = animator.GetBoneTransform(right ? HumanBodyBones.RightLowerArm : HumanBodyBones.LeftLowerArm);
+            Transform wrist = animator.GetBoneTransform(right ? HumanBodyBones.RightHand : HumanBodyBones.LeftHand);
+            palm = Quaternion.identity;
+            articulated = false;
+            if (!upper || !lower || !wrist) return 0f;
+            int start = right ? 15 : 0;
+            Transform middle = digits[start+6], index = digits[start+3], little = digits[start+12];
+            Vector3 direction = middle ? middle.position - wrist.position : wrist.position - lower.position;
+            Vector3 normal = index && little ? Vector3.Cross(direction, index.position - little.position)
+                * (right ? 1f : -1f) : Vector3.zero;
+            // The original soldier has rigid mitts without finger bones.
+            articulated = middle && normal.sqrMagnitude > 1e-10f;
+            if (articulated)
+                palm = Quaternion.Inverse(Quaternion.LookRotation(direction, normal)) * wrist.rotation;
+            else if (direction.sqrMagnitude > 1e-7f)
+                palm = Quaternion.FromToRotation(Vector3.forward, wrist.InverseTransformDirection(direction));
+            return .97f * (Vector3.Distance(upper.position, lower.position) + Vector3.Distance(lower.position, wrist.position));
+        }
+
+        internal void Hold(Transform right, Transform left, Quaternion aim, bool pistol, float support)
+        {
+            HoldHand(15, right, aim, Vector3.left, rightPalm, 1f);
+            if (support > .001f)
+                HoldHand(0, left, aim, pistol ? Vector3.right : new Vector3(.65f, .76f, 0), leftPalm, support);
+        }
+
+        void HoldHand(int start, Transform wrist, Quaternion aim, Vector3 inward, Quaternion palm, float weight)
+        {
+            if (!wrist) return;
+            if (!(start == 15 ? rightArticulated : leftArticulated))
+            {
+                Vector3 forward = wrist.rotation * (palm * Vector3.forward);
+                Quaternion turn = Quaternion.FromToRotation(forward, aim * Vector3.forward);
+                wrist.rotation = Quaternion.Slerp(Quaternion.identity, turn, weight) * wrist.rotation;
+                return;
+            }
+            Quaternion target = aim * Quaternion.LookRotation(Vector3.forward, inward);
+            wrist.rotation = Quaternion.Slerp(wrist.rotation, target * palm, weight);
+            for (int i = 0; i < 5; i++)
+            {
+                // Some locomotion clips don't key the distal joint. Avoid adding
+                // another curl to the previous frame or a paused animation.
+                Transform tip = digits[start + i * 3 + 2];
+                if (tip) tip.localRotation = tipRest[start / 3 + i];
+                float curl = start == 15 && i == 1 ? .36f : .85f;
+                Bend(start + i * 3, i, start == 15 ? 1f : -1f, target, curl, weight);
+            }
         }
 
         internal void Animate(Transform right, Transform left, Quaternion aim, byte skill, float t, float weight)

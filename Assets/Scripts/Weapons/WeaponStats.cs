@@ -22,7 +22,7 @@ namespace WarZone
         public Optic optic = Optic.Iron;
         public float blast; // نصف قطر الانفجار (0 = رصاصة عادية)
         public float bodyLen, barrelLen, magH, stockLen;
-        // مواضع الرسغ لليدين على السلاح (فضاء السلاح، محسوبة من شكل النموذج الحقيقي).
+        // Grip centres in weapon space. The hand solver adds the wrist offsets.
         public bool hasGrip;
         public Vector3 gripR, gripL;
         public Color color;
@@ -32,6 +32,22 @@ namespace WarZone
         internal bool PrivateRifle => id == "camo4" || id == "gold8";
 
         internal float VisualKick => id == "gold8" ? 1.35f : id == "camo4" ? .78f : 1f;
+
+        internal bool IsHandgun => cls == WeaponClass.Pistol && !Arsenal.Blade(series);
+
+        internal void GetGrips(bool imported, out Vector3 right, out Vector3 left)
+        {
+            if (hasGrip && imported)
+            {
+                right = gripR;
+                left = gripL;
+                return;
+            }
+            float z = Mathf.Clamp(bodyLen * .3f, .05f, .16f);
+            right = new Vector3(0f, -.12f, z);
+            left = stockLen > .01f ? new Vector3(0f, -.075f, bodyLen * .9f + barrelLen * .22f)
+                : new Vector3(-.02f, -.13f, z);
+        }
 
         static readonly WeaponStats[] Defaults = OriginalStats();
         internal static WeaponStats CopyPreset(int i) => (WeaponStats)Defaults[i].MemberwiseClone();
@@ -142,7 +158,7 @@ namespace WarZone
                 ,
                 new WeaponStats
                 {
-                    id = "pistol", hasGrip = true, gripR = new Vector3(0f, -.035f, .03f), gripL = new Vector3(-.02f, -.045f, .06f), cls = WeaponClass.Pistol, nameAr = "مسدس", nameEn = "Pistol",
+                    id = "pistol", hasGrip = true, gripR = new Vector3(0f, -.055f, .032f), gripL = new Vector3(-.018f, -.064f, .042f), cls = WeaponClass.Pistol, nameAr = "مسدس", nameEn = "Pistol",
                     model = "wz_pistol", sound = "shot_w06",
                     damage = 28f, fireRate = 5f, reloadTime = 1.4f, range = 60f,
                     spreadHip = 2.2f, spreadAds = 0.8f, recoilUp = 0.7f, recoilSide = 0.2f,

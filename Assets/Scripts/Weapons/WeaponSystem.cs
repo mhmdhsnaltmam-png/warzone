@@ -5,7 +5,7 @@ using Random = UnityEngine.Random;
 
 namespace WarZone
 {
-    /// نظام الأسلحة: إطلاق (Hitscan)، انتشار، ارتداد، إعادة تلقيم، تبديل، تصويب
+    /// نظام الأسلحة: رصاص فوري وقذائف متحركة، انتشار، ارتداد، إعادة تلقيم، تبديل، تصويب
     [DefaultExecutionOrder(100)]
     public class WeaponSystem : MonoBehaviour
     {
@@ -25,14 +25,14 @@ namespace WarZone
 
         const int IgnoreMask = ~(1 << 2);
         PlayerController player; CameraRig rig; SoldierModel soldier; Transform holder, modelRoot;
-        bool fireHeld; float pendingUntil, nextFire, bloom, kick, reloadT, switchAnim;
+        RpgProjectiles rockets;
+        bool fireHeld; float pendingUntil, nextFire, bloom, reloadT, switchAnim;
         Transform handAnchor;
         bool weaponAnchorDiagnosticLogged;
         int diagOutfit = -1;
         ErrorOverlay diagnostics;
         internal void BindDiagnostics(ErrorOverlay overlay) => diagnostics = overlay;
         internal void RequestWeaponInfo() => weaponAnchorDiagnosticLogged = false;
-        bool usedArmRig;
         float loweredBlend;
         bool wasFirstPerson;
         GameObject diagModel;
@@ -45,6 +45,8 @@ namespace WarZone
         public void Init(PlayerController p, CameraRig r)
         {
             player = p; rig = r;
+            if (rockets == null) rockets = new RpgProjectiles(1, DetonateRocket);
+            else rockets.Clear();
             soldier = p != null ? p.GetComponentInChildren<SoldierModel>(true) : null;
             handAnchor = soldier != null ? soldier.WeaponAnchor : null;
             holder = new GameObject("WeaponHolder").transform;
@@ -123,6 +125,7 @@ namespace WarZone
 
         internal void SetLootMode(bool limited)
         {
+            rockets?.Clear();
             if (limited) { RiflesUnlocked = false; chosenSeries = -1; }
             if (!limited) { ownedMask = -1; Changed?.Invoke(); return; }
             if (slots == null) return;
@@ -145,6 +148,7 @@ namespace WarZone
 
         public void ResetAmmo()
         {
+            rockets?.Clear();
             if (slots == null) return;
             foreach (var s in slots)
             {
@@ -152,7 +156,8 @@ namespace WarZone
                 s.mag = s.s.mag; s.reserve = s.s.reserve;
             }
             fireHeld = false;
-            strikeUntil = pendingUntil = nextFire = reloadT = bloom = kick = 0f;
+            strikeUntil = pendingUntil = nextFire = reloadT = bloom = 0f;
+            if (soldier) soldier.ResetFireAnimation();
             SetAim(false);
             Reloading = false; StopAllCoroutines(); Changed?.Invoke();
         }
@@ -301,12 +306,11 @@ namespace WarZone
         void UpdateSling()
         {
             if (sling == null) return;
-            bool show = !rig.firstPerson && !scopeHidden && soldier != null &&
+            bool show = carried != null && carried.model && !rig.firstPerson && !scopeHidden && soldier != null &&
                 soldier.BodyVisible && soldier.isActiveAndEnabled && player.isActiveAndEnabled;
             if (sling.gameObject.activeSelf != show) sling.gameObject.SetActive(show);
             if (!show) return;
-            SoldierModel.PlaceSling(sling, slingCenter, player.transform, soldier.CarryBone,
-                soldier.CarryHips, soldier.CurrentOutfit, BackPack.Selected);
+            SoldierModel.PlaceSling(sling, slingCenter, soldier.CarryPose, soldier.CurrentOutfit, BackPack.Selected);
         }
 
         public void Select(int i)
@@ -405,8 +409,8 @@ namespace WarZone
         void Update()
         {
             float dt = Time.deltaTime;
+            rockets?.Tick(dt);
             bloom = Mathf.MoveTowards(bloom, 0, dt * 5f);
-            kick = Mathf.MoveTowards(kick, 0, dt * 7f);
             switchAnim = Mathf.MoveTowards(switchAnim, 0, dt * 3.5f);
         }
 
@@ -480,6 +484,33 @@ namespace WarZone
             return found;
         }
 
+        static Vector3 SpreadDirection(Vector3 aim, float spread) =>
+            Quaternion.AngleAxis(Random.value * 360f, aim) *
+            (Quaternion.AngleAxis(Random.Range(0f, spread), Vector3.Cross(aim, Vector3.up).normalized) * aim);
+
+        bool LaunchRocket(WeaponStats stats, Vector3 cameraOrigin, Vector3 dir, ref Vector3 muzzle, out Vector3 target)
+        {
+            target = TraceShot(cameraOrigin, dir, stats.range, out var aimHit)
+                ? aimHit.point : cameraOrigin + dir * stats.range;
+            Vector3 eye = player.transform.position + Vector3.up * player.EyeHeight;
+            // SphereCast misses an initial overlap. Sweep up to the muzzle too, and
+            // retain the thin check for a surface already touching the eye.
+            Vector3 barrel = muzzle - eye;
+            if (Physics.SphereCast(eye, RpgProjectiles.Radius, barrel.normalized, out var cover,
+                    barrel.magnitude, IgnoreMask, QueryTriggerInteraction.Ignore) ||
+                Physics.Linecast(eye, muzzle, out cover, IgnoreMask, QueryTriggerInteraction.Ignore))
+            {
+                muzzle = eye;
+                target = cover.point;
+            }
+            else if (Vector3.Dot(target - muzzle, dir) <= 0f)
+            {
+                // Never turn a rocket back toward the shooter for an over-shoulder camera hit.
+                target = muzzle + dir * stats.range;
+            }
+            return rockets != null && rockets.TryLaunch(muzzle, target, stats);
+        }
+
         bool Fire(Slot c)
         {
             // Guard incomplete slots/camera references instead of crashing the combat loop.
@@ -492,7 +523,7 @@ namespace WarZone
                 if (c.reserve > 0) Reload();
                 return false;
             }
-            c.mag--; nextFire = Time.time + 1f / c.s.fireRate; player.sprinting = false;
+            player.sprinting = false;
             var s = c.s; var ct = rig.cam.transform;
             float spread = ComputeSpread(); bool anyHit = false, kill = false;
             Vector3 mp = c.muzzle.position;
@@ -515,10 +546,15 @@ namespace WarZone
 
             byte firstContact = 0;
             Vector3 firstEnd = ct.position + ct.forward * s.range;
-            for (int p = 0; p < s.pellets; p++)
+            bool rocket = Arsenal.FiresRpg(s.series);
+            if (rocket && !LaunchRocket(s, ct.position, SpreadDirection(aim, spread), ref mp, out firstEnd))
+                return false;
+            c.mag--;
+            nextFire = Time.time + 1f / s.fireRate;
+            int pellets = rocket ? 0 : s.pellets;
+            for (int p = 0; p < pellets; p++)
             {
-                Vector3 dir = Quaternion.AngleAxis(Random.value * 360f, aim) *
-                              (Quaternion.AngleAxis(Random.Range(0f, spread), Vector3.Cross(aim, Vector3.up).normalized) * aim);
+                Vector3 dir = SpreadDirection(aim, spread);
                 Vector3 end;
                 if (TraceShot(ct.position, dir, s.range, out var hit))
                 {
@@ -568,8 +604,6 @@ namespace WarZone
             float am = Aiming ? .7f : 1f;
             rig.AddRecoil(s.recoilUp * am * Random.Range(.85f, 1.15f), Random.Range(-s.recoilSide, s.recoilSide) * am);
             bloom = Mathf.Min(bloom + s.spreadHip * .12f, s.spreadHip * .8f);
-            kick = 1f;
-            CameraRig.Shake(Mathf.Clamp(s.recoilUp * .12f, .03f, .5f));
             if (anyHit) { HitMarker?.Invoke(kill); Sfx.Play2D("hit", .5f); }
             AmmoSpent?.Invoke();
             if (c.mag == 0 && c.reserve > 0) Reload();
@@ -594,6 +628,15 @@ namespace WarZone
         }
 
         static readonly WeaponStats ThrowableStats = new WeaponStats { damage = 105f, blast = 5f };
+
+        void DetonateRocket(Vector3 pos, WeaponStats stats)
+        {
+            bool hit = false, killed = false;
+            Explode(pos, stats, ref hit, ref killed);
+            if (!hit) return;
+            HitMarker?.Invoke(killed);
+            Sfx.Play2D("hit", .5f);
+        }
 
         internal void DetonateThrowable(Vector3 pos)
         {
@@ -648,12 +691,20 @@ namespace WarZone
 
         void OnDisable()
         {
+            rockets?.Clear();
             Dance.Stop();
             if (scopeHidden) RestoreScopeView();
+            if (soldier)
+            {
+                soldier.ShowFirstPersonArms(false);
+                soldier.ResetFireAnimation();
+            }
             if (sling != null) sling.gameObject.SetActive(false);
             fireHeld = false;
             pendingUntil = 0f;
         }
+
+        void OnDestroy() => rockets?.Release();
 
         void UpdateScopeView()
         {
@@ -760,18 +811,25 @@ namespace WarZone
         // ---------- عرض السلاح ----------
         void LateUpdate()
         {
-            if (Current == null || player == null || rig == null || rig.cam == null ||
+            if (Current?.s == null || player == null || rig == null || rig.cam == null ||
                 holder == null || modelRoot == null) return;
-            float dt = Time.deltaTime; var ct = rig.cam.transform;
             UpdateScopeView();
+            UpdateWeaponPose();
             UpdateSling();
-            usedArmRig = false;
+        }
+
+        void UpdateWeaponPose()
+        {
+            float dt = Time.deltaTime; var ct = rig.cam.transform;
+            bool view = rig.firstPerson && !scopeHidden && player.isActiveAndEnabled && !player.OnTransport &&
+                holder.gameObject.activeInHierarchy && rig.isActiveAndEnabled;
+            bool usedArmRig = soldier && soldier.isActiveAndEnabled && soldier.HasArmRig;
+            if (soldier) soldier.ShowFirstPersonArms(view && usedArmRig);
             if (Dance.Id != 0)
             {
                 if (CanDance && !rig.firstPerson && Dance.Sample(soldier.DanceAnimator, Dance.Id, Dance.Started))
                 {
                     holder.SetPositionAndRotation(ct.position - ct.up * 2f - ct.forward, ct.rotation);
-                    UpdateSling();
                     return;
                 }
                 Dance.Stop();
@@ -789,16 +847,28 @@ namespace WarZone
                 }
                 return;
             }
-            DispatchShot();
+            Current.s.GetGrips(Current.imported, out Vector3 rightLocal, out Vector3 leftLocal);
+            bool rocket = Arsenal.FiresRpg(Current.s.series);
+            if (!rocket) DispatchShot();
             if (rig.firstPerson)
             {
                 var stats = Current.s;
                 bool kit = Arsenal.Mountable(stats.series);
                 bool reflex = kit && stats.sight >= 0 && Arsenal.Zoom(stats.sight) == 1;
                 float depth = reflex ? Arsenal.ReflexDepth(stats.series) : .4f;
-                Vector3 hip = kit ? new Vector3(.175f, -.162f, .35f) : new Vector3(.22f, -.22f, .45f);
+                // Frame the firing hand, not the mesh pivot (very different on launchers).
+                Vector3 hip = kit ? new Vector3(.175f, -.162f, .35f)
+                    : new Vector3(.15f, -.125f, .42f) - rightLocal * holder.localScale.x;
                 Vector3 target = Aiming ? new Vector3(0, -Arsenal.SightHeight(stats), depth) : hip;
                 if (Aiming && HasMountedHolo) target = -HoloEyeOffset();
+                else if (Aiming && !kit && stats.optic != Optic.Acog && stats.optic != Optic.Scope8)
+                {
+                    // Preserve the sight line while keeping the trigger hand in
+                    // frame on deep receivers and at the peak of recoil.
+                    float halfFov = Mathf.Clamp(stats.adsFov, 30f, 90f) * (.5f * Mathf.Deg2Rad);
+                    float required = (-target.y - rightLocal.y) / Mathf.Tan(halfFov) - rightLocal.z;
+                    target.z = Mathf.Max(target.z, required + .065f);
+                }
                 float speed = reflex && Aiming ? 28f : 14f;
                 fpsOffset = Vector3.Lerp(fpsOffset, target, 1f - Mathf.Exp(-speed * dt));
                 Quaternion pose = ct.rotation;
@@ -814,18 +884,14 @@ namespace WarZone
                 // حدّث مرجع اليد عند تبديل الزي/الشخصية أثناء اللعب.
                 handAnchor = soldier != null ? soldier.WeaponAnchor : null;
                 Quaternion r = Quaternion.Euler(rig.pitch, rig.yaw, 0);
-                if (soldier != null && soldier.HasArmRig)
+                if (usedArmRig)
                 {
                     // وضعية حمل احترافية: السلاح عند الكتف باتجاه التصويب، واليدان تمسكانه بـ IK.
                     float lower = player.sprinting && !Aiming && !fireHeld ? 1f : 0f;
                     loweredBlend = Mathf.MoveTowards(loweredBlend, lower, dt * 4f);
                     soldier.ApplyAimPose(rig.pitch, 1f - loweredBlend * .6f);
                     Quaternion gunRot = r * Quaternion.Euler(loweredBlend * 14f, loweredBlend * -8f, 0f);
-                    float z0 = Current.s.stockLen > .01f ? .08f + Current.s.stockLen : .36f;
-                    Vector3 origin = soldier.RightShoulderPosition + gunRot * new Vector3(-.035f, .02f, z0);
-                    origin += Vector3.up * (.14f * soldier.ProneBlend);
-                    holder.SetPositionAndRotation(origin, gunRot);
-                    usedArmRig = true;
+                    holder.SetPositionAndRotation(soldier.HoldOrigin(gunRot, Current.s, leftLocal), gunRot);
                 }
                 else if (handAnchor != null)
                 {
@@ -841,35 +907,29 @@ namespace WarZone
             }
             float rl = Reloading ? Mathf.Sin(reloadT * Mathf.PI) : 0f;
             float strike = Striking ? Mathf.Sin(Mathf.PI * (strikeUntil - Time.time) / .38f) : 0f;
-            float visualKick = kick * Current.s.VisualKick;
+            float visualKick = soldier ? soldier.FireKick * Current.s.VisualKick : 0f;
             // The camera already kicks. Keep the reflex lens in front of the near plane.
             if (rig.firstPerson && Aiming && Current.s.series >= 0 && Current.s.sight >= 0 &&
                 Arsenal.Zoom(Current.s.sight) == 1) visualKick *= .24f;
             modelRoot.localPosition = new Vector3(-strike * .09f, -rl * .12f - switchAnim * .25f, strike * .23f - visualKick * .05f);
             modelRoot.localRotation = Quaternion.Euler(rl * 40f + switchAnim * 50f - visualKick * 3f, -strike * 24f, strike * 16f);
+            // Sample this frame's muzzle after the holder has followed the shoulder or camera.
+            if (rocket) DispatchShot();
 
-            if (usedArmRig && soldier != null)
+            if (usedArmRig && (!rig.firstPerson || view))
             {
-                float gz = Mathf.Clamp(Current.s.bodyLen * .3f, .05f, .16f);
-                Vector3 rightLocal = new Vector3(0f, -.12f, gz);
-                Vector3 leftLocal = Current.s.stockLen > .01f
-                    ? new Vector3(0f, -.075f, Current.s.bodyLen * .9f + Current.s.barrelLen * .22f)
-                    : new Vector3(-.02f, -.13f, gz);
-                if (Current.s.hasGrip && Current.imported)
-                {
-                    // مواضع محسوبة من شكل النموذج الحقيقي لكل سلاح.
-                    rightLocal = Current.s.gripR;
-                    leftLocal = Current.s.gripL;
-                }
+                float support = 1f;
                 if (Reloading && Current.s.magH > 0f)
                 {
                     float reach = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(rl * 1.6f));
+                    support -= reach;
                     float pull = Mathf.Sin(Mathf.PI * Mathf.Clamp01((reloadT - .2f) / .46f));
                     leftLocal = Vector3.Lerp(leftLocal, new Vector3(-.035f,
                         -.09f - Current.s.magH - pull * .15f, Current.s.bodyLen * .55f), reach);
                 }
                 soldier.ApplyArmIK(modelRoot.TransformPoint(rightLocal),
-                                   modelRoot.TransformPoint(leftLocal), holder.rotation, 1f);
+                    modelRoot.TransformPoint(leftLocal), modelRoot.rotation, Current.s.IsHandgun,
+                    support, view ? ct : null);
             }
 
             AlignCameraToSight(dt);

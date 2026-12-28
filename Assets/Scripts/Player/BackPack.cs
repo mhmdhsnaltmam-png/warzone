@@ -4,6 +4,7 @@ using UnityEngine;
 namespace WarZone
 {
     /// حقيبة ظهر اختيارية تظهر على ظهر اللاعب (ثلاثة تصاميم). الاختيار محفوظ في PlayerPrefs.
+    [DefaultExecutionOrder(120)] // After WeaponSystem samples dances and applies the final torso pose.
     public class BackPack : MonoBehaviour
     {
         public static readonly string[] Models = { "wz_bag_dragon", "wz_bag_ice", "wz_bag_sakura" };
@@ -18,32 +19,31 @@ namespace WarZone
         }
 
         SoldierModel soldier;
-        PlayerController player;
         Transform bag;
         int shown = -2;
         static readonly Dictionary<int, bool> prepared = new Dictionary<int, bool>();
 
-        public void Init(PlayerController p, SoldierModel s) { player = p; soldier = s; }
+        public void Init(PlayerController p, SoldierModel s)
+        {
+            soldier = s ? s : (p ? p.transform : transform).GetComponentInChildren<SoldierModel>(true);
+        }
 
         void LateUpdate()
         {
-            if (soldier == null) soldier = GetComponentInChildren<SoldierModel>(true);
-            if (soldier == null) return;
+            if (soldier == null) { if (bag) bag.gameObject.SetActive(false); return; }
             int want = Selected;
             UpdateModel(ref bag, ref shown, want);
             if (bag == null) return;
             bool show = soldier.BodyVisible && soldier.isActiveAndEnabled;
             if (bag.gameObject.activeSelf != show) bag.gameObject.SetActive(show);
             if (!show) return;
-            Place(bag, player != null ? player.transform : transform, soldier.CarryBone,
-                soldier.CarryHips, soldier.CurrentOutfit);
+            Place(bag, soldier.CarryPose, soldier.CurrentOutfit);
         }
 
-        internal static void Place(Transform model, Transform body, Transform chest, Transform hips, int outfit)
+        internal static void Place(Transform model, Pose pose, int outfit)
         {
-            SoldierModel.BackAxes(body, chest, hips, out var anchor, out var up, out var back);
-            model.SetPositionAndRotation(anchor + up * .27f + back * (SoldierModel.SlingDepth(outfit) * .38f),
-                Quaternion.LookRotation(back, up));
+            model.SetPositionAndRotation(pose.position + pose.up * .27f - pose.forward * (SoldierModel.SlingDepth(outfit) * .38f),
+                Quaternion.LookRotation(-pose.forward, pose.up));
         }
 
         internal static void UpdateModel(ref Transform model, ref int shown, int want)

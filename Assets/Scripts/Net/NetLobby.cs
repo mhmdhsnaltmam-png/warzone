@@ -59,6 +59,7 @@ namespace WarZone.Net
         WeaponSystem roomWeapons;
         readonly List<ulong> expired = new List<ulong>(4);
         Health playerHp;
+        RpgProjectiles remoteRockets;
 
         public static bool InRoom;
         public static bool AllowRespawn = true;
@@ -103,6 +104,7 @@ namespace WarZone.Net
 
         void OnDestroy()
         {
+            remoteRockets?.Release();
             UnhookPowers();
             if (playerHp != null) playerHp.Died -= OnLocalDeath;
             if (inst != this) return;
@@ -223,6 +225,8 @@ namespace WarZone.Net
         // ---------------- الرسائل ----------------
         void SetAi(bool on)
         {
+            if (!on && remoteRockets == null) remoteRockets = new RpgProjectiles(NetConfig.MaxPlayers - 1, null);
+            remoteRockets?.Clear();
             if (JetFlight.Instance != null) JetFlight.Instance.FinishRound();
             if (roomWeapons != null) roomWeapons.SetLootMode(false);
             if (pc != null) grenadeSource = pc.GetComponent<ThrowableGrenade>();
@@ -462,10 +466,15 @@ namespace WarZone.Net
         {
             if (puppets.TryGetValue(id, out var shooter) && shooter.airMode == 0 &&
                 shooter.rp != null && shooter.rp.Alive) NetWeaponSync.Flash(id);
-            Fx.Tracer(a, b);
-            ImpactCue.Replay(b,contact);
-            if (snd != null && snd.StartsWith("shot_", System.StringComparison.Ordinal) && snd != "shot_shotgun" && snd != "shot_w07" && snd != "shot_w18")
-                Fx.BulletPass(a, b);
+            // Reuse the existing shot event. NetWorldSync replays the actual blast.
+            if (snd == Arsenal.RpgSound) remoteRockets?.TryLaunch(a, b);
+            else
+            {
+                Fx.Tracer(a, b);
+                ImpactCue.Replay(b,contact);
+                if (snd != null && snd.StartsWith("shot_", System.StringComparison.Ordinal) && snd != "shot_shotgun" && snd != "shot_w07")
+                    Fx.BulletPass(a, b);
+            }
             if (!string.IsNullOrEmpty(snd)) Sfx.PlayWeapon(snd, a, UnityEngine.Random.Range(.96f, 1.04f));
         }
 
@@ -723,6 +732,7 @@ namespace WarZone.Net
 
         void DoRoundStart()
         {
+            remoteRockets?.Clear();
             ResetPowers();
             if (nm.IsServer)
                 foreach(ulong id in nm.ConnectedClientsIds)
@@ -871,6 +881,7 @@ namespace WarZone.Net
 
         void Update()
         {
+            remoteRockets?.Tick(Time.deltaTime);
             CheckCars();
             TickZone();
             if (puppets.Count > 0 && Time.unscaledTime > nextReveal)

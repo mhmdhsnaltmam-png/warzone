@@ -14,6 +14,8 @@ namespace WarZone
         public Transform WeaponAnchor { get; private set; }
         public Transform CarryBone => boneChest != null ? boneChest : boneSpine;
         public Transform CarryHips => boneHips;
+        Quaternion backBasis;
+        internal Pose CarryPose => BackPose(root ? root : transform, CarryBone, backBasis);
         internal Transform CompanionShoulder => boneLUpper;
         public bool BodyVisible => visible;
         Renderer[] rends;
@@ -22,7 +24,9 @@ namespace WarZone
         Transform realModelRoot;
         internal Animator DanceAnimator => playerDeathAnimationPlayed ? null : realAnimator;
         Animator realAnimator;
-        bool hasFireTrigger;
+        readonly FirstPersonViewFix viewArms = new FirstPersonViewFix();
+        bool showViewArms;
+        internal float FireKick { get; private set; }
         bool hasJumpTrigger;
         float impact;
         internal bool JumpParity { get; private set; }
@@ -112,6 +116,7 @@ namespace WarZone
                     firstPersonArmsRenderers[i].name.StartsWith("FirstPersonArmsMesh_"))
                     found.Add(firstPersonArmsRenderers[i]);
             firstPersonArmsRenderers = found.ToArray();
+            showViewArms = false;
         }
 
         // ---------- وضعية التصويب وتثبيت اليدين على السلاح (IK برمجي) ----------
@@ -127,6 +132,7 @@ namespace WarZone
         PowerHands powerHands;
         void CacheRigBones()
         {
+            viewArms.Restore();
             powerHands=null;
             boneChest = boneRUpper = boneRLower = boneRHand = boneLUpper = boneLLower = boneLHand = null;
             boneHips = boneSpine = null;
@@ -150,6 +156,7 @@ namespace WarZone
             boneLUpper = realAnimator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
             boneLLower = realAnimator.GetBoneTransform(HumanBodyBones.LeftLowerArm);
             boneLHand = realAnimator.GetBoneTransform(HumanBodyBones.LeftHand);
+            backBasis = BindBack(root, CarryBone, boneHips, boneLUpper, boneRUpper);
         }
 
         /// true عندما يملك النموذج الحقيقي عظام الصدر والذراعين لتطبيق وضعية حمل السلاح.
@@ -285,27 +292,34 @@ namespace WarZone
             return pivot != null ? pivot.localPosition : Vector3.zero;
         }
 
-        internal static void BackAxes(Transform body, Transform chest, Transform hips,
-            out Vector3 anchor, out Vector3 up, out Vector3 back)
+        // Calibrate once per outfit. Humanoid chest bones have different local axes.
+        internal static Quaternion BindBack(Transform frame, Transform chest, Transform hips,
+            Transform leftArm, Transform rightArm)
         {
-            anchor = chest != null ? chest.position : body.position + body.up * 1.2f;
-            up = chest != null && hips != null
-                ? Vector3.ProjectOnPlane(anchor - hips.position, body.right).normalized : body.up;
-            if (up.sqrMagnitude < .1f) up = body.up;
-            back = Vector3.Cross(up, body.right).normalized;
+            if (!chest) return Quaternion.identity;
+            Vector3 up = hips ? chest.position - hips.position : frame.up;
+            Vector3 right = leftArm && rightArm ? rightArm.position - leftArm.position : frame.right;
+            Vector3 forward = Vector3.Cross(right, up);
+            Quaternion basis = forward.sqrMagnitude > .000001f ? Quaternion.LookRotation(forward, up) : frame.rotation;
+            return Quaternion.Inverse(chest.rotation) * basis;
         }
 
-        internal static void PlaceSling(Transform mount, Vector3 center, Transform body,
-            Transform chest, Transform hips, int outfit, int bagIndex)
+        internal static Pose BackPose(Transform frame, Transform chest, Quaternion basis)
         {
-            BackAxes(body, chest, hips, out var anchor, out var up, out var back);
+            return chest ? new Pose(chest.position, chest.rotation * basis)
+                : new Pose(frame.TransformPoint(Vector3.up * 1.2f), frame.rotation);
+        }
+
+        internal static void PlaceSling(Transform mount, Vector3 center, Pose pose, int outfit, int bagIndex)
+        {
+            Vector3 back = -pose.forward;
             bool packed = bagIndex >= 0;
             float depth = SlingDepth(outfit);
             // Match the pack anchor and clear its outer face.
             // Outer Z of Sakura is .2046 m, Ice/Dragon .2264 m, all scaled by .95.
             if (packed) depth = depth * .38f + (bagIndex == 2 ? .2046f : .2264f) * .95f + .055f;
-            Vector3 target = anchor + up * (packed ? .27f : .22f) + back * depth;
-            Vector3 axis = up - body.right * .62f;
+            Vector3 target = pose.position + pose.up * (packed ? .27f : .22f) + back * depth;
+            Vector3 axis = pose.up - pose.right * .62f;
             // Rest the broad side on the pack, with the magazine parallel to the back.
             Quaternion rotation = Quaternion.LookRotation(axis, packed ? Vector3.Cross(axis, back) : back);
             mount.SetPositionAndRotation(target - rotation * Vector3.Scale(center, mount.localScale), rotation);
@@ -355,29 +369,59 @@ namespace WarZone
             hands?.Animate(boneRHand,boneLHand,aim,skill,progress,lift);
         }
 
-        internal void ShowCastArms(bool show)
+        internal void ShowFirstPersonArms(bool show)
         {
+            show = show && !visible && !playerDeathAnimationPlayed && HasArmRig &&
+                firstPersonArmsRenderers != null && firstPersonArmsRenderers.Length > 0;
+            if (!show) viewArms.Restore();
+            if (showViewArms == show) return;
+            showViewArms = show;
             if(firstPersonArmsRenderers==null) return;
             foreach(var arm in firstPersonArmsRenderers)
             {
                 if(!arm) continue;
-                if(arm.enabled!=show) arm.enabled=show;
-                if(currentOutfit>=5) arm.forceRenderingOff=!show;
+                arm.enabled = show;
+                arm.forceRenderingOff = !show;
+                // These sleeves follow the camera beyond the original body bounds.
+                arm.updateWhenOffscreen = show;
             }
         }
 
-        internal static void Grip(Transform upper,Transform lower,Transform hand,Vector3 grip,Quaternion aim,float side,float weight)
+        static Vector3 Wrist(Vector3 grip, Quaternion aim, float side) =>
+            grip + aim * new Vector3(side * .035f, -.02f, -.065f);
+
+        // Keep the support point inside this avatar's reach. Moving the gun
+        // with both grips preserves its shape even for short-armed outfits.
+        internal static Vector3 HoldOrigin(Vector3 right, Vector3 left, float reach, Quaternion aim,
+            WeaponStats stats, Vector3 support, float prone)
         {
-            if(!upper || !lower || !hand) return;
-            Vector3 wrist=grip+aim*new Vector3(side*.035f,-.02f,-.065f);
-            SolveTwoBone(upper,lower,hand,wrist,aim*Vector3.right*(side*.55f)+Vector3.down,weight);
+            float depth = stats.stockLen > .01f ? .08f + stats.stockLen : .36f;
+            if (Arsenal.Blade(stats.series)) depth = .29f;
+            Vector3 origin = right + aim * new Vector3(-.035f, .02f, depth) + Vector3.up * (.14f * prone);
+            if (reach <= .02f) return origin;
+            Vector3 offset = Wrist(origin + aim * support, aim, -1f) - left;
+            return origin + (Vector3.ClampMagnitude(offset, reach) - offset);
         }
 
-        public void ApplyArmIK(Vector3 rightGrip, Vector3 leftGrip, Quaternion gunRot, float weight)
+        internal Vector3 HoldOrigin(Quaternion aim, WeaponStats stats, Vector3 support) =>
+            HoldOrigin(RightShoulderPosition, boneLUpper.position, powerHands.LeftReach, aim, stats, support, proneBlend);
+
+        internal static void Grip(Transform upper, Transform lower, Transform hand, Vector3 grip, Quaternion aim, float side)
         {
-            if (!HasArmRig || weight <= .001f) return;
-            Grip(boneRUpper,boneRLower,boneRHand,rightGrip,gunRot,1f,weight);
-            Grip(boneLUpper,boneLLower,boneLHand,leftGrip,gunRot,-1f,weight);
+            if (!upper || !lower || !hand) return;
+            SolveTwoBone(upper, lower, hand, Wrist(grip, aim, side), aim * new Vector3(side * .55f, -1f, 0f), 1f);
+        }
+
+        internal void ApplyArmIK(Vector3 rightGrip, Vector3 leftGrip, Quaternion gunRot,
+            bool pistol, float support, Transform view)
+        {
+            if (!HasArmRig || powerHands == null) return;
+            if (view && showViewArms && powerHands.RightReach > .02f && powerHands.LeftReach > .02f)
+                viewArms.Place(view, boneRUpper, boneLUpper,
+                    Wrist(rightGrip, gunRot, 1f), Wrist(leftGrip, gunRot, -1f), powerHands);
+            Grip(boneRUpper, boneRLower, boneRHand, rightGrip, gunRot, 1f);
+            Grip(boneLUpper, boneLLower, boneLHand, leftGrip, gunRot, -1f);
+            powerHands.Hold(boneRHand, boneLHand, gunRot, pistol, support);
         }
 
         internal static void SolveTwoBone(Transform upper, Transform lower, Transform end,
@@ -558,7 +602,6 @@ namespace WarZone
 
         void CacheRealAnimatorTriggers()
         {
-            hasFireTrigger = false;
             hasJumpTrigger = false;
 
             hasDeadTrigger = false;
@@ -574,7 +617,6 @@ namespace WarZone
 
                 switch (parameter.name)
                 {
-                    case "Fire": hasFireTrigger = true; break;
                     case "Jump": hasJumpTrigger = true; break;
 
                     case "Dead": hasDeadTrigger = true; break;
@@ -582,17 +624,22 @@ namespace WarZone
             }
         }
 
-        public void PlayFireAnimation()
-        {
-            if (realAnimator != null && realAnimator.isActiveAndEnabled && hasFireTrigger)
-                realAnimator.SetTrigger("Fire");
-        }
+        // The imported Fire clip moves the hips and feet. Drive only the
+        // weapon and its two IK targets while locomotion keeps the lower body.
+        public void PlayFireAnimation() => FireKick = 1f;
+        internal void ResetFireAnimation() => FireKick = 0f;
 
         void PlayRealTrigger(string trigger, bool available)
         {
             if (available && realAnimator != null &&
                 realAnimator.isActiveAndEnabled)
                 realAnimator.SetTrigger(trigger);
+        }
+
+        void OnDisable()
+        {
+            ShowFirstPersonArms(false);
+            ResetFireAnimation();
         }
 
         void OnPlayerJumped()
@@ -658,7 +705,7 @@ namespace WarZone
                         if (r == firstPersonArmsRenderers[a]) { isFirstPersonArm = true; break; }
                 if (isFirstPersonArm)
                 {
-                    r.enabled = !v;
+                    r.enabled = !v && showViewArms;
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     r.receiveShadows = false;
                 }
@@ -690,11 +737,13 @@ namespace WarZone
 
         void Update()
         {
+            viewArms.Restore();
             if (pc == null || root == null) return;
 
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
 
+            FireKick = Mathf.MoveTowards(FireKick, 0f, dt * 7f);
             impact = Mathf.MoveTowards(impact, 0f, dt * 5f);
             float stanceSpeed = pc.stance == Stance.Prone ? pc.proneSpeed :
                 pc.stance == Stance.Crouch ? pc.crouchSpeed :

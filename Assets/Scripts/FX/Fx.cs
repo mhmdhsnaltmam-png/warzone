@@ -219,7 +219,7 @@ namespace WarZone
         }
 
         static Material _mat;
-        static Material Mat
+        internal static Material Mat
         {
             get
             {

@@ -2,25 +2,32 @@ using UnityEngine;
 
 namespace WarZone
 {
-    // The soldier owns the cached renderers, including outfit changes.
-    [DefaultExecutionOrder(110)]
-    public class FirstPersonViewFix : MonoBehaviour
+    // The first-person sleeves share the humanoid skeleton. Restore both
+    // shoulder origins before the next animation pass or a view/outfit change.
+    internal sealed class FirstPersonViewFix
     {
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        static void Boot()
+        Transform right, left;
+        Vector3 originalRight, originalLeft;
+
+        internal void Place(Transform camera, Transform rightArm, Transform leftArm,
+            Vector3 rightWrist, Vector3 leftWrist, PowerHands hands)
         {
-            if (FindFirstObjectByType<FirstPersonViewFix>() != null) return;
-            var go = new GameObject("FirstPersonViewFix");
-            DontDestroyOnLoad(go);
-            go.AddComponent<FirstPersonViewFix>();
+            Restore();
+            right = rightArm;
+            left = leftArm;
+            originalRight = right.localPosition;
+            originalLeft = left.localPosition;
+            Vector3 centre = camera.position - camera.up * .22f - camera.forward * .06f;
+            Vector3 side = camera.right * .18f;
+            right.position = Vector3.MoveTowards(rightWrist, centre + side, hands.RightReach);
+            left.position = Vector3.MoveTowards(leftWrist, centre - side, hands.LeftReach);
         }
 
-        void LateUpdate()
+        internal void Restore()
         {
-            var rig = CameraRig.I;
-            if (!rig || !rig.body) return;
-            var ui=GameUI.Instance;
-            rig.body.ShowCastArms(rig.firstPerson && ui && ui.CastProgress>=0);
+            if (right) right.localPosition = originalRight;
+            if (left) left.localPosition = originalLeft;
+            right = left = null;
         }
     }
 }
