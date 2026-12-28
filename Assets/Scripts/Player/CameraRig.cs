@@ -22,6 +22,7 @@ namespace WarZone
         float adsFov = 45f;
         float requestedAdsFov = 45f;
         float shake;
+        float pivotY; bool pivotYReady;
         float shakeClock;
 
         Vector2 recoil;
@@ -193,11 +194,17 @@ namespace WarZone
             if (firstPerson)
             {
                 desiredPosition = pivot + GetHeadBob(rot, dt);
+                pivotYReady = false;
             }
             else
             {
                 // منبطحاً أو منحنياً: لا تنزل كاميرا المنظور الثالث إلى مستوى رأس الجندي.
                 pivot.y = Mathf.Max(pivot.y, player.transform.position.y + .95f);
+                // تنعيم الارتفاع فقط: درجات الأرض والمطبات لا تُهزّ الكاميرا أثناء المشي (القفزات الكبيرة فورية).
+                if (!pivotYReady || Mathf.Abs(pivot.y - pivotY) > 1.2f) pivotY = pivot.y;
+                else pivotY = Mathf.Lerp(pivotY, pivot.y, 1f - Mathf.Exp(-14f * dt));
+                pivotYReady = true;
+                pivot.y = pivotY;
 
                 Vector3 desired =
                     pivot
