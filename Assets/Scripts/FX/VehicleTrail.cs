@@ -61,7 +61,7 @@ namespace WarZone
             var back=at-travel*1.7f;
             float gain=speed-lastSpeed;
             lastSpeed=speed;
-            if (water) back.y=River.Level;
+            if (water) back.y=River.SurfaceAt(at);
             if (!water && AdaptiveGraphics.ActiveQuality>=2 && Time.time>=nextExhaust &&
                 gain>.6f && Fx.DistanceSquared(at)<22*22)
             {
