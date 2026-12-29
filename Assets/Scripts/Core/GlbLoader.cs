@@ -89,7 +89,7 @@ namespace WarZone
                     throw new FormatException("GLB range outside binary chunk");
                 return binStart + relative;
             }
-            public Material[] materials;
+            public Texture2D[] textures; public Material[] materials;
             public Dictionary<string, Texture2D> images = new Dictionary<string, Texture2D>();
         }
 
@@ -445,7 +445,6 @@ namespace WarZone
             // Only the fallback mask conversion needs CPU staging pixels.
             foreach (var texture in c.images.Values)
                 if (texture && texture.isReadable) texture.Apply(false,true);
-            BuildingLight.Apply(name,data.Length,meshes);
             DistanceMeshes.Attach(holder, data.Length, meshes);
             return holder;
         }
