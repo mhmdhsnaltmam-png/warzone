@@ -757,13 +757,6 @@ namespace WarZone.EditorTools
                         "Existing " + key + " controller is incomplete; refusing to replace it " +
                         "to protect prefab references. Reason: " + reason);
 
-                foreach (var child in existing.layers[0].stateMachine.states)
-                    if (child.state && child.state.motion && ActionTrigger(child.state.motion.name) == "Jump" &&
-                        string.IsNullOrEmpty(child.state.tag))
-                    {
-                        child.state.tag = "AirborneJump";
-                        EditorUtility.SetDirty(child.state);
-                    }
                 Debug.Log("PHASE1_CONTROLLER_REUSED " + key + " path=" + controllerPath);
                 return existing;
             }
@@ -813,7 +806,6 @@ namespace WarZone.EditorTools
 
                 AnimatorState action = machine.AddState(UniqueStateName(machine, clip.name));
                 action.motion = clip;
-                if (trigger == "Jump") action.tag = "AirborneJump";
                 AnimatorStateTransition enter = machine.AddAnyStateTransition(action);
                 enter.hasExitTime = false;
                 enter.duration = .08f;

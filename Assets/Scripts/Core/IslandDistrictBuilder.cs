@@ -31,7 +31,6 @@ namespace WarZone
         }
 
         float nextCull;
-        int firstRock;
 
         static readonly District[] Districts =
         {
@@ -64,22 +63,11 @@ namespace WarZone
             Vector3 p = player.position;
             const float renderDistance = 760f;
             float renderSqr = renderDistance * renderDistance;
-            int tier = AdaptiveGraphics.ActiveQuality;
-            float roadRange = tier >= 3 ? 1250f : tier == 2 ? 980f : renderDistance;
-            float shadowRange = QualitySettings.shadowDistance + 12f;
             for (int i = 0; i < streamedRenderers.Count; i++)
             {
                 Renderer r = streamedRenderers[i];
                 if (r == null) continue;
-                float d2 = (r.transform.position - p).sqrMagnitude;
-                bool rock = i >= firstRock;
-                bool visible = d2 <= (rock ? renderSqr : roadRange * roadRange);
-                if (rock)
-                {
-                    var mode = tier >= 2 && d2 < shadowRange * shadowRange ?
-                        UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
-                    if (r.shadowCastingMode != mode) r.shadowCastingMode = mode;
-                }
+                bool visible = (r.transform.position - p).sqrMagnitude <= renderSqr;
                 if (r.enabled != visible) r.enabled = visible;
             }
             for (int i = 0; i < streamedColliders.Count; i++)
@@ -188,7 +176,6 @@ namespace WarZone
                 float k = Districts[i].name == "Airport" ? 1.4f : .78f;
                 avoid.Add(new Vector3(Districts[i].center.x, Districts[i].center.y, Districts[i].radius * k));
             }
-            firstRock = streamedRenderers.Count;
             IslandNature.Build(transform, streamedRenderers, streamedColliders, roadSegs, avoid);
             gameObject.AddComponent<ForestField>().BindPlayer(controller);
             gameObject.AddComponent<GrassField>().BindPlayer(controller);

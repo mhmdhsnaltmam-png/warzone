@@ -6,7 +6,6 @@ namespace WarZone
     /// The river that crosses the island: path, terrain carving, water surface and road bridges.
     public static class River
     {
-        internal const float Ocean = -3.2f;
         public const float Level = -.55f;       // water surface inland
         public const float ValleyOuter = 110f;  // terrain is eased down to level ground inside this distance
 
@@ -60,20 +59,6 @@ namespace WarZone
             }
         }
 
-        static float ChannelSurface(float radius)
-        {
-            float land = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.91f,1.045f,radius));
-            return Mathf.Lerp(-14f,Level,land);
-        }
-
-        // Shared by both local contact cues and their remote replay. Never moves a boat or actor.
-        internal static float SurfaceAt(Vector3 p)
-        {
-            if (Distance(p.x,p.z) >= 12f) return Ocean;
-            float radius = Mathf.Sqrt(p.x*p.x+p.z*p.z)/2000f;
-            return Mathf.Max(Ocean,ChannelSurface(radius));
-        }
-
         public static void BuildWater(Transform parent)
         {
             var verts = new List<Vector3>(); var uvs = new List<Vector2>(); var tris = new List<int>();
@@ -83,27 +68,22 @@ namespace WarZone
             {
                 length += Vector2.Distance(last, p); last = p;
                 float radius = p.magnitude / 2000f;
-                if (radius > .971f) continue;
+                if (radius > .93f) continue;
                 var n = prevNormal == Vector2.zero ? normal : (normal + prevNormal).normalized;
                 prevNormal = normal;
-                // Follow the bed down the coastal shelf and cross below the ocean at both mouths.
-                float y = ChannelSurface(radius);
+                float land = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.91f, 1.045f, radius));
+                float y = Mathf.Lerp(-3.18f, Level, land);
                 int i = verts.Count;
                 verts.Add(new Vector3(p.x - n.x * 12f, y, p.y - n.y * 12f));
                 verts.Add(new Vector3(p.x + n.x * 12f, y, p.y + n.y * 12f));
                 uvs.Add(new Vector2(0f, length / 12f)); uvs.Add(new Vector2(2f, length / 12f));
-                if (i >= 2)
-                {
-                    tris.Add(i-2); tris.Add(i-1); tris.Add(i);
-                    tris.Add(i-1); tris.Add(i+1); tris.Add(i);
-                }
+                if (i >= 2) { tris.Add(i - 2); tris.Add(i); tris.Add(i - 1); tris.Add(i - 1); tris.Add(i); tris.Add(i + 1); }
             }
             var mesh = new Mesh { name = "River" };
             mesh.SetVertices(verts); mesh.SetUVs(0, uvs); mesh.SetTriangles(tris, 0);
             mesh.RecalculateNormals(); mesh.RecalculateBounds();
 
-            var mat = Gfx.NewMat(new Color(.09f, .27f, .30f), .85f);
-            if (!mat) { Object.Destroy(mesh); return; }
+            var mat = Gfx.NewMat(new Color(.09f, .27f, .30f), .85f) ?? Gfx.Mat(new Color(.09f, .27f, .30f), .85f);
             var ripples = new Texture2D(128, 128, TextureFormat.RGB24, true) { wrapMode = TextureWrapMode.Repeat };
             var px = new Color[128 * 128];
             for (int y = 0; y < 128; y++)
@@ -122,9 +102,8 @@ namespace WarZone
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = mat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            var flow = go.AddComponent<RiverFlow>();
-            flow.Bind(mat, mr, mesh, ripples);
-            go.AddComponent<WaterSurface>().Bind(mr,mat,new Color(.09f,.27f,.30f),true);
+            go.AddComponent<RiverFlow>().material = mat;
+            go.AddComponent<WaterSurface>().Bind(mr,mat,new Color(.09f,.27f,.30f));
         }
 
         /// A solid deck wherever a road segment (ax, az, bx, bz) crosses the river.
@@ -152,20 +131,15 @@ namespace WarZone
                     float len = 30f / sin;
                     var rot = Quaternion.LookRotation(dir);
                     var pos = new Vector3(at.x, 0f, at.y);
-                    var bridge = Box(parent, "Bridge", pos + Vector3.down * .12f, rot, new Vector3(13f, .34f, len), deck);
+                    Box(parent, "Bridge", pos + Vector3.down * .12f, rot, new Vector3(13f, .34f, len), deck);
                     var side = rot * Vector3.right * 6.3f;
-                    // Visible fascia, brackets and posts share a single draw, separate from the solid deck.
-                    var detail = new GameObject("Bridge steelwork");
-                    detail.transform.SetParent(parent,false);
-                    detail.transform.SetPositionAndRotation(pos,rot);
-                    detail.AddComponent<BridgeSteelwork>().Build(bridge.GetComponent<MeshFilter>().sharedMesh,rail,len);
                     Box(parent, "Rail", pos + side + Vector3.up * .55f, rot, new Vector3(.35f, 1f, len - 4f), rail);
                     Box(parent, "Rail", pos - side + Vector3.up * .55f, rot, new Vector3(.35f, 1f, len - 4f), rail);
                 }
             }
         }
 
-        static GameObject Box(Transform parent, string name, Vector3 pos, Quaternion rot, Vector3 size, Material mat)
+        static void Box(Transform parent, string name, Vector3 pos, Quaternion rot, Vector3 size, Material mat)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
@@ -173,34 +147,16 @@ namespace WarZone
             go.transform.SetPositionAndRotation(pos, rot);
             go.transform.localScale = size;
             go.GetComponent<Renderer>().sharedMaterial = mat;
-            return go;
         }
     }
 
     public sealed class RiverFlow : MonoBehaviour
     {
-        Material material;
-        MeshRenderer surface;
-        Mesh grid;
-        Texture2D ripples;
-
-        internal void Bind(Material fallback, MeshRenderer target, Mesh mesh, Texture2D texture)
-        {
-            material = fallback;
-            surface = target;
-            grid = mesh;
-            ripples = texture;
-        }
-
+        public Material material;
         void Update()
         {
-            if (material && surface && surface.sharedMaterial == material) material.mainTextureOffset = new Vector2(Mathf.Sin(Time.time * .3f) * .05f, -(Time.time * .12f % 1f));
+            if (material != null) material.mainTextureOffset = new Vector2(Mathf.Sin(Time.time * .3f) * .05f, -(Time.time * .12f % 1f));
         }
-        void OnDestroy()
-        {
-            if (material) Gfx.ReleasePrivate(material);
-            if (grid) Destroy(grid);
-            if (ripples) Destroy(ripples);
-        }
+        void OnDestroy() { if (material != null) Destroy(material); }
     }
 }

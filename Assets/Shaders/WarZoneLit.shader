@@ -14,11 +14,6 @@ Shader "WarZone/Lit"
         _OcclusionMap("Unity occlusion",2D)="white" {}
         [HDR] _EmissionColor("Emission", Color)=(0,0,0,0)
         _EmissionMap("Emission map",2D)="white" {}
-        [HideInInspector] _WZFlow("Motion",Vector)=(0,0,0,0)
-        [HideInInspector] _WZBuilding("Vertex visibility",Float)=0
-        [HideInInspector] _WZExterior("Distant fraction",Float)=0
-        [HideInInspector] _WZTip("Fabric tip motion",Vector)=(0,0,0,0)
-        [HideInInspector] _WZTrim("Trim",Vector)=(0,0,0,0)
         [HideInInspector] _Cull("Cull",Float)=2
         [HideInInspector] _Cutoff("Alpha cutoff",Float)=0
         [HideInInspector] _SrcBlend("Source",Float)=1
@@ -41,29 +36,10 @@ Shader "WarZone/Lit"
         CBUFFER_START(UnityPerMaterial)
             half _Metallic, _Smoothness, _BumpScale, _RawGLTF;
             half _PackedARM, _OcclusionStrength, _Cutoff, _ZWrite;
-            float _WZExterior;
-            half _WZBuilding;
-            half4 _EmissionColor, _WZFlow, _WZTrim, _WZTip;
+            half4 _EmissionColor;
             float4 _BaseMap_ST;
             half4 _BaseColor;
         CBUFFER_END
-        half _WZDetail, _WZStorm;
-
-        float3 FabricPosition(float3 world,half2 mask)
-        {
-            UNITY_BRANCH if (_WZFlow.w > .001h)
-            {
-                float phase = dot(world - TransformObjectToWorld(float3(0,0,0)),float3(2.7,8.5,1.5)) + _Time.y * 3.5;
-                half gust = sin(phase)*.009h + sin(phase*.45)*.013h;
-                half3 air = half3(1,.12,.38)*gust*(.7h+_WZStorm);
-                half3 cloth = lerp(_WZFlow.xyz,_WZTip.xyz,mask.x*mask.x) + air;
-                cloth.y -= .006h;
-                half3 hair = lerp(_WZFlow.xyz,_WZTip.xyz,mask.y)*.46h + air*.52h;
-                hair.y -= .003h;
-                world += (cloth*mask.x + hair*mask.y) * _WZFlow.w;
-            }
-            return world;
-        }
         ENDHLSL
 
         Pass
@@ -73,24 +49,22 @@ Shader "WarZone/Lit"
             ZWrite [_ZWrite]
             Tags { "LightMode"="UniversalForward" }
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 3.0
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_fog
             #pragma multi_compile_instancing
             #pragma multi_compile_local _ _NORMALMAP
             #pragma multi_compile_local _ _METALLICGLOSSMAP
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             #include "WarZoneSurface.hlsl"
-            #include "IslandAir.hlsl"
 
-
+            half _WZDetail, _WZStorm;
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0;
-                half4 access : COLOR;
                 float4 tangentOS : TANGENT;
-                half2 mask : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct Varyings
@@ -100,8 +74,6 @@ Shader "WarZone/Lit"
                 float3 normalWS : TEXCOORD1;
                 float3 positionWS : TEXCOORD2;
                 half fogFactor : TEXCOORD3;
-                half trim : TEXCOORD5;
-                half3 access : TEXCOORD6;
                 #if defined(_NORMALMAP)
                 half4 tangentWS : TEXCOORD4;
                 #endif
@@ -115,10 +87,8 @@ Shader "WarZone/Lit"
                 o.tangentWS=half4(TransformObjectToWorldDir(i.tangentOS.xyz,false),i.tangentOS.w*GetOddNegativeScale());
                 #endif
                 VertexPositionInputs p = GetVertexPositionInputs(i.positionOS.xyz);
-                o.positionWS = FabricPosition(p.positionWS,i.mask);
-                o.positionCS = TransformWorldToHClip(o.positionWS);
-                o.access = half3(i.access.rg * _WZBuilding,WZSunlight(o.positionWS));
-                o.trim = saturate(i.mask.x*_WZTrim.w)*_WZFlow.w;
+                o.positionCS = p.positionCS;
+                o.positionWS = p.positionWS;
                 o.normalWS = TransformObjectToWorldNormal(i.normalOS);
                 o.uv = TRANSFORM_TEX(i.uv, _BaseMap);
                 // World metres keep UVs continuous across road slabs and streamed terrain.
@@ -138,26 +108,19 @@ Shader "WarZone/Lit"
                     o.uv = TRANSFORM_TEX(plane, _BaseMap);
                 }
                 #endif
-                o.fogFactor = WZAir(o.positionCS.z,o.positionWS.y);
+                o.fogFactor = ComputeFogFactor(p.positionCS.z);
                 return o;
             }
 
             half4 frag(Varyings i, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Target
             {
-                if (_WZExterior > 0)
-                {
-                    float noise = frac(52.982 * frac(dot(floor(i.positionCS.xy),float2(.06711056,.00583715))));
-                    clip(noise-_WZExterior);
-                }
                 half4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv);
                 UNITY_BRANCH if (_PackedARM > .5h && _WZDetail >= 2)
                 {
                     // A second, rotated octave of the same albedo breaks up tile repetition.
                     float2 broad = float2(i.uv.x+i.uv.y, i.uv.y-i.uv.x) * .093;
                     half3 macro = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,broad).rgb;
-                    // Modulate broad luminance without painting a second image over material detail.
-                    half modulation = dot(macro-tex.rgb, half3(.213,.715,.072));
-                    tex.rgb *= 1.0h + clamp(modulation*.42h,-.13h,.13h);
+                    tex.rgb = lerp(tex.rgb,macro,.19h);
                 }
                 half alpha = tex.a * _BaseColor.a;
                 if (_Cutoff > 0) clip(alpha - _Cutoff);
@@ -194,28 +157,10 @@ Shader "WarZone/Lit"
                     smooth = lerp(smooth,max(smooth,.68h),wetness * .8h);
                     albedo *= 1.0h - wetness * .17h;
                 }
-                // Local contact and room enclosure are distinct. Keep a readable ambient floor.
-                half sheltered = saturate((i.access.y-.55h)*2.22h);
-                ao *= 1.0h-.32h*i.access.x;
-                albedo *= lerp(half3(1,1,1),half3(.83,.86,.92),sheltered);
-                smooth = lerp(smooth,max(smooth,.61h),_WZStorm * _WZBuilding *
-                    saturate(n.y) * (1.0h-sheltered)*.64h);
-                half3 col = WZShade(albedo,metal,smooth,ao,n,i.positionWS,_WZDetail >= 2 && _PackedARM < .5h && (_Metallic > 0 || _Smoothness > .45h), i.access.z);
-                UNITY_BRANCH if (i.trim > .002h)
-                {
-                    float band = i.uv.y*49.0 + sin(i.uv.x*26.0+_Time.y*2.5)*2.1 - _Time.y*5.7;
-                    half curl = sin(i.uv.y*73.0-i.uv.x*18.0+_Time.y*3.8);
-                    half ember = saturate(.54h+.35h*sin(band+curl)+.15h*curl);
-                    half rim = 1.0h-saturate(dot(n,SafeNormalize(GetWorldSpaceViewDir(i.positionWS))));
-                    half core = Pow4(ember);
-                    half edgeHeat = rim*rim;
-                    // The hot core follows the existing trim mask, never the full silhouette.
-                    half3 hot = lerp(_WZTrim.rgb,half3(1,.85,.58),core*.48h*saturate(_WZTrim.r-_WZTrim.b));
-                    col += hot*i.trim*(.08h+edgeHeat*.45h+core*(.46h+edgeHeat*.39h));
-                }
+                half3 col = WZShade(albedo,metal,smooth,ao,n,i.positionWS,_WZDetail >= 2 && _PackedARM < .5h && (_Metallic > 0 || _Smoothness > .45h));
                 UNITY_BRANCH if (any(_EmissionColor.rgb > 0))
                     col += SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb * _EmissionColor.rgb;
-                return half4(WZHaze(WZDisplay(col), i.fogFactor), _ZWrite > .5h ? 1.0h : alpha);
+                return half4(MixFog(WZDisplay(col), i.fogFactor), _ZWrite > .5h ? 1.0h : alpha);
             }
             ENDHLSL
         }
@@ -228,7 +173,7 @@ Shader "WarZone/Lit"
             ColorMask 0
             ZWrite On
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 3.0
             #pragma vertex shadowVert
             #pragma fragment shadowFrag
             #pragma multi_compile_instancing
@@ -240,7 +185,6 @@ Shader "WarZone/Lit"
                 float4 pos : POSITION;
                 float3 normal : NORMAL;
                 float2 uv : TEXCOORD0;
-                half2 mask : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct ShadowOutput { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
@@ -248,7 +192,7 @@ Shader "WarZone/Lit"
             {
                 UNITY_SETUP_INSTANCE_ID(i);
                 ShadowOutput o;
-                float3 world = FabricPosition(TransformObjectToWorld(i.pos.xyz),i.mask);
+                float3 world = TransformObjectToWorld(i.pos.xyz);
                 o.pos = TransformWorldToHClip(ApplyShadowBias(world,TransformObjectToWorldNormal(i.normal),_LightDirection));
                 #if UNITY_REVERSED_Z
                 o.pos.z = min(o.pos.z,o.pos.w * UNITY_NEAR_CLIP_VALUE);
