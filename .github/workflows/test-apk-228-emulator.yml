@@ -9,7 +9,7 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -29,22 +29,6 @@ jobs:
           aapt=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$aapt" dump badging game.apk > evidence/package.txt
           grep -q "package: name='com.warzone.lastsurvivor'" evidence/package.txt
-      - name: Prepare optional virtual audio capture
-        run: |
-          mkdir -p evidence
-          if ! command -v pactl >/dev/null || ! command -v pulseaudio >/dev/null; then
-            sudo apt-get update -qq && sudo apt-get install -y pulseaudio pulseaudio-utils >/dev/null || true
-          fi
-          if command -v pulseaudio >/dev/null && command -v pactl >/dev/null; then
-            pulseaudio --start --exit-idle-time=-1 || true
-            pactl load-module module-null-sink sink_name=wztest >> evidence/audio.txt 2>&1 || true
-            pactl set-default-sink wztest >> evidence/audio.txt 2>&1 || true
-            pactl list short sinks >> evidence/audio.txt 2>&1 || true
-            echo "QEMU_AUDIO_DRV=pa" >> "$GITHUB_ENV"
-            echo "PULSE_SINK=wztest" >> "$GITHUB_ENV"
-          else
-            echo "Virtual audio unavailable" > evidence/audio.txt
-          fi
       - name: Boot Android 11 on KVM
         run: |
           set -euo pipefail
@@ -64,7 +48,7 @@ jobs:
           hw.ramSize=4096
           disk.dataPartition.size=6G
           EOF
-          nohup emulator -avd warzone -no-window -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader -feature -Vulkan -cores 2 > evidence/emulator.txt 2>&1 </dev/null &
+          nohup emulator -avd warzone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader -feature -Vulkan -cores 2 > evidence/emulator.txt 2>&1 </dev/null &
           timeout 360 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 4; done'
           adb shell getprop ro.product.cpu.abilist | tee evidence/abis.txt
           grep -q arm64-v8a evidence/abis.txt
@@ -72,7 +56,7 @@ jobs:
           adb shell settings put system accelerometer_rotation 0
           adb shell settings put system user_rotation 1
           adb install -g game.apk
-      - name: Targeted outfit, inventory and audio verification
+      - name: Verify every standard inventory slot and sample animations
         run: |
           set -euo pipefail
           PKG=com.warzone.lastsurvivor
@@ -84,64 +68,41 @@ jobs:
             echo "$1 $(date -u +%FT%TZ)" >> evidence/timeline.txt
           }
           tap() { adb shell input swipe "$1" "$2" "$1" "$2" 450; sleep 2; }
-          esc() { adb shell input keyevent 111; sleep 2; }
           sleep 55
-          snap 01_start
+          snap aircraft
           tap 1143 403
           sleep 85
-          snap 02_landed
-          if command -v ffmpeg >/dev/null && command -v pactl >/dev/null && pactl list short sources | grep -q wztest.monitor; then
-            pactl list short sink-inputs >> evidence/audio.txt 2>&1 || true
-            ffmpeg -nostdin -hide_banner -loglevel warning -f pulse -i wztest.monitor -t 130 -ac 1 -ar 22050 -c:a aac -b:a 64k evidence/game-audio.m4a > evidence/audio-capture.txt 2>&1 &
-            aud=$!
-          else
-            aud=""
-          fi
-          adb shell screenrecord --size 960x540 --bit-rate 2500000 --time-limit 150 /sdcard/wz-outfits.mp4 > evidence/record-outfits.txt 2>&1 &
+          snap landed
+          adb shell screenrecord --size 960x540 --bit-rate 2500000 --time-limit 150 /sdcard/wz-inventory.mp4 > evidence/record.txt 2>&1 &
           rec=$!
-          tap 1027 40
-          snap 03_settings
-          tap 640 535
-          sleep 12
-          snap 04_wardrobe_first
-          tap 640 535
-          sleep 5
-          snap 05_wardrobe_retry
-          # The exact installed wardrobe layout is 4+4+3 cells.
-          # Only use the coordinate sequence when the actual outfit menu is confirmed by logs.
-          adb logcat -d -s Unity:I | grep -E 'OutfitStudio|Attached.*scale=' > evidence/wardrobe-initial.txt || true
-          for pair in "910 220" "730 220" "550 220" "370 220" "910 367" "730 367" "550 367" "370 367" "820 515" "640 515" "460 515"; do
-            set -- $pair
-            tap "$1" "$2"
-            sleep 2
-            snap "wardrobe_${1}_${2}"
-          done
-          adb logcat -d -s Unity:I | grep -E 'OUTFIT_APPLIED' > evidence/outfits-applied.txt || true
-          tap 640 620
-          tap 315 615
-          sleep 4
-          snap 06_after_wardrobe
-          # Return to play using observed settings resume or Android Escape if needed.
-          adb shell input keyevent 111
-          sleep 2
-          snap 07_state
-          # Inventory UI from prior capture: 9 standard slot cells.
-          # Capture selections, not assume correct response.
-          for pair in "827 210" "451 210" "827 280" "451 280" "827 348" "451 348" "827 416" "451 416" "827 484"; do
-            set -- $pair
+          for name_and_xy in "ice_m4 827 210" "ice_sniper 451 210" "fire_m4 827 280" "smg 451 280" "heavy 827 348" "shotgun 451 348" "pistol 827 416" "launcher 451 416" "energy 827 484"; do
+            set -- $name_and_xy
+            name=$1; x=$2; y=$3
             tap 1213 224
-            snap "bag_${1}_${2}"
-            tap "$1" "$2"
-            snap "selected_${1}_${2}"
+            snap "${name}_inventory"
+            tap "$x" "$y"
+            snap "${name}_selected"
+            tap 1111 490
+            snap "${name}_view"
+            tap 1111 490
           done
           wait "$rec" || true
-          adb pull /sdcard/wz-outfits.mp4 evidence/outfits.mp4 || true
-          if [[ -n "$aud" ]]; then wait "$aud" || true; fi
-          if test -s evidence/game-audio.m4a; then
-            ffmpeg -hide_banner -i evidence/game-audio.m4a -af volumedetect -f null - > evidence/audio-volume.txt 2>&1 || true
-          fi
-          adb shell dumpsys meminfo "$PKG" > evidence/memory.txt || true
+          adb pull /sdcard/wz-inventory.mp4 evidence/inventory.mp4 || true
+          tap 852 41
+          snap dances_menu
+          tap 910 220
+          sleep 3
+          snap dance_sample
+          tap 852 41
+          tap 1050 582
+          snap dance_stop
+          tap 912 41
+          snap companions
+          tap 420 340
+          sleep 3
+          snap companion_sample
           adb logcat -d -v time -s Unity AndroidRuntime libc DEBUG > evidence/runtime.txt || true
+          adb shell dumpsys meminfo "$PKG" > evidence/memory.txt || true
           snap final
           adb shell pidof "$PKG"
       - name: Collect runtime errors
@@ -153,6 +114,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: WarZone-apk-228-targeted-evidence
+          name: WarZone-apk-228-inventory-evidence
           path: evidence/
           retention-days: 5
