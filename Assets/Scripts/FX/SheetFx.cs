@@ -7,12 +7,21 @@ namespace WarZone
     {
         internal readonly string key;
         internal readonly int cols, rows;
+        internal readonly bool casing;
         Material material;
         bool tried;
 
         internal SheetDef(string key, int cols, int rows)
         {
+            casing = key.StartsWith("shell_", System.StringComparison.Ordinal);
             this.key = key; this.cols = cols; this.rows = rows;
+        }
+
+        internal void Release()
+        {
+            if (material) Object.Destroy(material);
+            material = null;
+            tried = false;
         }
 
         internal int Frames => cols * rows;
@@ -24,11 +33,24 @@ namespace WarZone
                 if (tried) return material;
                 tried = true;
                 var tex = Resources.Load<Texture2D>("FxSheets/" + key);
-                var shader = Shader.Find("Sprites/Default");
+                bool plate = key.StartsWith("sole_", System.StringComparison.Ordinal);
+                bool light = plate || key == "muzzle" || key == "explosion";
+                Shader shader = light ? Resources.Load<Shader>("Shaders/SheetLight") : null;
+                bool custom = shader && shader.isSupported && UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null;
+                if (!custom && !plate) shader = Shader.Find("Sprites/Default");
+                if (plate && !custom) return null;
                 if (tex && shader)
                 {
                     tex.wrapMode = TextureWrapMode.Clamp;
                     material = new Material(shader) { mainTexture = tex, name = "Sheet " + key };
+                    if (custom)
+                    {
+                        var blend = plate ? UnityEngine.Rendering.BlendMode.OneMinusSrcColor :
+                            UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha;
+                        material.SetFloat("_Dest", (float)blend);
+                        material.SetFloat("_Smoke", key == "explosion" ? 1f : 0f);
+                        material.SetFloat("_BlackPlate", plate ? 1f : 0f);
+                    }
                 }
                 else Debug.LogWarning("WAR ZONE: effect sheet unavailable: " + key);
                 return material;
@@ -39,6 +61,7 @@ namespace WarZone
     /// مؤثرات الإطارات المتتابعة (وميض الفوهة، الانفجار، الفوارغ، آثار الحركة).
     /// كل مؤثر لوح (quad) مُعاد استعماله من مجمّع ثابت العدد: لا إنشاء عناصر أثناء اللعب،
     /// وتُحدَّث إحداثيات الإطار في الشبكة فقط (4 رؤوس).
+    [DefaultExecutionOrder(250)]
     internal sealed class SheetFx : MonoBehaviour
     {
         internal enum Face
@@ -51,17 +74,19 @@ namespace WarZone
 
         internal sealed class Inst
         {
-            internal Transform t;
+            internal Transform t, muzzle;
             internal Mesh mesh;
             internal MeshRenderer renderer;
             internal bool active;
+            internal Transform anchor;
+            internal Vector3 offset;
             internal SheetDef def;
             internal Face face;
             internal float born, life, fadeIn, fadeOut, cycles = 1f;
             internal int first, count;
             internal Vector3 pos, vel, axis, normal = Vector3.up;
             internal float gravity, floorY = -1e9f;
-            internal bool landed, flipX;
+            internal bool landed, flipX, bounced;
             internal Color tint = Color.white;
             internal int lastFrame = -1;
             internal float lastAlpha = -1f;
@@ -87,6 +112,28 @@ namespace WarZone
         static readonly Inst[] pool = new Inst[Limit];
         static SheetFx driver;
         static Camera cam;
+        SprintArc arc;
+        internal static void Lightning(Vector3 point)
+        {
+            if (driver && driver.arc && Near(point, 30f)) driver.arc.Track(point);
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Prepare()
+        {
+            Ensure();
+            MoveFx.Prime();
+            if (AdaptiveGraphics.ActiveQuality > 0)
+            {
+                _ = Muzzle.Material;
+                _ = Explosion.Material;
+                _ = ShellEject.Material;
+                if (AdaptiveGraphics.ActiveQuality >= 2)
+                    foreach (var shell in Shells) _ = shell.Material;
+            }
+            for (int i = 0; i < Limit; i++)
+                if (pool[i] == null) Make(i);
+        }
 
         static void Ensure()
         {
@@ -94,13 +141,27 @@ namespace WarZone
             var go = new GameObject("WAR ZONE Sheet FX");
             Object.DontDestroyOnLoad(go);
             driver = go.AddComponent<SheetFx>();
+            driver.arc = go.AddComponent<SprintArc>();
+            driver.arc.Prepare();
             for (int i = 0; i < Limit; i++) pool[i] = null;
         }
 
         void OnDestroy()
         {
-            if (driver == this) driver = null;
-            for (int i = 0; i < Limit; i++) pool[i] = null;
+            if (driver != this) return;
+            driver = null;
+            cam = null;
+            Muzzle.Release();
+            Explosion.Release();
+            ShellEject.Release();
+            FireTrail.Release();
+            foreach (var shell in Shells) shell.Release();
+            MoveFx.Release();
+            for (int i = 0; i < Limit; i++)
+            {
+                if (pool[i] != null && pool[i].mesh) Destroy(pool[i].mesh);
+                pool[i] = null;
+            }
         }
 
         static Inst Make(int index)
@@ -114,7 +175,7 @@ namespace WarZone
             inst.mesh.uv = inst.uv;
             inst.mesh.colors32 = inst.colors;
             inst.mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
-            inst.mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 40f);
+
             go.AddComponent<MeshFilter>().sharedMesh = inst.mesh;
             var r = go.AddComponent<MeshRenderer>();
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -125,18 +186,19 @@ namespace WarZone
             return inst;
         }
 
-        static Inst Acquire()
+        static Inst Acquire(bool decorative)
         {
             Ensure();
-            int oldest = 0; float oldestBorn = float.MaxValue;
+            int oldest = -1; float oldestBorn = float.MaxValue;
             for (int i = 0; i < Limit; i++)
             {
                 var p = pool[i];
                 if (p == null) return Make(i);
                 if (!p.active) return p;
+                if (decorative && (p.def == Muzzle || p.def == Explosion)) continue;
                 if (p.born < oldestBorn) { oldestBorn = p.born; oldest = i; }
             }
-            return pool[oldest];
+            return oldest >= 0 ? pool[oldest] : null;
         }
 
         /// ينشئ مؤثراً. pivot: موضع نقطة الارتباط داخل الإطار (0..1) بالنسبة لأسفل-يسار الإطار.
@@ -146,9 +208,11 @@ namespace WarZone
             if (def == null || life <= 0f) return null;
             var mat = def.Material;
             if (mat == null) return null;
-            var inst = Acquire();
+            var inst = Acquire(def != Muzzle && def != Explosion);
             if (inst == null) return null;
             inst.def = def;
+            inst.muzzle = null;
+            inst.anchor = null;
             inst.face = face;
             inst.pos = pos;
             inst.vel = Vector3.zero;
@@ -156,7 +220,7 @@ namespace WarZone
             inst.normal = Vector3.up;
             inst.gravity = 0f;
             inst.floorY = -1e9f;
-            inst.landed = false;
+            inst.landed = inst.bounced = false;
             inst.flipX = false;
             inst.cycles = 1f;
             inst.fadeIn = 0f;
@@ -173,6 +237,7 @@ namespace WarZone
             inst.verts[2] = new Vector3((1f - pivotX) * width, (1f - pivotY) * height, 0);
             inst.verts[3] = new Vector3(-pivotX * width, (1f - pivotY) * height, 0);
             inst.mesh.vertices = inst.verts;
+            inst.mesh.bounds = new Bounds((inst.verts[0] + inst.verts[2]) * .5f, new Vector3(width, height, .04f));
             inst.renderer.sharedMaterial = mat;
             inst.t.position = pos;
             inst.active = true;
@@ -188,6 +253,13 @@ namespace WarZone
             const float inset = .0012f;
             float u0 = (float)col / d.cols + inset, u1 = (float)(col + 1) / d.cols - inset;
             float v0 = 1f - (float)(row + 1) / d.rows + inset, v1 = 1f - (float)row / d.rows - inset;
+            // Central 168x168 window of the original 384x216 cell. No cropped rim.
+            if (d.casing)
+            {
+                float u = (col + .5f) / d.cols, v = 1f - (row + .5f) / d.rows;
+                u0 = u - 84f / 3072f; u1 = u + 84f / 3072f;
+                v0 = v - 84f / 864f; v1 = v + 84f / 864f;
+            }
             if (s.flipX) { float tmp = u0; u0 = u1; u1 = tmp; }
             s.uv[0] = new Vector2(u0, v0); s.uv[1] = new Vector2(u1, v0);
             s.uv[2] = new Vector2(u1, v1); s.uv[3] = new Vector2(u0, v1);
@@ -208,12 +280,14 @@ namespace WarZone
         static void Deactivate(Inst s)
         {
             s.active = false;
+            s.anchor = null;
+            s.muzzle = null;
             s.t.gameObject.SetActive(false);
         }
 
         void LateUpdate()
         {
-            if (!cam) cam = Camera.main;
+            if (!cam || !cam.isActiveAndEnabled) cam = Camera.main;
             if (!cam) return;
             float dt = Time.deltaTime, now = Time.time;
             Quaternion camRot = cam.transform.rotation;
@@ -225,18 +299,37 @@ namespace WarZone
                 float age = now - s.born;
                 if (age >= s.life) { Deactivate(s); continue; }
 
-                if (s.gravity != 0f && !s.landed)
+                if (s.def == Muzzle)
                 {
-                    s.vel.y -= s.gravity * dt;
-                    s.pos += s.vel * dt;
+                    if (!s.muzzle || !s.muzzle.gameObject.activeInHierarchy) { Deactivate(s); continue; }
+                    s.pos = s.muzzle.position;
+                    s.axis = s.muzzle.forward;
+                }
+                if (s.anchor && age < .13f)
+                {
+                    Vector3 target = s.anchor.position + s.offset;
+                    if (!s.anchor.gameObject.activeInHierarchy || (target - s.pos).sqrMagnitude > 4f)
+                    { Deactivate(s); continue; }
+                    s.pos = target;
+                }
+                else if (s.gravity != 0f && !s.landed)
+                {
+                    // Integrate the ballistic interval only since this case was emitted.
+                    float step = Mathf.Min(age, dt);
+                    s.pos += s.vel * step - Vector3.up * (.5f * s.gravity * step * step);
+                    s.vel.y -= s.gravity * step;
                     if (s.pos.y <= s.floorY)
                     {
                         s.pos.y = s.floorY;
-                        s.landed = true;
-                        s.vel = Vector3.zero;
+                        if (s.vel.y < -1.8f && !s.bounced)
+                        {
+                            s.vel = new Vector3(s.vel.x * .38f, -s.vel.y * .26f, s.vel.z * .38f);
+                            s.bounced = true;
+                        }
+                        else { s.landed = true; s.vel = Vector3.zero; }
                     }
                 }
-                else if (!s.landed) s.pos += s.vel * dt;
+                else if (!s.landed) s.pos += s.vel * Mathf.Min(age, dt);
 
                 if (!s.landed || s.lastFrame < 0)
                 {
@@ -292,14 +385,17 @@ namespace WarZone
         static bool Near(Vector3 p, float meters) => Fx.DistanceSquared(p) <= meters * meters;
 
         /// وميض جانبي عند الفوهة. يعيد false إن لم تتوفر الشبكة فيُستعمل المؤثر البرمجي.
-        internal static bool MuzzleFlash(Vector3 pos, Vector3 dir, float length, Color tint, bool fast)
+        internal static bool MuzzleFlash(Transform muzzle, float length, Color tint, bool fast)
         {
+            if (!muzzle) return false;
+            Vector3 pos = muzzle.position;
             if (!Near(pos, 80f)) return true;   // بعيد: لا يستحق رسماً ولا بديلاً
             // الإطاران الأولان فارغان في الشبكة؛ الوميض يبدأ من الحافة اليسرى للإطار (x≈.04).
             var s = Spawn(Muzzle, Face.Axis, pos, length / .9f, length / .9f, fast ? .075f : .11f, tint,
-                .04f, .47f, 2, 16);
+                .04f, .47f, 2, 18);
             if (s == null) return false;
-            s.axis = dir;
+            s.muzzle = muzzle;
+            s.axis = muzzle.forward;
             return true;
         }
 
@@ -325,9 +421,15 @@ namespace WarZone
             s.gravity = 9.8f;
             s.cycles = 2.5f;
             s.fadeOut = .35f;
-            float floor = pos.y - 1.25f;
+            float floor = float.NegativeInfinity;
             if (Physics.Raycast(pos, Vector3.down, out var hit, 2.4f, ~(1 << 2), QueryTriggerInteraction.Ignore))
                 floor = hit.point.y + size * .35f;
+            if (float.IsNegativeInfinity(floor))
+            {
+                // A case leaving a bridge must not come to rest in mid-air.
+                s.life = .75f;
+                s.fadeOut = .28f;
+            }
             s.floorY = floor;
         }
 
@@ -341,6 +443,7 @@ namespace WarZone
             s.fadeOut = .25f;
             var c = cam ? cam : Camera.main;
             s.flipX = c && Vector3.Dot(side, c.transform.right) < 0f;
+            if (s.flipX) SetFrame(s, s.first, 1f);
         }
 
         // تنويع بصري حتمي (بدون UnityEngine.Random كي لا يتأثر انتشار الرصاص ولا المحاكاة).
@@ -356,7 +459,7 @@ namespace WarZone
         {
             if (!muzzle || s == null) return;
             int tier = AdaptiveGraphics.ActiveQuality;
-            if (tier < 1 || s.blast > 0f || s.cls == WeaponClass.Shotgun || s.id == "energy") return;
+            if (!Near(muzzle.position, 25f) || tier < 1 || Arsenal.Blade(s.series) || s.blast > 0f || s.cls == WeaponClass.Shotgun || s.id == "energy") return;
             float v = Variation(1), w = Variation(2);
             SheetDef def; float port, size;
             switch (s.cls)
@@ -376,11 +479,16 @@ namespace WarZone
 
         /// أثر على الأرض (بصمة الخطوة).
         internal static void GroundMark(SheetDef def, Vector3 pos, Vector3 normal, Vector3 forward, float size,
-            float life, Color tint, int first, int count)
+            float life, Color tint, int first, int count, bool mirror = false)
         {
             if (!Near(pos, 30f)) return;
             var s = Spawn(def, Face.Ground, pos + normal * .025f, size, size, life, tint, .5f, .5f, first, count);
             if (s == null) return;
+            if (mirror)
+            {
+                s.flipX = true;
+                SetFrame(s, s.first, 1f);
+            }
             s.normal = normal;
             s.axis = forward;
             s.fadeOut = life * .3f;

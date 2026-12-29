@@ -8,7 +8,7 @@ namespace WarZone
     /// الواجهة بالكامل تُبنى من الكود: أزرار لمس، HUD، إعدادات، شاشة الموت — بالعربية
     public partial class GameUI : MonoBehaviour
     {
-        PlayerController pc; CameraRig rig; WeaponSystem ws; Health hp; MiniDroneSystem miniDrones;
+        PlayerController pc; CameraRig rig; WeaponSystem ws; Health hp; MiniDroneSystem miniDrones; Text miniDroneLabel;
         Font font; Sprite circle, ring, icePanel; Transform cv; RectTransform safe;
         Rect appliedSafeArea; Vector2Int appliedScreenSize;
         readonly System.Collections.Generic.List<GameObject> flightHide = new System.Collections.Generic.List<GameObject>();
@@ -33,10 +33,8 @@ namespace WarZone
 
         public static GameUI Instance;
         ErrorOverlay diagnostics;
-        SkyDome daylight;
-        public void Init(PlayerController p, CameraRig r, WeaponSystem w, Health h, SkyDome sky = null)
+        public void Init(PlayerController p, CameraRig r, WeaponSystem w, Health h)
         {
-            daylight = sky;
             Instance = this;
             diagnostics = gameObject.AddComponent<ErrorOverlay>();
             diagnostics.Bind(p, w);
@@ -510,6 +508,15 @@ namespace WarZone
         int doses=1;
         Image rifleSlot,pistolSlot;
         bool leftFireHeld, rightFireHeld;
+        Vector2 fireSlack, aimSlack;
+
+        // Bound button jitter without discarding every small event in a deliberate slow drag.
+        void DragSightButton(Vector2 delta, ref Vector2 slack)
+        {
+            Vector2 total = slack + delta;
+            slack = Vector2.ClampMagnitude(total, Mathf.Max(1f, Screen.height * .0016f));
+            if (rig) rig.AddLook(total - slack);
+        }
 
         bool CanUseGroundButton() => pc && pc.isActiveAndEnabled && !pc.Dropping && !pc.OnTransport &&
             !flight && hp && !hp.IsDead && Time.timeScale>0 && !IslandMapOpen &&
@@ -539,15 +546,6 @@ namespace WarZone
             hp.Heal(25f);
         }
 
-        void FrameView(TraversalFrame.Mode mode)
-        {
-            moreRoot.SetActive(false);
-            if (!rig || !ws || !pc || !pc.isActiveAndEnabled || flight || hp.IsDead || pc.OnTransport ||
-                ws.Aiming || ws.TriggerActive || ws.Striking || CastProgress >= 0f) return;
-            if (rig.firstPerson && mode != TraversalFrame.Mode.Follow) rig.ToggleView();
-            rig.SelectFrame(mode);
-        }
-
         void SetFireTouch(bool left, bool down)
         {
             bool held = leftFireHeld || rightFireHeld;
@@ -559,7 +557,7 @@ namespace WarZone
         void BuildControls()
         {
             var look = Stretch("LookArea", cv); Img(look, Color.clear, null, true);
-            look.gameObject.AddComponent<TouchButton>().onDrag = d => rig.LookPad(d);
+            look.gameObject.AddComponent<TouchButton>().onDrag = d => rig.AddLook(d);
 
             safe = Stretch("Safe", cv);
             ApplySafeArea();
@@ -576,15 +574,15 @@ namespace WarZone
             Vector2 BR = new Vector2(1, 0), BL = new Vector2(0, 0);
             Image tmp;
             var fire = RBtn("fire", BR, BRp(1619, 665), 150, 150, out tmp);
-            fire.onDown = () => SetFireTouch(false, true);
+            fire.onDown = () => { fireSlack = Vector2.zero; SetFireTouch(false, true); };
             fire.onUp = () => SetFireTouch(false, false);
-            fire.onDrag = d => rig.AddLook(SoftDead(d));   // رعشة الإصبع على زر الإطلاق لا تحرك الكاميرا
+            fire.onDrag = d => DragSightButton(d, ref fireSlack);
             var leftFire = RBtn("fire", new Vector2(0, 1), TLp(99, 195), 100, 100, out tmp);
             leftFire.onDown = () => SetFireTouch(true, true);
             leftFire.onUp = () => SetFireTouch(true, false);
             var aimButton = RBtn("aim", BR, BRp(1650, 541), 90, 90, out aimImg);
-            aimButton.onDown = () => ws.ToggleAim();
-            aimButton.onDrag = d => rig.AddLook(SoftDead(d));
+            aimButton.onDown = () => { aimSlack = Vector2.zero; ws.ToggleAim(); };
+            aimButton.onDrag = d => DragSightButton(d, ref aimSlack);
             var drone = RBtn("drone", BR, BRp(1518, 452), 138, 138, out tmp);
             drone.onDown = () => { if (!pc.Dropping) miniDrones.TryLaunch(); };
             droneCount = Label(drone.transform, c, new Vector2(52 * K, 46 * K), 40, 26, 24, Color.white);
@@ -638,18 +636,6 @@ namespace WarZone
                     if (Net.NetLobby.InRoom || flight || hp.IsDead || !pc.isActiveAndEnabled ||
                         !pc.GroundedNow || pc.Dropping) { Net.NetLobby.Toast("متاح على الأرض في التدريب الفردي"); return; }
                     pc.StartDrop(pc.transform.position);
-                }, out _);
-            PBtnAt(moreRoot.transform, "دوران أمامي", TopRightAnchor, TRp(1408, 300),
-                new Vector2(195, 58), () => FrameView(TraversalFrame.Mode.Front), out _);
-            PBtnAt(moreRoot.transform, "بانوراما", TopRightAnchor, TRp(1408, 367),
-                new Vector2(195, 58), () => FrameView(TraversalFrame.Mode.Panorama), out _);
-            PBtnAt(moreRoot.transform, "عودة للعب", TopRightAnchor, TRp(1408, 434),
-                new Vector2(195, 58), () => FrameView(TraversalFrame.Mode.Follow), out _);
-            PBtnAt(moreRoot.transform, "نهار / غروب", TopRightAnchor, TRp(1408, 501),
-                new Vector2(195, 58), () =>
-                {
-                    moreRoot.SetActive(false);
-                    if (daylight) daylight.ToggleTrainingLight();
                 }, out _);
             moreRoot.SetActive(false);
 
@@ -1132,7 +1118,7 @@ namespace WarZone
         void BuildPause()
         {
             var still = Stretch("SettingsIsland",cv);
-            still.SetAsFirstSibling();
+            // Keep the opaque island above gameplay and directly below the pause controls.
             settingsIsland = still.gameObject.AddComponent<RawImage>();
             settingsIsland.raycastTarget = false;
             settingsIsland.texture = Resources.Load<Texture2D>("MenuArt/IslandDrop");
@@ -1266,7 +1252,12 @@ namespace WarZone
             if (layoutPanel != null) Destroy(layoutPanel.gameObject);
             leftFireHeld = rightFireHeld = false;
             if (!on && wardrobe) wardrobe.SetActive(false);
-            if (on) FitSettingsPage();
+            if (on)
+            {
+                Net.NetLobby.CloseRooms();
+                if (dancePanel) dancePanel.gameObject.SetActive(false);
+                FitSettingsPage();
+            }
             settingsIsland.gameObject.SetActive(on);
             pausePanel.SetActive(on); Time.timeScale = on && !Net.NetLobby.InRoom ? 0f : 1f; ws.PressFire(false);
             if (on) { SetQuality(PlayerPrefs.GetInt("q", 3), false); SetFps(PlayerPrefs.GetInt("fps", 0), false); }
@@ -1282,7 +1273,10 @@ namespace WarZone
             int level=Mathf.Clamp(AdaptiveGraphics.ActiveQuality,0,3);
             if (!qualityTitle || level==displayedQuality) return;
             displayedQuality=level;
-            SetT(qualityTitle,"جودة الرسومات الحالية • "+QualityLabels[level]);
+            int requested = AdaptiveGraphics.RequestedQuality;
+            string reason = level < Mathf.Min(requested, AdaptiveGraphics.HardwareCeiling)
+                ? " • تخفيف تلقائي" : level < requested ? " • حد الجهاز" : "";
+            SetT(qualityTitle,"جودة الرسومات الحالية • "+QualityLabels[level]+reason);
         }
 
         void SetQuality(int i, bool apply = true)
@@ -1292,6 +1286,7 @@ namespace WarZone
             for (int k = 0; k < 4; k++) if (qImgs != null && qImgs[k] != null) MarkChoice(qImgs[k], k == i);
             if (!apply) return;
             AdaptiveGraphics.SetUserQuality(i);
+            displayedQuality = -1;
         }
 
         void SetFps(int v, bool apply = true)
@@ -1326,7 +1321,7 @@ namespace WarZone
             deadPanel.SetActive(false); pc.enabled = true; ws.enabled = true;
             tracksHealth=false; dmgT=recoveryPulse=0f;
             if (vignette) vignette.enabled=false;
-            hp.Init(100f, 50f); ws.ResetAmmo(); if (miniDrones != null) miniDrones.ResetCharges(); pc.Teleport(spawn); rig.ResetFraming(); rig.yaw = 0; rig.pitch = 0;
+            hp.Init(100f, 50f); ws.ResetAmmo(); if (miniDrones != null) miniDrones.ResetCharges(); pc.Teleport(spawn); rig.yaw = 0; rig.pitch = 0;
         }
 
         // ---------- أحداث ----------
@@ -1577,6 +1572,8 @@ namespace WarZone
             leftFireHeld = rightFireHeld = false;
             if (bag != null) bag.SetActive(false);
             if (animalPanel) animalPanel.SetActive(false);
+            Net.NetLobby.CloseRooms();
+            if (pausePanel && pausePanel.activeSelf) SetPause(false);
             Sfx.Play2D("end",.38f);
             deadPanel.SetActive(true); pc.enabled = false; ws.PressFire(false); ws.enabled = false;
         }
@@ -1633,7 +1630,7 @@ namespace WarZone
                 cross[0].anchoredPosition = new Vector2(0, g + 9); cross[1].anchoredPosition = new Vector2(0, -g - 9);
                 cross[2].anchoredPosition = new Vector2(-g - 9, 0); cross[3].anchoredPosition = new Vector2(g + 9, 0);
             }
-            crossRoot.SetActive(!flight && !rig.Viewing && !(ws.Aiming && ws.Current != null && scopeOverlay != null));
+            crossRoot.SetActive(!flight && !(ws.Aiming && ws.Current != null && scopeOverlay != null));
             // النصوص تُبنى فقط عند تغيّر القيمة: تجنّب تخصيص ذاكرة (GC) كل إطار.
             int countdown = Net.NetLobby.ZoneSeconds;
             bool zone = countdown >= 0;
@@ -1674,6 +1671,8 @@ namespace WarZone
                 if (droneKey != lastDroneKey)
                 {
                     lastDroneKey = droneKey;
+                    if (miniDroneLabel != null)
+                        SetT(miniDroneLabel, "مسيّرة " + miniDrones.Charges + "/" + miniDrones.MaxCharges);
                     if (droneCount != null) droneCount.text = miniDrones.Charges.ToString();
                 }
             }
@@ -1700,7 +1699,16 @@ namespace WarZone
             if (Input.GetKeyDown(KeyCode.R)) ws.Reload();
             if (Input.GetKeyDown(KeyCode.Q)) ws.ToggleAim();
             if (Input.GetKeyDown(KeyCode.V)) rig.ToggleView();
-            if (Input.GetKeyDown(KeyCode.Escape)) { if (wardrobe && wardrobe.activeSelf) wardrobe.SetActive(false); else if (bag != null && bag.activeSelf) bag.SetActive(false); else if (islandMapPanel != null && islandMapPanel.activeSelf) SetIslandMap(false); else SetPause(!pausePanel.activeSelf); }
+            if (Input.GetKeyDown(KeyCode.Escape) && !Net.NetLobby.CloseRooms())
+            {
+                if (wardrobe && wardrobe.activeSelf) wardrobe.SetActive(false);
+                else if (moveFxPanel && moveFxPanel.activeInHierarchy) moveFxPanel.SetActive(false);
+                else if (bagSkinPanel && bagSkinPanel.activeInHierarchy) bagSkinPanel.SetActive(false);
+                else if (bag && bag.activeSelf) bag.SetActive(false);
+                else if (dancePanel && dancePanel.gameObject.activeInHierarchy) dancePanel.gameObject.SetActive(false);
+                else if (islandMapPanel && islandMapPanel.activeSelf) SetIslandMap(false);
+                else SetPause(!pausePanel.activeSelf);
+            }
             for (int i = 0; i < WeaponStats.StandardCount; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) ws.Select(i);
 #endif
@@ -1730,13 +1738,6 @@ namespace WarZone
             if (ws != null) { ws.AmmoSpent -= RefreshSpentAmmo; ws.Changed -= RefreshWeapon; ws.HitMarker -= OnHit; }
             if (hp != null) { hp.Changed -= OnHealth; hp.Died -= OnDied; }
             if (Instance == this) Instance = null;
-        }
-
-        // منطقة ميتة ناعمة: تُنقص ~1.2 بكسل من كل حدث سحب، فتُهمل الرعشات الصغيرة وتبقى الحركات المقصودة.
-        static Vector2 SoftDead(Vector2 d)
-        {
-            float m = d.magnitude;
-            return m <= 1.2f ? Vector2.zero : d * ((m - 1.2f) / m);
         }
 
         void UpdateAimGyro()

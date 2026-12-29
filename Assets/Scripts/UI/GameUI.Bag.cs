@@ -53,15 +53,16 @@ namespace WarZone
                 bagLabels[i].resizeTextMinSize = 18;
                 bagLabels[i].resizeTextMaxSize = 32;
             }
-            PBtn(panel, "الأسلحة الخاصة", new Vector2(385, -335), new Vector2(345, 80), OpenRifles, out _);
+            PBtn(panel, "الأسلحة الخاصة", new Vector2(432, -335), new Vector2(312, 80), OpenRifles, out _);
             BuildRifles(panel);
-            PBtn(panel, "الشنط", new Vector2(0, -335), new Vector2(300, 80), OpenBackpacks, out _);
+            PBtn(panel, "الشنط", new Vector2(145, -335), new Vector2(230, 80), OpenBackpacks, out _);
+            PBtn(panel, "مؤثرات الحركة", new Vector2(-140, -335), new Vector2(296, 80), OpenMoveFx, out _);
             BuildBackpacks(panel);
             var packSoldier = pc.GetComponentInChildren<SoldierModel>(true);
             var pack = pc.gameObject.GetComponent<BackPack>();
             if (pack == null) pack = pc.gameObject.AddComponent<BackPack>();
             pack.Init(pc, packSoldier);
-            PBtn(panel, "إغلاق", new Vector2(-385, -335), new Vector2(350, 80),
+            PBtn(panel, "إغلاق", new Vector2(-445, -335), new Vector2(270, 80),
                 () => bag.SetActive(false), out _);
             bag.SetActive(false);
         }
@@ -72,6 +73,9 @@ namespace WarZone
             leftFireHeld = rightFireHeld = false;
             ws.PressFire(false);
             CloseRifles();
+            if (moveFxPanel) moveFxPanel.SetActive(false);
+            if (bagSkinPanel) bagSkinPanel.SetActive(false);
+            if (dancePanel) dancePanel.gameObject.SetActive(false);
             bag.SetActive(true);
             RefreshBag();
         }

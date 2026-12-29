@@ -5,7 +5,6 @@ namespace WarZone
     /// Runtime loader for Humanoid character prefabs prepared by the Unity Editor import pipeline.
     public class CharGroundSnap : MonoBehaviour
     {
-        static readonly RaycastHit[] calibration = new RaycastHit[24];
         Animator an;
         int frames;
         bool done;
@@ -16,24 +15,10 @@ namespace WarZone
         // يوقف التثبيت أثناء الانبطاح: التصحيح العمودي تحت أب مائل كان يتحول لإزاحة
         // أفقية تبقى بعد النهوض، فيظهر الجندي (خوذته) ملاصقاً للكاميرا.
         public bool suspended;
-        internal bool airborne;
         Transform footL, footR;
-        float groundOffset;
-        SkinnedMeshRenderer[] skins;
-        internal bool PoseCurrent
+        float groundOffset; // ارتفاع الأرض عن جذر الأب وقت التثبيت الأول
+        public void Init(Animator a)
         {
-            get
-            {
-                if (an && an.cullingMode == AnimatorCullingMode.AlwaysAnimate) return true;
-                if (skins == null || skins.Length == 0) return true;
-                for (int i = 0; i < skins.Length; i++)
-                    if (skins[i] && skins[i].isVisible) return true;
-                return false;
-            }
-        }
-        public void Init(Animator a, SkinnedMeshRenderer[] renderers = null)
-        {
-            skins = renderers;
             an = a;
             if (an != null) an.cullingMode = AnimatorCullingMode.AlwaysAnimate;
         }
@@ -41,9 +26,7 @@ namespace WarZone
         // نقيس أخفض قدم كل إطار ونرجع الجندي تدريجياً لمستوى الأرض.
         void KeepOnGround()
         {
-            if (!PoseCurrent || (footL == null && footR == null)) return;
-            // The initial fit may be on a kerb. Release that sample as the actor moves away.
-            groundOffset *= Mathf.Exp(-6f * Time.deltaTime);
+            if (footL == null && footR == null) return;
             Transform par = transform.parent;
             if (par == null) return;
             float low = float.MaxValue;
@@ -62,8 +45,6 @@ namespace WarZone
 
         void LateUpdate()
         {
-            // A jump is part of the animation. Never calibrate a permanent floor offset in mid-air.
-            if (airborne && !suspended) return;
             if (done && an != null)
             {
                 if (suspended)
@@ -74,7 +55,7 @@ namespace WarZone
                 }
                 KeepOnGround(); return;
             }
-            if (done || an == null || suspended) return;
+            if (done || an == null) return;
             if (++frames < 4) return;
             done = true;
             // اللاعب يبقى AlwaysAnimate: وضعية الصدر/اليدين تُطبَّق بعد الأنيميشن كل إطار
@@ -91,16 +72,16 @@ namespace WarZone
             float groundY = transform.parent != null ? transform.parent.position.y : 0f;
             {
                 Vector3 o = transform.position + Vector3.up * 1.5f;
-                int hits = Physics.RaycastNonAlloc(o, Vector3.down, calibration, 4f, ~0, QueryTriggerInteraction.Ignore);
+                RaycastHit[] hs = Physics.RaycastAll(o, Vector3.down, 4f, ~0, QueryTriggerInteraction.Ignore);
                 float top = float.MinValue;
-                for (int k = 0; k < hits; k++)
+                for (int k = 0; k < hs.Length; k++)
                 {
-                    Collider hc = calibration[k].collider;
+                    Collider hc = hs[k].collider;
                     if (hc == null || hc.transform.IsChildOf(transform)) continue;
                     if (hc.GetComponentInParent<CharacterController>() != null || hc.GetComponentInParent<Animator>() != null) continue;
-                    if (calibration[k].point.y > top) top = calibration[k].point.y;
+                    if (hs[k].point.y > top) top = hs[k].point.y;
                 }
-                if (top > float.MinValue && Mathf.Abs(top-groundY) < .34f) groundY = top;
+                if (top > float.MinValue) groundY = top;
             }
             float sole = 0.09f * transform.lossyScale.y;
             groundOffset = groundY - (transform.parent != null ? transform.parent.position.y : 0f);
@@ -125,7 +106,6 @@ namespace WarZone
         // keeping the original texture and colour. Also stop skinned meshes being culled by stale bounds.
         static void ForceVisibleMaterials(string resourceName, GameObject instance)
         {
-            var owner = instance.AddComponent<CharacterMaterials>();
             Renderer[] renderers = instance.GetComponentsInChildren<Renderer>(true);
             string info = resourceName + ":";
             for (int ri = 0; ri < renderers.Length; ri++)
@@ -156,7 +136,6 @@ namespace WarZone
                     if (tex != null && tex.anisoLevel < 4) tex.anisoLevel = 4;
                     Material fresh = Gfx.NewMat(col, .22f, 0f);
                     if (fresh == null) { dst[i] = old; continue; }
-                    owner.Track(fresh);
                     fresh.hideFlags = HideFlags.DontSave;
                     fresh.mainTexture = tex;
                     if (old && fresh.HasProperty("_RawGLTF"))
@@ -365,9 +344,8 @@ namespace WarZone
                 " renderers=" + renderers.Length + " height=" + measuredHeight +
                 " scale=" + scale);
             ForceVisibleMaterials(resourceName, instance);
-            OutfitFlow.Bind(resourceName,parent,animator,skinned);
             CharGroundSnap snap = instance.AddComponent<CharGroundSnap>();
-            snap.Init(animator, skinned);
+            snap.Init(animator);
             return instance;
         }
     }
