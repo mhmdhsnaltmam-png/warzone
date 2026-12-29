@@ -49,7 +49,7 @@ Shader "WarZone/IslandSkyline"
                     float noise = frac(52.982 * frac(dot(floor(i.pos.xy),float2(.06711056,.00583715))));
                     if (noise >= _WZExterior) discard;
                 }
-                return half4(WZHaze(i.lit.rgb,i.lit.w),1);
+                return half4(WZHaze(WZDisplay(i.lit.rgb),i.lit.w),1);
             }
             ENDHLSL
         }

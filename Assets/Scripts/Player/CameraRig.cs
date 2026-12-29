@@ -30,7 +30,7 @@ namespace WarZone
         Vector2 pendingLook;
         bool restoreAim;
         bool transportView;
-        float departure;
+        float departure, exitAge;
         WeaponSystem combat;
         internal void BindCombat(WeaponSystem weapons) => combat = weapons;
         public bool aiming;
@@ -213,6 +213,7 @@ namespace WarZone
             {
                 frame = default;
                 departure = !player.OnTransport && player.Dropping && !firstPerson && !aiming ? 1f : 0f;
+                exitAge = 0f;
                 if (departure > 0) dropTilt = Mathf.Clamp(18f+pitch,5f,65f)-pitch;
                 transportView=player.OnTransport;
                 if (body != null) body.SetVisible(!transportView && !firstPerson);
@@ -241,8 +242,11 @@ namespace WarZone
             else
             {
                 frame.Tick(dt, player.GroundedNow, player.Dropping, player.HorizontalSpeed);
-                departure *= Mathf.Exp(-4.8f*dt);
-                if (departure < .0001f) departure = 0;
+                if (departure > 0f)
+                {
+                    exitAge += dt;
+                    departure = 1f - Mathf.SmoothStep(0f, 1f, exitAge / 1.45f);
+                }
             }
             float flight = frame.Flight;
             dropTilt = precise || firing ? 0f :
@@ -253,7 +257,7 @@ namespace WarZone
             Quaternion rot = Quaternion.Euler(Mathf.Clamp(pitch + frame.Elevation + dropTilt * (1f - focus), -80f, 80f),
                 yaw + frame.Orbit, 0f);
             Vector3 pivot = player.transform.position + Vector3.up * player.EyeHeight;
-            float targetFov = aiming ? adsFov : Mathf.Min(105f, baseFov + pace * 2.4f + flight * 5f + wide * 5f);
+            float targetFov = aiming ? adsFov : Mathf.Min(105f, baseFov + pace * 1.2f + flight * 4f + wide * 5f);
             cam.fieldOfView = Mathf.Lerp(
                 cam.fieldOfView,
                 targetFov,
@@ -288,12 +292,17 @@ namespace WarZone
                 }
                 else if (lift < 0f) pivot = CameraClearance.Offset(cam, pivot, Vector3.up * lift, clearance, IgnoreMask);
                 float shoulder = Mathf.Lerp(.65f, .45f, aimK) * (1f - focus) * (1f-departure);
-                float boom = Mathf.Lerp(1.75f + .22f * pace, 1.35f, aimK);
-                boom = Mathf.Lerp(boom, 8f, flight);
-                boom = Mathf.Lerp(boom, Mathf.Lerp(3.15f + 2.4f * flight, 9.5f, wide), focus);
-                boom = Mathf.Lerp(boom,69f,departure);
+                // At the default 70° lens a 1.8 m body occupies about 46% of the frame.
+                // Keep the original shoulder and ADS distances for precision shots.
+                float fit = Mathf.Max(2.82f,2.00f / Mathf.Tan(baseFov * Mathf.Deg2Rad * .5f));
+                float boom = Mathf.Lerp(fit + .12f * pace, 1.35f, aimK);
+                boom = Mathf.Lerp(boom, 9.4f, flight);
+                boom = Mathf.Lerp(boom, Mathf.Lerp(3.15f + 2.4f * flight, 5.4f + 4f * flight, wide), focus);
+                // Interpolate apparent size, avoiding a 4-5 m first-frame lurch on aircraft exit.
+                if (departure > 0f) boom *= Mathf.Pow(69f / boom, departure);
+                pivot.y -= (pivot.y - player.transform.position.y) * departure;
                 Vector3 off = rot * new Vector3(shoulder, 0f, -boom) +
-                    Vector3.up * (.2f - .54f * focus + 1.35f * flight + wide * 1.6f);
+                    Vector3.up * (.2f - .54f * focus + 1.35f * flight + wide * 1.6f) * (1f-departure);
                 desiredPosition = CameraClearance.Offset(cam, pivot, off, .21f, IgnoreMask);
             }
             restoreAim = false;

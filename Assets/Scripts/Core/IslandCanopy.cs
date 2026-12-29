@@ -91,15 +91,15 @@ namespace WarZone
         {
             if (!material) return;
             int tier = AdaptiveGraphics.ActiveQuality;
-            float far = tier >= 3 ? 1390f : 1080f;
-            float near = tier >= 3 ? 315f : 225f;
+            float far = tier >= 3 ? 1390f : tier == 2 ? 1080f : 660f;
+            float near = ForestField.Reach(tier) - 128f;
             material.SetVector(Range,new Vector4(viewer.x,viewer.z,near,far));
             for (int i=0; i<cells.Count; i++)
             {
                 var view = cells[i];
                 if (!view) continue;
                 Vector3 offset = view.bounds.ClosestPoint(viewer)-viewer;
-                bool visible = tier >= 2 && offset.x*offset.x+offset.z*offset.z < far*far;
+                bool visible = tier >= 1 && offset.x*offset.x+offset.z*offset.z < far*far;
                 if (view.enabled != visible) view.enabled = visible;
             }
         }

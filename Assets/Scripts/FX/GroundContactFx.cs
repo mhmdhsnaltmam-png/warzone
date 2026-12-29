@@ -36,7 +36,8 @@ namespace WarZone
             bool run=distance>dt*4.6f;
             travel+=distance;
             if (!landing && (distance<=.0001f || travel<(run ? 1.76f : crouch ? .86f : 1.38f) || Time.time<nextSound)) return;
-            travel=0;
+            // Keep the fractional stride so frame quantization does not drift over a long run.
+            travel = landing ? 0f : Mathf.Clamp(travel - (run ? 1.76f : crouch ? .86f : 1.38f),0f,.32f);
             nextSound=Time.time+.16f;
             left=!left;
             Vector3 at=feet+right*(left ? -.105f : .105f);

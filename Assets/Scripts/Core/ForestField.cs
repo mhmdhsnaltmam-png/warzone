@@ -149,7 +149,7 @@ namespace WarZone
 
             // Spread building over frames to avoid hitches.
             AdvanceBlends();
-            double deadline = Time.realtimeSinceStartupAsDouble + (Time.unscaledDeltaTime>.021f ? .00075 : .0017);
+            double deadline = Time.realtimeSinceStartupAsDouble + (Time.unscaledDeltaTime>.021f ? .00065 : .00125);
             while (pending.Count > 0 && Time.realtimeSinceStartupAsDouble < deadline)
             {
                 var key = pending[pending.Count - 1];
@@ -160,6 +160,8 @@ namespace WarZone
             UpdateColliders(p);
         }
 
+        // Both tree representations use the same transition interval, including under load.
+        internal static float Reach(int tier) => tier >= 3 ? 430f : tier == 2 ? 340f : 260f;
         int lastTier = -1;
         Vector2 planCenter;
         System.Comparison<Vector2Int> compareCells;
@@ -172,10 +174,10 @@ namespace WarZone
         {
             int q = AdaptiveGraphics.ActiveQuality;
             float near = q >= 3 ? 110f : q == 2 ? 85f : 60f;
-            float far = q >= 3 ? 430f : q == 2 ? 340f : 260f;
+            float far = Reach(q);
 
             motes?.Plan(p,q,pc && pc.isActiveAndEnabled && pc.GroundedNow && !pc.Dropping);
-            material.SetVector(Range, new Vector4(p.x,p.z,far-112f,far-42f));
+            material.SetVector(Range, new Vector4(p.x,p.z,far-128f,far-52f));
             if (lastTier != q)
             {
                 lastTier = q;

@@ -12,10 +12,12 @@ namespace WarZone
         static readonly int Tip = Shader.PropertyToID("_WZTip");
         static readonly int Trim = Shader.PropertyToID("_WZTrim");
         Transform actor, chest;
+        Quaternion chestToActor;
         SkinnedMeshRenderer skin;
         Material[] materials;
         TrailRenderer trail;
-        Vector3 previous, heading, inertia, tip, speed, tipSpeed;
+        Vector3 previous, heading, inertia, tip, speed, tipSpeed, filteredVelocity;
+        float filteredTurn;
         bool warm, valid, flowing;
         float nextSpark;
         int side = 1;
@@ -23,7 +25,7 @@ namespace WarZone
         internal static void Bind(string key, Transform frame, Animator animator, SkinnedMeshRenderer[] skins)
         {
             if (key != "Hero6" && key != "Hero9" && key != "Hero10" && key != "Hero14") return;
-            if (!animator || !animator.isHuman || !frame) return;
+            if (!animator || !animator.isHuman || !frame || skins == null) return;
             var anchor = animator.GetBoneTransform(HumanBodyBones.Chest);
             if (!anchor) return;
             foreach (var body in skins)
@@ -33,6 +35,9 @@ namespace WarZone
                 var flow = body.gameObject.AddComponent<OutfitFlow>();
                 flow.actor = frame;
                 flow.chest = anchor;
+                // Capture the fitted skeleton's basis once. Imported chests may use
+                // different bone axes. Preserve a metric offset when the actor bends.
+                flow.chestToActor = Quaternion.Inverse(anchor.rotation) * frame.rotation;
                 flow.skin = body;
                 // Expand only after the factory measured the original outfit and fitted its scale.
                 var bounds = body.localBounds;
@@ -103,7 +108,8 @@ namespace WarZone
         void ClearFlow()
         {
             valid = false;
-            tip = inertia = speed = tipSpeed = Vector3.zero;
+            tip = inertia = speed = tipSpeed = filteredVelocity = Vector3.zero;
+            filteredTurn = 0f;
             if (trail) { trail.emitting = false; trail.Clear(); }
             if (flowing) Write(Vector4.zero);
             flowing = false;
@@ -111,7 +117,12 @@ namespace WarZone
 
         void LateUpdate()
         {
-            if (!actor || !skin || !chest || Time.deltaTime <= 0) return;
+            if (!actor || !skin || !chest)
+            {
+                if (flowing) ClearFlow();
+                return;
+            }
+            if (Time.deltaTime <= 0) return;
             float d2 = Fx.DistanceSquared(actor.position);
             int tier = AdaptiveGraphics.ActiveQuality;
             if (!skin.enabled || !skin.isVisible || skin.shadowCastingMode == ShadowCastingMode.ShadowsOnly || tier < 1 || d2 > 1600f)
@@ -125,16 +136,23 @@ namespace WarZone
             previous = actor.position;
             if (!valid || delta.sqrMagnitude > 9f || dt > .2f)
             {
-                tip = inertia = delta = speed = tipSpeed = Vector3.zero;
+                tip = inertia = delta = speed = tipSpeed = filteredVelocity = Vector3.zero;
+                filteredTurn = 0f;
                 heading = actor.forward;
                 if (trail) trail.Clear();
             }
             valid = flowing = true;
-            Vector3 velocity = Vector3.ClampMagnitude(delta/dt,16f);
+            float response = 1f-Mathf.Exp(-18f*dt);
+            filteredVelocity = Vector3.Lerp(filteredVelocity,Vector3.ClampMagnitude(delta/dt,16f),response);
+            Vector3 velocity = filteredVelocity;
             Vector3 facing = actor.forward;
             float angular = Mathf.Clamp(Vector3.SignedAngle(heading,facing,actor.up)/dt,-260f,260f);
             heading = facing;
-            Vector3 drag = -velocity*.005f + actor.right*(angular*.00014f);
+            filteredTurn = Mathf.Lerp(filteredTurn,angular,response);
+            // Rear hem lags the torso turn. Keep separation even on a backward step.
+            float lift = Mathf.Clamp01(-velocity.y*.12f);
+            Vector3 drag = -velocity*.005f + actor.right*(filteredTurn*.00014f)
+                - facing*(.008f + .022f*lift);
             drag.y = Mathf.Clamp(drag.y,-.016f,.056f);
             drag = Outside(drag,facing,.083f);
             Follow(ref inertia,ref speed,drag,20f,dt);
@@ -144,15 +162,20 @@ namespace WarZone
             float intensity = (tier >= 2 ? 1f : .52f)*(1f-Mathf.InverseLerp(400,1600,d2));
             Write(new Vector4(inertia.x,inertia.y,inertia.z,intensity));
             if (!trail) return;
-            Vector3 anchor = chest.position - facing*.235f + inertia*.28f;
-            trail.transform.position = anchor + actor.right*.18f;
+            Quaternion back = chest.rotation * chestToActor;
+            Vector3 anchor = chest.position - back*Vector3.forward*.235f + inertia*.28f;
+            // Move the trail origin first, then enable emission. No bridge across a teleport.
+            Vector3 axis = back*Vector3.right;
+            trail.transform.position = anchor + axis*.18f + tip*.36f;
             if (trail.shadowCastingMode != ShadowCastingMode.Off) trail.shadowCastingMode = ShadowCastingMode.Off;
             bool close = tier >= 2 && d2 < 24f*24f;
-            trail.emitting = close && velocity.sqrMagnitude > 20f;
+            float trigger = trail.emitting ? 14f : 21f;
+            bool emit = close && velocity.sqrMagnitude > trigger;
+            if (trail.emitting != emit) trail.emitting = emit;
             if (!close || Time.time < nextSpark) return;
             nextSpark = Time.time + (trail.emitting ? .19f : .48f);
             side = -side;
-            Fx.Mantle(anchor + actor.right*(side*.165f),warm,velocity);
+            Fx.Mantle(anchor + axis*(side*.165f) + tip*.36f,warm,velocity);
         }
     }
 }

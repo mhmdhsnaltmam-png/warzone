@@ -58,7 +58,7 @@ Shader "WarZone/Lit"
                 half3 air = half3(1,.12,.38)*gust*(.7h+_WZStorm);
                 half3 cloth = lerp(_WZFlow.xyz,_WZTip.xyz,mask.x*mask.x) + air;
                 cloth.y -= .006h;
-                half3 hair = _WZTip.xyz*.46h + air*.52h;
+                half3 hair = lerp(_WZFlow.xyz,_WZTip.xyz,mask.y)*.46h + air*.52h;
                 hair.y -= .003h;
                 world += (cloth*mask.x + hair*mask.y) * _WZFlow.w;
             }
@@ -155,7 +155,9 @@ Shader "WarZone/Lit"
                     // A second, rotated octave of the same albedo breaks up tile repetition.
                     float2 broad = float2(i.uv.x+i.uv.y, i.uv.y-i.uv.x) * .093;
                     half3 macro = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,broad).rgb;
-                    tex.rgb = lerp(tex.rgb,macro,.19h);
+                    // Modulate broad luminance without painting a second image over material detail.
+                    half modulation = dot(macro-tex.rgb, half3(.213,.715,.072));
+                    tex.rgb *= 1.0h + clamp(modulation*.42h,-.13h,.13h);
                 }
                 half alpha = tex.a * _BaseColor.a;
                 if (_Cutoff > 0) clip(alpha - _Cutoff);
@@ -205,7 +207,11 @@ Shader "WarZone/Lit"
                     half curl = sin(i.uv.y*73.0-i.uv.x*18.0+_Time.y*3.8);
                     half ember = saturate(.54h+.35h*sin(band+curl)+.15h*curl);
                     half rim = 1.0h-saturate(dot(n,SafeNormalize(GetWorldSpaceViewDir(i.positionWS))));
-                    col += _WZTrim.rgb*i.trim*(.12h+rim*rim*.48h+.52h*Pow4(ember));
+                    half core = Pow4(ember);
+                    half edgeHeat = rim*rim;
+                    // The hot core follows the existing trim mask, never the full silhouette.
+                    half3 hot = lerp(_WZTrim.rgb,half3(1,.85,.58),core*.48h*saturate(_WZTrim.r-_WZTrim.b));
+                    col += hot*i.trim*(.08h+edgeHeat*.45h+core*(.46h+edgeHeat*.39h));
                 }
                 UNITY_BRANCH if (any(_EmissionColor.rgb > 0))
                     col += SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb * _EmissionColor.rgb;

@@ -21,7 +21,16 @@ namespace WarZone
         }
         readonly Dictionary<Vector2Int, Patch> patches = new Dictionary<Vector2Int, Patch>(36);
         readonly Stack<Patch> unused = new Stack<Patch>(36);
-        readonly Matrix4x4[] batch = new Matrix4x4[1023];
+        // Pool the two submissions separately. 28 cells * 36 clumps fit in one draw.
+        const int PerDraw = 28*36;
+        readonly Matrix4x4[] batch = new Matrix4x4[PerDraw];
+        readonly Matrix4x4[] overflow = new Matrix4x4[PerDraw];
+        Vector2 planCenter;
+        float visibleRadius;
+        Vector2 lastEye;
+        System.Comparison<Vector2Int> compareCells;
+        int FartherFirst(Vector2Int a, Vector2Int b) =>
+            (Center(b)-planCenter).sqrMagnitude.CompareTo((Center(a)-planCenter).sqrMagnitude);
         readonly List<CombineInstance> parts = new List<CombineInstance>(40);
         bool instanced, changed;
         int batchSize;
@@ -46,6 +55,13 @@ namespace WarZone
             var up = new Vector3[clump.vertexCount];
             for (int i = 0; i < up.Length; i++) up[i] = Vector3.up;   // light blades like the ground under them
             clump.normals = up;
+            // Bake a bend mask before combining cells. Atlas V selects a row, not height.
+            var positions = clump.vertices;
+            var tint = clump.colors32;
+            float invHeight = 1f / Mathf.Max(.001f, clump.bounds.size.y);
+            for (int i = 0; i < positions.Length; i++)
+                tint[i].a = (byte)Mathf.RoundToInt(255f * Mathf.Clamp01(positions[i].y * invHeight));
+            clump.colors32 = tint;
             material = new Material(shader) { name = "Grass" };
             material.SetTexture("_BaseMap", tex);
             material.SetFloat("_Cutoff", .35f);
@@ -53,7 +69,7 @@ namespace WarZone
             instanced = SystemInfo.supportsInstancing && shader.isSupported;
             material.enableInstancing = instanced;
             if (instanced)
-                for (int i = 0; i < 36; i++) unused.Push(new Patch());
+                for (int i = 0; i < 56; i++) unused.Push(new Patch());
         }
 
         void Update()
@@ -61,39 +77,65 @@ namespace WarZone
             if (!player) return;
             Vector3 p = player.position;
             if (Time.unscaledTime >= nextPlan) { nextPlan = Time.unscaledTime + .25f; Plan(p); }
-            float start = Time.realtimeSinceStartup;
-            while (pending.Count > 0 && Time.realtimeSinceStartup - start < .002f)
+            double start = Time.realtimeSinceStartupAsDouble;
+            double budget = Time.unscaledDeltaTime > .021f ? .00032 : .0007;
+            while (pending.Count > 0 && Time.realtimeSinceStartupAsDouble - start < budget)
             {
                 var key = pending[pending.Count - 1];
                 pending.RemoveAt(pending.Count - 1);
                 if (!cells.ContainsKey(key)) Build(key);
             }
             if (!instanced) return;
-            if (changed)
+            var eye = CameraRig.I && CameraRig.I.cam ? CameraRig.I.cam.transform.position : p;
+            var eyeXZ = new Vector2(eye.x,eye.z);
+            if (changed || (lastEye-eyeXZ).sqrMagnitude >= 4f)
             {
+                lastEye = eyeXZ;
                 batchSize = 0;
+                float rangeSq = visibleRadius*visibleRadius;
                 foreach (var patch in patches.Values)
                 {
-                    System.Array.Copy(patch.transforms, 0, batch, batchSize, patch.count);
-                    batchSize += patch.count;
+                    // Prefetched clumps should not pay vertex/wind costs while still invisible.
+                    for (int j = 0; j < patch.count; j++)
+                    {
+                        Matrix4x4 clumpPose = patch.transforms[j];
+                        float dx = clumpPose.m03-eye.x, dz = clumpPose.m23-eye.z;
+                        if (dx*dx+dz*dz > rangeSq) continue;
+                        if (batchSize < PerDraw) batch[batchSize] = clumpPose;
+                        else overflow[batchSize-PerDraw] = clumpPose;
+                        batchSize++;
+                    }
                 }
                 changed = false;
             }
             if (batchSize != 0)
-                Graphics.DrawMeshInstanced(clump,0,material,batch,batchSize,null,ShadowCastingMode.Off,
+                Graphics.DrawMeshInstanced(clump,0,material,batch,Mathf.Min(batchSize,PerDraw),null,ShadowCastingMode.Off,
+                    true,gameObject.layer,null,LightProbeUsage.Off);
+            if (batchSize > PerDraw)
+                Graphics.DrawMeshInstanced(clump,0,material,overflow,batchSize-PerDraw,null,ShadowCastingMode.Off,
                     true,gameObject.layer,null,LightProbeUsage.Off);
         }
 
         void Plan(Vector3 p)
         {
             int q = AdaptiveGraphics.ActiveQuality;
+            if (instanced && CameraRig.I && CameraRig.I.cam)
+            {
+                Vector3 cameraPoint = CameraRig.I.cam.transform.position;
+                // Don't let an airborne aircraft camera move streaming away from the character.
+                if ((cameraPoint-p).sqrMagnitude < 144f) { p.x = cameraPoint.x; p.z = cameraPoint.z; }
+            }
             float range = q >= 3 ? 34f : q == 2 ? 27f : q == 1 ? 18f : 0f;
             if (range>0f && p.y>25f && p.y-IslandTerrainStreamer.MeshHeight(p.x,p.z)>25f) range=0f;
+            if (visibleRadius != range + 4f) changed = true;
+            visibleRadius = range + 4f;
+            // Load the whole cell before its nearest corner reaches the visible radius.
+            if (range > 0f && instanced) range += CellSize * .71f + 2f;
             var p2 = new Vector2(p.x, p.z);
 
             stale.Clear();
             foreach (var kv in cells)
-                if (range <= 0f || (Center(kv.Key) - p2).magnitude > range + 10f) stale.Add(kv.Key);
+                if (range <= 0f || (Center(kv.Key) - p2).magnitude > range + (instanced ? 5f : 10f)) stale.Add(kv.Key);
             foreach (var key in stale) Remove(key);
 
             pending.Clear();
@@ -106,6 +148,9 @@ namespace WarZone
                     var key = new Vector2Int(cx + dx, cz + dz);
                     if (!cells.ContainsKey(key) && (Center(key) - p2).magnitude <= range) pending.Add(key);
                 }
+            planCenter = p2;
+            if (compareCells == null) compareCells = FartherFirst;
+            pending.Sort(compareCells);
         }
 
         static Vector2 Center(Vector2Int k) { return new Vector2((k.x + .5f) * CellSize, (k.y + .5f) * CellSize); }
@@ -114,7 +159,7 @@ namespace WarZone
         {
             parts.Clear();
             // Fall back to a combined cell on non-instancing hardware or when the batch is full.
-            var patch = instanced && unused.Count > 0 && patches.Count < batch.Length / 36 ? unused.Pop() : null;
+            var patch = instanced && unused.Count > 0 && patches.Count < 2 * PerDraw / 36 ? unused.Pop() : null;
             if (patch != null) patch.count = 0;
             var rnd = new FoliageNoise(key.x * 92837111 ^ key.y * 689287499);
             var origin = new Vector3(key.x * CellSize, 0f, key.y * CellSize);

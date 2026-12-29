@@ -38,7 +38,7 @@ Shader "WarZone/ForestFoliage"
             float3 world = TransformObjectToWorld(i.positionOS.xyz);
             if (_Cutoff <= 0) return world;
             float3 eye = world - _WorldSpaceCameraPos;
-            float weight = lerp(saturate((i.uv.y-.502)*2.02),saturate(i.uv.y),_Grass);
+            float weight = lerp(saturate((i.uv.y-.502)*2.02),i.color.a*i.color.a,_Grass);
             weight *= saturate(1.0 - dot(eye,eye)/14400.0);
             float gust = sin(dot(world.xz,float2(.37,.19)) + _Time.y*1.48);
             float flutter = sin(dot(world.xz,float2(1.72,-1.96)) - _Time.y*3.3);
@@ -79,8 +79,15 @@ Shader "WarZone/ForestFoliage"
                 half leaf = _Cutoff > 0 ? max(_Grass,step(.502h,i.uv.y)) : 0;
                 half wrap = saturate(ndl*.74h+.26h);
                 half3 transmission = half3(.21h,.32h,.12h)*leaf*saturate(-ndl);
-                half root = lerp(1.0h,lerp(.56h,1.0h,saturate(i.uv.y)),_Grass);
+                half root = lerp(1.0h,lerp(.56h,1.0h,i.color.a),_Grass);
                 half3 tint = i.color.rgb * root;
+                // Cluster grass in world space, without changing the clump placement or atlas.
+                if (_Grass > .5h)
+                {
+                    half meadow = .5h + .5h*sin(dot(o.world.xz,float2(.48,.27))
+                        + 1.4*sin(dot(o.world.xz,float2(-.18,.39))));
+                    tint *= lerp(half3(.79,.91,.82),half3(1.12,1.03,.86),meadow);
+                }
                 if (_Cutoff<=0)
                 {
                     // Lichen on upward-facing rock, dark moist undersides towards the river.
@@ -113,14 +120,19 @@ Shader "WarZone/ForestFoliage"
                 UNITY_BRANCH if (_Grass < .5h && (_TreeBlend < 1 || i.directFade.a < 1))
                 {
                     float noise = frac(52.982f*frac(dot(floor(i.pos.xy),float2(.06711056,.00583715))));
-                    clip(i.directFade.a-noise-.00001);
+                    // Match the opposite side of the threshold on distant crowns.
+                    // Reusing the same half of the mask leaves holes at mid-transition.
+                    float pattern = _Horizon > .5h ? 1.0-noise : noise;
+                    clip(i.directFade.a-pattern-.00001);
                     clip(_TreeBlend < 0 ? noise+1+_TreeBlend : _TreeBlend-noise-.00001);
                 }
                 half coverage = saturate(.5h + edge / max(fwidth(edge),.025h));
                 clip(edge);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.world),i.world,half4(1,1,1,1));
-                half3 light = i.ambientFog.rgb + i.directFade.rgb*sun.shadowAttenuation;
-                return half4(WZHaze(tex.rgb*light,i.ambientFog.a),coverage);
+                half shade = 1.0h - sun.shadowAttenuation;
+                half3 indirect = i.ambientFog.rgb * lerp(half3(1,1,1),half3(.86,.96,1.08),shade);
+                half3 light = indirect + i.directFade.rgb*sun.shadowAttenuation;
+                return half4(WZHaze(WZDisplay(tex.rgb*light),i.ambientFog.a),coverage);
             }
             ENDHLSL
         }

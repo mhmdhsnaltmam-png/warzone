@@ -29,7 +29,20 @@ half WZAir(float clipZ,float y)
 {
     float depth = UNITY_Z_0_FAR_FROM_CLIPSPACE(clipZ);
     float height=max(0.,y)*.7+max(0.,_WorldSpaceCameraPos.y)*.3;
-    return half(depth*_WZAir.w*lerp(1.075,.69,smoothstep(4.,165.,height)));
+    // Preserve nearby saturation. Distant valleys accumulate more haze than ridges.
+    float layer=lerp(1.04,.65,smoothstep(4.,165.,height));
+    float buildup=lerp(.48,1.,smoothstep(20.,430.,depth));
+    return half(depth*_WZAir.w*layer*buildup);
+}
+
+// Gentle highlight shoulder before writing to the mobile LDR target. Scale the
+// complete colour to preserve hue instead of clipping the three channels separately.
+half3 WZDisplay(half3 lit)
+{
+    half peak = max(.001h, max(lit.r, max(lit.g, lit.b)));
+    half above = max(0.0h,peak-.76h);
+    half compressed = min(peak,.76h) + above/(1.0h + above*4.167h);
+    return lit * (compressed/peak);
 }
 
 half3 WZHaze(half3 lit,half thickness)

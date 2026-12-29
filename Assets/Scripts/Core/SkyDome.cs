@@ -52,12 +52,13 @@ namespace WarZone
             AirColor = Color.Lerp(Horizon, new Color(.88f,.68f,.57f), t);
             AirDensity = Mathf.Lerp(.00128f,.00155f,t);
             RenderSettings.ambientSkyColor = Color.Lerp(new Color(.52f,.6f,.72f),new Color(.44f,.48f,.66f),t);
-            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(.42f,.44f,.47f),new Color(.41f,.37f,.45f),t);
-            RenderSettings.ambientGroundColor = Color.Lerp(new Color(.29f,.26f,.22f),new Color(.28f,.21f,.20f),t);
+            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(.42f,.44f,.47f),new Color(.36f,.39f,.51f),t);
+            RenderSettings.ambientGroundColor = Color.Lerp(new Color(.29f,.26f,.22f),new Color(.26f,.23f,.26f),t);
             Shader.SetGlobalFloat(DuskId,t);
             if (!sunlight) return;
             sunlight.transform.rotation = Quaternion.Euler(Mathf.Lerp(38f,9f,t),-42f + 18f*t,0f);
-            sunlight.intensity = Mathf.Lerp(1.14f,1.03f,t);
+            // More angular contrast at grazing incidence, with cool skylight in occluded areas.
+            sunlight.intensity = Mathf.Lerp(1.14f,1.12f,t);
             sunlight.color = Color.Lerp(new Color(1f,.955f,.88f),new Color(1f,.69f,.4f),t);
             if (!sky || !clouds) return;
             sky.SetVector(SunDirId,-sunlight.transform.forward);

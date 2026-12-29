@@ -42,7 +42,8 @@ Shader "WarZone/IslandWater"
                     float2 uv = q.xy * float2(.5, .5*_ProjectionParams.x) / max(.01,q.w) + .5;
                     float2 edge = min(uv,1.0-uv);
                     float z = LinearEyeDepth(SampleSceneDepth(saturate(uv)),_ZBufferParams);
-                    float match = saturate(1.0 - abs(q.w-z) / (.6 + .39 * stride));
+                    float match = saturate(1.0 - abs(q.w-z) / (.6 + .24 * stride));
+                    match *= step(.01,q.w) * (1.0-step(_ProjectionParams.z*.99,z));
                     match *= saturate(min(edge.x,edge.y)*18.0) * saturate((z-surfaceZ-.08)*2.0);
                     if (match > confidence) { confidence = match; bestUV = uv; }
                     stride *= 2.05;
@@ -85,10 +86,14 @@ Shader "WarZone/IslandWater"
                 #if defined(WZ_WATER_SCENE)
                 float surfaceZ = -TransformWorldToView(i.world).z;
                 float2 screenUV = GetNormalizedScreenSpaceUV(i.clipPos);
-                float bedZ = LinearEyeDepth(SampleSceneDepth(screenUV),_ZBufferParams);
-                float thickness = max(0.0,bedZ - surfaceZ) * max(.10,abs(v.y));
+                // Do not pay for a scene-depth fetch on distant ocean pixels.
                 shoreWeight = _WZShoreBlend * (1.0 - smoothstep(900.,3600.,d2));
-                depth = lerp(depth, smoothstep(.03,lerp(3.0,1.15,_Channel*mouth),thickness), shoreWeight);
+                UNITY_BRANCH if (shoreWeight > .001h)
+                {
+                    float bedZ = LinearEyeDepth(SampleSceneDepth(screenUV),_ZBufferParams);
+                    float thickness = max(0.0,bedZ - surfaceZ) * max(.10,abs(v.y));
+                    depth = lerp(depth, smoothstep(.03,lerp(3.0,1.15,_Channel*mouth),thickness), shoreWeight);
+                }
                 #endif
                 float2 wave = float2(dot(i.world.xz,float2(.83,.32)),dot(i.world.xz,float2(-.44,1.46)));
                 float phase = _Time.y + _Channel * mouth * i.uv.y * 3.0;
@@ -105,7 +110,10 @@ Shader "WarZone/IslandWater"
                 Light sun=GetMainLight(TransformWorldToShadowCoord(i.world),i.world,half4(1,1,1,1));
                 half visibility = i.air.y * sun.shadowAttenuation * (1.0h - .84h*_WZStorm);
                 half spec = saturate(dot(reflected,sun.direction));
-                half glint = pow(spec,lerp(52.0h,150.0h,nearWaves));
+                // Widen unresolved crests instead of flashing one pixel as the camera moves.
+                half spread = saturate(fwidth(spec)*86.0h);
+                half gloss = lerp(52.0h,150.0h,nearWaves);
+                half glint = pow(spec,lerp(gloss,32.0h,spread))*(1.0h-.56h*spread);
                 // Broaden the reflection in elevation, keep it narrow across the sun's azimuth.
                 half across = reflected.x*sun.direction.z - reflected.z*sun.direction.x;
                 half path = saturate(1.0h-abs(reflected.y-sun.direction.y)*1.95h);
@@ -155,9 +163,12 @@ Shader "WarZone/IslandWater"
                 #endif
                 half shoal = (1.0h-smoothstep(.0h,.23h,depth))*nearWaves;
                 half foam = smoothstep(.46h,1.35h,swell.x+.6h*small.y) * shoal;
+                // A quiet, refracted second crest breaks up the sun path without another texture.
+                half crest = saturate(.54h + .31h*swell.x - .20h*swell.y + .29h*small.x);
+                path *= lerp(1.0h,.42h+1.24h*crest,nearWaves);
                 half3 lit = lerp(body,sky,fresnel);
                 lit += (.16h*foam + glint*.46h + path*_WZDusk*.72h) * sun.color * visibility;
-                return half4(WZHaze(lit,i.air.x),1);
+                return half4(WZHaze(WZDisplay(lit),i.air.x),1);
             }
             ENDHLSL
         }

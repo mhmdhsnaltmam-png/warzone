@@ -12,7 +12,8 @@ namespace WarZone
         Camera lens;
         UniversalAdditionalCameraData data;
         CameraOverrideOption color, depth;
-        bool previousMSAA, needsSingleSample, near, active;
+        bool previousMSAA, needsSingleSample, near, active, borrowedAA, previousPost;
+        AntialiasingMode previousAA;
         float nextCheck, blend;
 
         internal static bool Sampling { get; private set; }
@@ -46,7 +47,11 @@ namespace WarZone
             {
                 nextCheck = Time.unscaledTime + .2f;
                 Vector3 p = lens.transform.position;
-                near = InRange(p.y, p.x*p.x + p.z*p.z, River.Distance(p.x,p.z), near);
+                // Retain a small angular margin so a level camera does not toggle the pass.
+                float slope = Mathf.Sin(.5f * lens.fieldOfView * Mathf.Deg2Rad);
+                bool visible = lens.transform.forward.y < slope + (near ? .08f : 0f);
+                near = AdaptiveGraphics.ShoreBudget && visible &&
+                    InRange(p.y, p.x*p.x + p.z*p.z, River.Distance(p.x,p.z), near);
             }
             if (near && !active)
             {
@@ -54,7 +59,19 @@ namespace WarZone
                 depth = data.requiresDepthOption;
                 previousMSAA = lens.allowMSAA;
                 // URP 14 cannot resolve multisampled GLES depth. Avoid a second draw of every opaque.
-                if (needsSingleSample) lens.allowMSAA = false;
+                if (needsSingleSample)
+                {
+                    lens.allowMSAA = false;
+                    // Preserve edge filtering during the GLES depth-copy pass.
+                    borrowedAA = previousMSAA && data.antialiasing == AntialiasingMode.None;
+                    if (borrowedAA)
+                    {
+                        previousPost = data.renderPostProcessing;
+                        previousAA = data.antialiasing;
+                        data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+                        data.renderPostProcessing = true;
+                    }
+                }
                 data.requiresColorOption = data.requiresDepthOption = CameraOverrideOption.On;
                 active = Sampling = true;
             }
@@ -70,6 +87,12 @@ namespace WarZone
         {
             if (data) { data.requiresColorOption = color; data.requiresDepthOption = depth; }
             if (lens && needsSingleSample) lens.allowMSAA = previousMSAA;
+            if (borrowedAA && data)
+            {
+                data.renderPostProcessing = previousPost;
+                data.antialiasing = previousAA;
+            }
+            borrowedAA = false;
             active = Sampling = near = false;
             blend = nextCheck = 0f;
             Shader.SetGlobalFloat(BlendId, 0f);

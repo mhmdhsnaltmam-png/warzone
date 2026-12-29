@@ -26,7 +26,10 @@ namespace WarZone
             for (int i=0; i<details.Length; i++)
                 if (details[i])
                 {
-                    details[i].SetPropertyBlock(fraction>0f ? fade : null);
+                    // Once the shell covers every pixel, skip submission of the whole
+                    // interior. Keep its GameObject, colliders and interactions live.
+                    details[i].forceRenderingOff = fraction >= 1f;
+                    details[i].SetPropertyBlock(transition ? fade : null);
                 }
         }
         public float orbitRadius; public Vector3 orbitCenter; float ang;
@@ -110,13 +113,15 @@ namespace WarZone
                 return;
             }
             // Do not defer collider activation or extend gameplay range for a visual transition.
-            targetShell = d > (near+12f)*(near+12f) ? 1f : 0f;
+            // A distance band avoids reversing a full dissolve for tiny movements.
+            if (d <= near * near) targetShell = 0f;
+            else if (d >= (near+16f)*(near+16f)) targetShell = 1f;
             if (d < 64f*64f || Gfx.Unlit)
             {
                 if (shell!=0f) BlendShell(0f);
                 targetShell=0f;
             }
-            else if (shell==1f && targetShell==0f) BlendShell(1f);
+            else if (shell==1f && targetShell<1f) BlendShell(1f);
         }
     }
 

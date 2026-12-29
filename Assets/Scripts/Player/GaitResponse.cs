@@ -41,15 +41,21 @@ namespace WarZone
                 }
                 airborne = 0;
             }
-            impulse *= Mathf.Exp(-8f*dt);
-            compression = Mathf.Lerp(compression,impulse,1f-Mathf.Exp(-26f*dt));
+            // Exact coupled decay keeps the same landing weight at 30, 60 and 120 Hz.
+            float unload = Mathf.Exp(-8f*dt);
+            float bendDecay = Mathf.Exp(-26f*dt);
+            compression = compression*bendDecay + impulse*(26f/18f)*(unload-bendDecay);
+            impulse *= unload;
             Vector3 velocity = actor.InverseTransformDirection(step) / dt;
             float follow = 1f-Mathf.Exp(-9f*dt);
             float yawRate = Mathf.Clamp(Vector3.SignedAngle(heading, actor.forward, Vector3.up)/dt,-240f,240f);
             heading = actor.forward;
             turn = Mathf.Lerp(turn,yawRate*.011f,follow);
-            float acceleration = Mathf.Clamp((velocity.z-speed)/dt,-10f,10f);
-            speed = Mathf.Lerp(speed,velocity.z,follow);
+            // Differentiate the filtered velocity, not the gap between a raw and a
+            // smoothed sample. The old expression amplified the same step at high FPS.
+            float lastSpeed = speed;
+            speed = Mathf.Lerp(speed,Mathf.Clamp(velocity.z,-12f,12f),follow);
+            float acceleration = Mathf.Clamp((speed-lastSpeed)/dt,-10f,10f);
             forward = Mathf.Lerp(forward,Mathf.Clamp(speed*.5f+acceleration*.14f,-3.5f,4.8f),follow);
             bank = Mathf.Lerp(bank,Mathf.Clamp(-velocity.x*.72f-turn,-5f,5f),follow);
             // Keep authored takeoff, introduce a bent trailing knee in flight, relax under canopy.
@@ -96,7 +102,8 @@ namespace WarZone
         struct Contact
         {
             Vector3 anchor;
-            float hold;
+            float hold, surfaceLift;
+            Quaternion tilt;
             bool locked;
 
             internal void Adjust(Transform actor, Transform thigh, Transform calf, Transform foot,
@@ -105,6 +112,8 @@ namespace WarZone
                 Quaternion rotation = foot.rotation;
                 Vector3 goal = ankle;
                 float lift = ankle.y-actor.position.y;
+                float verticalTarget = 0f;
+                Quaternion tiltTarget = Quaternion.identity;
                 if (plant && lift < .205f && lift > -.12f &&
                     Physics.Raycast(new Vector3(ankle.x,actor.position.y+.29f,ankle.z),Vector3.down,
                         out var hit,.53f,~(1<<2),QueryTriggerInteraction.Ignore) &&
@@ -112,7 +121,7 @@ namespace WarZone
                 {
                     float weight = 1f-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.10f,.205f,lift));
                     SurfaceMarks.Contact(hit.point,hit.normal,actor.forward,weight);
-                    goal.y += Mathf.Clamp(hit.point.y-actor.position.y,-.115f,.145f)*weight;
+                    verticalTarget = Mathf.Clamp(hit.point.y-actor.position.y,-.115f,.145f)*weight;
                     Vector3 slide = anchor-ankle;
                     slide.y = 0;
                     if (!locked || slide.sqrMagnitude > .0144f)
@@ -124,10 +133,21 @@ namespace WarZone
                     locked = true;
                     hold = Mathf.MoveTowards(hold,weight,Time.deltaTime*13f);
                     goal += slide * (hold * .56f * (1f-Mathf.InverseLerp(.0036f,.0144f,slide.sqrMagnitude)));
-                    rotation = Quaternion.Slerp(Quaternion.identity,
-                        Quaternion.FromToRotation(Vector3.up,hit.normal),weight*.66f) * rotation;
+                    tiltTarget = Quaternion.Slerp(Quaternion.identity,
+                        Quaternion.FromToRotation(Vector3.up,hit.normal),weight*.66f);
                 }
                 else { locked = false; hold = 0; }
+                // Ease off ground corrections at toe-off, without carrying IK into flight.
+                if (!plant) { surfaceLift = 0f; tilt = Quaternion.identity; }
+                else
+                {
+                    float response = 1f - Mathf.Exp(-32f*Time.deltaTime);
+                    surfaceLift = Mathf.Lerp(surfaceLift,verticalTarget,response);
+                    if (tilt.w == 0f) tilt = Quaternion.identity;
+                    tilt = Quaternion.Slerp(tilt,tiltTarget,response);
+                    rotation = tilt * rotation;
+                    goal.y += surfaceLift;
+                }
                 if (drop > .0001f || (goal-ankle).sqrMagnitude > .000001f)
                     SoldierModel.SolveTwoBone(thigh,calf,foot,goal,actor.forward,1f);
                 foot.rotation = rotation;

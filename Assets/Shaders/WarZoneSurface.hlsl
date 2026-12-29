@@ -42,16 +42,6 @@ half3 WZShade(half3 albedo, half metallic, half smoothness, half ao,
     return result;
 }
 
-// Gentle highlight shoulder before writing to the mobile LDR target. Scale the
-// complete colour to preserve hue instead of clipping the three channels separately.
-half3 WZDisplay(half3 lit)
-{
-    half peak = max(.001h, max(lit.r, max(lit.g, lit.b)));
-    half above = max(0.0h,peak-.76h);
-    half compressed = min(peak,.76h) + above/(1.0h + above*4.167h);
-    return lit * (compressed/peak);
-}
-
 half3 WZNormal(half3 n, half4 t, half3 mapped, half strength)
 {
     half3 tangent = t.xyz - n * dot(n,t.xyz);

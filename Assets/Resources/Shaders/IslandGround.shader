@@ -61,7 +61,10 @@ Shader "WarZone/IslandGround"
                 float3 eye=GetCameraPositionWS()-i.world;
                 float d2=dot(eye,eye);
                 half3 n=normalize(i.normal);
-                float2 metres=i.world.xz;
+                // A continuous low-frequency warp breaks the repeated straight tile grid.
+                // Shared coordinates keep colour, roughness and normals in registration.
+                float2 metres=i.world.xz + float2(i.masks.y-.5, i.masks.y*i.masks.y-.25)*2.2;
+                float2 mx=ddx(metres), my=ddy(metres);
                 float2 soilUV=metres*_Scale.x;
                 float2 rockUV=metres*_Scale.y;
                 float2 sandUV=metres*_Scale.z;
@@ -72,38 +75,54 @@ Shader "WarZone/IslandGround"
                 half edge=patchiness*16.0h+clamp((rock.g-soil.g)*4.0h,-1.5h,1.5h);
                 half slope=1.0h-saturate(n.y);
                 half cliff=max(smoothstep(.065h,.33h,slope),smoothstep(29.,57.,i.world.y+edge));
-                half coast=smoothstep(1890.,1954.,length(metres)+edge);
+                half coast=smoothstep(1890.,1954.,length(i.world.xz)+edge);
                 half wetBank=1.0h-smoothstep(10.0h,21.0h,i.masks.x+edge*.32h);
                 half3 weights=half3((1.0h-cliff)*(1.0h-coast),cliff*(1.0h-coast),coast);
                 // Blend the two vertical projections only on nearby, steep rock faces.
                 float2 xFace=i.world.zy*_Scale.y, zFace=i.world.xy*_Scale.y;
+                float3 wallDx=ddx(i.world)*_Scale.y, wallDy=ddy(i.world)*_Scale.y;
                 half wall=smoothstep(.10h,.38h,slope)*(1.0h-smoothstep(16384.,65536.,d2));
                 half ratio=n.x*n.x/max(.001h,n.x*n.x+n.z*n.z);
                 UNITY_BRANCH if (_WZDetail >= 2 && wall > .001h)
                 {
-                    half3 sideX=SAMPLE_TEXTURE2D(_Rock,sampler_Soil,xFace).rgb;
-                    half3 sideZ=SAMPLE_TEXTURE2D(_Rock,sampler_Soil,zFace).rgb;
+                    half3 sideX=SAMPLE_TEXTURE2D_GRAD(_Rock,sampler_Soil,xFace,wallDx.zy,wallDy.zy).rgb;
+                    half3 sideZ=SAMPLE_TEXTURE2D_GRAD(_Rock,sampler_Soil,zFace,wallDx.xy,wallDy.xy).rgb;
                     rock=lerp(rock,lerp(sideZ,sideX,ratio),wall);
                 }
                 half3 ground=soil*weights.x+rock*weights.y+sand*weights.z;
-                half3 bank=SAMPLE_TEXTURE2D(_Bank,sampler_Soil,metres*_Scale.w).rgb;
-                ground=lerp(ground,bank*.84h,wetBank);
+                UNITY_BRANCH if (wetBank > 0)
+                {
+                    half3 bank=SAMPLE_TEXTURE2D_GRAD(_Bank,sampler_Soil,metres*_Scale.w,mx*_Scale.w,my*_Scale.w).rgb;
+                    ground=lerp(ground,bank*.84h,wetBank);
+                }
                 ground*=1.0h+patchiness*half3(.34,.24,.14);
                 half ao=1, gloss=.14h;
                 UNITY_BRANCH if (_WZDetail >= 2 && d2 < 14400.0)
                 {
                     half detail=1.0h-smoothstep(2304.,14400.,d2);
-                    half3 arm=SAMPLE_TEXTURE2D(_SoilARM,sampler_Soil,soilUV).rgb*weights.x
-                        +SAMPLE_TEXTURE2D(_RockARM,sampler_Soil,rockUV).rgb*weights.y
-                        +SAMPLE_TEXTURE2D(_SandARM,sampler_Soil,sandUV).rgb*weights.z;
-                    half3 mapped=UnpackNormal(SAMPLE_TEXTURE2D(_SoilNormal,sampler_Soil,soilUV))*weights.x
-                        +UnpackNormal(SAMPLE_TEXTURE2D(_RockNormal,sampler_Soil,rockUV))*weights.y
-                        +UnpackNormal(SAMPLE_TEXTURE2D(_SandNormal,sampler_Soil,sandUV))*weights.z;
+                    // Uniform patches need only their own normal and ARM. Explicit gradients
+                    // preserve mip selection across diverging material boundaries on GLES.
+                    half3 arm=0, mapped=0;
+                    UNITY_BRANCH if (weights.x > 0)
+                    {
+                        arm += SAMPLE_TEXTURE2D_GRAD(_SoilARM,sampler_Soil,soilUV,mx*_Scale.x,my*_Scale.x).rgb*weights.x;
+                        mapped += UnpackNormal(SAMPLE_TEXTURE2D_GRAD(_SoilNormal,sampler_Soil,soilUV,mx*_Scale.x,my*_Scale.x))*weights.x;
+                    }
+                    UNITY_BRANCH if (weights.y > 0)
+                    {
+                        arm += SAMPLE_TEXTURE2D_GRAD(_RockARM,sampler_Soil,rockUV,mx*_Scale.y,my*_Scale.y).rgb*weights.y;
+                        mapped += UnpackNormal(SAMPLE_TEXTURE2D_GRAD(_RockNormal,sampler_Soil,rockUV,mx*_Scale.y,my*_Scale.y))*weights.y;
+                    }
+                    UNITY_BRANCH if (weights.z > 0)
+                    {
+                        arm += SAMPLE_TEXTURE2D_GRAD(_SandARM,sampler_Soil,sandUV,mx*_Scale.z,my*_Scale.z).rgb*weights.z;
+                        mapped += UnpackNormal(SAMPLE_TEXTURE2D_GRAD(_SandNormal,sampler_Soil,sandUV,mx*_Scale.z,my*_Scale.z))*weights.z;
+                    }
                     half3 top=WZNormal(n,half4(1,0,0,-1),mapped,detail*.76h);
                     UNITY_BRANCH if (wall > .001h && weights.y > .1h)
                     {
-                        half3 mx=UnpackNormal(SAMPLE_TEXTURE2D(_RockNormal,sampler_Soil,xFace));
-                        half3 mz=UnpackNormal(SAMPLE_TEXTURE2D(_RockNormal,sampler_Soil,zFace));
+                        half3 mx=UnpackNormal(SAMPLE_TEXTURE2D_GRAD(_RockNormal,sampler_Soil,xFace,wallDx.zy,wallDy.zy));
+                        half3 mz=UnpackNormal(SAMPLE_TEXTURE2D_GRAD(_RockNormal,sampler_Soil,zFace,wallDx.xy,wallDy.xy));
                         half3 nx=WZNormal(n,half4(0,0,1,-sign(n.x)),mx,detail*.76h);
                         half3 nz=WZNormal(n,half4(1,0,0,sign(n.z)),mz,detail*.76h);
                         top=normalize(lerp(top,lerp(nz,nx,ratio),wall*weights.y));

@@ -32,10 +32,11 @@ Shader "WarZone/SurfaceMarks"
                     half edge=max(.045h,fwidth(r2));
                     half ring=1.0h-smoothstep(.018h,.02h+edge,abs(r2-.71h));
                     half echo=1.0h-smoothstep(.0h,.04h+edge,abs(r2-.4h));
-                    mask=ring+echo*.35h;
+                    half glow = saturate(1.0h-abs(r2-.71h)*4.6h);
+                    mask = ring + echo*.35h + glow*glow*(i.disk.z>1.5h ? .35 : .09);
                     if (i.disk.z>1.5h) i.tint.rgb+=half3(.38,.45,.44)*ring;
                 }
-                return half4(i.tint.rgb,i.tint.a*mask);
+                return half4(i.tint.rgb,i.tint.a*saturate(mask));
             }
             ENDHLSL
         }
