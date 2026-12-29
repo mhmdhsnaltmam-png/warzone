@@ -62,6 +62,11 @@ public static class WarZoneUrpSetup
         "Unlit/Texture",
         "WarZone/Lit",
         "WarZone/Weapon",
+        "WarZone/ForestFoliage",
+        "WarZone/IslandSkyline",
+        "WarZone/IslandWater",
+        "WarZone/IslandGround",
+        "WarZone/SurfaceMarks",
     };
 
     // Reliable way to force shaders into the player: materials stored under Resources/ are always
@@ -76,8 +81,16 @@ public static class WarZoneUrpSetup
             var shader = Shader.Find(name);
             if (shader == null) { Debug.LogWarning("WAR ZONE: shader not found: " + name); continue; }
             string path = dir + "/" + name.Replace("/", "_").Replace(" ", "") + ".mat";
-            if (AssetDatabase.LoadAssetAtPath<Material>(path) != null) continue;
-            AssetDatabase.CreateAsset(new Material(shader), path);
+            var reference = AssetDatabase.LoadAssetAtPath<Material>(path);
+            bool create = !reference;
+            if (create) reference = new Material(shader);
+            // Both are spawned after scene load. Keep the instanced player variants reachable.
+            if ((name == "WarZone/ForestFoliage" || name == "WarZone/IslandSkyline") && !reference.enableInstancing)
+            {
+                reference.enableInstancing = true;
+                if (!create) EditorUtility.SetDirty(reference);
+            }
+            if (create) AssetDatabase.CreateAsset(reference, path);
         }
         AssetDatabase.SaveAssets();
         Debug.Log("WAR ZONE: shader reference materials ready.");
@@ -114,6 +127,7 @@ public static class WarZoneUrpSetup
 
         EnsureFolders();
         WarZone.EditorTools.WarZonePbrTextureImporter.PrepareSurfaces(RenderingFolder);
+        IslandGridBake.Prepare(RenderingFolder);
 
         var rendererData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RendererPath);
         bool createdRenderer = rendererData == null;
@@ -160,6 +174,9 @@ public static class WarZoneUrpSetup
         if (qualityNames.Length > 0)
             QualitySettings.SetQualityLevel(Mathf.Clamp(activeQuality, 0, qualityNames.Length - 1), false);
 
+        // Shore water draws just before transparents and samples opaque depth.
+        if (rendererData.copyDepthMode != CopyDepthMode.AfterOpaques)
+            rendererData.copyDepthMode = CopyDepthMode.AfterOpaques;
         EditorUtility.SetDirty(rendererData);
         EditorUtility.SetDirty(pipeline);
         AssetDatabase.SaveAssets();

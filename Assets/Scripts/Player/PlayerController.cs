@@ -150,7 +150,6 @@ namespace WarZone
             deployBlend = 0f;
             chuteOpen = dropping = false;
         }
-        internal SoldierModel MotionModel { private get; set; }
         GroundContactFx contacts;
         void OnDisable() { contacts=default; CloseChute(); }
         float height = Phase1CharacterFactory.StandingHeight;
@@ -452,8 +451,7 @@ namespace WarZone
 
             if (dropping && GroundedNow) CloseChute();
             if (stance == Stance.Prone) contacts=default;
-            else contacts.Sample(transform.position,transform.right,!GroundedNow,stance==Stance.Crouch,false,
-                MotionModel ? MotionModel.DanceAnimator : null, MoveFx.Selection);
+            else contacts.Sample(transform.position,transform.right,!GroundedNow,stance==Stance.Crouch,false);
             float targetHeight =
                 stance == Stance.Crouch ? CrouchHeight :
                 stance == Stance.Prone ? ProneHeight :

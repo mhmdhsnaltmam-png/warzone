@@ -128,6 +128,7 @@ namespace WarZone
         {
             if (unlocked==null || !powerRow.activeSelf || !CanCast() || !rig || !rig.cam || Time.unscaledTime<nextCast) return;
             if(!PowerField.Allowed(skill) || castStarted>=0) return;
+            if (rig.OffsetView) rig.CombatView();
             CastingSkill=skill;
             castStarted=Time.time;
             ws.SetAim(false);
@@ -142,7 +143,7 @@ namespace WarZone
 
         void ReleasePower(byte skill)
         {
-            Ray ray=rig.cam.ViewportPointToRay(new Vector3(.5f,.5f,0));
+            Ray ray=rig.OffsetView ? rig.CombatView() : rig.cam.ViewportPointToRay(new Vector3(.5f,.5f,0));
             Vector3 p=Physics.Raycast(ray,out var hit,150,~(1<<2),QueryTriggerInteraction.Ignore) ?
                 hit.point : ray.GetPoint(40);
             if(skill==7) p=pc.transform.position;

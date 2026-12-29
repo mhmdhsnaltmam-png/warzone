@@ -22,7 +22,6 @@ namespace WarZone.Net
         internal bool Crouched, Prone, Reverse, SupportsReverse, Dropping;
         internal float LegAngle;
         internal int Outfit;
-        internal byte MotionSelection;
         internal float NextOutfit;
         internal ParachuteView Canopy;
         void OnEnable() => Active.Add(this);
@@ -939,7 +938,7 @@ namespace WarZone.Net
                 Vector3 before = pp.t.position;
                 pp.t.position = Vector3.Lerp(pp.t.position, target, k);
                 if (pp.airMode==0 && pp.rp && pp.rp.Alive && !pp.rp.Prone && (target-before).sqrMagnitude<9f)
-                    pp.contacts.Sample(pp.t.position-Vector3.up*pp.yOff,pp.t.right,pp.rp.Dropping,pp.rp.Crouched,true,pp.anim,pp.rp.MotionSelection);
+                    pp.contacts.Sample(pp.t.position-Vector3.up*pp.yOff,pp.t.right,pp.rp.Dropping,pp.rp.Crouched,true);
                 else pp.contacts=default;
                 if (pp.airMode>=1 && pp.airMode<=3 && pp.rp && pp.rp.Alive)
                     pp.wake.Sample(pp.t.position,pp.airMode);
