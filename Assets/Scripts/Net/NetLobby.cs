@@ -596,6 +596,7 @@ namespace WarZone.Net
             if (mode == 0 && !dropping) pp.lastGround = p;
             if (pp.airMode != mode || (dropping && !pp.rp.Dropping && (p-pp.t.position).sqrMagnitude > 400f))
                 pp.t.SetPositionAndRotation(p, Quaternion.Euler(0f,yaw,0f));
+            if (pp.rp.Alive && !alive) Toast("[تشخيص] اللاعب الآخر مات", 4f);
             pp.rp.Dropping = dropping;
             pp.flightPose = pose;
             pp.pos = p; pp.yaw = yaw; pp.last = Time.unscaledTime;
@@ -934,7 +935,7 @@ namespace WarZone.Net
             {
                 var pp = kv.Value;
                 if (pp.t == null) { dead.Add(kv.Key); continue; }
-                if (Time.unscaledTime - pp.last > PuppetTimeout) { Destroy(pp.t.gameObject); dead.Add(kv.Key); continue; }
+                if (Time.unscaledTime - pp.last > PuppetTimeout) { Toast("[تشخيص] توقفت رسائل موقع اللاعب الآخر", 4f); Destroy(pp.t.gameObject); dead.Add(kv.Key); continue; }
                 float k = 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime);
                 Vector3 target = pp.pos + Vector3.up * pp.yOff;
                 bool showShell = pp.shell != null && pp.shell.gameObject.activeSelf;
