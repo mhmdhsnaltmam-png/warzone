@@ -45,6 +45,7 @@ namespace WarZone.Net
         const byte CrateSync = 255;
         const float SendInterval = .1f;
         const float PuppetTimeout = 6f;
+        const float RemoteScale = 1.12f; // اللاعب الآخر أكبر قليلاً ليكون أوضح
 
         class Puppet { public GroundContactFx contacts; public AirWake wake; public Transform t, shell; public Vector3 shellPos; public Vector3 pos, lastGround; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
                              public DropAircraft cabin;
@@ -580,6 +581,7 @@ namespace WarZone.Net
                 if (real != null) PrepareRemote(real);
                 else GlbLoader.Spawn("Enemy_Soldier", Phase1CharacterFactory.StandingHeight, pp.vis.transform, pp.vis.transform.position, 0f, false, true);
                 pp.yOff = 0f;
+                root.transform.localScale = Vector3.one * RemoteScale;
                 pp.t = root.transform; pp.pos = p;
                 pp.t.position = p + Vector3.up * pp.yOff;
                 root.AddComponent<RemoteHandsIK>();

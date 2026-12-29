@@ -153,7 +153,7 @@ namespace WarZone
                                     " tex=" + (tex != null ? tex.name : "none");
                     }
                     col.a = 1f;
-                    if (tex != null && tex.anisoLevel < 4) tex.anisoLevel = 4;
+                    if (tex != null) { if (tex.anisoLevel < 8) tex.anisoLevel = 8; tex.filterMode = FilterMode.Trilinear; }
                     Material fresh = Gfx.NewMat(col, .22f, 0f);
                     if (fresh == null) { dst[i] = old; continue; }
                     owner.Track(fresh);
