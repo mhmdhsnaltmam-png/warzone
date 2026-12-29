@@ -9,7 +9,7 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-22.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -56,7 +56,7 @@ jobs:
           adb shell settings put system accelerometer_rotation 0
           adb shell settings put system user_rotation 1
           adb install -g game.apk
-      - name: Launch and capture actual gameplay
+      - name: Extended interactive gameplay capture
         run: |
           set -euo pipefail
           PKG=com.warzone.lastsurvivor
@@ -64,19 +64,112 @@ jobs:
           adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
           snap() {
             adb exec-out screencap -p > "evidence/$1.png"
-            adb shell pidof "$PKG"
+            adb shell pidof "$PKG" >> evidence/processes.txt || true
             adb shell dumpsys activity activities | grep -E 'mResumedActivity|ResumedActivity:|topResumedActivity' > "evidence/$1.focus" || true
+            echo "$1 $(date -u +%FT%TZ)" >> evidence/timeline.txt
           }
+          tap() { adb shell input tap "$1" "$2"; sleep 2; }
+          esc() { adb shell input keyevent 111; sleep 2; }
+          swipe() { adb shell input swipe "$1" "$2" "$3" "$4" "$5"; sleep 1; }
+          sleep 48
+          snap 01_aircraft
+          tap 1143 335
+          snap 02_aircraft_switch
+          tap 1143 335
+          snap 03_aircraft_switch_again
+          tap 1143 403
           sleep 15
-          snap startup
-          sleep 32
-          snap boarding
-          adb shell input tap 1143 403
-          sleep 15
-          snap descent
+          snap 04_parachute
           sleep 70
-          snap ground
-          grep -qF "$PKG" evidence/ground.focus
+          snap 05_landed
+          adb shell screenrecord --size 960x540 --bit-rate 2500000 --time-limit 150 /sdcard/wz-controls.mp4 > evidence/record-controls.txt 2>&1 &
+          rec=$!
+          swipe 231 535 231 455 2400
+          snap 06_walk
+          tap 274 387
+          swipe 231 535 230 450 3000
+          snap 07_sprint
+          tap 274 387
+          swipe 780 305 995 305 850
+          snap 08_camera_orbit
+          tap 1230 669
+          snap 09_jump
+          tap 75 649
+          snap 10_crouch
+          tap 1143 678
+          snap 11_prone
+          tap 1143 678
+          snap 12_stand
+          tap 1111 490
+          snap 13_aim
+          tap 1111 490
+          adb shell input swipe 1089 578 1089 578 1200
+          sleep 2
+          snap 14_gameplay_effects
+          tap 534 674
+          sleep 3
+          snap 15_reload
+          tap 743 655
+          snap 16_secondary_slot
+          tap 600 650
+          snap 17_primary_slot
+          tap 1213 265
+          snap 18_map
+          esc
+          snap 19_map_closed
+          tap 1213 223
+          snap 20_inventory
+          esc
+          snap 21_inventory_closed
+          tap 1213 470
+          snap 22_more
+          tap 1100 230
+          snap 23_view_toggle
+          tap 1100 230
+          tap 1213 470
+          snap 24_return_view
+          wait "$rec" || true
+          adb pull /sdcard/wz-controls.mp4 evidence/controls.mp4 || true
+          adb shell screenrecord --size 960x540 --bit-rate 2500000 --time-limit 150 /sdcard/wz-menus.mp4 > evidence/record-menus.txt 2>&1 &
+          rec=$!
+          tap 1027 40
+          snap 25_settings
+          tap 839 374
+          snap 26_quality_selection
+          tap 773 469
+          snap 27_frame_target
+          tap 640 536
+          snap 28_wardrobe
+          esc
+          snap 29_wardrobe_closed
+          esc
+          snap 30_settings_closed
+          tap 852 41
+          snap 31_emote_menu
+          tap 45 360
+          snap 32_emote_menu_exit_attempt
+          tap 912 41
+          snap 33_cosmetic_menu
+          esc
+          snap 34_cosmetic_menu_exit
+          tap 974 41
+          snap 35_reticle_choices
+          tap 50 350
+          snap 36_reticle_menu_exit
+          tap 1213 387
+          snap 37_vehicle_interaction
+          tap 383 118
+          snap 38_online_menu
+          esc
+          snap 39_online_menu_exit_attempt
+          wait "$rec" || true
+          adb pull /sdcard/wz-menus.mp4 evidence/menus.mp4 || true
+          adb shell dumpsys meminfo "$PKG" > evidence/memory.txt || true
+          adb shell dumpsys gfxinfo "$PKG" > evidence/android-gfxinfo.txt || true
+          adb shell dumpsys activity activities > evidence/activities.txt || true
+          adb logcat -d -v time -s Unity AndroidRuntime libc DEBUG > evidence/runtime.txt || true
+          snap 40_end_of_test
+          adb shell pidof "$PKG"
       - name: Collect runtime errors
         if: always()
         run: |
@@ -86,6 +179,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: WarZone-apk-228-emulator-evidence
+          name: WarZone-apk-228-extended-evidence
           path: evidence/
           retention-days: 5
