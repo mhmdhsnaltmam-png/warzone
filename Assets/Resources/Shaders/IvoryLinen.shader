@@ -19,8 +19,8 @@ Shader "WarZone/IvoryLinen"
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "../../Shaders/IslandAir.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
@@ -47,7 +47,7 @@ Shader "WarZone/IvoryLinen"
                 o.positionWS = p.positionWS;
                 o.normalWS = TransformObjectToWorldNormal(i.normalOS);
                 o.uv = TRANSFORM_TEX(i.uv, _BaseMap);
-                o.fogFactor = WZAir(p.positionCS.z,p.positionWS.y);
+                o.fogFactor = ComputeFogFactor(p.positionCS.z);
                 return o;
             }
 
@@ -62,7 +62,7 @@ Shader "WarZone/IvoryLinen"
                 half ndl = saturate(dot(n, l.direction));
                 half3 ambient = SampleSH(n);
                 half3 col = albedo * (l.color * ndl * l.shadowAttenuation + ambient);
-                col = WZHaze(col, i.fogFactor);
+                col = MixFog(col, i.fogFactor);
                 return half4(col, 1);
             }
             ENDHLSL

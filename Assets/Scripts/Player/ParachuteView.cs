@@ -9,18 +9,12 @@ namespace WarZone
         static Material fabric, trim;
         Transform sail;
         float inflation, flightTime;
-        Vector3 previous, drift;
         void Update()
         {
             if (!sail || !sail.gameObject.activeSelf) return;
             float dt = Time.deltaTime;
             if (dt <= 0) return;
             flightTime += dt;
-            Vector3 shift = transform.position - previous;
-            previous = transform.position;
-            shift.y = 0;
-            Vector3 target = shift.sqrMagnitude < 9f ? Vector3.ClampMagnitude(shift/dt,14f) : Vector3.zero;
-            drift = Vector3.Lerp(drift,target,1f-Mathf.Exp(-4.5f*dt));
             if (inflation < 1f)
             {
                 inflation = Mathf.MoveTowards(inflation,1f,dt*1.45f);
@@ -31,8 +25,7 @@ namespace WarZone
             float settle = Mathf.Exp(-flightTime*3.4f)*Mathf.Sin(flightTime*8f);
             float roll = 1.6f*Mathf.Sin(flightTime*1.74f)*inflation;
             // Rotate around the harness so the suspension lines stay attached.
-            Vector3 slip = transform.InverseTransformDirection(drift)*inflation;
-            var sway = Quaternion.Euler(7f*settle-.43f*slip.z,0,roll+.52f*slip.x);
+            var sway = Quaternion.Euler(7f*settle,0,roll);
             var harness = Vector3.up*(1.42f*sail.localScale.y);
             sail.SetLocalPositionAndRotation(harness-sway*harness,sway);
         }
@@ -56,8 +49,6 @@ namespace WarZone
             if (opening)
             {
                 flightTime = 0;
-                previous = transform.position;
-                drift = Vector3.zero;
                 sail.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
             }
             if (!visible) inflation = 0f;
