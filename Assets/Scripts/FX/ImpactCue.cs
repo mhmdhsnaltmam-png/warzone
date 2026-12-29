@@ -14,7 +14,7 @@ namespace WarZone
             if (!actor && IslandTerrainStreamer.IsTerrain(hit.collider))
             {
                 Vector3 p = hit.point;
-                if (p.y < River.Level && p.y < River.SurfaceAt(p)) kind = ImpactKind.Water;
+                if (p.y < River.Level && River.Distance(p.x,p.z) < 12f) kind = ImpactKind.Water;
                 else if (p.y < 42f && !ForestField.HardSurface(p.x,p.z)) kind = ImpactKind.Soil;
             }
             Fx.Contact(hit.point,hit.normal,kind);
