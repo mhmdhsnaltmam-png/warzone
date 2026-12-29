@@ -604,14 +604,18 @@ namespace WarZone.Net
             bool ground = mode == 0 && !(dropping && PlayerController.AtCabin(p));
             // Independently boarded training flights can occupy the exact same route.
             // Keep the local fuselage clear when two flights overlap.
+            bool cabinShown = false;
             if (alive && !zoneLive && !ground && mode == 0 && aircraft != 0 &&
                 (!pc || !pc.OnTransport || (p - pc.transform.position).sqrMagnitude > 60f * 60f))
             {
                 if (pp.cabin == null) pp.cabin = new DropAircraft();
-                if (pp.cabin.Select((byte)(aircraft - 1), pp.t)) pp.cabin.Place(p);
+                if (pp.cabin.Select((byte)(aircraft - 1), pp.t)) { pp.cabin.Place(p); cabinShown = true; }
             }
             else pp.cabin?.Hide();
-            if (pp.vis != null && pp.vis.activeSelf != (alive && ground)) pp.vis.SetActive(alive && ground);
+            // While both players ride overlapping training flights the remote fuselage stays hidden;
+            // keep the soldier itself visible then, otherwise the other player simply vanishes.
+            bool showBody = alive && (ground || (!zoneLive && mode == 0 && !cabinShown && dropping));
+            if (pp.vis != null && pp.vis.activeSelf != showBody) pp.vis.SetActive(showBody);
             if (pp.cap != null) pp.cap.enabled = alive && ground;
             if (pp.airMode != mode) SetAir(pp, mode);
             if (pp.air != null && pp.air.activeSelf != alive) pp.air.SetActive(alive);
