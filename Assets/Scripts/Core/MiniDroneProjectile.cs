@@ -19,7 +19,7 @@ namespace WarZone
         float yawRate;
         float pitch;
         float roll;
-        float speed = 26f;
+        float speed = 15f;
         float currentSpeed;
         float verticalSpeed;
         float liftInput;
@@ -265,7 +265,7 @@ namespace WarZone
 
             // المسيّرة الرباعية تحوم عند ترك العصا؛ الدفع الأمامي/الخلفي
             // يتدرج مع العصا بدلاً من استمرارها بسرعة ثابتة دون إدخال.
-            currentSpeed = Mathf.MoveTowards(currentSpeed, j.y * speed, 30f * dt);
+            currentSpeed = Mathf.MoveTowards(currentSpeed, j.y * speed, 22f * dt);
             Vector3 moveDirection = currentSpeed >= 0f ? forward : -forward;
             float step = Mathf.Abs(currentSpeed) * dt;
 
@@ -312,7 +312,7 @@ namespace WarZone
             next.x = Mathf.Clamp(next.x, -1990f, 1990f);
             next.z = Mathf.Clamp(next.z, -1990f, 1990f);
             if (Time.unscaledTime > liftInputUntil) liftInput = 0f;
-            verticalSpeed = Mathf.MoveTowards(verticalSpeed, liftInput * 12f, 26f * dt);
+            verticalSpeed = Mathf.MoveTowards(verticalSpeed, liftInput * 8f, 20f * dt);
             float dy = verticalSpeed * dt;
             // النزول: نتوقف قبل أي سطح تحت المسيّرة (أرض أو سطح) بدل حد مطلق 3 م.
             if (dy < 0f &&
