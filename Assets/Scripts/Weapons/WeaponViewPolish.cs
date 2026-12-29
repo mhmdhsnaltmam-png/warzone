@@ -73,14 +73,12 @@ namespace WarZone
         Transform rUp, rLo, rHand, lUp, lLo, lHand;
         float nextBind;
         int boundOutfit = -1;
-        CharGroundSnap visibility;
 
         void Awake() { rp = GetComponent<WarZone.Net.RemotePlayer>(); }
 
         void Bind()
         {
             boundOutfit = rp.Outfit;
-            visibility = GetComponentInChildren<CharGroundSnap>(true);
             nextBind = Time.unscaledTime + 1.5f;
             anim = GetComponentInChildren<Animator>(true);
             if (anim == null) return;
@@ -100,7 +98,7 @@ namespace WarZone
             if (rp == null || !rp.Alive || Time.deltaTime <= 0f) return;
             if (boundOutfit != rp.Outfit || (anim == null && Time.unscaledTime >= nextBind))
                 Bind();
-            if (!anim || !anim.isActiveAndEnabled || (visibility && !visibility.PoseCurrent)) return;
+            if (!anim || !anim.isActiveAndEnabled) return;
 
             Transform gun;
             WeaponStats stats;

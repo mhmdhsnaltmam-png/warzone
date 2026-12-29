@@ -17,8 +17,6 @@ namespace WarZone
         const float LandingMaxSpeed = 60f;
         const float Ceiling = 450f;
         const float WorldLimit = 2000f;
-        float chaseArm;
-        Quaternion chaseRotation;
         const int Mask = ~(1 << 2);
 
         public bool Piloted { get; private set; }
@@ -266,8 +264,6 @@ namespace WarZone
             if (weaponHolder != null) weaponHolder.SetActive(false);
             if (rig.body != null) rig.body.gameObject.SetActive(false);
             rig.enabled = false;
-            chaseArm = 24f;
-            chaseRotation = Quaternion.Euler(-pitch * .6f, yaw, 0f);
             if (rig.cam != null) prevFov = rig.cam.fieldOfView;
             var gui = Object.FindFirstObjectByType<GameUI>(); if (gui != null) gui.SetFlight(true);
 
@@ -488,24 +484,12 @@ namespace WarZone
             if (!Piloted || rig == null || rig.cam == null) return;
             float dt = Time.deltaTime;
             var cam = rig.cam.transform;
-            chaseRotation = Quaternion.Slerp(chaseRotation, Quaternion.Euler(-pitch * .6f, yaw, 0f),
-                1f - Mathf.Exp(-11f * dt));
-            Quaternion look = chaseRotation * rig.VehicleView.Step(dt);
+            Quaternion look = Quaternion.Euler(-pitch * .6f, yaw, 0f);
             Vector3 want = transform.position - look * Vector3.forward * 23f + Vector3.up * 6.5f;
             // لا تنزل الكاميرا تحت الأرض
             if (Physics.Raycast(want + Vector3.up * 30f, Vector3.down, out var hit, 40f, Mask, QueryTriggerInteraction.Ignore)
                 && want.y < hit.point.y + 1.5f && hit.point.y < transform.position.y + 8f)
                 want.y = hit.point.y + 1.5f;
-            Vector3 pivot = transform.position + Vector3.up * 2f;
-            Vector3 arm = want - pivot;
-            float len = arm.magnitude;
-            Vector3 dir = arm / Mathf.Max(.001f, len);
-            len = CameraClearance.Reach(rig.cam, pivot, dir, len, .34f, Mask);
-            chaseArm = Mathf.Min(len, Mathf.Lerp(chaseArm, len, 1f - Mathf.Exp(-6f * dt)));
-            want = pivot + dir * chaseArm;
-            // Lift above the disabled pilot hull if the trailing arm is trapped behind scenery.
-            float lift = 2.25f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(7f, 12f, chaseArm)));
-            want = CameraClearance.Offset(rig.cam, want, Vector3.up * lift, .24f, Mask);
             cam.position = want;
             cam.rotation = Quaternion.LookRotation(transform.position + Vector3.up * 2f + look * Vector3.forward * 12f - want);
             // زاوية رؤية أوسع مع السرعة تعطي إحساساً بالانطلاق

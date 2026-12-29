@@ -32,22 +32,7 @@ namespace WarZone
 
         struct Tree { public Vector3 pos; public float height, yaw; public bool pine; public Color32 tint; public int seed; }
 
-        sealed class Trunks
-        {
-            internal readonly GameObject root = new GameObject("ForestTrunks");
-            internal readonly List<CapsuleCollider> solids = new List<CapsuleCollider>(128);
-        }
-        readonly Stack<Trunks> trunks = new Stack<Trunks>(9);
-        readonly Stack<Cell> shells = new Stack<Cell>(16);
-        sealed class Cell { public GameObject go; public Trunks col; public Mesh mesh; public MeshRenderer renderer; public int lod;
-            public Cell outgoing;
-            public float transition;
-        }
-
-        static readonly int Blend = Shader.PropertyToID("_TreeBlend");
-        static readonly int Range = Shader.PropertyToID("_TreeRange");
-        readonly List<Cell> fading = new List<Cell>(16);
-        MaterialPropertyBlock blendProperties;
+        sealed class Cell { public GameObject go, col; public Mesh mesh; public MeshRenderer renderer; public int lod; }
 
         // Atlas rectangles (see Tools/art/gen_forest_atlas.py)
         static readonly Rect LeafUv = new Rect(.002f, .502f, .496f, .496f);
@@ -68,17 +53,14 @@ namespace WarZone
         static Vector4[] roads;
 
         Transform player;
-        IslandTerrainStreamer terrain;
         internal void BindPlayer(PlayerController owner)
         {
-            terrain = GetComponent<IslandTerrainStreamer>();
             player = owner ? owner.transform : null;
             pc = owner;
         }
 
         PlayerController pc;
         Material material;
-        ForestMotes motes;
         float nextPlan;
         PowerField powerField;
         internal void Fell(PowerField.CastState cast)
@@ -130,12 +112,10 @@ namespace WarZone
             }
             material = new Material(shader) { name = "ForestFoliage" };
             material.SetTexture("_BaseMap", atlas);
-            blendProperties = new MaterialPropertyBlock();
-            if (AdaptiveGraphics.HardwareCeiling >= 2) motes = new ForestMotes(transform);
             BuildRoads();
 
             // Build the surroundings of the spawn point at once so the player starts inside the forest.
-            Plan(player ? player.position : new Vector3(0f, 0f, -10f));
+            Plan(new Vector3(0f, 0f, -10f));
             for (int i = pending.Count - 1; i >= 0; i--)
                 if (wanted[pending[i]] == 0) { Build(pending[i]); pending.RemoveAt(i); }
         }
@@ -148,9 +128,8 @@ namespace WarZone
             if (Time.unscaledTime >= nextPlan) { nextPlan = Time.unscaledTime + .3f; Plan(p); }
 
             // Spread building over frames to avoid hitches.
-            AdvanceBlends();
-            double deadline = Time.realtimeSinceStartupAsDouble + (Time.unscaledDeltaTime>.021f ? .00065 : .00125);
-            while (pending.Count > 0 && Time.realtimeSinceStartupAsDouble < deadline)
+            float start = Time.realtimeSinceStartup;
+            while (pending.Count > 0 && Time.realtimeSinceStartup - start < .004f)
             {
                 var key = pending[pending.Count - 1];
                 pending.RemoveAt(pending.Count - 1);
@@ -160,8 +139,6 @@ namespace WarZone
             UpdateColliders(p);
         }
 
-        // Both tree representations use the same transition interval, including under load.
-        internal static float Reach(int tier) => tier >= 3 ? 430f : tier == 2 ? 340f : 260f;
         int lastTier = -1;
         Vector2 planCenter;
         System.Comparison<Vector2Int> compareCells;
@@ -174,10 +151,8 @@ namespace WarZone
         {
             int q = AdaptiveGraphics.ActiveQuality;
             float near = q >= 3 ? 110f : q == 2 ? 85f : 60f;
-            float far = Reach(q);
+            float far = q >= 3 ? 430f : q == 2 ? 340f : 260f;
 
-            motes?.Plan(p,q,pc && pc.isActiveAndEnabled && pc.GroundedNow && !pc.Dropping);
-            material.SetVector(Range, new Vector4(p.x,p.z,far-128f,far-52f));
             if (lastTier != q)
             {
                 lastTier = q;
@@ -215,66 +190,11 @@ namespace WarZone
 
         static Vector2 Center(Vector2Int k) { return new Vector2((k.x + .5f) * CellSize, (k.y + .5f) * CellSize); }
 
-        void BlendCell(Cell cell, float value)
-        {
-            blendProperties.SetFloat(Blend, value);
-            cell.renderer.SetPropertyBlock(blendProperties);
-        }
-
-        void AdvanceBlends()
-        {
-            for (int i = fading.Count-1; i >= 0; i--)
-            {
-                var cell = fading[i];
-                cell.transition += Time.deltaTime / .36f;
-                if (cell.transition >= 1)
-                {
-                    cell.renderer.SetPropertyBlock(null);
-                    Release(cell.outgoing);
-                    cell.outgoing = null;
-                    fading.RemoveAt(i);
-                    continue;
-                }
-                BlendCell(cell, cell.transition);
-                BlendCell(cell.outgoing, -1f-cell.transition);
-            }
-        }
-
-        void RetireTrunks(Cell cell)
-        {
-            var group=cell.col;
-            if (group==null) return;
-            cell.col=null;
-            group.root.SetActive(false);
-            if (trunks.Count>=9) { Destroy(group.root); return; }
-            group.root.transform.SetParent(transform,false);
-            trunks.Push(group);
-        }
-
-        void Release(Cell cell)
-        {
-            if (cell == null) return;
-            RetireTrunks(cell);
-            cell.outgoing=null;
-            cell.transition=0;
-            // Only the small, frequently streamed billboards retain writable vertex buffers.
-            if (cell.go && cell.renderer && cell.mesh && cell.mesh.isReadable && shells.Count<16)
-            {
-                cell.go.SetActive(false);
-                cell.renderer.SetPropertyBlock(null);
-                cell.mesh.Clear();
-                shells.Push(cell);
-                return;
-            }
-            if (cell.mesh) Destroy(cell.mesh);
-            if (cell.go) { cell.go.SetActive(false); Destroy(cell.go); }
-        }
-
         void Remove(Vector2Int key)
         {
             var c = cells[key];
-            if (c.outgoing != null) { fading.Remove(c); Release(c.outgoing); }
-            Release(c);
+            if (c.mesh != null) Destroy(c.mesh);
+            if (c.go != null) Destroy(c.go);
             cells.Remove(key);
         }
 
@@ -350,13 +270,10 @@ namespace WarZone
             return false;
         }
 
-        readonly TreeScatterSequence scatterSequence = new TreeScatterSequence();
-
         void Scatter(Vector2Int key)
         {
             trees.Clear();
-            var rnd = scatterSequence;
-            rnd.Reset(unchecked(key.x * 73856093 ^ key.y * 19349663 ^ 4099));
+            var rnd = new System.Random(key.x * 73856093 ^ key.y * 19349663 ^ 4099);
             int n = Mathf.RoundToInt(CellSize / Spacing);
             float step = CellSize / n;
             for (int gz = 0; gz < n; gz++)
@@ -369,22 +286,17 @@ namespace WarZone
                     int seed = rnd.Next();
                     if (x * x + z * z > 1880f * 1880f || Blocked(x, z)) continue;
                     if(powerField && powerField.Cleared(x,z)) continue;
-                    float y = terrain ? terrain.VegetationHeight(x,z) : IslandTerrainStreamer.MeshHeight(x,z);
+                    float y = IslandTerrainStreamer.MeshHeight(x, z);
                     if (y < -.3f || y > 92f) continue;
                     // pines and broadleaf trees grow in patches
                     bool pine = Mathf.PerlinNoise(x * .011f + 31.7f, z * .011f + 17.3f) + (kind - .5f) * .25f > .48f || y > 30f;
                     byte v = (byte)(205 + shadeK * 50f);
-                    float warm = pine ? 0f : Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.51f,.74f,
-                        Mathf.PerlinNoise(17f+x*.004f,31f+z*.004f)));
-                    byte red = (byte)Mathf.Min(255f,v - (seed & 15) + warm*48f);
-                    byte green = (byte)(v-warm*38f);
-                    byte blue = (byte)(v - ((seed >> 4) & 23) - warm*84f);
                     trees.Add(new Tree
                     {
                         pos = new Vector3(x, y - .1f, z),
                         height = pine ? 15f + size * 8f : 12f + size * 6f,
                         yaw = yaw, pine = pine, seed = seed,
-                        tint = new Color32(red, green, blue, 255)
+                        tint = new Color32((byte)(v - (seed & 15)), v, (byte)(v - ((seed >> 4) & 23)), 255)
                     });
                 }
         }
@@ -393,14 +305,9 @@ namespace WarZone
         void Build(Vector2Int key)
         {
             int lod = wanted[key];
+            if (cells.ContainsKey(key)) Remove(key);
             Scatter(key);
-            if (cells.TryGetValue(key, out var old) && (old.lod < 0 || !old.renderer || trees.Count == 0))
-            {
-                Remove(key);
-                old = null;
-            }
-            var cell = lod==1 && trees.Count!=0 && shells.Count>0 ? shells.Pop() : new Cell();
-            cell.lod=lod;
+            var cell = new Cell { lod = lod };
             cells[key] = cell;
             if (trees.Count == 0) return;
 
@@ -413,10 +320,9 @@ namespace WarZone
                 if (lod == 1) Impostor(t);
                 else if (t.pine) Pine(t);
                 else Broadleaf(t);
-                if (lod==0 && lastTier>=2 && (t.seed & 7)==0) Understory(t);
             }
 
-            var mesh = cell.mesh ? cell.mesh : new Mesh { name = "Forest cell" };
+            var mesh = new Mesh { name = "Forest_" + key.x + "_" + key.y };
             if (verts.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
             mesh.SetVertices(verts);
             mesh.SetNormals(normals);
@@ -425,44 +331,17 @@ namespace WarZone
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateBounds();
 
-            var go = cell.go;
-            if (!go)
-            {
-                go = new GameObject(mesh.name);
-                go.transform.SetParent(transform, false);
-                go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                cell.renderer = go.AddComponent<MeshRenderer>();
-                cell.renderer.sharedMaterial = material;
-            }
+            var go = new GameObject(mesh.name);
+            go.transform.SetParent(transform, false);
             go.transform.position = origin;
-            go.SetActive(true);
-            var mr = cell.renderer;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = material;
+            cell.renderer = mr;
             mr.shadowCastingMode = lod == 0 && lastTier >= 2 ? ShadowCastingMode.On : ShadowCastingMode.Off;
             mr.receiveShadows = true;
             cell.go = go;
             cell.mesh = mesh;
-            mesh.UploadMeshData(lod == 0);
-            if (old != null)
-            {
-                if (old.outgoing != null)
-                {
-                    fading.Remove(old);
-                    Release(old.outgoing);
-                    old.outgoing = null;
-                }
-                // Both LODs use the exact same scatter. Only one set of trunk colliders may exist.
-                if (old.col!=null)
-                {
-                    cell.col = old.col;
-                    cell.col.root.transform.SetParent(go.transform, false);
-                    old.col = null;
-                }
-                old.renderer.shadowCastingMode = ShadowCastingMode.Off;
-                cell.outgoing = old;
-                BlendCell(old, -1f);
-                BlendCell(cell, 0f);
-                fading.Add(cell);
-            }
         }
 
         void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, Rect uv, Color32 col)
@@ -504,7 +383,7 @@ namespace WarZone
         {
             float h = t.height;
             Trunk(t.pos, h * .022f, h * .9f);
-            var rnd = new FoliageNoise(t.seed);
+            var rnd = new System.Random(t.seed);
             const int tiers = 8;
             for (int i = 0; i < tiers; i++)
             {
@@ -512,7 +391,7 @@ namespace WarZone
                 float y = h * Mathf.Lerp(.48f, .86f, f);   // bare trunk underneath
                 float len = h * Mathf.Lerp(.21f, .08f, f);
                 int count = i < tiers - 2 ? 5 : 4;
-                float turn = t.yaw + i * 47f + rnd.Next() * 25f;
+                float turn = t.yaw + i * 47f + (float)rnd.NextDouble() * 25f;
                 for (int j = 0; j < count; j++)
                 {
                     float a = (turn + j * 360f / count) * Mathf.Deg2Rad;
@@ -548,7 +427,7 @@ namespace WarZone
         {
             float h = t.height;
             Trunk(t.pos, h * .024f, h * .72f);
-            var rnd = new FoliageNoise(t.seed);
+            var rnd = new System.Random(t.seed);
             var center = t.pos + Vector3.up * h * .75f;
             var radius = new Vector3(h * .22f, h * .17f, h * .22f);
             const int clusters = 18;
@@ -559,33 +438,15 @@ namespace WarZone
                 float ring = Mathf.Sqrt(1f - y * y);
                 float a = i * 2.39996f + t.yaw * Mathf.Deg2Rad;
                 var dir = new Vector3(Mathf.Cos(a) * ring, y, Mathf.Sin(a) * ring);
-                float depth = .55f + rnd.Next() * .4f;
+                float depth = .55f + (float)rnd.NextDouble() * .4f;
                 var c = center + Vector3.Scale(dir, radius) * depth;
-                var face = (dir + new Vector3(rnd.Next() - .5f, .35f, rnd.Next() - .5f)).normalized;
+                var face = (dir + new Vector3((float)rnd.NextDouble() - .5f, .35f, (float)rnd.NextDouble() - .5f)).normalized;
                 var right = Vector3.Cross(face, Mathf.Abs(face.y) > .95f ? Vector3.forward : Vector3.up).normalized;
                 var up = Vector3.Cross(right, face);
-                float s = h * (.125f + rnd.Next() * .04f);
+                float s = h * (.125f + (float)rnd.NextDouble() * .04f);
                 right *= s; up *= s;
                 var n = (dir + Vector3.up * .5f).normalized;
                 Quad(c - right - up, c - right + up, c + right + up, c + right - up, n, LeafUv, t.tint);
-            }
-        }
-
-        // Two to four low leaf clusters in the shade beneath a subset of real trunks.
-        void Understory(Tree t)
-        {
-            var rnd = new FoliageNoise(t.seed ^ 1837);
-            float yaw=t.yaw*Mathf.Deg2Rad;
-            int leaves=2+(t.seed>>4 & 1)+(t.seed>>5 & 1);
-            for (int i=0;i<leaves;i++)
-            {
-                yaw+=1.8f+.45f*rnd.Next();
-                Vector3 outwards=new Vector3(Mathf.Cos(yaw),0f,Mathf.Sin(yaw));
-                Vector3 side=Vector3.Cross(Vector3.up,outwards)*(.21f+.23f*rnd.Next());
-                Vector3 root=t.pos+outwards*.31f;
-                Vector3 tip=root+outwards*(.38f+.35f*rnd.Next())+Vector3.up*(.42f+.39f*rnd.Next());
-                Quad(root-side,tip-side,tip+side,root+side,(Vector3.up+outwards*.45f).normalized,
-                    LeafUv,new Color32(158,185,133,255));
             }
         }
 
@@ -615,32 +476,24 @@ namespace WarZone
                 if (want && cell.col == null && cell.go != null)
                 {
                     Scatter(kv.Key);
-                    var group = trunks.Count>0 ? trunks.Pop() : new Trunks();
-                    cell.col = group;
-                    group.root.SetActive(false);
-                    group.root.transform.SetParent(cell.go.transform, false);
+                    cell.col = new GameObject("ForestTrunks");
+                    cell.col.transform.SetParent(cell.go.transform, false);
                     var origin = cell.go.transform.position;
                     for (int i = 0; i < trees.Count; i++)
                     {
-                        if (i==group.solids.Count) group.solids.Add(group.root.AddComponent<CapsuleCollider>());
-                        var c = group.solids[i];
-                        c.enabled=true;
+                        var c = cell.col.AddComponent<CapsuleCollider>();
                         c.radius = trees[i].height * (trees[i].pine ? .022f : .024f) + .08f;
                         c.height = trees[i].height * .6f;
                         c.center = trees[i].pos - origin + Vector3.up * (c.height * .5f);
                     }
-                    for (int i=trees.Count;i<group.solids.Count;i++) group.solids[i].enabled=false;
-                    group.root.SetActive(true);
                 }
-                else if (!want) RetireTrunks(cell);
+                else if (!want && cell.col != null) { Destroy(cell.col); cell.col = null; }
             }
         }
 
         void OnDestroy()
         {
-            foreach (var cell in fading) Release(cell.outgoing);
             foreach (var kv in cells) if (kv.Value.mesh != null) Destroy(kv.Value.mesh);
-            foreach (var shell in shells) if (shell.mesh) Destroy(shell.mesh);
             if (material != null) Destroy(material);
         }
     }
