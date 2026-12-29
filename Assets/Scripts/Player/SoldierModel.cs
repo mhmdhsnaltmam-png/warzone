@@ -50,6 +50,8 @@ namespace WarZone
         float proneBlend;
         internal float ProneBlend => proneBlend;
         float lean;
+        GaitResponse gait;
+        internal float AirCarry => gait.Carry;
 
         public void Build(PlayerController p)
         {
@@ -172,12 +174,11 @@ namespace WarZone
         public Vector3 RightShoulderPosition { get { return boneRUpper != null ? boneRUpper.position : transform.position + Vector3.up * 1.4f; } }
 
         /// يميل الصدر مع زاوية النظر حتى يتبع الجذع اتجاه التصويب (يُستدعى بعد تحديث الأنيميشن).
-        public void ApplyAimPose(float pitch, float weight)
+        public void ApplyAimPose(float pitch, float weight, bool aiming = false)
         {
             if (pc == null || Time.deltaTime <= 0f) return;   // أثناء الإيقاف لا تتحدث العظام فلا نكرر التعديل
             bool align = !pc.Dropping && !playerDeathAnimationPlayed;
             if (align) AlignPelvis(root, boneHips, boneLThigh, boneRThigh);
-            ApplyCrouchPose();
             if (proneBlend > .05f && movementBlend > .01f)
                 Crawl(pc.transform, phase, proneBlend * movementBlend, boneLThigh, boneLCalf,
                     boneLFoot, boneRThigh, boneRCalf, boneRFoot);
@@ -189,6 +190,9 @@ namespace WarZone
                 boneHips.rotation = twist * boneHips.rotation;
                 boneSpine.rotation = Quaternion.Inverse(twist) * boneSpine.rotation;
             }
+            if (!playerDeathAnimationPlayed)
+                gait.Pose(pc.transform,boneHips,boneChest,boneLThigh,boneLCalf,boneLFoot,
+                    boneRThigh,boneRCalf,boneRFoot,crouchBlend,proneBlend,aiming ? 1f : 0f);
             if (align && proneBlend < .05f)
                 AlignJacket(pc.transform,boneSpine,boneLUpper,boneRUpper);
             if (boneChest == null) return;
@@ -269,19 +273,6 @@ namespace WarZone
                 + actor.right * (side * (.07f + .1f * pull)) + Vector3.up * (.04f * pull);
             SolveTwoBone(thigh, calf, foot, target, actor.right * side + Vector3.up * .1f, weight);
             foot.rotation = rotation;
-        }
-
-        void ApplyCrouchPose()
-        {
-            if (crouchBlend <= .001f || boneHips == null || boneLThigh == null || boneLCalf == null ||
-                boneLFoot == null || boneRThigh == null || boneRCalf == null || boneRFoot == null) return;
-            Vector3 leftFoot = boneLFoot.position, rightFoot = boneRFoot.position;
-            Quaternion leftRot = boneLFoot.rotation, rightRot = boneRFoot.rotation;
-            boneHips.position += Vector3.down * (.42f * crouchBlend);
-            SolveTwoBone(boneLThigh, boneLCalf, boneLFoot, leftFoot, pc.transform.forward, 1f);
-            SolveTwoBone(boneRThigh, boneRCalf, boneRFoot, rightFoot, pc.transform.forward, 1f);
-            boneLFoot.rotation = leftRot;
-            boneRFoot.rotation = rightRot;
         }
 
         /// يثبّت اليد اليمنى على مقبض السلاح واليسرى على الحامل الأمامي مع كوع طبيعي.
@@ -558,6 +549,7 @@ namespace WarZone
                 realModelRoot.gameObject.SetActive(false);
                 Destroy(realModelRoot.gameObject);
             }
+            gait = default;
             realModelName = name;
             realAnimator = animator;
             CacheRealAnimatorTriggers();
@@ -638,6 +630,7 @@ namespace WarZone
 
         void OnDisable()
         {
+            gait = default;
             ShowFirstPersonArms(false);
             ResetFireAnimation();
         }
@@ -655,6 +648,7 @@ namespace WarZone
 
             if (playerDeathAnimationPlayed && !health.IsDead)
             {
+                gait = default;
                 playerDeathAnimationPlayed = false;
                 if (realAnimator != null && realAnimator.isActiveAndEnabled &&
                     realAnimator.runtimeAnimatorController != null) realAnimator.Rebind();
@@ -727,10 +721,14 @@ namespace WarZone
                 .5f + .5f * Mathf.InverseLerp(walk, pc != null ? pc.sprintSpeed : 6.6f, speed);
             realAnimator.SetFloat(MoveSpeedHash, gait, .065f, dt);
             // سرعة الأنيميشن تتبع السرعة الفعلية لتقليل انزلاق القدمين.
-            float animTarget = speed > .1f ? Mathf.Lerp(.76f, 1f, Mathf.Clamp01(speed / walk)) : 1f;
-            realAnimator.speed = Mathf.Lerp(realAnimator.speed, animTarget, 1f - Mathf.Exp(-10f * dt));
+            float animTarget = !prone && speed > .1f ? Mathf.Lerp(.76f, 1f, Mathf.Clamp01(speed / walk)) : 1f;
             // المشي للخلف: معامل سرعة في الـ Controller (سرعة الـ Animator نفسها لا تقبل السالب).
-            if (hasAnimSpeed) realAnimator.SetFloat(AnimSpeedHash, reverseAnim ? -1f : 1f);
+            if (hasAnimSpeed)
+            {
+                // Apply cadence to the locomotion tree alone, leaving jump and combat clocks intact.
+                float cadence = Mathf.Lerp(Mathf.Abs(realAnimator.GetFloat(AnimSpeedHash)),animTarget,1f-Mathf.Exp(-10f*dt));
+                realAnimator.SetFloat(AnimSpeedHash, reverseAnim ? -cadence : cadence);
+            }
             // لا توجد حركة زحف: نثبّت وضعية الوقوف بدل أن تركض الساقان والجندي منبطح.
             if (prone) realAnimator.SetFloat(MoveSpeedHash, 0f);
         }
@@ -777,6 +775,9 @@ namespace WarZone
 
             if (realAnimator != null)
             {
+                if (pc.isActiveAndEnabled && !pc.OnTransport && !playerDeathAnimationPlayed)
+                    gait.Sample(pc.transform, realAnimator, pc.GroundedNow && !pc.Dropping, pc.ChuteOpen, dt);
+                else gait = default;
                 DriveGait(realAnimator, pc, pc.Dropping ? 0f : pc.HorizontalSpeed, pc.stance == Stance.Prone, reverseAnim, hasAnimSpeed, dt);
             }
 
@@ -860,7 +861,11 @@ namespace WarZone
             if (usingRealModel && realModelRoot != null)
             {
                 if (groundSnap == null) groundSnap = realModelRoot.GetComponent<CharGroundSnap>();
-                if (groundSnap != null) groundSnap.suspended = proneBlend > .01f || Quaternion.Angle(root.localRotation, Quaternion.identity) > 5f;
+                if (groundSnap != null)
+                {
+                    groundSnap.airborne = gait.InAir || pc.Dropping;
+                    groundSnap.suspended = proneBlend > .01f || Quaternion.Angle(root.localRotation, Quaternion.identity) > 5f;
+                }
             }
 
             root.localScale = new Vector3(

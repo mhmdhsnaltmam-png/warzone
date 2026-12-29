@@ -33,11 +33,7 @@ namespace WarZone
             Empty(),
             Empty(),
             Empty(),
-            Empty(),
-            new Step { name="نار ذهبية واقعية", def=D("sole_fire",4,4), count=16, size=.65f, life=.72f, tint=W },
-            new Step { name="جليد سماوي واقعي", def=D("sole_ice",4,4), count=16, size=.67f, life=.81f, tint=W },
-            new Step { name="برق أحمر", def=D("sole_red",4,4), count=16, size=.68f, life=.62f, tint=W },
-            new Step { name="دخان الظل البنفسجي", def=D("sole_shadow",4,4), count=16, size=.71f, life=.94f, tint=W }
+            Empty()
         };
 
         // بصمة التوهج (صفّان: سماوي وذهبي) تتشارك الخامة نفسها: صف لكل لون.
@@ -63,18 +59,13 @@ namespace WarZone
             internal float width, height, life;
         }
 
-        static readonly SheetDef iceMist = D("trail_ice", 8, 1), smoke = D("trail_smoke", 8, 1);
         static readonly Trail[] trails =
         {
             new Trail { name = "لهب ذهبي",   def = D("trail_flame", 8, 1),   count = 8, width = 1.6f, height = 1.6f, life = .8f },
-            new Trail { name = "جليد",       def = iceMist,     count = 8, width = 1.6f, height = 1.6f, life = .8f },
+            new Trail { name = "جليد",       def = D("trail_ice", 8, 1),     count = 8, width = 1.6f, height = 1.6f, life = .8f },
             new Trail { name = "ريش طاقة",   def = D("trail_feather", 8, 1), count = 8, width = 1.6f, height = 1.6f, life = .8f },
-            new Trail { name = "دخان مظلم",  def = smoke,   count = 8, width = 1.8f, height = 1.8f, life = .9f },
-            new Trail { name = "نار واقعية", def = null,                     count = 32, width = 2.4f, height = 1.35f, life = 1f },
-            new Trail { name="جري النار الذهبية", def=SheetFx.FireTrail, count=32, width=1.2f, height=.76f, life=.55f },
-            new Trail { name="جري الجليد السماوي", def=iceMist, count=8, width=.95f, height=.74f, life=.48f },
-            new Trail { name="جري البرق الأحمر", count=0 },
-            new Trail { name="جري الظل البنفسجي", def=smoke, count=8, width=1.3f, height=1.45f, life=.66f }
+            new Trail { name = "دخان مظلم",  def = D("trail_smoke", 8, 1),   count = 8, width = 1.8f, height = 1.8f, life = .9f },
+            new Trail { name = "نار واقعية", def = null,                     count = 32, width = 2.4f, height = 1.35f, life = 1f }
         };
 
         // ---- الاختيار (-1 = بدون) ----
@@ -93,7 +84,7 @@ namespace WarZone
                 if (stepChoice == int.MinValue) stepChoice = Mathf.Clamp(PlayerPrefs.GetInt(StepKey, -1), -1, StepCount - 1);
                 return stepChoice;
             }
-            set { stepChoice = Mathf.Clamp(value, -1, StepCount - 1); PlayerPrefs.SetInt(StepKey, stepChoice); PlayerPrefs.Save(); Prime(); }
+            set { stepChoice = Mathf.Clamp(value, -1, StepCount - 1); PlayerPrefs.SetInt(StepKey, stepChoice); PlayerPrefs.Save(); }
         }
 
         internal static int TrailChoice
@@ -103,47 +94,20 @@ namespace WarZone
                 if (trailChoice == int.MinValue) trailChoice = Mathf.Clamp(PlayerPrefs.GetInt(TrailKey, -1), -1, TrailCount - 1);
                 return trailChoice;
             }
-            set { trailChoice = Mathf.Clamp(value, -1, TrailCount - 1); PlayerPrefs.SetInt(TrailKey, trailChoice); PlayerPrefs.Save(); Prime(); }
-        }
-
-        internal static void SelectPair(int preset)
-        {
-            if (preset < -1 || preset > 3) return;
-            stepChoice = preset < 0 ? -1 : 14 + preset;
-            trailChoice = preset < 0 ? -1 : 5 + preset;
-            PlayerPrefs.SetInt(StepKey, stepChoice);
-            PlayerPrefs.SetInt(TrailKey, trailChoice);
-            PlayerPrefs.Save();
-            Prime();
-            nextTrail = 0f;
+            set { trailChoice = Mathf.Clamp(value, -1, TrailCount - 1); PlayerPrefs.SetInt(TrailKey, trailChoice); PlayerPrefs.Save(); }
         }
 
         // ---- التشغيل ----
 
         /// بصمة تحت القدم عند كل خطوة (تُستدعى من GroundContactFx للاعب المحلي).
-        internal static void FootStep(Vector3 at, Vector3 normal, Vector3 motion, bool run, bool left)
+        internal static void FootStep(Vector3 at, Vector3 normal, Vector3 motion, bool run)
         {
             int choice = StepChoice;
             if (choice < 0 || AdaptiveGraphics.ActiveQuality < 1) return;
             var st = steps[choice];
             if (st.def == null) return;
             Vector3 dir = motion.sqrMagnitude > 1e-6f ? motion : Vector3.forward;
-            SheetFx.GroundMark(st.def, at, normal, dir, st.size * (run ? 1.12f : 1f), st.life, st.tint, st.first, st.count, left && choice >= 14);
-        }
-
-        internal static void Prime()
-        {
-            EnsureGlow();
-            if (AdaptiveGraphics.ActiveQuality == 0) return;
-            if (StepChoice >= 0) _ = steps[StepChoice].def.Material;
-            if (TrailChoice >= 0 && TrailChoice != 7) _ = (trails[TrailChoice].def ?? SheetFx.FireTrail).Material;
-        }
-
-        internal static void Release()
-        {
-            foreach (var step in steps) step.def?.Release();
-            foreach (var trail in trails) trail.def?.Release();
-            nextTrail = 0f;
+            SheetFx.GroundMark(st.def, at, normal, dir, st.size * (run ? 1.12f : 1f), st.life, st.tint, st.first, st.count);
         }
 
         static float nextTrail;
@@ -155,33 +119,13 @@ namespace WarZone
             if (choice < 0 || dt <= 0f || AdaptiveGraphics.ActiveQuality < 1) return;
             delta.y = 0f;
             float speed = delta.magnitude / dt;
-            if (Fx.DistanceSquared(feet) > 900f || speed < (airborne ? 3.2f : 4.4f) || speed > 18f) return;
-            if (choice == 7)
-            {
-                SheetFx.Lightning(feet + Vector3.up * 1.08f - delta.normalized * .23f);
-                return;
-            }
-            if (Time.time < nextTrail && nextTrail - Time.time < .2f) return;
+            if (speed < (airborne ? 3.2f : 4.4f) || Time.time < nextTrail) return;
             nextTrail = Time.time + (AdaptiveGraphics.ActiveQuality >= 2 ? .11f : .17f);
             var tr = trails[choice];
             var def = tr.def ?? SheetFx.FireTrail;
-            int first = def == SheetFx.FireTrail ? 1 : 0;
             Vector3 back = -delta.normalized;
             Vector3 pos = feet + back * .35f + Vector3.up * (tr.height * .5f + .12f);
-            if (choice >= 5)
-            {
-                Color tint = choice == 8 ? new Color(.74f,.32f,1f,.72f) :
-                    choice == 6 ? new Color(.68f,.95f,1f,.68f) : new Color(1f,.88f,.65f,.74f);
-                pos += Vector3.up * (choice == 6 ? .1f : .36f);
-                var wisp = SheetFx.Spawn(def,SheetFx.Face.Upright,pos,tr.width,tr.height,tr.life,tint,.5f,.5f,first,tr.count-first);
-                if (wisp != null)
-                {
-                    wisp.vel = back * .85f + Vector3.up * (choice == 8 ? .58f : .25f);
-                    wisp.fadeIn = .045f;
-                    wisp.fadeOut = tr.life * .5f;
-                }
-            }
-            else SheetFx.Puff(def, pos, tr.width, tr.height, tr.life, Color.white, first, tr.count-first);
+            SheetFx.Puff(def, pos, tr.width, tr.height, tr.life, Color.white, 0, tr.count);
         }
     }
 }

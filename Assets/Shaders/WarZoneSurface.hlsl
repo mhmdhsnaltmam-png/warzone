@@ -7,10 +7,11 @@ half4 _WZFlashTint;
 // URP's mobile GGX model, shared by the runtime model loader and the HD kit.
 // No screen texture, depth pre-pass or additional-light loop is required.
 half3 WZShade(half3 albedo, half metallic, half smoothness, half ao,
-              half3 normalWS, float3 positionWS, bool useProbe)
+              half3 normalWS, float3 positionWS, bool useProbe, half cloudLight)
 {
     half3 view = SafeNormalize(GetWorldSpaceViewDir(positionWS));
     Light sun = GetMainLight(TransformWorldToShadowCoord(positionWS), positionWS, half4(1,1,1,1));
+    sun.color *= cloudLight;
     BRDFData brdf;
     half alpha = 1;
     // Limit sub-pixel highlights on glossy normal maps at grazing angles.
@@ -39,16 +40,6 @@ half3 WZShade(half3 albedo, half metallic, half smoothness, half ao,
         result += (brdf.diffuse+.22h*brdf.specular)*_WZFlashTint.rgb*(facing*attenuation*attenuation);
     }
     return result;
-}
-
-// Gentle highlight shoulder before writing to the mobile LDR target. Scale the
-// complete colour to preserve hue instead of clipping the three channels separately.
-half3 WZDisplay(half3 lit)
-{
-    half peak = max(.001h, max(lit.r, max(lit.g, lit.b)));
-    half above = max(0.0h,peak-.76h);
-    half compressed = min(peak,.76h) + above/(1.0h + above*4.167h);
-    return lit * (compressed/peak);
 }
 
 half3 WZNormal(half3 n, half4 t, half3 mapped, half strength)

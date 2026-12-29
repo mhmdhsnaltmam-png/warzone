@@ -29,6 +29,7 @@ namespace WarZone
             IslandTerrainStreamer.LoadRanges();
             Sfx.PrepareDetails();
             FootprintPool.Prepare(root);
+            root.gameObject.AddComponent<SurfaceMarks>();
             var birds = Resources.Load<AudioClip>("Audio/ForestLoop");
             if (birds != null)
             {
@@ -56,13 +57,14 @@ namespace WarZone
             }
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = SkyDome.Horizon;
-            SkyDome.Create(root, cam, RenderSettings.sun);
+            var daylight = SkyDome.Create(root, cam, RenderSettings.sun);
             if (cam.GetComponent<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
 
             Fx.BindListener(cam.transform);
+            cam.gameObject.AddComponent<ShoreView>().Bind(cam);
             var storm=new GameObject("Zone weather");
             storm.transform.SetParent(root,false);
-            storm.AddComponent<StormView>().Bind(cam.transform);
+            storm.AddComponent<StormView>().Bind(cam.transform, daylight);
 
             var pgo = new GameObject("Player");
             pgo.transform.SetParent(root);
@@ -86,7 +88,7 @@ namespace WarZone
             cgo.AddComponent<WeaponCrates>().Init(pc, hp, ws);
 
             var ugo = new GameObject("GameUI"); ugo.transform.SetParent(root);
-            ugo.AddComponent<GameUI>().Init(pc, rig, ws, hp);
+            ugo.AddComponent<GameUI>().Init(pc, rig, ws, hp, daylight);
 
             GunLookFix.BindLocal(ws);
             WarZone.Net.NetWeaponSync.BindLocal(pc, ws, pgo.GetComponent<AnimalCompanion>());
@@ -113,14 +115,9 @@ namespace WarZone
                 sun = g.AddComponent<Light>(); sun.type = LightType.Directional;
             }
             RenderSettings.sun = sun;
-            sun.transform.rotation = Quaternion.Euler(32, -42, 0);
-            sun.intensity = 1.18f; sun.color = new Color(1f, .94f, .83f);
             sun.shadowStrength = .78f;
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(.5f, .55f, .65f);
-            RenderSettings.ambientEquatorColor = new Color(.42f, .4f, .38f);
-            RenderSettings.ambientGroundColor = new Color(.3f, .26f, .2f);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Exponential;
             RenderSettings.fogDensity = .00148f; RenderSettings.fogColor = SkyDome.Horizon;
 
@@ -175,12 +172,13 @@ namespace WarZone
         // Shared by world generation and both tactical maps to prevent coordinate drift.
         public static readonly float[] RoadCoords = { -150f, -30f, 30f, 150f };
 
-        static void PlaceProp(Transform parent, string res, float size, Vector3 pos, float yaw, float near)
+        static void PlaceProp(Transform parent, IslandSkyline skyline, string res, float size, Vector3 pos, float yaw, float near)
         {
             var g = new GameObject("Bld_" + res); g.transform.SetParent(parent, false);
             g.transform.position = pos;
             var p = g.AddComponent<ProximityProp>();
             p.res = res; p.size = size; p.near = near; p.createCollider = true; p.enterable = true; p.yaw = yaw;
+            p.exterior = skyline.Attach(p);
         }
 
         /// Imported buildings spread over the island, each on a forest clearing (see ForestField.PlotCenter).
@@ -253,13 +251,14 @@ namespace WarZone
         static void BuildKitCity(Transform root)
         {
             var city = new GameObject("City").transform; city.SetParent(root, false);
+            var skyline = city.gameObject.AddComponent<IslandSkyline>();
             foreach (var b in Layout)
             {
                 if (!GlbLoader.Available(b.res)) continue;
                 bool tower = b.res == "Bld_Tower";
                 // the tower sits a little lower so that its first step stays easy to walk onto
                 float y = IslandTerrainStreamer.SampleHeight(b.x, b.z) + (tower ? -.1f : .05f);
-                PlaceProp(city, b.res, b.size, new Vector3(b.x, y, b.z), b.yaw, tower ? 420f : 260f);
+                PlaceProp(city, skyline, b.res, b.size, new Vector3(b.x, y, b.z), b.yaw, tower ? 420f : 260f);
             }
 
             // حلبة السباق
