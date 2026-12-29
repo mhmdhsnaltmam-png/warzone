@@ -177,7 +177,7 @@ namespace WarZone
             var g = new GameObject("Bld_" + res); g.transform.SetParent(parent, false);
             g.transform.position = pos;
             var p = g.AddComponent<ProximityProp>();
-            p.res = res; p.size = size; p.near = near; p.createCollider = true; p.enterable = true; p.yaw = yaw;
+            p.res = res; p.size = size; p.near = res.StartsWith("Nb_") ? 330f : near; p.createCollider = true; p.enterable = true; p.yaw = yaw;
             p.exterior = skyline.Attach(p);
         }
 
@@ -246,6 +246,54 @@ namespace WarZone
             ("Bld_House2", 9f, -920f, -200f, 90f),
             ("Bld_House1", 10f, -1080f, -280f, 180f),
             ("Bld_Brick", 20f, -1080f, -120f, 270f),
+            // hangars, villas and enterable buildings (Nb_*) spread over the island
+            ("Nb_TwoStory", 14.85f, -730f, -160f, 270f),
+            ("Nb_HangarGreen", 34.0f, 530f, -160f, 90f),
+            ("Nb_HangarRust", 34.0f, -220f, 330f, 270f),
+            ("Nb_TwoStory", 14.85f, 70f, -500f, 180f),
+            ("Nb_Navy", 32.0f, -870f, -840f, 270f),
+            ("Nb_Garage", 14.94f, -730f, 280f, 90f),
+            ("Nb_Outpost", 15.4f, -1070f, 530f, 0f),
+            ("Nb_HangarRed", 34.0f, -1120f, -390f, 90f),
+            ("Nb_TowerE", 12.5f, 530f, -1230f, 180f),
+            ("Nb_Station", 15.44f, -730f, -1130f, 270f),
+            ("Nb_HangarTeal", 34.0f, -450f, 630f, 180f),
+            ("Nb_Garage", 14.94f, -500f, -400f, 0f),
+            ("Nb_Restaurant", 18.0f, 560f, -950f, 270f),
+            ("Nb_HangarRed", 34.0f, -860f, -630f, 270f),
+            ("Nb_Gas", 25.5f, -720f, -550f, 270f),
+            ("Nb_Station", 15.44f, -550f, -490f, 0f),
+            ("Nb_HangarGreen", 34.0f, -650f, 210f, 180f),
+            ("Nb_HangarGray", 34.0f, 420f, -1100f, 270f),
+            ("Nb_HangarGray", 34.0f, -550f, -150f, 90f),
+            ("Nb_Villa", 15.6f, 480f, 80f, 270f),
+            ("Nb_Outpost", 15.4f, 470f, -260f, 270f),
+            ("Nb_Blue", 15.46f, -190f, -1080f, 0f),
+            ("Nb_Station", 15.44f, 1240f, 490f, 270f),
+            ("Nb_Santorini", 30.0f, -980f, -490f, 0f),
+            ("Nb_Green", 13.18f, 420f, -560f, 180f),
+            ("Nb_HangarTeal", 34.0f, -680f, -1020f, 90f),
+            ("Nb_Gas", 25.5f, -860f, 570f, 90f),
+            ("Nb_Container", 13.48f, 240f, 680f, 180f),
+            ("Nb_Clinic", 15.4f, -60f, -1030f, 270f),
+            ("Nb_Clinic", 15.4f, -50f, 600f, 0f),
+            ("Nb_TowerE", 12.5f, -180f, -440f, 90f),
+            ("Nb_Garage", 14.94f, -110f, -1310f, 180f),
+            ("Nb_Restaurant", 18.0f, 870f, 460f, 90f),
+            ("Nb_Terracotta", 34.0f, -1110f, -740f, 0f),
+            ("Nb_Restaurant", 18.0f, -330f, -1200f, 90f),
+            ("Nb_Container", 13.48f, 840f, 580f, 0f),
+            ("Nb_HangarRust", 34.0f, -970f, 390f, 180f),
+            ("Nb_Garden", 30.0f, 60f, 450f, 90f),
+            ("Nb_VillaE", 13.4f, -70f, -540f, 180f),
+            ("Nb_Villa", 15.6f, -650f, -380f, 0f),
+            ("Nb_TwoStory", 14.85f, 1120f, 540f, 90f),
+            ("Nb_Blue", 15.46f, -1200f, -160f, 270f),
+            ("Nb_Container", 13.48f, 90f, -1120f, 270f),
+            ("Nb_Garden", 30.0f, -930f, 930f, 0f),
+            ("Nb_Green", 13.18f, 710f, -620f, 0f),
+            ("Nb_Blue", 15.46f, -610f, -610f, 0f),
+            ("Nb_VillaE", 13.4f, 50f, -660f, 90f),
         };
 
         static void BuildKitCity(Transform root)

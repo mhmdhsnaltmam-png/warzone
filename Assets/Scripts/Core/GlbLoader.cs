@@ -548,7 +548,7 @@ namespace WarZone
                     var m = mf.sharedMesh; var mr = mf.GetComponent<Renderer>();
                     if (m == null || (mr != null && !mr.enabled)) continue;
                     long idx = 0; for (int k = 0; k < m.subMeshCount; k++) idx += m.GetIndexCount(k);
-                    if (idx / 3 <= 25000) mf.gameObject.AddComponent<MeshCollider>().sharedMesh = m;   // جدران وأرضية قابلة للدخول
+                    if (idx / 3 <= (name.StartsWith("Nb_Hangar") ? 40000 : 25000)) mf.gameObject.AddComponent<MeshCollider>().sharedMesh = m;   // جدران وأرضية قابلة للدخول
                     else { var bc2 = mf.gameObject.AddComponent<BoxCollider>(); bc2.center = m.bounds.center; bc2.size = m.bounds.size; }   // مجسم ثقيل: صندوق (حماية الأداء)
                 }
             }

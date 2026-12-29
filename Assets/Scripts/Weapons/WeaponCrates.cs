@@ -26,6 +26,20 @@ namespace WarZone
             { "Bld_House4", new[] { new Vector4(-2.95f, .5f, 2.45f, 0f), new Vector4(2.95f, .5f, .25f, 90f) } },
             { "Bld_Brick", new[] { new Vector4(-8.85f, 1.2f, 5.65f, 0f), new Vector4(-8.85f, 1.2f, .75f, 180f) } },
             { "Bld_Office", new[] { new Vector4(-7.2f, .3f, -4.5f, 180f), new Vector4(-3.3f, .3f, -4.5f, 90f) } },
+            // Nb_*: floor spots measured offline from the model geometry (reachable from the door, clear of walls)
+            { "Nb_HangarGray", new[] { new Vector4(-4.59f, 0.06f, -5.40f, 90f), new Vector4(4.86f, 0.06f, -4.59f, -180f), new Vector4(-2.43f, 0.06f, 0.81f, -180f) } },
+            { "Nb_HangarGreen", new[] { new Vector4(5.13f, 0.06f, -2.16f, -90f) } },
+            { "Nb_HangarRed", new[] { new Vector4(-6.48f, 0.06f, -2.43f, 0f), new Vector4(1.89f, 0.06f, -2.16f, -90f), new Vector4(7.56f, 0.06f, 1.08f, -90f) } },
+            { "Nb_HangarRust", new[] { new Vector4(5.67f, 0.06f, -2.70f, -90f), new Vector4(1.62f, 0.00f, -8.10f, 0f), new Vector4(3.78f, 0.06f, 4.86f, 90f) } },
+            { "Nb_HangarTeal", new[] { new Vector4(6.21f, 0.06f, -2.70f, -90f), new Vector4(-2.97f, 0.18f, 0.81f, -180f), new Vector4(4.32f, 0.06f, 4.86f, 90f) } },
+            { "Nb_Blue", new[] { new Vector4(5.92f, 0.00f, -6.10f, -90f), new Vector4(5.92f, 0.00f, 0.92f, -90f) } },
+            { "Nb_Container", new[] { new Vector4(-2.91f, 0.30f, 3.50f, -90f), new Vector4(6.00f, 0.00f, -1.63f, -90f) } },
+            { "Nb_Garage", new[] { new Vector4(-5.43f, 0.15f, -4.00f, -180f), new Vector4(-2.73f, 0.15f, 5.72f, -90f) } },
+            { "Nb_Gas", new[] { new Vector4(8.64f, 0.20f, -10.26f, -180f), new Vector4(-3.51f, 0.20f, -10.26f, -180f), new Vector4(1.62f, 0.20f, -3.51f, 0f) } },
+            { "Nb_Restaurant", new[] { new Vector4(0.16f, 0.30f, 1.89f, -90f), new Vector4(-2.27f, 0.30f, -5.94f, -90f) } },
+            { "Nb_Outpost", new[] { new Vector4(-5.18f, 0.25f, -2.21f, -90f), new Vector4(2.38f, 0.25f, -2.21f, -180f) } },
+            { "Nb_Station", new[] { new Vector4(3.75f, 0.20f, 3.86f, -180f) } },
+            { "Nb_TwoStory", new[] { new Vector4(-2.24f, 0.15f, -3.39f, 90f), new Vector4(5.86f, 0.15f, 4.71f, 0f), new Vector4(-0.89f, 0.15f, 4.71f, 0f) } },
         };
 
         static WeaponCrates inst;
@@ -79,12 +93,18 @@ namespace WarZone
                 {
                     var w = all[(crates.Count * 3 + 1) % WeaponStats.StandardCount];
                     bool big = w.id == "ice_sniper" || w.id == "launcher" || w.id == "lmg";
+                    int model = big ? 4 : 1 + crates.Count % 3;
+                    if (b.res.StartsWith("Nb_", System.StringComparison.Ordinal))
+                    {
+                        int[] cases = { 6, 7, 6, 5, 8 };   // industrial, sci-fi, industrial, military, gold
+                        model = big ? 5 : cases[crates.Count % cases.Length];
+                    }
                     crates.Add(new Crate
                     {
                         pos = origin + turn * new Vector3(s.x, s.y, s.z),
                         yaw = b.yaw + s.w + 180f,          // back against the nearest wall
                         weapon = w.id,
-                        model = big ? 4 : 1 + crates.Count % 3
+                        model = model
                     });
                 }
             }
@@ -129,9 +149,11 @@ namespace WarZone
             {
                 string name = inst.weapons.TakeFromCrate(inst.crates[i].weapon);
                 if (name == null) return;
+                // every crate also holds ammunition for all carried guns and a medical kit
+                inst.weapons.RefillAmmo();
                 bool heal = inst.hp != null && !inst.hp.IsDead && inst.hp.health < inst.hp.maxHealth;
-                if (heal) inst.hp.Heal(25f);
-                Net.NetLobby.Toast("أخذت " + name + (heal ? " مع إسعاف" : ""), 2f);
+                if (heal) inst.hp.Heal(50f);
+                Net.NetLobby.Toast("أخذت " + name + " + ذخيرة" + (heal ? " + دواء" : ""), 2.5f);
             }
         }
 
@@ -204,6 +226,8 @@ namespace WarZone
             }
         }
 
+        static bool Wide(int model) { return model == 4 || model == 5 || model == 8; }
+
         void Build(int i)
         {
             var c = crates[i];
@@ -215,7 +239,9 @@ namespace WarZone
                     if (t.name == "Lid") c.lid = t;
             var box = c.root.AddComponent<BoxCollider>();
             box.center = new Vector3(0f, .12f, 0f);
-            box.size = new Vector3(c.model == 4 ? 1.3f : .94f, .24f, .5f);
+            bool wide = Wide(c.model);
+            if (c.model >= 5) { box.center = new Vector3(0f, .2f, 0f); box.size = new Vector3(wide ? 1.5f : 1.2f, .4f, .7f); }
+            else box.size = new Vector3(c.model == 4 ? 1.3f : .94f, .24f, .5f);
             c.root.transform.position = c.pos;
             c.root.transform.rotation = Quaternion.Euler(0f, c.yaw, 0f);
             c.angle = states[i] == Closed ? 0f : -105f;
@@ -244,7 +270,7 @@ namespace WarZone
             {
                 var bounds = renderers[0].bounds;
                 foreach (var r in renderers) bounds.Encapsulate(r.bounds);
-                float scale = (c.model == 4 ? 1.15f : .8f) / Mathf.Max(.01f, bounds.size.x);
+                float scale = (Wide(c.model) ? 1.15f : .8f) / Mathf.Max(.01f, bounds.size.x);
                 copy.transform.localScale *= scale;
                 copy.transform.localPosition = -(bounds.center - holder.position) * scale;
             }

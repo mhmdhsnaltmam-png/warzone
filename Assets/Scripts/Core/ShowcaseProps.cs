@@ -5,6 +5,20 @@ namespace WarZone
     /// عنصر يُحمَّل من ملف GLB فقط عندما يقترب اللاعب منه، ويُحذف عند الابتعاد (لتخفيف الأداء).
     public class ProximityProp : MonoBehaviour
     {
+        internal static readonly System.Collections.Generic.Dictionary<string, float> FloorDrop = new System.Collections.Generic.Dictionary<string, float>
+        {
+            { "Nb_HangarGray", 1.6f },
+            { "Nb_HangarGreen", 1.6f },
+            { "Nb_HangarRed", 1.6f },
+            { "Nb_HangarRust", 1.6f },
+            { "Nb_HangarTeal", 1.6f },
+            { "Nb_Gas", 0.25f },
+            { "Nb_Restaurant", 0.25f },
+            { "Nb_Garden", 0.6f },
+            { "Nb_Navy", 0.6f },
+            { "Nb_Santorini", 1.6f },
+            { "Nb_Terracotta", 1.6f },
+        };
         public string res; public float size = 2f; public bool useHeight; public float yaw;
         public float near = 70f;
         [UnityEngine.Serialization.FormerlySerializedAs("collider")]
@@ -83,6 +97,12 @@ namespace WarZone
                     inst = GlbLoader.Spawn(res, size, transform, transform.position, transform.eulerAngles.y + yaw, createCollider, useHeight, enterable, enterable);
                     if (inst && enterable && res != "Bld_Tower")
                         inst.transform.localScale = new Vector3(1.08f,1f,1.08f);
+                    if (inst && FloorDrop.TryGetValue(res, out float drop))
+                    {
+                        // the model carries a ground slab below its floor: sink it so the floor meets the terrain
+                        var body = inst.transform.Find("Mesh");
+                        if (body) body.localPosition += Vector3.down * drop;
+                    }
                     if (inst && exterior)
                     {
                         details=inst.GetComponentsInChildren<MeshRenderer>(true);

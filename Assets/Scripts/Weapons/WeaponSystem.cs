@@ -181,6 +181,18 @@ namespace WarZone
             return null;
         }
 
+        public void RefillAmmo()
+        {
+            if (slots == null) return;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var sl = slots[i];
+                if (sl == null || sl.s == null || sl.s.series >= 0 || (ownedMask & (1 << i)) == 0) continue;
+                sl.reserve = Mathf.Max(sl.reserve, sl.s.reserve + sl.s.mag * 2);
+            }
+            Changed?.Invoke();
+        }
+
         // ---------- أوامر الإدخال ----------
         internal void ShowHolder(bool visible) { if (holder != null) holder.gameObject.SetActive(visible); }
         internal bool TriggerActive => fireHeld || Time.time < pendingUntil;
