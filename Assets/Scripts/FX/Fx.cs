@@ -455,8 +455,18 @@ namespace WarZone
                 fire ? new Color(1,.26f,.04f) : new Color(1,.58f,.17f);
             float size = suppressed ? .036f : launcher ? .19f : heavy ? .17f : compact ? .088f : .13f;
             int count = suppressed ? 1 : tier == 0 ? 2 : heavy ? 7 : compact ? 3 : 5;
-            Emit(pos,dir,core,edge,count,suppressed ? 1f : 5f,size,heavy ? .064f : .048f,0,
-                heavy ? 24 : 13,false,false,Style.Flash);
+            // الوميض الجانبي المرسوم (شبكة إطارات) يحل محل الوميض البرمجي متى توفر؛ الشرارات والدخان تبقى.
+            bool sheetFlash = false;
+            if (!suppressed && tier >= 1)
+            {
+                float flashLength = launcher ? 1.05f : heavy ? .85f : compact ? .42f : .62f;
+                Color flashTint = cold ? new Color(.72f,.93f,1f) : energy ? new Color(.8f,.62f,1f) :
+                    fire ? new Color(1f,.82f,.64f) : Color.white;
+                sheetFlash = SheetFx.MuzzleFlash(pos,dir,flashLength,flashTint,compact || tier < 2);
+            }
+            if (!sheetFlash)
+                Emit(pos,dir,core,edge,count,suppressed ? 1f : 5f,size,heavy ? .064f : .048f,0,
+                    heavy ? 24 : 13,false,false,Style.Flash);
             // Mobile devices use one short flash only at low detail.
             if (tier < 1 || suppressed) return;
             Color smoke = cold ? new Color(.55f,.89f,1f,.26f) : new Color(.72f,.69f,.64f,.21f);
@@ -518,10 +528,15 @@ namespace WarZone
             // A short material pulse replaces a dynamic point light on mobile.
             float scale = Mathf.Clamp(radius*.15f,.48f,1.45f);
             var point = pos+Vector3.up*(.22f*scale);
-            Emit(point,Vector3.up,new Color(1,.91f,.61f),new Color(1,.54f,.17f),12,
-                6.2f*scale,1.38f*scale,.34f,-.1f,90,true,true,Style.Fire);
-            Burst(point,Vector3.up,new Color(.32f,.30f,.28f,.88f),new Color(.12f,.13f,.14f,.75f),
-                8,3.3f*scale,2.05f*scale,1.82f,-.1f,61,true);
+            // كرة النار والدخان من شبكة الانفجار (64 إطاراً)؛ يبقى المؤثر البرمجي إن لم تتوفر.
+            bool sheetBlast = tier >= 1 && SheetFx.Blast(pos,7.5f*scale);
+            if (!sheetBlast)
+            {
+                Emit(point,Vector3.up,new Color(1,.91f,.61f),new Color(1,.54f,.17f),12,
+                    6.2f*scale,1.38f*scale,.34f,-.1f,90,true,true,Style.Fire);
+                Burst(point,Vector3.up,new Color(.32f,.30f,.28f,.88f),new Color(.12f,.13f,.14f,.75f),
+                    8,3.3f*scale,2.05f*scale,1.82f,-.1f,61,true);
+            }
             if (tier>=1)
                 Emit(point,Vector3.up,new Color(1,.82f,.36f),new Color(1,.38f,.06f),
                     12,11f*scale,.062f,.61f,1.5f,76,false,false,Style.Spark);

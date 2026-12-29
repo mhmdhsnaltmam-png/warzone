@@ -21,6 +21,7 @@ namespace WarZone
             }
             float dt=Time.deltaTime;
             if (dt<=0) return;
+            if (!remote) MoveFx.RunTrail(feet,delta,dt,airborne);
             if (airborne || (remote && Mathf.Abs(delta.y)>dt*2.8f))
             {
                 airTime+=dt;
@@ -42,6 +43,7 @@ namespace WarZone
             if (!Physics.Raycast(at+Vector3.up*.34f,Vector3.down,out var hit,.69f,~(1<<2),QueryTriggerInteraction.Ignore)
                 || hit.normal.y<.6f) return;
             at=hit.point;
+            if (!remote) MoveFx.FootStep(at,hit.normal,delta,run);
             float surface = at.y < River.Level ? River.SurfaceAt(at) : River.Level;
             bool wet=at.y<surface;
             bool hard=!wet && (!IslandTerrainStreamer.IsTerrain(hit.collider) ||
