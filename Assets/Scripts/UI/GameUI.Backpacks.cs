@@ -28,7 +28,9 @@ namespace WarZone
                 }, out _);
                 bagSkinLabels[i + 1] = b.GetComponentInChildren<Text>(true);
             }
-            PBtn(panel, "رجوع", new Vector2(0, -255), new Vector2(320, 75), () => bagSkinPanel.SetActive(false), out _);
+            PBtn(panel, "رجوع", new Vector2(-200, -255), new Vector2(320, 75), () => bagSkinPanel.SetActive(false), out _);
+            PBtn(panel, "مؤثرات الحركة", new Vector2(200, -255), new Vector2(320, 75), OpenMoveFx, out _);
+            BuildMoveFx(parent);
             RefreshBackpacks();
             bagSkinPanel.SetActive(false);
         }
