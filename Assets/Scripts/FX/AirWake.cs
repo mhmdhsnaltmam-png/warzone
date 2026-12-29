@@ -23,8 +23,9 @@ namespace WarZone
             wasHigh=false;
             if (!emit || hit.normal.y<.7f) return;
             var point=hit.point;
-            bool water=point.y<River.Level && River.Distance(point.x,point.z)<12;
-            if (water) point.y=River.Level;
+            float surface = point.y < River.Level ? River.SurfaceAt(point) : River.Level;
+            bool water=point.y<surface;
+            if (water) point.y=surface;
             if (jet) Sfx.Play("tyre",point,.72f,.73f,1f);
             if (!jet && !water && (!IslandTerrainStreamer.IsTerrain(hit.collider) ||
                 ForestField.HardSurface(point.x,point.z))) return;

@@ -45,6 +45,7 @@ namespace WarZone
         public void Init(PlayerController p, CameraRig r)
         {
             player = p; rig = r;
+            if (rig) rig.BindCombat(this);
             if (rockets == null) rockets = new RpgProjectiles(1, DetonateRocket);
             else rockets.Clear();
             soldier = p != null ? p.GetComponentInChildren<SoldierModel>(true) : null;
@@ -182,7 +183,15 @@ namespace WarZone
 
         // ---------- أوامر الإدخال ----------
         internal void ShowHolder(bool visible) { if (holder != null) holder.gameObject.SetActive(visible); }
-        public void PressFire(bool down) { fireHeld = down; if (down) pendingUntil = Time.time + .25f; }
+        internal bool TriggerActive => fireHeld || Time.time < pendingUntil;
+
+        public void PressFire(bool down)
+        {
+            fireHeld = down;
+            if (!down) return;
+            if (rig && rig.OffsetView) rig.CombatView();
+            pendingUntil = Time.time + .25f;
+        }
         public void SetAim(bool a)
         {
             if (a && Current != null && Arsenal.Blade(Current.s.series)) return;
@@ -348,12 +357,11 @@ namespace WarZone
             bool blade = Current != null && Arsenal.Blade(Current.s.series);
             if (blade) Sfx.Play2D(Current.s.sound, .65f);
             var eye = player.transform.position + Vector3.up * (player.EyeHeight - .12f);
-            var camera = rig.cam.transform;
-            Vector3 point = camera.position + camera.forward * 8f;
-            if (Physics.Raycast(camera.position, camera.forward, out var aimHit, 12f, IgnoreMask,
-                QueryTriggerInteraction.Ignore)) point = aimHit.point;
+            Ray ray = rig.CombatView();
+            Vector3 point = ray.GetPoint(8f);
+            if (Physics.Raycast(ray, out var aimHit, 12f, IgnoreMask, QueryTriggerInteraction.Ignore)) point = aimHit.point;
             var forward = (point - eye).normalized;
-            if (Vector3.Dot(forward, camera.forward) < .2f ||
+            if (Vector3.Dot(forward, ray.direction) < .2f ||
                 !Physics.SphereCast(eye, .14f, forward, out var hit, 1.65f, IgnoreMask,
                     QueryTriggerInteraction.Ignore)) return;
             var victim = hit.collider.GetComponentInParent<Health>();
@@ -691,8 +699,6 @@ namespace WarZone
 
         void OnDisable()
         {
-            trackingShoulder = false;
-            sightBlend = 0f;
             rockets?.Clear();
             Dance.Stop();
             if (scopeHidden) RestoreScopeView();
@@ -747,24 +753,7 @@ namespace WarZone
         // الكاميرا تتحرك إلى خلف نافذة مجسم السكوب على محور السلاح، فيبقى السكوب جزءاً من السلاح
         // (يتحرك مع الارتداد والاهتزاز) بدل إطار مسطح على الشاشة.
         float sightBlend;
-        Vector3 shoulderLocal;
-        bool trackingShoulder;
-
-        Vector3 SteadyShoulder(Vector3 origin, float dt)
-        {
-            // Filter only the animated residual relative to the player. Never lag world travel.
-            Transform root = player.transform;
-            Vector3 local = root.InverseTransformPoint(origin);
-            if (!trackingShoulder || (local - shoulderLocal).sqrMagnitude > .01f)
-                shoulderLocal = local;
-            else
-            {
-                Vector3 filtered = Vector3.Lerp(shoulderLocal, local, 1f - Mathf.Exp(-13f * dt));
-                shoulderLocal = local + Vector3.ClampMagnitude(filtered - local, .022f);
-            }
-            trackingShoulder = true;
-            return root.TransformPoint(shoulderLocal);
-        }
+        Vector3 restPos; Quaternion restRot = Quaternion.identity;   // وضع السلاح بدون ارتداد
         GameObject sightCacheFor;
         Transform mountedHolo;
         readonly System.Collections.Generic.List<MeshFilter> sightScratch = new System.Collections.Generic.List<MeshFilter>(8);
@@ -791,9 +780,6 @@ namespace WarZone
             }
         }
 
-        Vector3 visualOffset;
-        Quaternion visualRotation = Quaternion.identity;
-
         // Relative to the holder, in metres, with the same framing in both views.
         Vector3 HoloEyeOffset()
         {
@@ -801,11 +787,10 @@ namespace WarZone
             float height = mountedHolo.TransformVector(Vector3.up * .0675f).magnitude;
             float halfFov = Mathf.Clamp(rig.cam.fieldOfView, 10f, 120f) * .5f * Mathf.Deg2Rad;
             float distance = height / (2f * .56f * Mathf.Tan(halfFov));
-            // Remove the previous frame's cosmetic kick before computing the lens position.
-            Vector3 local = holder.InverseTransformPoint(rear);
-            Vector3 unposed = Quaternion.Inverse(modelRoot.localRotation) * (local - modelRoot.localPosition);
-            Vector3 stable = visualOffset + visualRotation * unposed;
-            return Quaternion.Inverse(holder.rotation) * holder.TransformVector(stable) - Vector3.forward * distance;
+            // الكاميرا تتبع السكوب بدون ارتداد المجسم، فلا تهتز مع كل طلقة.
+            Vector3 rearLocal = Quaternion.Inverse(holder.rotation) * (rear - holder.position);
+            rearLocal = restPos + restRot * (Quaternion.Inverse(modelRoot.localRotation) * (rearLocal - modelRoot.localPosition));
+            return rearLocal - Vector3.forward * distance;
         }
 
         void AlignCameraToSight(float dt)
@@ -816,7 +801,7 @@ namespace WarZone
             Vector3 eye = holder.position + holder.rotation * HoloEyeOffset();
             float k01 = sightBlend * sightBlend * (3f - 2f * sightBlend);
             var ct2 = rig.cam.transform;
-            ct2.position = Vector3.Lerp(ct2.position, eye, k01);
+            ct2.position = rig.ConstrainEye(Vector3.Lerp(ct2.position, eye, k01));
         }
 
         static bool IsUnderSight(Transform t)
@@ -851,8 +836,6 @@ namespace WarZone
             bool view = rig.firstPerson && !scopeHidden && player.isActiveAndEnabled && !player.OnTransport &&
                 holder.gameObject.activeInHierarchy && rig.isActiveAndEnabled;
             bool usedArmRig = soldier && soldier.isActiveAndEnabled && soldier.HasArmRig;
-            if (rig.firstPerson || !usedArmRig || !Aiming || Reloading || switchAnim > 0f)
-                trackingShoulder = false;
             if (soldier) soldier.ShowFirstPersonArms(view && usedArmRig);
             if (Dance.Id != 0)
             {
@@ -916,13 +899,12 @@ namespace WarZone
                 if (usedArmRig)
                 {
                     // وضعية حمل احترافية: السلاح عند الكتف باتجاه التصويب، واليدان تمسكانه بـ IK.
-                    float lower = player.sprinting && !Aiming && !fireHeld ? 1f : 0f;
+                    float lower = Aiming || TriggerActive || Reloading || Striking ? 0f :
+                        Mathf.Max(player.sprinting && player.GroundedNow ? 1f : 0f, soldier.AirCarry);
                     loweredBlend = Mathf.MoveTowards(loweredBlend, lower, dt * 4f);
-                    soldier.ApplyAimPose(rig.pitch, 1f - loweredBlend * .6f);
+                    soldier.ApplyAimPose(rig.pitch, 1f - loweredBlend * .6f, Aiming);
                     Quaternion gunRot = r * Quaternion.Euler(loweredBlend * 14f, loweredBlend * -8f, 0f);
-                    Vector3 origin = soldier.HoldOrigin(gunRot, Current.s, leftLocal);
-                    if (Aiming && !Reloading && switchAnim <= 0f) origin = SteadyShoulder(origin, dt);
-                    holder.SetPositionAndRotation(origin, gunRot);
+                    holder.SetPositionAndRotation(soldier.HoldOrigin(gunRot, Current.s, leftLocal), gunRot);
                 }
                 else if (handAnchor != null)
                 {
@@ -939,12 +921,15 @@ namespace WarZone
             float rl = Reloading ? Mathf.Sin(reloadT * Mathf.PI) : 0f;
             float strike = Striking ? Mathf.Sin(Mathf.PI * (strikeUntil - Time.time) / .38f) : 0f;
             float visualKick = soldier ? soldier.FireKick * Current.s.VisualKick : 0f;
-            // Recoil already rotates the aim. Do not kick the sight a second time.
-            visualKick *= Aiming ? 0f : .35f;
-            visualOffset = new Vector3(-strike * .09f, -rl * .12f - switchAnim * .25f, strike * .23f);
-            visualRotation = Quaternion.Euler(rl * 40f + switchAnim * 50f, -strike * 24f, strike * 16f);
-            modelRoot.localPosition = visualOffset - Vector3.forward * (visualKick * .05f);
-            modelRoot.localRotation = visualRotation * Quaternion.Euler(-visualKick * 3f, 0f, 0f);
+            // The camera already kicks. Keep the reflex lens in front of the near plane.
+            if (rig.firstPerson && Aiming && Current.s.series >= 0 && Current.s.sight >= 0 &&
+                Arsenal.Zoom(Current.s.sight) == 1) visualKick *= .24f;
+            // ارتداد المجسم البصري أخف (خاصة أثناء التصويب) حتى لا يبدو السلاح مرتجفاً.
+            visualKick *= Aiming ? .3f : .65f;
+            restPos = new Vector3(-strike * .09f, -rl * .12f - switchAnim * .25f, strike * .23f);
+            restRot = Quaternion.Euler(rl * 40f + switchAnim * 50f, -strike * 24f, strike * 16f);
+            modelRoot.localPosition = restPos + new Vector3(0f, 0f, -visualKick * .05f);
+            modelRoot.localRotation = restRot * Quaternion.Euler(-visualKick * 3f, 0f, 0f);
             // Sample this frame's muzzle after the holder has followed the shoulder or camera.
             if (rocket) DispatchShot();
 

@@ -49,7 +49,7 @@ namespace WarZone
                 !weapons.isActiveAndEnabled || weapons.Reloading || weapons.Striking || Time.timeScale <= 0f ||
                 view == null || view.cam == null || view.player == null || !view.isActiveAndEnabled)
                 return false;
-            var dir = view.cam.transform.forward;
+            var dir = view.CombatView().direction;
             var origin = view.player.transform.position + Vector3.up * view.player.EyeHeight;
             if (Physics.CheckSphere(origin, .09f, ~(1 << 2), QueryTriggerInteraction.Ignore) ||
                 Physics.SphereCast(origin, .09f, dir, out _, .52f, ~(1 << 2),

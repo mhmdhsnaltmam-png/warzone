@@ -19,8 +19,7 @@ public class FxSheetImporter : AssetPostprocessor
         t.maxTextureSize = 4096;
         var a = t.GetPlatformTextureSettings("Android");
         a.overridden = true;
-        // Keep full frame margins while capping residency of the nine spinning case sheets.
-        a.maxTextureSize = assetPath.Contains("/shell_") ? 2048 : 4096;
+        a.maxTextureSize = 4096;
         a.format = TextureImporterFormat.ASTC_6x6;
         t.SetPlatformTextureSettings(a);
     }

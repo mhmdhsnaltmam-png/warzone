@@ -26,8 +26,8 @@ Shader "WarZone/Weapon"
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
-            #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "IslandAir.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             #include "WarZoneSurface.hlsl"
@@ -74,7 +74,7 @@ Shader "WarZone/Weapon"
                 o.normalWS = TransformObjectToWorldNormal(i.normalOS);
                 o.tangentWS = float4(TransformObjectToWorldDir(i.tangentOS.xyz,false), i.tangentOS.w * GetOddNegativeScale());
                 o.uv = TRANSFORM_TEX(i.uv, _BaseMap);
-                o.fogFactor = ComputeFogFactor(p.positionCS.z);
+                o.fogFactor = WZAir(p.positionCS.z,p.positionWS.y);
                 #if defined(WZ_HOLO)
                 o.opticXY = i.positionOS.xy;
                 #endif
@@ -93,12 +93,12 @@ Shader "WarZone/Weapon"
                 half3 nts = UnpackNormal(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, i.uv));
                 half3 n = WZNormal(normalize(i.normalWS),i.tangentWS,nts,1.0h);
                 half4 mask = SAMPLE_TEXTURE2D(_MaskMap, sampler_MaskMap, i.uv);
-                half3 col = WZShade(albedo,mask.r,mask.a,1.0h,n,i.positionWS,_WZDetail>=2);
+                half3 col = WZShade(albedo,mask.r,mask.a,1.0h,n,i.positionWS,_WZDetail>=2,1.0h);
                 col += SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb * _EmissionColor.rgb;
                 #if defined(WZ_HOLO)
                 col = lerp(half3(.022, .026, .03), col, smoothstep(.0008, .0025, rim));
                 #endif
-                col = MixFog(WZDisplay(col), i.fogFactor);
+                col = WZHaze(WZDisplay(col), i.fogFactor);
                 return half4(col, 1);
             }
             ENDHLSL
