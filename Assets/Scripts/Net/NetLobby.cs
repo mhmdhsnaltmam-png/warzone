@@ -22,7 +22,6 @@ namespace WarZone.Net
         internal bool Crouched, Prone, Reverse, SupportsReverse, Dropping;
         internal float LegAngle;
         internal int Outfit;
-        internal byte MotionSelection;
         internal float NextOutfit;
         internal ParachuteView Canopy;
         void OnEnable() => Active.Add(this);
@@ -66,13 +65,6 @@ namespace WarZone.Net
         public static bool AllowRespawn = true;
         public static bool BlockRespawn { get { return InRoom && !AllowRespawn; } }
         static NetLobby inst;
-        internal static bool CloseRooms()
-        {
-            if (!inst || !inst.panel || !inst.panel.activeSelf) return false;
-            inst.panel.SetActive(false);
-            return true;
-        }
-
         internal static void ToggleRooms()
         {
             if(inst && inst.panel) inst.panel.SetActive(!inst.panel.activeSelf);
@@ -946,7 +938,7 @@ namespace WarZone.Net
                 Vector3 before = pp.t.position;
                 pp.t.position = Vector3.Lerp(pp.t.position, target, k);
                 if (pp.airMode==0 && pp.rp && pp.rp.Alive && !pp.rp.Prone && (target-before).sqrMagnitude<9f)
-                    pp.contacts.Sample(pp.t.position-Vector3.up*pp.yOff,pp.t.right,pp.rp.Dropping,pp.rp.Crouched,true,pp.anim,pp.rp.MotionSelection);
+                    pp.contacts.Sample(pp.t.position-Vector3.up*pp.yOff,pp.t.right,pp.rp.Dropping,pp.rp.Crouched,true);
                 else pp.contacts=default;
                 if (pp.airMode>=1 && pp.airMode<=3 && pp.rp && pp.rp.Alive)
                     pp.wake.Sample(pp.t.position,pp.airMode);
@@ -1023,30 +1015,22 @@ namespace WarZone.Net
             sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = .5f;
             cgo.AddComponent<GraphicRaycaster>();
 
-            panel = new GameObject("RoomOverlay", typeof(RectTransform));
-            var blocker = (RectTransform)panel.transform;
-            blocker.SetParent(cgo.transform, false);
-            blocker.anchorMin = Vector2.zero;
-            blocker.anchorMax = Vector2.one;
-            blocker.offsetMin = blocker.offsetMax = Vector2.zero;
-            panel.AddComponent<Image>().color = new Color(.01f,.02f,.04f,.44f);
-            var window = new GameObject("RoomWindow", typeof(RectTransform));
-            var prt = (RectTransform)window.transform;
-            prt.SetParent(blocker, false);
+            panel = new GameObject("Panel"); panel.transform.SetParent(cgo.transform, false);
+            var prt = panel.AddComponent<RectTransform>();
             prt.anchorMin = prt.anchorMax = new Vector2(0, 1); prt.pivot = new Vector2(0, 1);
             prt.anchoredPosition = new Vector2(330, -120); prt.sizeDelta = new Vector2(620, 520);
-            window.AddComponent<Image>().color = new Color(.05f, .07f, .1f, .92f);
+            panel.AddComponent<Image>().color = new Color(.05f, .07f, .1f, .92f);
 
-            statusText = MakeText(prt, "", new Vector2(0, -20), new Vector2(580, 70), 30, Color.white);
-            codeText = MakeText(prt, "", new Vector2(0, -90), new Vector2(580, 80), 60, new Color(1f, .75f, .2f));
-            var create = MakeButton(prt, "إنشاء غرفة", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -250), new Vector2(520, 80), new Color(.15f, .55f, .2f, 1), 36);
+            statusText = MakeText(panel.transform, "", new Vector2(0, -20), new Vector2(580, 70), 30, Color.white);
+            codeText = MakeText(panel.transform, "", new Vector2(0, -90), new Vector2(580, 80), 60, new Color(1f, .75f, .2f));
+            var create = MakeButton(panel.transform, "إنشاء غرفة", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -250), new Vector2(520, 80), new Color(.15f, .55f, .2f, 1), 36);
             create.onClick.AddListener(CreateRoom);
-            var zone = MakeButton(prt, "بدء جولة هبوط", new Vector2(.5f, 1f),
+            var zone = MakeButton(panel.transform, "بدء جولة هبوط", new Vector2(.5f, 1f),
                 new Vector2(.5f, 1f), new Vector2(0, -177), new Vector2(520, 60),
                 new Color(.1f, .38f, .45f, 1f), 30);
             zone.onClick.AddListener(BeginZone);
 
-            var igo = new GameObject("Input"); igo.transform.SetParent(prt, false);
+            var igo = new GameObject("Input"); igo.transform.SetParent(panel.transform, false);
             var irt = igo.AddComponent<RectTransform>();
             irt.anchorMin = irt.anchorMax = new Vector2(.5f, 1); irt.pivot = new Vector2(.5f, 1);
             irt.anchoredPosition = new Vector2(-130, -350); irt.sizeDelta = new Vector2(250, 80);
@@ -1057,11 +1041,11 @@ namespace WarZone.Net
             input.textComponent = tx; input.placeholder = ph; input.characterLimit = 8;
             input.contentType = InputField.ContentType.Alphanumeric;
 
-            var join = MakeButton(prt, "دخول", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(150, -350), new Vector2(240, 80), new Color(.8f, .45f, .1f, 1), 36);
+            var join = MakeButton(panel.transform, "دخول", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(150, -350), new Vector2(240, 80), new Color(.8f, .45f, .1f, 1), 36);
             join.onClick.AddListener(JoinRoom);
-            var leave = MakeButton(prt, "خروج من الغرفة", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(-130, -450), new Vector2(250, 60), new Color(.5f, .15f, .15f, 1), 28);
+            var leave = MakeButton(panel.transform, "خروج من الغرفة", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(-130, -450), new Vector2(250, 60), new Color(.5f, .15f, .15f, 1), 28);
             leave.onClick.AddListener(LeaveRoom);
-            var close = MakeButton(prt, "إغلاق", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(150, -450), new Vector2(240, 60), new Color(.3f, .3f, .35f, 1), 28);
+            var close = MakeButton(panel.transform, "إغلاق", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(150, -450), new Vector2(240, 60), new Color(.3f, .3f, .35f, 1), 28);
             close.onClick.AddListener(() => panel.SetActive(false));
             panel.SetActive(false);
             PanelReveal.Attach(panel);

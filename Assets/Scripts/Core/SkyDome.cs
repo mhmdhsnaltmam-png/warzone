@@ -12,13 +12,68 @@ namespace WarZone
         Material sky;
         Texture2D clouds;
 
-        public static void Create(Transform parent, Camera camera, Light sun)
+        static readonly int CloudField = Shader.PropertyToID("_WZCloudField");
+        static readonly int CloudGain = Shader.PropertyToID("_WZCloudGain");
+        int cloudTier = -1;
+        static readonly int DuskId = Shader.PropertyToID("_WZDusk");
+        static readonly int SunDirId = Shader.PropertyToID("_SunDir");
+        static readonly int HorizonId = Shader.PropertyToID("_Horizon");
+        static readonly int ZenithId = Shader.PropertyToID("_Zenith");
+        Light sunlight;
+        float dusk = -1f;
+        bool sunset;
+        internal Color AirColor { get; private set; }
+        internal float AirDensity { get; private set; }
+
+        internal void ToggleTrainingLight()
         {
-            if (camera == null || sun == null) return;
+            if (Net.NetLobby.InRoom)
+            {
+                Net.NetLobby.Toast("الإضاءة موحّدة في الجولة");
+                return;
+            }
+            sunset = !sunset;
+        }
+
+        // Reuse the synchronized round clock, including late joins. No messages per light change.
+        internal void SampleLight()
+        {
+            float elapsed = Net.NetLobby.RouteElapsed;
+            float target = Net.NetLobby.InRoom ? Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(45f,270f,elapsed)) :
+                sunset ? 1f : 0f;
+            float next = Net.NetLobby.InRoom ? target : Mathf.MoveTowards(dusk, target, Time.deltaTime * .32f);
+            if (Mathf.Abs(next - dusk) > .0002f || (next != dusk && (next == 0f || next == 1f)))
+                ApplyLight(next);
+        }
+
+        void ApplyLight(float t)
+        {
+            dusk = t;
+            AirColor = Color.Lerp(Horizon, new Color(.88f,.68f,.57f), t);
+            AirDensity = Mathf.Lerp(.00128f,.00155f,t);
+            RenderSettings.ambientSkyColor = Color.Lerp(new Color(.52f,.6f,.72f),new Color(.44f,.48f,.66f),t);
+            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(.42f,.44f,.47f),new Color(.36f,.39f,.51f),t);
+            RenderSettings.ambientGroundColor = Color.Lerp(new Color(.29f,.26f,.22f),new Color(.26f,.23f,.26f),t);
+            Shader.SetGlobalFloat(DuskId,t);
+            if (!sunlight) return;
+            sunlight.transform.rotation = Quaternion.Euler(Mathf.Lerp(38f,9f,t),-42f + 18f*t,0f);
+            // More angular contrast at grazing incidence, with cool skylight in occluded areas.
+            sunlight.intensity = Mathf.Lerp(1.14f,1.12f,t);
+            sunlight.color = Color.Lerp(new Color(1f,.955f,.88f),new Color(1f,.69f,.4f),t);
+            if (!sky || !clouds) return;
+            sky.SetVector(SunDirId,-sunlight.transform.forward);
+            sky.SetColor(HorizonId,AirColor);
+            sky.SetColor(ZenithId,Color.Lerp(Zenith,new Color(.13f,.23f,.46f),t));
+        }
+
+        public static SkyDome Create(Transform parent, Camera camera, Light sun)
+        {
+            if (camera == null || sun == null) return null;
             var g = new GameObject("SkyDome");
             g.transform.SetParent(parent, false);
             var dome = g.AddComponent<SkyDome>();
             dome.viewer = camera.transform;
+            dome.sunlight = sun;
             g.transform.position = dome.viewer.position;
             var shader = Resources.Load<Shader>("Sky/SkyHDR");
             if (shader != null && shader.isSupported)
@@ -26,14 +81,12 @@ namespace WarZone
                 dome.clouds = CloudNoise();
                 dome.sky = new Material(shader);
                 dome.sky.SetTexture("_MainTex", dome.clouds);
-                dome.sky.SetVector("_SunDir", -sun.transform.forward);
-                dome.sky.SetColor("_Horizon", Horizon);
-                dome.sky.SetColor("_Zenith", Zenith);
+                Shader.SetGlobalTexture(CloudField,dome.clouds);
             }
             else
             {
                 var fallback = Shader.Find("UI/Default") ?? Shader.Find("Sprites/Default");
-                if (fallback == null) { Destroy(g); return; }
+                if (fallback == null) { dome.ApplyLight(0f); return dome; }
                 dome.sky = new Material(fallback);
             }
             dome.sky.renderQueue = dome.clouds ? 2500 : 1000;
@@ -43,6 +96,8 @@ namespace WarZone
             renderer.sharedMaterial = dome.sky;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
+            dome.ApplyLight(0f);
+            return dome;
         }
 
         // Bake periodic value noise once. Mipmaps suppress distant cloud shimmer.
@@ -112,10 +167,19 @@ namespace WarZone
         void LateUpdate()
         {
             if (viewer != null) transform.position = viewer.position;
+            int tier=AdaptiveGraphics.ActiveQuality;
+            if (tier!=cloudTier)
+            {
+                cloudTier=tier;
+                Shader.SetGlobalFloat(CloudGain,clouds && tier>=2 ? .17f : 0f);
+            }
         }
 
         void OnDestroy()
         {
+            Shader.SetGlobalFloat(DuskId,0f);
+            Shader.SetGlobalFloat(CloudGain,0f);
+            Shader.SetGlobalTexture(CloudField,null);
             if (clouds != null) Destroy(clouds);
             if (sky != null) Destroy(sky);
             if (sphere != null) Destroy(sphere);

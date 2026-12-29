@@ -17,9 +17,14 @@ namespace WarZone
         int targetFps = 30;
         float fpsAverage;
         float sampleClock;
-        int frames;
+        int frames, lateFrames;
         float recoveryClock;
         int slowSamples;
+        int refreshHz;
+        float refreshClock;
+        bool constrained;
+        // Shed the expensive shore copies before changing resolution, shadows and forest together.
+        internal static bool ShoreBudget => instance != null && !instance.constrained;
 
         public static int ActiveQuality => instance != null ? instance.activeQuality : 1;
         public static int TargetFps => instance != null ? instance.targetFps : Application.targetFrameRate;
@@ -52,6 +57,7 @@ namespace WarZone
             activeQuality = Mathf.Min(requestedQuality, hardwareCeiling);
 
             int savedFps = PlayerPrefs.GetInt("fps", 0);
+            refreshHz = RefreshHz;
             targetFps = ResolveTarget(savedFps, hardwareCeiling);
 
             QualitySettings.vSyncCount = 0;
@@ -66,15 +72,23 @@ namespace WarZone
             int cpu = SystemInfo.processorCount;
             int gpu = SystemInfo.graphicsMemorySize;
 
-            // Do not treat an unknown GPU-memory report (0 MB) as proof
-            // of a flagship GPU. Unknown devices stay in the balanced tier.
-            bool strong = ram >= 6000 && cpu >= 8 && gpu >= 1024;
+            // Android can report zero dedicated VRAM on shared-memory GPUs.
+            // Only recognize a known chipset; keep unknown devices balanced.
+            bool shared740 = gpu == 0 && SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3 &&
+                IsAdreno740(SystemInfo.graphicsDeviceName);
+            bool strong = ram >= 6000 && cpu >= 8 && (gpu >= 1024 || shared740);
             if (strong) return 3;
 
             bool balanced = ram >= 4000 && cpu >= 6 && (gpu >= 512 || gpu == 0);
             if (balanced) return 2;
 
             return 1;
+        }
+
+        static bool IsAdreno740(string gpu)
+        {
+            return !string.IsNullOrEmpty(gpu) &&
+                gpu.IndexOf("Adreno", System.StringComparison.OrdinalIgnoreCase) >= 0 && gpu.Contains("740");
         }
 
         static int RecommendedFps(int ceiling)
@@ -106,11 +120,12 @@ namespace WarZone
         {
             if (instance == null) return;
             instance.requestedQuality = Mathf.Clamp(quality, 0, 3);
+            instance.downgrades = 0;
+            instance.constrained = false;
             instance.activeQuality = Mathf.Min(instance.requestedQuality, instance.hardwareCeiling);
-            instance.slowSamples = instance.frames = 0;
+            instance.slowSamples = instance.frames = instance.lateFrames = 0;
             instance.sampleClock = 0f;
             instance.recoveryClock = 0f;
-            instance.downgrades = 0;
             instance.ApplyProfile(instance.activeQuality);
         }
 
@@ -122,10 +137,11 @@ namespace WarZone
                 return;
             }
 
+            instance.refreshHz = RefreshHz;
             instance.targetFps = ResolveTarget(fps, instance.hardwareCeiling);
             Application.targetFrameRate = instance.targetFps;
             instance.fpsAverage = instance.targetFps;
-            instance.slowSamples = instance.frames = 0;
+            instance.slowSamples = instance.frames = instance.lateFrames = 0;
             instance.sampleClock = 0f;
             instance.recoveryClock = 0f;
         }
@@ -192,23 +208,37 @@ namespace WarZone
             // Ignore pause/resume and loading hitches; they are not representative gameplay samples.
             if (dt <= 0.0001f || dt > .5f) return;
 
-            if (Time.timeScale <= 0f || !Application.isFocused)
+            if (Time.timeScale <= 0f || !Application.isFocused) return;
+            // Re-evaluate the saved choice when Android switches display modes.
+            refreshClock += dt;
+            if (refreshClock >= 2f)
             {
-                // A partial pre-pause window must not count towards a second slow sample.
-                frames = slowSamples = 0;
-                sampleClock = recoveryClock = 0f;
-                return;
+                refreshClock = 0f;
+                if (RefreshHz != refreshHz) SetTargetFps(PlayerPrefs.GetInt("fps", 0));
             }
             frames++;
+            // Tolerate timer jitter. A missed refresh on a 60/120 Hz screen exceeds this margin.
+            if (dt * targetFps > 1.25f) lateFrames++;
             sampleClock += dt;
             if (sampleClock < 4f) return;
             // Frames per elapsed second avoids bias toward short frames during stutter.
             fpsAverage = frames / sampleClock;
-            frames = 0;
+            // A late callback followed by a compensating short frame is different from
+            // sustained lost throughput. Avoid collapsing the world LOD on jitter alone.
+            bool uneven = lateFrames * 8 >= frames && fpsAverage < targetFps * .95f;
+            bool paced = lateFrames * 25 <= frames;
+            frames = lateFrames = 0;
             sampleClock = 0f;
 
-            if (fpsAverage < targetFps - 8f)
+            if (fpsAverage < targetFps - 8f || uneven)
             {
+                if (!constrained && activeQuality == 3 && ShoreView.Sampling)
+                {
+                    constrained = true;
+                    recoveryClock = 0f;
+                    slowSamples = 0;
+                    return;
+                }
                 slowSamples++;
                 recoveryClock = 0f;
                 if (slowSamples >= 2 && activeQuality > 0)
@@ -222,15 +252,15 @@ namespace WarZone
             else
             {
                 slowSamples = 0;
-                if (fpsAverage > targetFps - 3f)
+                if (paced && fpsAverage > targetFps - 3f)
                 {
                     recoveryClock += 4f;
-                    if (recoveryClock >= 12f + 4f * downgrades && activeQuality < requestedQuality &&
-                        activeQuality < hardwareCeiling)
+                    if (recoveryClock >= 16f + 8f * downgrades)
                     {
-                        activeQuality++;
+                        if (activeQuality < Mathf.Min(requestedQuality, hardwareCeiling))
+                            ApplyProfile(++activeQuality);
+                        else constrained = false;
                         downgrades = Mathf.Max(0, downgrades - 1);
-                        ApplyProfile(activeQuality);
                         recoveryClock = 0f;
                     }
                 }

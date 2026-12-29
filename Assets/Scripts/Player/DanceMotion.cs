@@ -32,8 +32,6 @@ namespace WarZone
         internal byte Id { get; private set; }
         internal uint Started { get; private set; }
         Animator target;
-        Transform hips;
-        Vector3 startHips;
         PlayableGraph graph;
         AnimationClipPlayable move;
         float duration;
@@ -65,13 +63,11 @@ namespace WarZone
             if (Id != id || target != animator || Started != started)
             {
                 Stop();
-                var clip = Resources.Load<AnimationClip>(paths[id]);
-                if (!clip || !clip.humanMotion) return false;
                 Id = id;
                 Started = started;
                 target = animator;
-                hips = animator.GetBoneTransform(HumanBodyBones.Hips);
-                if (hips) startHips = animator.transform.InverseTransformPoint(hips.position);
+                var clip = Resources.Load<AnimationClip>(paths[id]);
+                if (!clip || !clip.humanMotion) return false;
                 duration = clip.length;
                 graph = PlayableGraph.Create("Dance");
                 graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
@@ -102,23 +98,7 @@ namespace WarZone
                 return false;
             }
             move.SetTime(Mathf.Min(duration, elapsed));
-            // Retarget only the skeleton. Never let a clip move the model away from its actor.
-            Transform model = animator.transform;
-            Vector3 position = model.localPosition;
-            Quaternion rotation = model.localRotation;
-            Vector3 scale = model.localScale;
             graph.Evaluate(0);
-            model.localScale = scale;
-            model.SetLocalPositionAndRotation(position, rotation);
-            if (hips)
-            {
-                Vector3 center = model.TransformPoint(startHips);
-                Vector3 drift = hips.position - center;
-                float rise = Mathf.Clamp(drift.y, -1.1f, 1.35f);
-                drift.y = 0f;
-                if (drift.sqrMagnitude > .81f || Mathf.Abs(hips.position.y - center.y - rise) > .001f)
-                    hips.position = center + Vector3.ClampMagnitude(drift, .9f) + Vector3.up * rise;
-            }
             if (firstHand && elapsed>=.12f)
             {
                 if (elapsed<.4f) Fx.DanceAccent(firstHand.position,-animator.transform.right,id);
@@ -136,7 +116,6 @@ namespace WarZone
         {
             if (graph.IsValid()) graph.Destroy();
             firstHand=secondHand=null;
-            hips = null;
             target = null;
             Id = 0;
         }

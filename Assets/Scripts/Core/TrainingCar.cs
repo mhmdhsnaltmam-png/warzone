@@ -63,6 +63,8 @@ namespace WarZone
         Vector3 entry, parked;
         Quaternion facing;
         float speed;
+        float chaseDistance;
+        Quaternion chaseRotation;
         int layer;
         bool lateral;
         Vector3 Forward => lateral ? transform.right : transform.forward;
@@ -94,6 +96,8 @@ namespace WarZone
             entry = p.transform.position;
             gameObject.layer = 2;
             speed = 0f;
+            chaseRotation = Quaternion.LookRotation(Forward, Vector3.up);
+            chaseDistance = 6.3f;
             guns.SetAim(false);
             guns.enabled = false;
             guns.ShowHolder(false);
@@ -139,13 +143,22 @@ namespace WarZone
 
         void LateUpdate()
         {
-            if (driver == null || view == null) return;
-            Vector3 pivot = transform.position + Vector3.up * 1.7f;
-            Vector3 offset = Vector3.up * 2f - Forward * 6f;
+            if (!driver || !view || !view.cam || Time.deltaTime <= 0f) return;
+            float dt = Time.deltaTime;
+            float pace = Mathf.Clamp01(Mathf.Abs(speed) / (Boat ? 12f : 16f));
+            chaseRotation = Quaternion.Slerp(chaseRotation, Quaternion.LookRotation(Forward, Vector3.up),
+                1f - Mathf.Exp(-14f * dt));
+            float roof = Mathf.Max(1.7f, hull.bounds.max.y - transform.position.y + .27f);
+            Vector3 anchor = transform.position + Vector3.up * 1.45f;
+            Vector3 pivot = CameraClearance.Offset(view.cam, anchor, Vector3.up * (roof - 1.45f), .16f, World);
+            Quaternion orbit = chaseRotation * view.VehicleView.Step(dt);
+            Vector3 offset = Vector3.up * (2f + .35f * pace) - orbit * Vector3.forward * (6f + pace);
             float distance = offset.magnitude;
-            if (Physics.SphereCast(pivot, .24f, offset.normalized, out var wall, distance,
-                World, QueryTriggerInteraction.Ignore)) distance = Mathf.Max(.05f, wall.distance - .1f);
-            view.cam.transform.SetPositionAndRotation(pivot + offset.normalized * distance, Quaternion.LookRotation(-offset));
+            Vector3 dir = offset / distance;
+            distance = CameraClearance.Reach(view.cam, pivot, dir, distance, .24f, World);
+            chaseDistance = Mathf.Min(distance, Mathf.Lerp(chaseDistance, distance, 1f - Mathf.Exp(-8f * dt)));
+            view.cam.transform.SetPositionAndRotation(pivot + dir * chaseDistance, Quaternion.LookRotation(-dir));
+            view.cam.fieldOfView = Mathf.Lerp(view.cam.fieldOfView, view.baseFov + pace * 5f, 1f - Mathf.Exp(-6f * dt));
         }
 
         internal void Leave(bool force, bool notify = true)
