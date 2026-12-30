@@ -127,6 +127,18 @@ class Replay
         for(int i=1;i<=480;i++) fire.OnDrag(Point(8,100+i*.25f));
         w.Step();
         Near(w.rig.yaw,113.76f,"subpixel drags");
+        var last=Point(8,230);
+        last.delta=new Vector2(10,0);
+        Input.samples=new[]{new Touch {fingerId=8,phase=TouchPhase.Ended}};
+        fire.OnPointerUp(last);
+        w.Step();
+        Near(w.rig.yaw,115.76f,"release displacement once");
+        fire.OnPointerDown(Point(8,180));
+        Input.samples[0].phase=TouchPhase.Canceled;
+        fire.OnPointerUp(last);
+        w.Step();
+        Near(w.rig.yaw,115.76f,"canceled position ignored");
+        Input.samples=Array.Empty<Touch>();
     }
 
     static void Camera(int hz)
@@ -205,6 +217,10 @@ class Replay
         w.stick.OnPointerUp(Point(1,150));
         for(int i=0;i<hz;i++) w.Step();
         float stop=w.player.transform.position.z;
+        Near(w.player.HorizontalSpeed,0,"deceleration");
+        Near(stop-walk,.5f*3.8f*3.8f/(32f*1.18f),"stopping distance");
+        Near(walk,WalkIrregular(),"walk distance vs irregular frames",.002f);
+        Time.deltaTime=1f/hz;
         float peak=0;
         w.player.Jump();
         for(int i=0;i<hz;i++)
@@ -212,7 +228,99 @@ class Replay
             w.Step();
             peak=Math.Max(peak,w.player.transform.position.y);
         }
+        Near(peak,1.1f,"unchanged jump height",.004f);
+        Check(w.player.GroundedNow && w.player.Grounded,"land after jump");
         Console.WriteLine($"motion {hz} Hz, walk 1s {walk:F6}, stop {stop:F6}, jump peak {peak:F5} m");
+    }
+
+    static float WalkIrregular()
+    {
+        var w=new World(60);
+        w.Forward();
+        int[] ms={7,39,12,83,4,15,11,31,8,19,17,30,382,12,6,20,64,37,90,113};
+        int total=0;
+        foreach(int n in ms)
+        {
+            Time.deltaTime=n*.001f;
+            w.Step();
+            total+=n;
+        }
+        Check(total==1000,"replay duration");
+        return w.player.transform.position.z;
+    }
+
+    static void Contacts(int hz)
+    {
+        var w=new World(hz);
+        w.Forward();
+        w.stick.OnDrag(Point(1,150,650));
+        for(int n=0;n<hz;n++) w.Step();
+        Check(w.player.sprinting,"sprint gesture");
+        Near(w.player.HorizontalSpeed,6.6f,"sprint cap",.002f);
+        w.stick.OnDrag(Point(1,150,390));
+        for(int n=0;n<hz;n++) w.Step();
+        Near(w.player.TravelDirection.y,-3.8f,"reverse",.002f);
+        w.stick.OnDrag(Point(1,260,500));
+        for(int n=0;n<hz;n++) w.Step();
+        Near(w.player.TravelDirection.x,3.8f,"strafe",.002f);
+
+        Physics.floor=-.24f;
+        w.Step();
+        Check(w.player.GroundedNow,"walk down one step");
+        Near(w.player.transform.position.y,Physics.floor,"step support");
+        Physics.floor=-2;
+        w.Step();
+        Check(!w.player.GroundedNow,"no snap off ledge");
+        w.player.Jump();
+        w.Step();
+        Check(!w.player.GroundedNow && w.player.controller.velocity.y>0,"coyote time");
+        for(int i=0;i<hz*2;i++) w.Step();
+        Check(w.player.GroundedNow,"landing");
+        w.stick.OnPointerUp(Point(1,260,500));
+        w.player.ToggleProne();
+        for(int i=0;i<hz/2;i++) w.Step();
+        Near(w.player.EyeHeight,.55f,"prone");
+        Physics.ceiling=true;
+        w.player.ToggleCrouch();
+        w.player.Jump();
+        w.Step();
+        Check(w.player.stance==Stance.Prone,"blocked crouch and rise");
+        Physics.ceiling=false;
+        w.player.ToggleCrouch();
+        for(int i=0;i<hz/2;i++) w.Step();
+        Near(w.player.EyeHeight,1.05f,"crouch");
+        w.player.ToggleCrouch();
+        for(int i=0;i<hz/2;i++) w.Step();
+        Near(w.player.EyeHeight,1.65f,"stand");
+        w.player.Teleport(new Vector3(25,1,20));
+        Check(!w.player.GroundedNow && w.player.MoveInput.magnitude==0,"teleport reset");
+        int jumps=0;
+        w.player.Jumped+=()=>jumps++;
+        for(int i=0;i<hz && w.player.transform.position.y>Physics.floor+.38f;i++) w.Step();
+        Check(w.player.transform.position.y<=Physics.floor+.38f,"fall reaches buffer window");
+        w.player.Jump();
+        for(int i=0;i<hz;i++) w.Step();
+        Check(jumps==1,"buffered jump exactly once");
+    }
+
+    static void Drop(int hz)
+    {
+        var w=new World(hz);
+        w.player.StartDrop(Vector3.zero);
+        w.player.OpenChute();
+        Check(w.player.ChuteOpen,"canopy");
+        float last=100;
+        for(int i=0;i<hz*32 && w.player.Dropping;i++)
+        {
+            w.Step();
+            if(w.player.transform.position.y<12)
+            {
+                Check(w.Distance<=last+.005f,"smooth final approach over plane");
+                last=w.Distance;
+            }
+        }
+        Check(w.player.GroundedNow && !w.player.Dropping && !w.player.ChuteOpen,"touchdown");
+        Check(w.Distance < 3.3f,"short arm by landing");
     }
 
     static void Main()
@@ -227,6 +335,8 @@ class Replay
             }
             Camera(hz);
             Motion(hz);
+            Contacts(hz);
+            Drop(hz);
         }
         Console.WriteLine($"PASS {assertions} assertions. Synthetic replay only.");
     }

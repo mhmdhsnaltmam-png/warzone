@@ -76,6 +76,8 @@ namespace UnityEngine
         public static float Exp(float v)=>MathF.Exp(v);
         public static float Sqrt(float v)=>MathF.Sqrt(v);
         public static float Pow(float a,float b)=>MathF.Pow(a,b);
+        public static int CeilToInt(float v)=> (int)MathF.Ceiling(v);
+        public static int Clamp(int v,int a,int b)=>Math.Clamp(v,a,b);
         public static float Clamp(float v,float a,float b)=>Math.Clamp(v,a,b);
         public static float Clamp01(float v)=>Clamp(v,0,1);
         public static float Max(float a,float b)=>Math.Max(a,b);
@@ -102,6 +104,14 @@ namespace UnityEngine
     public static class RectTransformUtility
     {
         public static bool ScreenPointToLocalPointInRectangle(RectTransform r,Vector2 p,Camera c,out Vector2 v) { v=p; return true; }
+    }
+    public enum TouchPhase { Ended, Canceled }
+    public struct Touch { public int fingerId; public TouchPhase phase; }
+    public static class Input
+    {
+        public static Touch[] samples=Array.Empty<Touch>();
+        public static int touchCount=>samples.Length;
+        public static Touch GetTouch(int i)=>samples[i];
     }
     public static class Time { public static float deltaTime=1/60f, timeScale=1, time; }
     public static class Screen { public const int height=1000,width=2200; }

@@ -188,7 +188,7 @@ namespace WarZone
         {
             frame = default;
             firstPerson = !firstPerson;
-
+            bobBlend = 0f;
             departure = dropTilt = 0f;
         }
 
@@ -254,10 +254,11 @@ namespace WarZone
             else
             {
                 // Reduce the chase arm before touchdown, not after crossing a trunk.
-                float altitude = float.PositiveInfinity;
+                // Reuse the terrain sample even when a collider has not streamed in.
+                float altitude = player.DropClearance;
                 if (player.Dropping && Physics.Raycast(player.transform.position, Vector3.down,
                         out var ground, 16f, IgnoreMask, QueryTriggerInteraction.Ignore) && ground.normal.y > .5f)
-                    altitude = ground.distance;
+                    altitude = Mathf.Min(altitude, ground.distance);
                 frame.Tick(blendDt, player.GroundedNow, player.Dropping, player.HorizontalSpeed, altitude);
                 if (departure > 0f)
                 {

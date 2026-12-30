@@ -43,6 +43,18 @@ namespace WarZone
 
         public void OnPointerUp(PointerEventData eventData)
         {
+            // StandaloneInputModule sends PointerUp instead of Drag for the
+            // last sample. Only integrate a real release, never a canceled touch.
+            if (look != null && eventData.delta.sqrMagnitude > 0f)
+            {
+                for (int i = 0; i < Input.touchCount; i++)
+                {
+                    var sample = Input.GetTouch(i);
+                    if (sample.fingerId != eventData.pointerId) continue;
+                    if (sample.phase == TouchPhase.Ended) OnDrag(eventData);
+                    break;
+                }
+            }
             if (!activePointers.Remove(eventData.pointerId)) return;
             look?.End(eventData.pointerId);
             if (activePointers.Count == 0)

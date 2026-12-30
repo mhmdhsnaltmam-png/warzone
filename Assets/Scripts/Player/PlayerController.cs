@@ -59,6 +59,7 @@ namespace WarZone
         ParachuteView canopy;
         internal bool ChuteOpen => chuteOpen;
         internal bool Dropping => dropping;
+        internal float DropClearance { get; private set; } = float.PositiveInfinity;
 
         readonly DropAircraft transport = new DropAircraft(true);
         Vector3 cabinPosition;
@@ -151,6 +152,7 @@ namespace WarZone
             if (canopy != null) canopy.Show(false);
             deployBlend = 0f;
             chuteOpen = dropping = false;
+            DropClearance = float.PositiveInfinity;
         }
         GroundContactFx contacts;
         void OnDisable() { contacts=default; CloseChute(); }
@@ -179,9 +181,8 @@ namespace WarZone
         {
             if (targetHeight <= height) return true;
 
-            bool wasEnabled = cc.enabled;
-            cc.enabled = false;
-
+            // The player layer is excluded below. Toggling the controller here
+            // destroys the previous Move contact during each stand-up frame.
             float r = Mathf.Max(.05f, cc.radius - .025f);
             Vector3 bottom = transform.position + Vector3.up * (r + .025f);
             Vector3 top = transform.position + Vector3.up * (targetHeight - r);
@@ -191,7 +192,7 @@ namespace WarZone
                 ~(1 << 2), QueryTriggerInteraction.Ignore
             );
 
-            bool clear = true;
+            if (count == clearanceHits.Length) return false;
 
             for (int i = 0; i < count; i++)
             {
@@ -201,12 +202,9 @@ namespace WarZone
                 Transform t = hit.transform;
                 if (t == transform || t.IsChildOf(transform)) continue;
 
-                clear = false;
-                break;
+                return false;
             }
-
-            cc.enabled = wasEnabled;
-            return clear;
+            return true;
         }
 
         public void Jump()
@@ -227,26 +225,13 @@ namespace WarZone
             jumpBuffer = jumpBufferTime;
         }
 
-        bool OnGround()
-        {
-            if (cc.isGrounded) return true;
-
-            return Physics.Raycast(
-                transform.position + Vector3.up * .15f,
-                Vector3.down,
-                .4f,
-                ~(1 << 2),
-                QueryTriggerInteraction.Ignore
-            );
-        }
-
         public void ToggleCrouch()
         {
             if (dropping) return;
             Stance next = stance == Stance.Crouch
                 ? Stance.Stand : Stance.Crouch;
 
-            if (next == Stance.Stand && !CanFitHeight(StandHeight))
+            if (!CanFitHeight(next == Stance.Stand ? StandHeight : CrouchHeight))
                 return;
 
             stance = next;
@@ -281,6 +266,8 @@ namespace WarZone
             cc.enabled = true;
 
             hv = Vector3.zero;
+            GroundedNow = previousGesture = false;
+            MoveInput = Vector2.zero;
             vy = 0f;
             jumpBuffer = 0f;
             coyote = 0f;
@@ -312,6 +299,73 @@ namespace WarZone
                     feet + Vector3.up * (StandHeight - cc.radius), cc.radius, mask,
                     QueryTriggerInteraction.Ignore)) return jumpHeight;
             return Mathf.Max(jumpHeight, rise + .22f);
+        }
+
+        // Integrate velocity over the frame, including the exact instant we reach
+        // the speed cap. Only the response curve is subdivided, so one Move still
+        // supplies the entire frame's velocity and contacts to the animator.
+        Vector3 IntegratePlanar(Vector3 wish, bool grounded, bool hasInput, float dt)
+        {
+            float wishSq = wish.sqrMagnitude;
+            float wishSpeed = Mathf.Sqrt(wishSq);
+            int steps = Mathf.Clamp(Mathf.CeilToInt(dt * 120f), 1, 48);
+            float step = dt / steps;
+            Vector3 travel = Vector3.zero;
+            for (int i = 0; i < steps; i++)
+            {
+                Vector3 delta = wish - hv;
+                float difference = delta.magnitude;
+                if (difference < .00001f)
+                {
+                    hv = wish;
+                    return travel + wish * (dt - step * i);
+                }
+
+                float speedSq = hv.sqrMagnitude;
+                bool accelerating = hasInput && wishSq > speedSq;
+                float response;
+                if (dropping) response = Mathf.Lerp(18f, 11f, deployBlend);
+                else if (!grounded) response = accelerating ? airAcceleration : airDeceleration;
+                else if (!hasInput) response = groundDeceleration * 1.18f;
+                else
+                {
+                    // At rest there is no heading to reverse. A one-tick turn boost
+                    // here made the launch depend on the length of the first tick.
+                    float turn = speedSq < .0001f ? 0f : 1f - Mathf.Clamp01(Vector3.Dot(hv, wish) /
+                        Mathf.Max(.0001f, Mathf.Sqrt(speedSq) * wishSpeed));
+                    float launch = 1f - Mathf.Clamp01(speedSq / 4f);
+                    response = Mathf.Max(accelerating ? groundAcceleration : groundDeceleration,
+                        groundAcceleration * (1f + .72f * turn + .21f * launch));
+                }
+
+                if (response * step >= difference)
+                {
+                    float ramp = difference / response;
+                    travel += wish * step - delta * (.5f * ramp);
+                    hv = wish;
+                }
+                else
+                {
+                    Vector3 change = delta * (response * step / difference);
+                    travel += (hv + change * .5f) * step;
+                    hv += change;
+                }
+            }
+            return travel;
+        }
+
+        // Only follow a walkable surface within one step of an existing contact.
+        // Never promote a falling player to grounded based on a ray alone.
+        float FollowStep(Vector3 travel, float vertical)
+        {
+            const float probe = .15f;
+            Vector3 next = transform.position + travel + Vector3.up * probe;
+            if (Physics.Raycast(next, Vector3.down, out var support, probe + cc.stepOffset,
+                    ~(1 << 2), QueryTriggerInteraction.Ignore) &&
+                support.normal.y >= Mathf.Cos(cc.slopeLimit * Mathf.Deg2Rad) &&
+                support.rigidbody == null && support.distance > probe)
+                return Mathf.Min(vertical, probe - support.distance - .01f);
+            return vertical;
         }
 
         void Update()
@@ -380,39 +434,17 @@ namespace WarZone
             if (dropping)
             {
                 float above=transform.position.y-IslandTerrainStreamer.SampleHeight(transform.position.x,transform.position.z);
+                DropClearance = above;
                 speed = Mathf.Lerp(16f,Mathf.Lerp(8f,33f,Mathf.InverseLerp(12f,75f,above)),deployBlend);
             }
             Vector3 wish =
                 (transform.right * inp.x + transform.forward * inp.y)
                 * speed * speedMultiplier;
 
-            bool grounded = !dropping && vy <= 0f && OnGround();
+            bool grounded = !dropping && vy <= 0f && (cc.isGrounded || GroundedNow);
             GroundedNow = grounded;
 
-            bool hasInput = inp.sqrMagnitude > .001f;
-            bool accelerating = hasInput && wish.sqrMagnitude > hv.sqrMagnitude;
-
-            float response;
-
-            if (grounded)
-                response = accelerating
-                    ? groundAcceleration : groundDeceleration;
-            else
-                response = accelerating
-                    ? airAcceleration : airDeceleration;
-            if (grounded && hasInput)
-            {
-                // A turn redirects velocity without changing the weapon's speed cap.
-                float turn = 1f - Mathf.Clamp01(Vector3.Dot(hv,wish) /
-                    Mathf.Max(.01f,hv.magnitude*wish.magnitude));
-                float launch = 1f-Mathf.Clamp01(hv.sqrMagnitude/4f);
-                response = Mathf.Max(response,groundAcceleration*(1f+.72f*turn+.21f*launch));
-            }
-            else if (grounded) response=groundDeceleration*1.18f;
-            if (dropping) response = Mathf.Lerp(18f, 11f, deployBlend);
-            hv = Vector3.MoveTowards(
-                hv, wish, response * dt
-            );
+            Vector3 travel = IntegratePlanar(wish, grounded, inp.sqrMagnitude > .001f, dt);
 
             if (grounded)
                 coyote = coyoteTime;
@@ -444,8 +476,7 @@ namespace WarZone
             {
                 if (!chuteOpen)
                 {
-                    bool nearTerrain = transform.position.y -
-                        IslandTerrainStreamer.SampleHeight(transform.position.x, transform.position.z) <= 55f;
+                    bool nearTerrain = DropClearance <= 55f;
                     if (nearTerrain || Physics.Raycast(transform.position, Vector3.down, 55f,
                         ~(1 << 2), QueryTriggerInteraction.Ignore)) OpenChute();
                 }
@@ -454,7 +485,9 @@ namespace WarZone
             }
             float displacement = vy * dt + .5f * gravity * dt * dt;
             vy += gravity * dt;
-            var flags = cc.Move(hv * dt + Vector3.up * displacement);
+            if (grounded && vy <= 0f && travel.sqrMagnitude > .000001f)
+                displacement = FollowStep(travel, displacement);
+            var flags = cc.Move(travel + Vector3.up * displacement);
             if ((flags & CollisionFlags.Above) != 0 && vy > 0f) vy = 0f;
             GroundedNow = (flags & CollisionFlags.Below) != 0 && vy <= 0f;
 
@@ -469,14 +502,14 @@ namespace WarZone
             if (targetHeight > height && !CanFitHeight(targetHeight))
                 targetHeight = height;
 
-            float resizeSpeed = targetHeight < height ? 8f : 5f;
-            height = Mathf.MoveTowards(
-                height, targetHeight, resizeSpeed * dt
-            );
-
-            cc.height = height;
-            cc.center = new Vector3(0f, height * .5f, 0f);
-            EyeHeight = height - .15f;
+            if (targetHeight != height)
+            {
+                float resizeSpeed = targetHeight < height ? 8f : 5f;
+                height = Mathf.MoveTowards(height, targetHeight, resizeSpeed * dt);
+                cc.height = height;
+                cc.center = new Vector3(0f, height * .5f, 0f);
+                EyeHeight = height - .15f;
+            }
 
             if (transform.position.y < -30f)
                 Teleport(new Vector3(0, 1, -10));
