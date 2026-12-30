@@ -115,6 +115,11 @@ Shader "WarZone/ForestFoliage"
             half4 frag(Varyings i) : SV_Target
             {
                 half4 tex = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv);
+                if (_Cutoff > 0)
+                {
+                    half green = max(0.0h,tex.g-max(tex.r,tex.b));
+                    tex.rgb += green*half3(.18h,-.20h,.10h);
+                }
                 half edge = tex.a * lerp(1.0h,i.directFade.a,_Grass) - _Cutoff;
                 // Complementary screen-door masks share the depth buffer and keep opaque sorting.
                 UNITY_BRANCH if (_Grass < .5h && (_TreeBlend < 1 || i.directFade.a < 1))

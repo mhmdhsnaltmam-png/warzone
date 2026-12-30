@@ -8,7 +8,7 @@ namespace WarZone
     // One copy per building type. The GLB keeps all collision, interaction and interior ownership.
     internal sealed class IslandSkyline : MonoBehaviour
     {
-        readonly Dictionary<string,Mesh> shapes = new Dictionary<string,Mesh>(7);
+        readonly Dictionary<string,Mesh> shapes = new Dictionary<string,Mesh>(29);
         Material surface;
 
         void Awake()
@@ -52,6 +52,8 @@ namespace WarZone
             var go = new GameObject("Exterior");
             go.transform.SetParent(prop.transform,false);
             go.transform.localRotation = Quaternion.Euler(0,prop.yaw,0);
+            if (ProximityProp.FloorDrop.TryGetValue(prop.res, out float drop))
+                go.transform.localPosition = Vector3.down * drop;
             float width = prop.res == "Bld_Tower" ? prop.size : prop.size * 1.08f;
             go.transform.localScale = new Vector3(width,prop.size,width);
             go.AddComponent<MeshFilter>().sharedMesh = shape;

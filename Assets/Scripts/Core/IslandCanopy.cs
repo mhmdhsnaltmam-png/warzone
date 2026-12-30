@@ -49,8 +49,8 @@ namespace WarZone
                         grid[a]*(1-fx-fz)+grid[a+1]*fx+grid[b]*fz :
                         grid[b+1]*(fx+fz-1)+grid[b]*(1-fx)+grid[a+1]*(1-fz);
                     if (p.y < -.3f || p.y > 92) continue;
-                    bool pine = p.y > 30 || noise.Next() < .44f;
-                    float h = 15 + noise.Next()*8;
+                    bool pine = ForestField.IsPine(wx,wz,p.y,noise.Next());
+                    float h = pine ? 15 + noise.Next()*8 : 12 + noise.Next()*6;
                     var tint = pine ? new Color32(179,205,191,255) :
                         noise.Next() > .65f ? new Color32(250,193,122,255) : new Color32(212,229,180,255);
                     float angle = noise.Next()*Mathf.PI;

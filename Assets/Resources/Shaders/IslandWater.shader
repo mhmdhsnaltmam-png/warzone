@@ -106,7 +106,8 @@ Shader "WarZone/IslandWater"
                 half3 n=normalize(half3(slope.x,1,slope.y));
                 half3 reflected=reflect(-v,n);
                 half f=1-saturate(dot(v,n));
-                half fresnel=.038h+.83h*f*f*f*f*f;
+                // Air to water (IOR 1.333). Scene hits change radiance, not reflectance.
+                half fresnel=.0204h+.9796h*f*f*f*f*f;
                 Light sun=GetMainLight(TransformWorldToShadowCoord(i.world),i.world,half4(1,1,1,1));
                 half visibility = i.air.y * sun.shadowAttenuation * (1.0h - .84h*_WZStorm);
                 half spec = saturate(dot(reflected,sun.direction));
@@ -154,7 +155,6 @@ Shader "WarZone/IslandWater"
                     half4 scene = ShoreReflection(i.world,reflected,surfaceZ);
                     half coverage = shoreWeight * scene.a * saturate(reflected.y * 12.0h);
                     sky = lerp(sky,scene.rgb,.83h*coverage);
-                    fresnel = lerp(fresnel,max(fresnel,.33h),coverage);
                     visibility *= 1.0h - .74h*coverage;
                 }
                 // Shallow fragments inherit the bank, including stones protruding through the water.
@@ -162,7 +162,10 @@ Shader "WarZone/IslandWater"
                     body = lerp(body, SampleSceneColor(screenUV), shoreWeight*(1.0h-smoothstep(0,.56h,depth))*.76h);
                 #endif
                 half shoal = (1.0h-smoothstep(.0h,.23h,depth))*nearWaves;
-                half foam = smoothstep(.46h,1.35h,swell.x+.6h*small.y) * shoal;
+                half foamCrest = swell.x+.6h*small.y;
+                half wash = 1.0h-smoothstep(.015h,.08h,abs(depth-.075h-.035h*foamCrest));
+                half foam = saturate(smoothstep(.46h,1.35h,foamCrest) +
+                    wash*smoothstep(-.55h,.62h,foamCrest)*shoreWeight) * shoal;
                 // A quiet, refracted second crest breaks up the sun path without another texture.
                 half crest = saturate(.54h + .31h*swell.x - .20h*swell.y + .29h*small.x);
                 path *= lerp(1.0h,.42h+1.24h*crest,nearWaves);

@@ -16,7 +16,7 @@ namespace WarZone
         public bool firstPerson = false;
         public float yaw, pitch, baseFov = 70f;
         TraversalFrame frame;
-        float pivotY;
+        float pivotY, filteredPace;
         internal VehicleOrbit VehicleView;
 
         internal void LookPad(Vector2 pixels)
@@ -253,7 +253,9 @@ namespace WarZone
                 Mathf.Lerp(dropTilt, player.Dropping ? 13f : 0f, 1f - Mathf.Exp(-7f * dt));
             float wide = frame.Wide;
             float focus = frame.Focus;
-            float pace = frame.Pace;
+            // Dampen speed noise in the lens and boom together. Input and aiming stay immediate.
+            filteredPace = cameraReady ? Mathf.Lerp(filteredPace, frame.Pace, 1f-Mathf.Exp(-12f*dt)) : frame.Pace;
+            float pace = filteredPace;
             Quaternion rot = Quaternion.Euler(Mathf.Clamp(pitch + frame.Elevation + dropTilt * (1f - focus), -80f, 80f),
                 yaw + frame.Orbit, 0f);
             Vector3 pivot = player.transform.position + Vector3.up * player.EyeHeight;
@@ -337,7 +339,13 @@ namespace WarZone
                     distReady = true;
                     smoothPosition = pivot + off / len * smoothDist;
                 }
-                else { smoothPosition = desiredPosition; smoothDist = 0f; }
+                else
+                {
+                    // A blocked first frame must also start the damped release at zero.
+                    smoothPosition = desiredPosition;
+                    smoothDist = 0f;
+                    distReady = true;
+                }
             }
 
             Vector3 tremor = Vector3.ClampMagnitude(GetSmoothShake(dt), .075f) * (1f - .65f * focus);

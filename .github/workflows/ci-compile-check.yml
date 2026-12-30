@@ -2,6 +2,7 @@ name: WAR ZONE CI Compile Check
 on:
   push:
     branches:
+      - test/island-v2-unity
       - feature/polish-models
       - release/merged-test
   pull_request:
@@ -76,7 +77,11 @@ jobs:
         timeout-minutes: 70
         run: |
           set +e
-          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -executeMethod WarZone.EditorTools.Phase1AssetImporter.Prepare -logFile "$PWD/unity-compile.log"
+          CHECK=( -executeMethod WarZone.EditorTools.Phase1AssetImporter.Prepare )
+          if [[ "$GITHUB_REF" == refs/heads/test/island-v2-unity ]]; then
+            CHECK=( -buildTarget Android -executeMethod WarZone.EditorTools.IslandValidation.Run )
+          fi
+          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" "${CHECK[@]}" -logFile "$PWD/unity-compile.log"
           CODE=$?
           set -e
           echo "Unity editor exit code: $CODE"
@@ -86,6 +91,10 @@ jobs:
           if [ "$CODE" -ne 0 ]; then
             tail -n 100 unity-compile.log
             exit "$CODE"
+          fi
+          if [[ "$GITHUB_REF" == refs/heads/test/island-v2-unity ]]; then
+            grep 'ISLAND_VALIDATION_OK' unity-compile.log
+            if grep -inE 'Shader error in|Error compiling shader' unity-compile.log; then exit 1; fi
           fi
           test -s Assets/Resources/WarZonePhase1/PlayerSoldier.prefab
           test -s Assets/Resources/WarZonePhase1/EnemySoldier.prefab

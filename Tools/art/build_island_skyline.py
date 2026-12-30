@@ -1,4 +1,4 @@
-"""Pack the island's seven static building exteriors. Requires Python 3, NumPy and Pillow."""
+"""Pack the island's static building exteriors. Requires Python 3, NumPy and Pillow."""
 import io
 import json
 import struct
@@ -41,6 +41,24 @@ def exterior(path):
 
     primitives = doc["meshes"][0]["primitives"]
     geometry = [array(p["attributes"]["POSITION"], 3) * [-1,1,1] for p in primitives]
+    # Match GlbLoader.Spawn(trim=true) when a separate backdrop dominates the bounds.
+    if path.stem.startswith("Nb_"):
+        def extent(points):
+            span = np.ptp(points, axis=0)
+            return max(span[0],span[2])
+        visible = list(range(len(geometry)))
+        for _ in range(4):
+            if len(visible) <= 3:
+                break
+            visible.sort(key=lambda i: extent(geometry[i]), reverse=True)
+            first, second = (geometry[i] for i in visible[:2])
+            width = extent(first)
+            runner = extent(second) + .001
+            if width <= 4*runner and (width <= 2.2*runner or np.ptp(first[:,1]) >= .15*width):
+                break
+            visible.pop(0)
+        primitives = [primitives[i] for i in sorted(visible)]
+        geometry = [geometry[i] for i in sorted(visible)]
     verts = np.concatenate(geometry)
     lo, hi = verts.min(0), verts.max(0)
     origin = (lo+hi)/2
@@ -50,15 +68,17 @@ def exterior(path):
     original = 0
     for prim, positions in zip(primitives, geometry):
         mat = doc["materials"][prim["material"]]
-        ids = array(prim["indices"], 1).reshape(-1,3)[:,::-1]
+        indices = array(prim["indices"], 1) if "indices" in prim else np.arange(len(positions))
+        ids = indices.reshape(-1,3)[:,::-1]
         original += len(ids)
-        if mat["name"] in EXCLUDE:
+        if mat.get("name") in EXCLUDE:
             continue
         # Ignore subpixel hardware. Keep the GLB loader's mirrored X, winding and pivot.
         triangles = ((positions-origin)/width)[ids]
         a,b,c = triangles.transpose(1,0,2)
         areas = np.linalg.norm(np.cross(b-a,c-a),axis=1)
-        packed = np.rint(triangles[areas > .00095]*4096)
+        threshold = .0035 if path.stem.startswith("Nb_") else .00095
+        packed = np.rint(triangles[areas > threshold]*4096)
         assert np.abs(packed).max(initial=0) < 32767
         if len(packed):
             blocks.append((tint(mat),packed.astype("<i2")))
@@ -73,4 +93,5 @@ def exterior(path):
 if __name__ == "__main__":
     shapes = [exterior(path) for path in sorted((ROOT/"Real").glob("Bld_*.bytes"))]
     assert len(shapes) == 7
+    shapes.extend(exterior(path) for path in sorted((ROOT/"Real").glob("Nb_*.bytes")))
     (ROOT/"Real/IslandSkyline.bytes").write_bytes(b"WZL1"+bytes([len(shapes)])+b"".join(shapes))

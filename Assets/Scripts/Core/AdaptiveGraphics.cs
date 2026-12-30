@@ -206,9 +206,15 @@ namespace WarZone
         {
             float dt = Time.unscaledDeltaTime;
             // Ignore pause/resume and loading hitches; they are not representative gameplay samples.
-            if (dt <= 0.0001f || dt > .5f) return;
+            if (dt <= .0001f) return;
+            if (dt > .5f || Time.timeScale <= 0f || !Application.isFocused)
+            {
+                // Require consecutive gameplay windows on both sides of a pause.
+                sampleClock = recoveryClock = 0f;
+                frames = lateFrames = slowSamples = 0;
+                return;
+            }
 
-            if (Time.timeScale <= 0f || !Application.isFocused) return;
             // Re-evaluate the saved choice when Android switches display modes.
             refreshClock += dt;
             if (refreshClock >= 2f)

@@ -47,7 +47,7 @@ namespace WarZone.Net
         const float PuppetTimeout = 6f;
         const float RemoteScale = 1.12f; // اللاعب الآخر أكبر قليلاً ليكون أوضح
 
-        class Puppet { public GroundContactFx contacts; public AirWake wake; public Transform t, shell; public Vector3 shellPos; public Vector3 pos, lastGround; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
+        class Puppet { public GroundContactFx contacts; public AirWake wake; public Transform t, shell; public Vector3 shellPos; public Vector3 pos, lastGround; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd, strideSpeed; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
                              public DropAircraft cabin;
                              public ushort flightPose; public Renderer[] gDown, gUp; public bool gearIsDown = true; public JetEngineLoop jsound; }
 
@@ -955,13 +955,22 @@ namespace WarZone.Net
                     float dtu = Mathf.Max(.0001f, Time.unscaledDeltaTime);
                     Vector3 dv = pp.t.position - before; dv.y = 0f;
                     pp.spd = Mathf.Lerp(pp.spd, dv.magnitude / dtu, 1f - Mathf.Exp(-10f * dtu));
+                    // Teleports and aerial displacement are not stride samples.
+                    float strideLimit = Mathf.Max(1f, pc != null ? pc.sprintSpeed : 6.6f) * 1.25f;
+                    if (pp.airMode != 0 || pp.rp.Dropping || dv.sqrMagnitude > 4f)
+                        pp.strideSpeed = 0f;
+                    else
+                    {
+                        float measured = Mathf.Min(strideLimit,dv.magnitude / dtu);
+                        pp.strideSpeed = Mathf.Lerp(pp.strideSpeed, measured, 1f - Mathf.Exp(-16f * dtu));
+                    }
                     Vector3 local = pp.t.InverseTransformDirection(dv);
-                    float angle = !pp.rp.Dropping && !pp.rp.Prone && pp.airMode == 0 && pp.spd > .25f && dv.sqrMagnitude > .000001f
+                    float angle = !pp.rp.Dropping && !pp.rp.Prone && pp.airMode == 0 && pp.strideSpeed > .25f && dv.sqrMagnitude > .000001f
                         ? Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg : 0f;
                     pp.rp.Reverse = Mathf.Abs(angle) > (pp.rp.Reverse ? 94f : 108f);
                     if (pp.rp.Reverse) angle -= Mathf.Sign(angle) * 180f;
                     pp.rp.LegAngle = Mathf.LerpAngle(pp.rp.LegAngle, Mathf.Clamp(angle,-55f,55f), 1f-Mathf.Exp(-13f*dtu));
-                    SoldierModel.DriveGait(pp.anim, pc, pp.airMode == 0 && !pp.rp.Dropping ? pp.spd : 0f, pp.rp.Prone,
+                    SoldierModel.DriveGait(pp.anim, pc, pp.airMode == 0 && !pp.rp.Dropping ? pp.strideSpeed : 0f, pp.rp.Prone,
                         pp.rp.Reverse, pp.rp.SupportsReverse, dtu);
                 }
                 if (pp.airMode == 3)

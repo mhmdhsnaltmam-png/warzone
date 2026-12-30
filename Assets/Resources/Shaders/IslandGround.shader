@@ -89,6 +89,16 @@ Shader "WarZone/IslandGround"
                     half3 sideZ=SAMPLE_TEXTURE2D_GRAD(_Rock,sampler_Soil,zFace,wallDx.xy,wallDy.xy).rgb;
                     rock=lerp(rock,lerp(sideZ,sideX,ratio),wall);
                 }
+                // Rotated, larger-scale litter breaks the five-metre albedo repeat.
+                // Filter explicitly across the material branch. Keep micro normals at 1:1.
+                UNITY_BRANCH if (_WZDetail >= 2 && weights.x > .01h)
+                {
+                    float2 litterUV=float2(-soilUV.y,soilUV.x)*.37 + .19;
+                    half3 litter=SAMPLE_TEXTURE2D_GRAD(_Soil,sampler_Soil,litterUV,
+                        float2(-mx.y,mx.x)*(_Scale.x*.37),float2(-my.y,my.x)*(_Scale.x*.37)).rgb;
+                    half moss=smoothstep(.26h,.72h,i.masks.y + (litter.g-soil.g)*.42h);
+                    soil=lerp(soil,litter,.16h+.18h*moss)*lerp(half3(1,.95,.89),half3(.76,.94,.72),moss);
+                }
                 half3 ground=soil*weights.x+rock*weights.y+sand*weights.z;
                 UNITY_BRANCH if (wetBank > 0)
                 {

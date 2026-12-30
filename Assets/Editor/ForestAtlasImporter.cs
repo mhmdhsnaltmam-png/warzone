@@ -15,6 +15,7 @@ namespace WarZone.EditorTools
             t.mipMapsPreserveCoverage = true;
             t.alphaTestReferenceValue = .4f;
             t.alphaIsTransparency = true;
+            t.filterMode = FilterMode.Trilinear;
             t.anisoLevel = 4;
             t.wrapMode = TextureWrapMode.Clamp;
             t.textureCompression = TextureImporterCompression.CompressedHQ;

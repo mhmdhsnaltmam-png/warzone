@@ -34,7 +34,41 @@ namespace WarZone
         readonly List<CombineInstance> parts = new List<CombineInstance>(40);
         bool instanced, changed;
         int batchSize;
-        Mesh clump;
+        Mesh clump, gravel;
+        Material gravelSurface;
+        readonly Matrix4x4[] stones = new Matrix4x4[256];
+        int stoneCount;
+
+        // A chipped cap with a buried lower ring. Shared across all streamed patches.
+        static Mesh GravelMesh()
+        {
+            const int sides = 7;
+            var v = new Vector3[2*sides+1];
+            var uv = new Vector2[v.Length];
+            var colors = new Color32[v.Length];
+            var indices = new int[sides*9];
+            for (int i=0; i<sides; i++)
+            {
+                float a = i*Mathf.PI*2f/sides;
+                var radial = new Vector3(Mathf.Cos(a),0,Mathf.Sin(a)) * (i%2==0 ? .94f : .77f);
+                v[i] = radial - Vector3.up*.55f;
+                v[i+sides] = radial*.79f + Vector3.up*(.23f+.13f*(i%3));
+                int j=(i+1)%sides, k=i*9;
+                indices[k]=i; indices[k+1]=i+sides; indices[k+2]=j;
+                indices[k+3]=j; indices[k+4]=i+sides; indices[k+5]=j+sides;
+                indices[k+6]=i+sides; indices[k+7]=2*sides; indices[k+8]=j+sides;
+            }
+            v[2*sides] = new Vector3(.19f,.6f,-.08f);
+            for (int i=0; i<v.Length; i++)
+            {
+                uv[i]=new Vector2(.5f+.48f*v[i].x,.5f+.48f*v[i].z);
+                colors[i]=i<sides ? new Color32(135,124,112,255) : new Color32(255,237,210,255);
+            }
+            var mesh = new Mesh { name="Streamed gravel", vertices=v, uv=uv, colors32=colors, triangles=indices };
+            mesh.RecalculateNormals();
+            mesh.UploadMeshData(true);
+            return mesh;
+        }
         Material material;
         Transform player;
         IslandTerrainStreamer terrain;
@@ -69,7 +103,17 @@ namespace WarZone
             instanced = SystemInfo.supportsInstancing && shader.isSupported;
             material.enableInstancing = instanced;
             if (instanced)
+            {
                 for (int i = 0; i < 56; i++) unused.Push(new Patch());
+                var stoneMap = Resources.Load<Texture2D>("Forest/rock_albedo");
+                if (stoneMap)
+                {
+                    gravel = GravelMesh();
+                    gravelSurface = new Material(shader) { name="Gravel", enableInstancing=true };
+                    gravelSurface.SetTexture("_BaseMap",stoneMap);
+                    gravelSurface.SetFloat("_Cutoff",0f);
+                }
+            }
         }
 
         void Update()
@@ -91,7 +135,8 @@ namespace WarZone
             if (changed || (lastEye-eyeXZ).sqrMagnitude >= 4f)
             {
                 lastEye = eyeXZ;
-                batchSize = 0;
+                batchSize = stoneCount = 0;
+                bool drawStones = gravel && visibleRadius >= 31f;
                 float rangeSq = visibleRadius*visibleRadius;
                 foreach (var patch in patches.Values)
                 {
@@ -101,6 +146,21 @@ namespace WarZone
                         Matrix4x4 clumpPose = patch.transforms[j];
                         float dx = clumpPose.m03-eye.x, dz = clumpPose.m23-eye.z;
                         if (dx*dx+dz*dz > rangeSq) continue;
+                        // Use the clump's sampled terrain anchor and heading. No extra
+                        // height queries, objects or gameplay colliders in this pass.
+                        if (drawStones && stoneCount < stones.Length && dx*dx+dz*dz < 400f)
+                        {
+                            float radius = .105f * Mathf.SmoothStep(1f,0f,Mathf.InverseLerp(144f,400f,dx*dx+dz*dz));
+                            var rock = clumpPose;
+                            rock.m00 *= radius; rock.m20 *= radius;
+                            rock.m11 *= radius;
+                            rock.m02 *= radius*.68f; rock.m22 *= radius*.68f;
+                            // Stay near the sampled point but avoid the centre of the blade tuft.
+                            rock.m03 += rock.m00*.65f;
+                            rock.m23 += rock.m20*.65f;
+                            rock.m13 += .03f;
+                            if (radius > .005f) stones[stoneCount++] = rock;
+                        }
                         if (batchSize < PerDraw) batch[batchSize] = clumpPose;
                         else overflow[batchSize-PerDraw] = clumpPose;
                         batchSize++;
@@ -108,6 +168,9 @@ namespace WarZone
                 }
                 changed = false;
             }
+            if (stoneCount > 0)
+                Graphics.DrawMeshInstanced(gravel,0,gravelSurface,stones,stoneCount,null,ShadowCastingMode.Off,
+                    true,gameObject.layer,null,LightProbeUsage.Off);
             if (batchSize != 0)
                 Graphics.DrawMeshInstanced(clump,0,material,batch,Mathf.Min(batchSize,PerDraw),null,ShadowCastingMode.Off,
                     true,gameObject.layer,null,LightProbeUsage.Off);
@@ -174,6 +237,8 @@ namespace WarZone
                     if (ForestField.HardSurface(x, z) || River.Distance(x, z) < 12f) continue;
                     float y = terrain ? terrain.VegetationHeight(x,z) : IslandTerrainStreamer.MeshHeight(x,z);
                     if (y < -.6f || y > 42f) continue;
+                    float growth = Mathf.PerlinNoise(200f + x*.085f, 200f + z*.085f);
+                    size *= Mathf.SmoothStep(.78f, 1.25f, Mathf.InverseLerp(.27f, .73f, growth));
                     if (patch != null)
                     {
                         patch.transforms[patch.count++] = Matrix4x4.TRS(new Vector3(x,y-.03f,z),
@@ -214,6 +279,8 @@ namespace WarZone
         {
             foreach (var go in cells.Values)
                 if (go) Destroy(go.GetComponent<MeshFilter>().sharedMesh);
+            if (gravel) Destroy(gravel);
+            if (gravelSurface) Destroy(gravelSurface);
             if (material) Destroy(material);
             if (clump) Destroy(clump);
         }
