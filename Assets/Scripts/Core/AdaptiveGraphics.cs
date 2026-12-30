@@ -30,6 +30,10 @@ namespace WarZone
         public static int TargetFps => instance != null ? instance.targetFps : Application.targetFrameRate;
         public static int HardwareCeiling => instance != null ? instance.hardwareCeiling : 1;
         public static int RequestedQuality => instance != null ? instance.requestedQuality : 1;
+        // Keep a short near field when the adaptive controller sheds distant detail.
+        // A manual Low/Medium request still uses the original profile.
+        internal static bool KeepNearDetail => RequestedQuality >= 2 && HardwareCeiling >= 2;
+        internal static bool CastNearTreeShadows => ActiveQuality >= 2 || KeepNearDetail;
         public static int AverageFps => instance != null ? Mathf.RoundToInt(instance.fpsAverage) : 0;
 
         void Awake()
@@ -155,7 +159,7 @@ namespace WarZone
         void ApplySun(int tier)
         {
             if (!sun) return;
-            sun.shadows = tier == 0 ? LightShadows.None : tier == 1 ? LightShadows.Hard : LightShadows.Soft;
+            sun.shadows = tier == 0 && !KeepNearDetail ? LightShadows.None : tier <= 1 ? LightShadows.Hard : LightShadows.Soft;
         }
 
         void ApplyProfile(int tier)
@@ -163,12 +167,13 @@ namespace WarZone
             tier = Mathf.Clamp(tier, 0, 3);
             ApplySun(tier);
             Shader.SetGlobalFloat(DetailId, tier);
+            Shader.SetGlobalFloat("_WZNearDetail", KeepNearDetail ? 1f : 0f);
             int levels = profileCount;
             if (levels > 0)
                 QualitySettings.SetQualityLevel(Mathf.RoundToInt(tier / 3f * (levels - 1)), true);
 
-            QualitySettings.shadows = tier == 0 ? ShadowQuality.Disable :
-                tier == 1 ? ShadowQuality.HardOnly : ShadowQuality.All;
+            QualitySettings.shadows = tier == 0 && !KeepNearDetail ? ShadowQuality.Disable :
+                tier <= 1 ? ShadowQuality.HardOnly : ShadowQuality.All;
             QualitySettings.shadowResolution = tier >= 3 ? ShadowResolution.VeryHigh :
                 tier == 2 ? ShadowResolution.Medium : ShadowResolution.Low;
             QualitySettings.shadowDistance = tier == 3 ? 100f : tier == 2 ? 65f : tier == 1 ? 35f : 18f;
@@ -187,7 +192,7 @@ namespace WarZone
             var urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
             if (urp != null)
             {
-                urp.shadowDistance = tier == 0 ? 0f : QualitySettings.shadowDistance;
+                urp.shadowDistance = tier == 0 && !KeepNearDetail ? 0f : QualitySettings.shadowDistance;
                 urp.shadowCascadeCount = tier >= 2 ? 2 : 1;
                 // Keep Ultra at native resolution. Avoid stacking supersampling on top of 4x MSAA.
                 urp.renderScale = tier >= 3 ? 1f : tier == 2 ? .95f : tier == 1 ? .90f : .8f;

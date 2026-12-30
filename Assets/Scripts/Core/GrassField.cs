@@ -27,6 +27,7 @@ namespace WarZone
         readonly Matrix4x4[] overflow = new Matrix4x4[PerDraw];
         Vector2 planCenter;
         float visibleRadius;
+        bool nearDetail;
         Vector2 lastEye;
         System.Comparison<Vector2Int> compareCells;
         int FartherFirst(Vector2Int a, Vector2Int b) =>
@@ -136,8 +137,9 @@ namespace WarZone
             {
                 lastEye = eyeXZ;
                 batchSize = stoneCount = 0;
-                bool drawStones = gravel && visibleRadius >= 31f;
+                bool drawStones = gravel && visibleRadius > 4f && AdaptiveGraphics.KeepNearDetail;
                 float rangeSq = visibleRadius*visibleRadius;
+                float stoneRangeSq = Mathf.Min(400f, (visibleRadius-4f)*(visibleRadius-4f));
                 foreach (var patch in patches.Values)
                 {
                     // Prefetched clumps should not pay vertex/wind costs while still invisible.
@@ -148,9 +150,9 @@ namespace WarZone
                         if (dx*dx+dz*dz > rangeSq) continue;
                         // Use the clump's sampled terrain anchor and heading. No extra
                         // height queries, objects or gameplay colliders in this pass.
-                        if (drawStones && stoneCount < stones.Length && dx*dx+dz*dz < 400f)
+                        if (drawStones && stoneCount < stones.Length && dx*dx+dz*dz < stoneRangeSq)
                         {
-                            float radius = .105f * Mathf.SmoothStep(1f,0f,Mathf.InverseLerp(144f,400f,dx*dx+dz*dz));
+                            float radius = .105f * Mathf.SmoothStep(1f,0f,Mathf.InverseLerp(.36f*stoneRangeSq,stoneRangeSq,dx*dx+dz*dz));
                             var rock = clumpPose;
                             rock.m00 *= radius; rock.m20 *= radius;
                             rock.m11 *= radius;
@@ -188,9 +190,10 @@ namespace WarZone
                 // Don't let an airborne aircraft camera move streaming away from the character.
                 if ((cameraPoint-p).sqrMagnitude < 144f) { p.x = cameraPoint.x; p.z = cameraPoint.z; }
             }
-            float range = q >= 3 ? 34f : q == 2 ? 27f : q == 1 ? 18f : 0f;
+            float range = q >= 3 ? 34f : q == 2 ? 27f : q == 1 ? 18f : AdaptiveGraphics.KeepNearDetail ? 12f : 0f;
             if (range>0f && p.y>25f && p.y-IslandTerrainStreamer.MeshHeight(p.x,p.z)>25f) range=0f;
-            if (visibleRadius != range + 4f) changed = true;
+            if (visibleRadius != range + 4f || nearDetail != AdaptiveGraphics.KeepNearDetail) changed = true;
+            nearDetail = AdaptiveGraphics.KeepNearDetail;
             visibleRadius = range + 4f;
             // Load the whole cell before its nearest corner reaches the visible radius.
             if (range > 0f && instanced) range += CellSize * .71f + 2f;

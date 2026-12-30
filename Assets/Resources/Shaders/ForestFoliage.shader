@@ -99,7 +99,7 @@ Shader "WarZone/ForestFoliage"
                 half fade = 1;
                 if (_Grass > .5h)
                 {
-                    float end = _WZDetail >= 3 ? 34 : _WZDetail >= 2 ? 27 : 18;
+                    float end = _WZDetail >= 3 ? 34 : _WZDetail >= 2 ? 27 : _WZDetail >= 1 ? 18 : 12;
                     fade = 1 - smoothstep(end*.63,end,distance(_WorldSpaceCameraPos,o.world));
                 }
                 else if (_TreeRange.w > 0)

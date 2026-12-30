@@ -1280,8 +1280,15 @@ namespace WarZone
         void RefreshQualityTitle()
         {
             int level=Mathf.Clamp(AdaptiveGraphics.ActiveQuality,0,3);
-            if (!qualityTitle || level==displayedQuality) return;
-            displayedQuality=level;
+            int requested = AdaptiveGraphics.RequestedQuality;
+            int key = requested*4 + level;
+            if (!qualityTitle || key==displayedQuality) return;
+            displayedQuality=key;
+            if (requested != level)
+            {
+                SetT(qualityTitle,"المطلوبة • "+QualityLabels[requested]+"     الفعلية • "+QualityLabels[level]);
+                return;
+            }
             SetT(qualityTitle,"جودة الرسومات الحالية • "+QualityLabels[level]);
         }
 

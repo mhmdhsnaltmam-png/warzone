@@ -31,6 +31,7 @@ Shader "WarZone/IslandGround"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../../Shaders/WarZoneSurface.hlsl"
 
+            float _WZNearDetail;
             TEXTURE2D(_Soil); SAMPLER(sampler_Soil);
             TEXTURE2D(_Rock); TEXTURE2D(_Sand); TEXTURE2D(_Bank);
             TEXTURE2D(_SoilNormal); TEXTURE2D(_RockNormal); TEXTURE2D(_SandNormal);
@@ -107,9 +108,9 @@ Shader "WarZone/IslandGround"
                 }
                 ground*=1.0h+patchiness*half3(.34,.24,.14);
                 half ao=1, gloss=.14h;
-                UNITY_BRANCH if (_WZDetail >= 2 && d2 < 14400.0)
+                UNITY_BRANCH if ((_WZDetail >= 2 && d2 < 14400.0) || (_WZNearDetail > .5 && d2 < 324.0))
                 {
-                    half detail=1.0h-smoothstep(2304.,14400.,d2);
+                    half detail=_WZDetail >= 2 ? 1.0h-smoothstep(2304.,14400.,d2) : 1.0h-smoothstep(64.,324.,d2);
                     // Uniform patches need only their own normal and ARM. Explicit gradients
                     // preserve mip selection across diverging material boundaries on GLES.
                     half3 arm=0, mapped=0;

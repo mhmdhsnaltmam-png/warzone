@@ -170,6 +170,7 @@ namespace WarZone
         // Both tree representations use the same transition interval, including under load.
         internal static float Reach(int tier) => tier >= 3 ? 430f : tier == 2 ? 340f : 260f;
         int lastTier = -1;
+        bool nearShadows;
         Vector2 planCenter;
         System.Comparison<Vector2Int> compareCells;
         int FartherFirst(Vector2Int a,Vector2Int b)
@@ -185,12 +186,13 @@ namespace WarZone
 
             motes?.Plan(p,q,pc && pc.isActiveAndEnabled && pc.GroundedNow && !pc.Dropping);
             material.SetVector(Range, new Vector4(p.x,p.z,far-128f,far-52f));
-            if (lastTier != q)
+            if (lastTier != q || nearShadows != AdaptiveGraphics.CastNearTreeShadows)
             {
+                nearShadows = AdaptiveGraphics.CastNearTreeShadows;
                 lastTier = q;
                 foreach (var cell in cells.Values)
                     if (cell.renderer && cell.lod == 0)
-                        cell.renderer.shadowCastingMode = q >= 2 ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                        cell.renderer.shadowCastingMode = nearShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
             }
             wanted.Clear();
             pending.Clear();
@@ -453,7 +455,7 @@ namespace WarZone
             go.transform.position = origin;
             go.SetActive(true);
             var mr = cell.renderer;
-            mr.shadowCastingMode = lod == 0 && lastTier >= 2 ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            mr.shadowCastingMode = lod == 0 && nearShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
             mr.receiveShadows = true;
             cell.go = go;
             cell.mesh = mesh;
