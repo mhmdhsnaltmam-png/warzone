@@ -1,0 +1,264 @@
+name: WAR ZONE Phase 1 - validate then build 419414b
+on:
+  push:
+    branches: [test/phase1-419414b-ci]
+permissions:
+  contents: read
+concurrency:
+  group: warzone-android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 220
+    steps:
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift /usr/local/share/powershell /usr/local/julia* /opt/microsoft /opt/az 2>/dev/null || true
+          sudo docker image prune --all --force > /dev/null 2>&1 || true
+          sudo apt-get clean
+          df -h /
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify approved revision and restrict review-only delta
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 419414b6cd4f8ef02b9e64ed904f10eb25fd90bb
+          git diff --exit-code HEAD^ HEAD -- . ':!.github/workflows/phase1-review.yml' ':!Assets/Scripts/Core/IslandReview.cs' ':!Assets/Scripts/Core/GameBootstrap.cs'
+          git diff HEAD^ HEAD -- Assets/Scripts | tee review-only.diff
+          grep -q 'm_EditorVersion: 2022.3.62f1' ProjectSettings/ProjectVersion.txt
+          cat > approved.sha256 <<'END'
+          004ebf09109daecc2fa8d0df7e104cd0c2b7642ebe8f6f4232f4042e17a5ebab  Assets/Scripts/Player/CameraClearance.cs
+          9d7b285e7325f98a3dd26fcf7a48a1311d24b6eb90807997a5c8f47bd27e7767  Assets/Scripts/Player/CameraRig.cs
+          62395714843c9d7fbe9591692842c13270d771663bfecad39d606ee32c3a8b74  Assets/Scripts/Player/ControlMotion.cs
+          1205a74dd8c03395081ba5ea77e6ad5b3c2a598648356a18d1f4acd72cda6deb  Assets/Scripts/Player/ControlMotion.cs.meta
+          49064c0f2a48b2b30545c141d8c91e3458f8b148dbaef1fb5ae5f3fab9835e53  Assets/Scripts/Player/PlayerController.cs
+          77300cf9ed5729ad597a772d4899044ae9ff9bcd2f7a5712b478d25dfc77bec2  Assets/Scripts/Player/SoldierModel.cs
+          904ee5ba9240f2b80c104d4d16dd5ddb442338f4368ebbb3300ddef2d95e6070  Assets/Scripts/Player/TraversalFrame.cs
+          6593ae10b62f6ff247b226b3994499759b68fd6f2cc817862ff409a2c754dbc2  Assets/Scripts/UI/GameUI.cs
+          544e516a1a4b132b9218f5c012aad29a8318aaa8f87be2988d20df06864db792  Assets/Scripts/UI/ScopeOverlay.cs
+          f788da908365d74314d3af66782665dabd208c202412167fa005e1a5f98f684f  Assets/Scripts/UI/TouchButton.cs
+          de4f10198e8640489307e86419e7daf79708e043378ff00e31495eef3179a332  Assets/Scripts/UI/TouchJoystick.cs
+          f5057724022e877ee9a098f31f5fcecdb2cb98d2e2d8724304923799d9ae9b21  Assets/Scripts/Weapons/WeaponSystem.cs
+          4dc58c2b3ae5b0df43ebf41afa1fc2d9610b6e47dfd5f136b80fd362f8408b79  Tools/controls/Comparison.cs
+          2e4c6bdcadaced22623bb8afe343c11d2ad69a1aa1e22bd5f0fa8e2a738569a3  Tools/controls/Replay.cs
+          18d4e68fa078840abf5f7d10db05234147cbb2844ddb811a8bf0664f781a7fb4  Tools/controls/Replay.csproj
+          fe78f9675ad3098a82ce2f3dcd78c22a85bafc33c4c56bb85c66776225dfb7d7  Tools/controls/TestWorld.cs
+          f779266893b21e743263c7085dac6abd724d3e29316cfa771b46cb9699be5ab7  Tools/controls/compare.py
+          END
+          sha256sum --check approved.sha256
+          mkdir -p Assets/StreamingAssets
+          {
+            echo "phase1=419414b6cd4f8ef02b9e64ed904f10eb25fd90bb"
+            echo "review=$GITHUB_SHA"
+            echo "run=$GITHUB_RUN_ID"
+            echo "unity=2022.3.62f1 GLES3 ARM64 IL2CPP WZ_REVIEW"
+            cat approved.sha256
+            sha256sum Assets/Scripts/Core/{IslandReview,GameBootstrap}.cs
+          } | tee Assets/StreamingAssets/Phase1-build.txt
+          git ls-files -z 'Assets/Scripts/*.cs' | xargs -0 sha256sum > runtime.sha256
+          test -s Assets/Scripts/Core/IslandReview.cs
+          git diff --exit-code
+          sha256sum Assets/Scripts/Core/IslandReview.cs Assets/Resources/Headlands/*.bytes
+          test -s Assets/Resources/Forest/sedgeFan.bytes
+          for n in {0..3}; do test -s "Assets/Resources/Forest/slate$n.bytes"; done
+          for n in {1..8}; do test -s "Assets/Resources/Real/Crate_$n.bytes"; done
+      - name: Download and stage Phase 1 character assets
+        run: |
+          set -euo pipefail
+          mkdir -p Assets/WarZonePhase1/Source
+          curl --fail --location --retry 3 \
+            "https://github.com/mhmdhsnaltmam-png/warzone/releases/download/phase1-assets-2026-12-07/WARZONE_ASSET_PACK_Phase1.zip" \
+            --output /tmp/WARZONE_ASSET_PACK_Phase1.zip
+          echo "05c0df622717da82e4f772d04a9242d1869dfb6c2d6b65bfe300e40589a49ae6  /tmp/WARZONE_ASSET_PACK_Phase1.zip" | sha256sum --check
+          unzip -q /tmp/WARZONE_ASSET_PACK_Phase1.zip -d /tmp/warzone-phase1
+          cp -a /tmp/warzone-phase1/WARZONE_ASSET_PACK/. Assets/WarZonePhase1/Source/
+          test -s Assets/WarZonePhase1/Source/Rig/PlayerSoldier_Humanoid.fbx
+          test -s Assets/WarZonePhase1/Source/Rig/EnemySoldier_Humanoid.fbx
+          test -s Assets/WarZonePhase1/Source/Animations/PlayerSoldier_CoreAnimations.fbx
+          test -s Assets/WarZonePhase1/Source/Animations/EnemySoldier_CoreAnimations.fbx
+      - name: Source smoke checks
+        run: |
+          set -o pipefail
+          python3 Tools/ci/source_smoke_check.py 2>&1 | tee source-smoke-report.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-smoke-report
+          path: source-smoke-report.txt
+          if-no-files-found: ignore
+      - name: Install Unity Hub 3.19.5 (last version with the layout the setup action expects)
+        run: |
+          wget -qO - https://hub.unity3d.com/linux/keys/public | gpg --dearmor | sudo tee /usr/share/keyrings/Unity_Technologies_ApS.gpg > /dev/null
+          sudo sh -c 'echo "deb [signed-by=/usr/share/keyrings/Unity_Technologies_ApS.gpg] https://hub.unity3d.com/linux/repos/deb stable main" > /etc/apt/sources.list.d/unityhub.list'
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          sudo apt-get install -y --allow-downgrades unityhub=3.19.5
+          test -f /opt/unityhub/resources/app.asar
+          printf 'Package: unityhub\nPin: version 3.19.5\nPin-Priority: 1001\n' | sudo tee /etc/apt/preferences.d/unityhub
+          cat <<'EOS' | sudo tee /usr/bin/unity-hub > /dev/null
+          #!/bin/bash
+          xvfb-run --auto-servernum /opt/unityhub/unityhub --no-sandbox "$@" 2>&1 | grep --line-buffered -v -e "ERROR:dbus" -e "Unable to revert mtime" -e "install-state" -e '^$'
+          exit ${PIPESTATUS[0]}
+          EOS
+          sudo chmod +x /usr/bin/unity-hub
+          unity-hub --headless help | head -5
+      - uses: RageAgainstThePixel/unity-setup@v1
+        with:
+          unity-version: 2022.3.62f1
+          build-targets: Android
+      - uses: RageAgainstThePixel/activate-unity-license@v2
+        with:
+          license: personal
+          username: ${{ secrets.UNITY_EMAIL }}
+          password: ${{ secrets.UNITY_PASSWORD }}
+      - name: Full Unity Android validation - import actors, island and compile GLES3 shaders
+        id: validate
+        timeout-minutes: 75
+        run: |
+          set -euo pipefail
+          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.IslandValidation.Run -logFile "$PWD/validation.log"
+          grep -E 'ISLAND_VALIDATION_OK .*unity=2022.3.62f1 GLES3 shaders=[1-9][0-9]* models=29 sites=108' validation.log
+          grep 'Headlands asset checks passed' validation.log
+          if grep -inE 'error CS[0-9]+|Compilation failed|Scripts have compiler errors|Fatal Error|Shader error in|Error compiling shader|BuildFailedException' validation.log; then exit 1; fi
+          for actor in PlayerSoldier EnemySoldier; do
+            test -s "Assets/Resources/WarZonePhase1/$actor.prefab"
+            test -s "Assets/Resources/WarZonePhase1/$actor.controller"
+            grep -F "FIRST_PERSON_ARMS_OK model=$actor " validation.log
+          done
+          for hero in {5..14}; do
+            test -s "Assets/Resources/WarZonePhase1/Hero$hero.prefab"
+            test -s "Assets/Resources/WarZonePhase1/Hero$hero.overrideController"
+            grep -F "OUTFIT_OK Hero$hero" validation.log
+            grep -F "FIRST_PERSON_ARMS_OK model=Hero$hero " validation.log
+          done
+          grep 'PHASE1_CHARACTER_OK' validation.log
+          sha256sum -c approved.sha256
+          sha256sum --check --quiet runtime.sha256
+          echo "passed=yes" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Phase1-validation
+          path: |
+            validation.log
+            approved.sha256
+            runtime.sha256
+            review-only.diff
+            Assets/StreamingAssets/Phase1-build.txt
+          if-no-files-found: error
+      - name: Build test APK after validation only
+        id: package
+        if: success() && steps.validate.outputs.passed == 'yes'
+        timeout-minutes: 135
+        run: |
+          set -euo pipefail
+          mkdir -p build/Android
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          src = Path("Assets/Editor/BuildScript.cs").read_text()
+          assert src.count("options = BuildOptions.None,") == 1
+          wrapper = src[:src.index("    /// <summary>Guarantees runtime shaders")]
+          wrapper = wrapper.replace("public static class BuildScript", "public static class IslandReviewBuild")
+          wrapper = wrapper.replace('[MenuItem("WAR ZONE/Build Android APK")]', '')
+          wrapper = wrapper.replace("options = BuildOptions.None,", 'options = BuildOptions.None, extraScriptingDefines = new[] { "WZ_REVIEW" },')
+          Path("Assets/Editor/IslandReviewBuild.cs").write_text(wrapper + "}\n#endif\n")
+          PYTHON
+          sha256sum --check --quiet runtime.sha256
+          sha256sum -c approved.sha256
+          echo "Non-development + WZ_REVIEW (prepared assets from passed validation)"
+          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.IslandReviewBuild.BuildAndroid -customBuildPath "$PWD/build/Android" -logFile "$PWD/unity.log" &
+          UPID=$!
+          while kill -0 $UPID 2>/dev/null; do
+            sleep 60
+            echo "=== $(date +%H:%M:%S) alive, log lines: $(wc -l < unity.log) ==="
+            tail -n 3 unity.log | cut -c1-200
+          done
+          CODE=0
+          wait "$UPID" || CODE=$?
+          echo "Unity exit code: $CODE"
+          exit $CODE
+      - name: Check APK and performance recorder
+        run: |
+          set -euo pipefail
+          apk=build/Android/WarZone.apk
+          test -s "$apk"
+          sha256sum "$apk"
+          stat -c 'APK_BYTES=%s' "$apk"
+          grep -E 'WAR ZONE build result: Succeeded .*errors=0' unity.log
+          sha256sum --check --quiet runtime.sha256
+          sha256sum -c approved.sha256
+          if grep -E 'Shader error in|Error compiling shader|error CS[0-9]+' unity.log; then exit 1; fi
+          python3 - <<'PYTHON'
+          import zipfile, json, pathlib
+          with zipfile.ZipFile("build/Android/WarZone.apk") as apk:
+              assert "lib/arm64-v8a/libil2cpp.so" in apk.namelist()
+              data=apk.read(next(n for n in apk.namelist() if n.endswith("/global-metadata.dat")))
+              for item in [b"IslandReview", b"peakSampledUnityBytes", b"tierFrames", b"over16_67ms", b"longestOverBudgetSeconds", b"IslandTerrainStreamer", b"HeadlandHorizon", b"WeaponCrates", b"NetLobby"]:
+                  assert item in data, item
+              assert apk.read("assets/Phase1-build.txt")==pathlib.Path("Assets/StreamingAssets/Phase1-build.txt").read_bytes()
+              for item in [b"LookGesture", b"CameraBoom", b"IntegratePlanar", b"FollowStep"]:
+                  assert item in data, item
+              assert b"AlignCameraToSight" not in data
+              hooks=json.loads(apk.read("assets/bin/Data/RuntimeInitializeOnLoads.json"))["root"]
+              assert len([h for h in hooks if h["className"]=="IslandReview" and h["methodName"]=="Install"])==1
+              print("PHASE1_PROVENANCE_OK ISLAND_REVIEW_IN_APK ARM64 IL2CPP")
+          PYTHON
+          signer=$(find -L "$(dirname "$UNITY_EDITOR_PATH")/Data/PlaybackEngines/AndroidPlayer/SDK/build-tools" -name apksigner | sort -V | tail -1)
+          test -n "$signer"
+          chmod +x "$signer"
+          "$signer" verify --print-certs "$apk" | tee current-cert.txt
+          aapt="$(dirname "$signer")/aapt"
+          if test -x "$aapt"; then
+            "$aapt" dump badging "$apk" > package.txt
+            if grep -q "^application-debuggable" package.txt; then exit 1; fi
+            grep -E "^package:|^native-code:|^sdkVersion:|^targetSdkVersion:|^application-debuggable" package.txt || true
+          fi
+      - name: Show log tail
+        if: always()
+        run: |
+          grep -nE "error CS|Build Finished|Build succeeded|BuildFailed|Exception|FAILURE|Gradle|il2cpp" unity.log | tail -40 | cut -c1-240 || true
+          tail -n 60 unity.log | cut -c1-240 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unity-log
+          path: |
+            unity.log
+            current-cert.txt
+            package.txt
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.package.outcome == 'success' && steps.validate.outputs.passed == 'yes'
+        with:
+          name: WarZone-419414b-APK
+          compression-level: 0
+          path: build/Android/*.apk
+          if-no-files-found: error
+      - name: Prepare smaller transfers for a large test APK
+        id: parts
+        if: success()
+        run: |
+          if [ "$(stat -c '%s' build/Android/WarZone.apk)" -gt 524288000 ]; then
+            split -n 2 -d build/Android/WarZone.apk "$RUNNER_TEMP/WarZone.part"
+            echo "split=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.parts.outputs.split == 'yes'
+        with:
+          name: phase1-419414b-part00
+          path: ${{ runner.temp }}/WarZone.part00
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: steps.parts.outputs.split == 'yes'
+        with:
+          name: phase1-419414b-part01
+          path: ${{ runner.temp }}/WarZone.part01
+          compression-level: 0
+          retention-days: 1

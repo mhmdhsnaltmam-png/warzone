@@ -426,7 +426,8 @@ namespace WarZone
                 y += bh + gap;
                 UiKit.Label(new Rect(px, y, lw, bh), weaponInfo.Length == 0 ? "WPN: -" : weaponInfo, Color.cyan);
             }
-            // سطر تشخيص صغير ظاهر دائماً (بدون زر) لمعرفة سبب اختفاء السلاح مع البدلات
+            // Keep the diagnostic line opt-in on the review player.
+#if !WZ_REVIEW
             if (!dev && weaponInfo.Length > 0)
             {
                 if (weaponStyle == null)
@@ -437,6 +438,7 @@ namespace WarZone
                 weaponStyle.fontSize = Mathf.Max(12, Screen.height / 55);
                 GUI.Label(new Rect(W * .30f, H * .005f, W * .5f, H * .05f), weaponLine, weaponStyle);
             }
+#endif
             if (!dev || msg.Length == 0) return;
             if (errorStyle == null)
             {

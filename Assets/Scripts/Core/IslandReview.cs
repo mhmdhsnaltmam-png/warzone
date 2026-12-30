@@ -1,4 +1,4 @@
-#if UNITY_EDITOR || (DEVELOPMENT_BUILD && WZ_REVIEW)
+#if UNITY_EDITOR || WZ_REVIEW
 using System;
 using System.IO;
 using UnityEngine;
