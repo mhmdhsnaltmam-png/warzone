@@ -1,167 +1,99 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace WarZone
 {
-    /// Island rocks (mossy boulder model): singles, clusters, rocks near the start and along the river.
-    /// Rocks are placed on land, on moderate slopes, away from roads and districts.
-    public static class IslandNature
+    // Draw groups follow the camera. Physics follows the driver even when a drone owns the view.
+    internal sealed class IslandNature
     {
-        // ===== Settings (tune here) =====
-        const int ScatteredRocks = 160;        // lone rocks
-        const int RockClusters = 14;           // groups of 3-6 rocks
-        const bool RockColliders = true;
-        const float HalfWorld = 1750f;
-
-        static System.Random rnd;
-        static List<Vector4> roads;            // (ax, az, bx, bz)
-        static List<Vector3> avoid;            // (cx, cz, radius)
-
-        public static void Build(Transform parent, List<Renderer> renderers, List<Collider> colliders,
-            List<Vector4> roadSegments, List<Vector3> avoidZones)
+        struct Ledge
         {
-            roads = roadSegments; avoid = avoidZones;
-            rnd = new System.Random(2412);
-            var root = new GameObject("IslandNature").transform;
-            root.SetParent(parent, false);
+            internal Vector3 centre, scale;
+            internal Quaternion turn;
+            internal Matrix4x4 matrix;
+            internal int model;
+            internal MeshCollider solid;
+        }
+        readonly Stack<MeshCollider> idle = new Stack<MeshCollider>();
+        readonly Mesh[] meshes = new Mesh[4];
+        readonly Matrix4x4[][] batches = new Matrix4x4[4][];
+        readonly int[] counts = new int[4];
+        readonly Transform parent;
+        readonly Ledge[] rocks;
+        readonly Material material;
+        float next;
 
-            var rockMeshes = new[] { ModelLoader.Load("rock") };
-            var shader = Resources.Load<Shader>("Shaders/ForestFoliage");
-            var albedo = Resources.Load<Texture2D>("Forest/rock_albedo");
-            if (rockMeshes[0] == null || shader == null || albedo == null) return;
-            var rockMat = new Material(shader) { name = "MossyRock", enableInstancing = true };
-            rockMat.SetTexture("_BaseMap", albedo);
-            rockMat.SetFloat("_Cutoff", 0f);
-            var rockMats = new[] { rockMat };
-
-            // rocks the player sees right away
-            for (int i = 0, placed = 0; i < 600 && placed < 70; i++)
+        internal IslandNature(Transform parent)
+        {
+            this.parent=parent;
+            material=WorldSurface.Load("HeadlandSlate");
+            if(!material) material=Gfx.TexturedMat(Color.white,Resources.Load<Texture2D>("Forest/slate"));
+            for (int i=0;i<4;i++) meshes[i]=ModelLoader.Load("slate"+i);
+            var data=Resources.Load<TextAsset>("Headlands/Talus").bytes;
+            if(data.Length%20!=0) throw new System.IO.InvalidDataException("Invalid ledge stride");
+            rocks=new Ledge[data.Length/20];
+            for (int i=0;i<rocks.Length;i++)
             {
-                float x = ((float)rnd.NextDouble() * 2f - 1f) * 220f, z = ((float)rnd.NextDouble() * 2f - 1f) * 220f;
-                if (ForestField.Blocked(x, z)) continue;
-                PlaceRock(root, x, z, .35f + (float)rnd.NextDouble() * 1.1f, rockMeshes, rockMats, renderers, colliders);
-                placed++;
+                int index=i*20;
+                float x=System.BitConverter.ToSingle(data,index),z=System.BitConverter.ToSingle(data,index+4);
+                float size=System.BitConverter.ToSingle(data,index+8);
+                var p=new Vector3(x,IslandTerrainStreamer.MeshHeight(x,z)+size*.085f,z);
+                var rotation=Quaternion.Euler(i%9-4,System.BitConverter.ToSingle(data,index+12),i%17-8);
+                var scale=new Vector3(size,size*(.82f+.08f*(i%6)),size);
+                int model=(int)System.BitConverter.ToSingle(data,index+16);
+                rocks[i]=new Ledge { centre=p,turn=rotation,scale=scale,model=model,matrix=Matrix4x4.TRS(p,rotation,scale) };
+                counts[model]++;
             }
+            for(int i=0;i<4;i++) batches[i]=new Matrix4x4[counts[i]];
+        }
 
-            // boulders along both river banks
-            Vector2 side = Vector2.right;
-            foreach (var p in River.Walk(13f, v => side = v))
+        internal void Draw(Vector3 player)
+        {
+            if(Time.unscaledTime>=next)
             {
-                if (Mathf.Abs(p.y) > 800f) continue;
-                for (int k = -1; k <= 1; k += 2)
+                next=Time.unscaledTime+.20f;
+                System.Array.Clear(counts,0,4);
+                Vector3 eye=CameraRig.I && CameraRig.I.cam ? CameraRig.I.cam.transform.position : player;
+                for(int i=0;i<rocks.Length;i++)
                 {
-                    var q = p + side * k * (9f + (float)rnd.NextDouble() * 6f);
-                    float size = .3f + (float)rnd.NextDouble() * 1.2f;
-                    if (River.Distance(q.x, q.y) < 8f || ForestField.HardSurface(q.x, q.y)) continue;
-                    PlaceRock(root, q.x, q.y, size, rockMeshes, rockMats, renderers, colliders);
+                    ref Ledge rock=ref rocks[i];
+                    float range=180f+Mathf.Min(840f,rock.scale.x*105f);
+                    if ((eye-rock.centre).sqrMagnitude<range*range)
+                        batches[rock.model][counts[rock.model]++]=rock.matrix;
+                    float distance=(player-rock.centre).sqrMagnitude;
+                    if(!rock.solid && distance<250f*250f)
+                    {
+                        MeshCollider c=idle.Count>0 ? idle.Pop() : new GameObject("Slate").AddComponent<MeshCollider>();
+                        c.transform.SetParent(parent,false);
+                        c.transform.SetPositionAndRotation(rock.centre,rock.turn);
+                        c.transform.localScale=rock.scale;
+                        c.sharedMesh=meshes[rock.model];
+                        c.enabled=true;
+                        rock.solid=c;
+                    }
+                    else if(rock.solid && distance>300f*300f)
+                    {
+                        rock.solid.enabled=false;
+                        idle.Push(rock.solid);
+                        rock.solid=null;
+                    }
                 }
             }
-
-            for (int i = 0; i < ScatteredRocks; i++)
+            for(int i=0;i<4;i++)
             {
-                Vector2 p;
-                if (!FindSpot(out p, .8f, 38f, 1.4f, 10f)) continue;
-                PlaceRock(root, p.x, p.y, 1.4f + (float)rnd.NextDouble() * 3.6f, rockMeshes, rockMats, renderers, colliders);
-            }
-            for (int k = 0; k < RockClusters; k++)
-            {
-                Vector2 c;
-                if (!FindSpot(out c, .8f, 38f, 1.0f, 12f)) continue;
-                int n = rnd.Next(3, 7);
-                for (int j = 0; j < n; j++)
-                {
-                    float a = (float)rnd.NextDouble() * Mathf.PI * 2f;
-                    float r = (float)rnd.NextDouble() * 12f;
-                    float x = c.x + Mathf.Cos(a) * r, z = c.y + Mathf.Sin(a) * r;
-                    if (NearRoad(x, z, 10f) || InAvoid(x, z)) continue;
-                    PlaceRock(root, x, z, 1.2f + (float)rnd.NextDouble() * 4.2f, rockMeshes, rockMats, renderers, colliders);
-                }
+                if(counts[i]==0) continue;
+                if(SystemInfo.supportsInstancing && material.enableInstancing && counts[i]<=1023)
+                    Graphics.DrawMeshInstanced(meshes[i],0,material,batches[i],counts[i],null,
+                        ShadowCastingMode.On,true,0,null,LightProbeUsage.Off);
+                else
+                    for(int j=0;j<counts[i];j++) Graphics.DrawMesh(meshes[i],batches[i][j],material,0);
             }
         }
 
-        // ---------- Rocks ----------
-        static void PlaceRock(Transform root, float x, float z, float size, Mesh[] meshes, Material[] mats,
-            List<Renderer> renderers, List<Collider> colliders)
+        internal void Release()
         {
-            float y = IslandTerrainStreamer.MeshHeight(x, z);
-            if (y < -1.8f || y > 38f) return;
-            var mesh = meshes[rnd.Next(meshes.Length)];
-            var sc = new Vector3(size * (.9f + (float)rnd.NextDouble() * .4f),
-                                 size * (.8f + (float)rnd.NextDouble() * .4f),
-                                 size * (.9f + (float)rnd.NextDouble() * .4f));
-            var go = new GameObject("Rock");
-            go.transform.SetParent(root, false);
-            go.transform.position = new Vector3(x, y + sc.y * .4f, z);      // partly buried
-            go.transform.rotation = Quaternion.Euler((float)rnd.NextDouble() * 12f - 6f,
-                (float)rnd.NextDouble() * 360f, (float)rnd.NextDouble() * 12f - 6f);
-            go.transform.localScale = sc;
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = mats[rnd.Next(mats.Length)];
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            renderers.Add(mr);
-            if (RockColliders)
-            {
-                var mc = go.AddComponent<MeshCollider>();
-                mc.sharedMesh = mesh;
-                mc.convex = true;
-                colliders.Add(mc);
-            }
-        }
-
-        // ---------- Placement helpers ----------
-        static bool FindSpot(out Vector2 p, float minY, float maxY, float maxSlope, float roadClear)
-        {
-            for (int i = 0; i < 80; i++)
-            {
-                float x = ((float)rnd.NextDouble() * 2f - 1f) * (HalfWorld - 120f);
-                float z = ((float)rnd.NextDouble() * 2f - 1f) * (HalfWorld - 120f);
-                if (Valid(x, z, minY, maxY, maxSlope, roadClear)) { p = new Vector2(x, z); return true; }
-            }
-            p = Vector2.zero;
-            return false;
-        }
-
-        static bool Valid(float x, float z, float minY, float maxY, float maxSlope, float roadClear)
-        {
-            float y = IslandTerrainStreamer.SampleHeight(x, z);
-            if (y < minY || y > maxY) return false;
-            if (Slope(x, z) > maxSlope) return false;
-            if (InAvoid(x, z) || River.Distance(x, z) < 14f || ForestField.InPlot(x, z, 4f)) return false;
-            if (NearRoad(x, z, roadClear)) return false;
-            return true;
-        }
-
-        static float Slope(float x, float z)
-        {
-            float h0 = IslandTerrainStreamer.SampleHeight(x, z);
-            float hx = IslandTerrainStreamer.SampleHeight(x + 4f, z);
-            float hz = IslandTerrainStreamer.SampleHeight(x, z + 4f);
-            return Mathf.Max(Mathf.Abs(hx - h0), Mathf.Abs(hz - h0)) / 4f;
-        }
-
-        static bool InAvoid(float x, float z)
-        {
-            for (int i = 0; i < avoid.Count; i++)
-            {
-                float dx = x - avoid[i].x, dz = z - avoid[i].y;
-                if (dx * dx + dz * dz < avoid[i].z * avoid[i].z) return true;
-            }
-            return false;
-        }
-
-        static bool NearRoad(float x, float z, float clear)
-        {
-            for (int i = 0; i < roads.Count; i++)
-            {
-                Vector4 s = roads[i];
-                float abx = s.z - s.x, abz = s.w - s.y;
-                float len2 = abx * abx + abz * abz;
-                float t = len2 < .0001f ? 0f : Mathf.Clamp01(((x - s.x) * abx + (z - s.y) * abz) / len2);
-                float px = s.x + abx * t - x, pz = s.y + abz * t - z;
-                if (px * px + pz * pz < clear * clear) return true;
-            }
-            return false;
+            foreach(var m in meshes) if(m) Object.Destroy(m);
         }
     }
 }

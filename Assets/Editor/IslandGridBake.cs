@@ -1,30 +1,31 @@
 #if UNITY_EDITOR
 using System.IO;
 using UnityEditor;
+using UnityEngine;
 
-// Local generated resource. Regenerate when code or authored relief changes, not on every domain reload.
-internal static class IslandGridBake
+// The survey is generated offline. Fail a validation run instead of serving an old terrain cache.
+internal sealed class IslandGridBake : AssetPostprocessor
 {
-    static readonly string[] Inputs =
-    {
-        "Assets/Scripts/Core/IslandTerrainStreamer.cs", "Assets/Scripts/Core/River.cs",
-        "Assets/Scripts/Core/GameBootstrap.cs", "Assets/Scripts/Core/ForestField.cs",
-        "Assets/Scripts/Core/IslandDistrictBuilder.cs", "Assets/Resources/Real/Ranges.bytes"
-    };
-
     internal static void Prepare(string directory)
     {
-        string path=directory+"/IslandGrid.bytes";
-        var stamp=new System.Text.StringBuilder(UnityEngine.Application.unityVersion);
-        foreach (string input in Inputs) stamp.Append(AssetDatabase.GetAssetDependencyHash(input).ToString());
-        const string marker="Library/WarZoneIslandGrid.stamp";
-        string signature=stamp.ToString();
-        if (File.Exists(marker) && File.Exists(path) && File.ReadAllText(marker)==signature) return;
-        var bytes=WarZone.IslandTerrainStreamer.BakeHorizon();
-        if (bytes==null) return;
-        File.WriteAllBytes(path,bytes);
-        AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
-        File.WriteAllText(marker,signature);
+        const string root="Assets/Resources/Headlands/";
+        const int count=641*641;
+        if (new FileInfo(root+"Relief.bytes").Length!=count*2 ||
+            new FileInfo(root+"Cover.bytes").Length!=count ||
+            !AssetDatabase.LoadAssetAtPath<Texture2D>(root+"Survey.png"))
+            throw new InvalidDataException("Regenerate the island with Tools/art/bake_headlands.py");
+    }
+
+    void OnPreprocessTexture()
+    {
+        if (assetPath!="Assets/Resources/Headlands/Survey.png") return;
+        var tex=(TextureImporter)assetImporter;
+        tex.maxTextureSize=2048;
+        tex.sRGBTexture=false;
+        tex.mipmapEnabled=true;
+        tex.wrapMode=TextureWrapMode.Clamp;
+        tex.filterMode=FilterMode.Trilinear;
+        tex.textureCompression=TextureImporterCompression.Uncompressed;
     }
 }
 #endif

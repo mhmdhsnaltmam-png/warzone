@@ -19,6 +19,7 @@ namespace WarZone
                 for (int i = 0; i < ni; i++) t[i] = r.ReadUInt16();
                 var mesh = new Mesh { name = name, vertices = v, uv = uv, colors32 = c, triangles = t };
                 mesh.RecalculateNormals();
+                mesh.RecalculateTangents();
                 mesh.RecalculateBounds();
                 return mesh;
             }

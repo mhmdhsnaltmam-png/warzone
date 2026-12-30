@@ -5,6 +5,7 @@ Shader "WarZone/IslandGround"
         _Soil("Soil",2D)="white"{}
         _Rock("Stone",2D)="white"{}
         _Sand("Beach",2D)="white"{}
+        _Paving("Weathered asphalt",2D)="white"{}
         _Bank("Riverbank",2D)="white"{}
         [Normal] _SoilNormal("Soil normal",2D)="bump"{}
         [Normal] _RockNormal("Stone normal",2D)="bump"{}
@@ -32,6 +33,8 @@ Shader "WarZone/IslandGround"
             #include "../../Shaders/WarZoneSurface.hlsl"
 
             float _WZNearDetail;
+            TEXTURE2D(_WZSurvey); SAMPLER(sampler_WZSurvey);
+            TEXTURE2D(_Paving);
             TEXTURE2D(_Soil); SAMPLER(sampler_Soil);
             TEXTURE2D(_Rock); TEXTURE2D(_Sand); TEXTURE2D(_Bank);
             TEXTURE2D(_SoilNormal); TEXTURE2D(_RockNormal); TEXTURE2D(_SandNormal);
@@ -76,7 +79,12 @@ Shader "WarZone/IslandGround"
                 half edge=patchiness*16.0h+clamp((rock.g-soil.g)*4.0h,-1.5h,1.5h);
                 half slope=1.0h-saturate(n.y);
                 half cliff=max(smoothstep(.065h,.33h,slope),smoothstep(29.,57.,i.world.y+edge));
-                half coast=smoothstep(1890.,1954.,length(i.world.xz)+edge);
+                float2 surveyUV=(i.world.xz*.00025+.5)*(2047./2048.)+.5/2048.;
+                float3 survey=SAMPLE_TEXTURE2D(_WZSurvey,sampler_WZSurvey,surveyUV).rgb;
+                float inland=(survey.g-.5)*210.;
+                half coast=(1-smoothstep(8.,53.,inland+edge*2.))*(1-smoothstep(.04,.26,slope));
+                half verge=(survey.r-.5)*32.;
+                half pavement=smoothstep(-.42h,.16h,verge+patchiness*.42h);
                 half wetBank=1.0h-smoothstep(10.0h,21.0h,i.masks.x+edge*.32h);
                 half3 weights=half3((1.0h-cliff)*(1.0h-coast),cliff*(1.0h-coast),coast);
                 // Blend the two vertical projections only on nearby, steep rock faces.
@@ -142,7 +150,25 @@ Shader "WarZone/IslandGround"
                     ao=lerp(1.0h,arm.r,detail*.82h);
                     gloss=lerp(gloss,clamp(1.0h-arm.g,.05h,.45h),detail);
                 }
-                half moisture=max(wetBank,_WZStorm);
+                // Follow the same triangles as tyres and feet. The signed distance
+                // supplies shoulders and paint even across stream-cell boundaries.
+                half meadow=smoothstep(.28,.72,survey.b)*weights.x*(1-wetBank);
+                ground *= lerp(half3(1,1,1),half3(.67,.94,.60),meadow);
+                float2 roadUV=i.world.xz*.204;
+                float2 rx=ddx(roadUV), ry=ddy(roadUV);
+                half paintWidth=clamp(fwidth(verge),.035h,.36h);
+                UNITY_BRANCH if (verge > -2.5h)
+                {
+                    half3 tar=SAMPLE_TEXTURE2D_GRAD(_Paving,sampler_Soil,roadUV,rx,ry).rgb;
+                    half shoulder=smoothstep(-2.5h,-.2h,verge);
+                    ground=lerp(ground,lerp(ground*.74h,tar,pavement),shoulder);
+                    half stripe=(1-smoothstep(.06h,.06h+paintWidth,abs(verge-.48h)))*
+                        (1-smoothstep(900.,14400.,d2));
+                    ground=lerp(ground,half3(.69,.62,.43),stripe*(.57h+patchiness*.25h));
+                    n=normalize(lerp(n,normalize(i.normal),pavement*.86h));
+                    gloss=lerp(gloss,.22h,pavement);
+                }
+                half moisture=max(max(wetBank,_WZStorm),coast*(1-smoothstep(-3.2,-1.4,i.world.y)));
                 half3 lit=WZShade(ground*(1.0h-.16h*moisture),0,gloss+.17h*moisture,ao,n,i.world,false,i.masks.w);
                 return half4(WZHaze(WZDisplay(lit),i.masks.z),1);
             }

@@ -8,8 +8,7 @@ namespace WarZone
     public sealed class IslandTerrainStreamer : MonoBehaviour
     {
         const int CellsPerAxis = 8;
-        const int Segments = 24;
-        const int RiverSegments = 96;   // finer ground where the channel is carved
+        const int Segments = 80; // 6.25 m spacing. Shared edge samples across all tiles.
         const float CellSize = 500f;
         const float HalfWorld = 2000f;
         const int LoadRadius = 1;
@@ -47,9 +46,8 @@ namespace WarZone
         Material bankMaterial;
         Material ground;
         IslandCanopy canopy;
-        // Cache the exact render grids, never a second approximation of the channel or road bed.
-        readonly Dictionary<Vector2Int, Chunk> landscape = new Dictionary<Vector2Int, Chunk>(64);
-        int cutRevision;
+        HeadlandHorizon horizon;
+        Material asphalt;
         int lastX = int.MinValue;
         int lastZ = int.MinValue;
         float refreshAt;
@@ -59,11 +57,12 @@ namespace WarZone
             BuildMaterials();
             BuildWater();
             River.BuildWater(transform);
-            if (ground && cuts.Count == 0) LoadHorizon();
+
+            horizon = new HeadlandHorizon(transform, ground, terrainMaterial);
             RefreshChunks(true);
-            if (ground)
+            if (AdaptiveGraphics.HardwareCeiling >= 2)
             {
-                if (AdaptiveGraphics.HardwareCeiling >= 2) canopy = new IslandCanopy();
+                canopy = new IslandCanopy();
                 StartCoroutine(FillHorizon());
             }
         }
@@ -73,6 +72,16 @@ namespace WarZone
             if (!player) return;
 
             RecoverPlayerIfFallen();
+            // Crossing a tile normally has 500 metres of preload. A teleport has none.
+            int cx = WorldToCell(player.position.x), cz = WorldToCell(player.position.z);
+            if (cx != lastX || cz != lastZ)
+            {
+                // Avoid unloading three neighbours on every step across a street on a seam.
+                float dx = Mathf.Abs(player.position.x - ((lastX+.5f)*CellSize-HalfWorld));
+                float dz = Mathf.Abs(player.position.z - ((lastZ+.5f)*CellSize-HalfWorld));
+                if (dx>CellSize*.5f+16f || dz>CellSize*.5f+16f || !loaded.ContainsKey(new Vector2Int(cx,cz)))
+                    RefreshChunks(false);
+            }
 
             if (pendingChunks.Count != 0)
             {
@@ -88,9 +97,6 @@ namespace WarZone
                 foreach (var c in loaded.Values)
                     if (c.surface && c.surface.shadowCastingMode!=mode) c.surface.shadowCastingMode=mode;
             }
-            int cx = WorldToCell(player.position.x);
-            int cz = WorldToCell(player.position.z);
-            if (cx != lastX || cz != lastZ) RefreshChunks(false);
         }
 
         void RecoverPlayerIfFallen()
@@ -125,20 +131,20 @@ namespace WarZone
 
         void BuildMaterials()
         {
-            terrainMaterial = WorldSurface.Load("Forest_Ground_01");
+            terrainMaterial = WorldSurface.Load("HeadlandDuff");
             if (!terrainMaterial)
             {
                 terrainMaterial = Gfx.NewMat(new Color(.93f,.98f,.86f),.08f);
                 if (terrainMaterial)
                 {
-                    terrainMaterial.mainTexture = Resources.Load<Texture2D>("Tex/forest_floor");
+                    terrainMaterial.mainTexture = Resources.Load<Texture2D>("Forest/slate");
                     terrainMaterial.mainTextureScale = Vector2.one * (CellSize / 5f);
                 }
                 else terrainMaterial = Gfx.Mat(new Color(.35f,.43f,.25f),.05f);
             }
 
             bankMaterial = Gfx.NewMat(new Color(.9f, .9f, .9f), .2f);
-            Texture2D bank = Resources.Load<Texture2D>("Tex/riverbank");
+            Texture2D bank = Resources.Load<Texture2D>("Forest/slate");
             if (bankMaterial != null && bank != null)
             {
                 bankMaterial.mainTexture = bank;
@@ -147,13 +153,13 @@ namespace WarZone
             }
             else bankMaterial = Gfx.Mat(new Color(.3f, .25f, .18f), .2f);
 
-            sandMaterial = WorldSurface.Load("Coast_Sand_Rocks_02");
+            sandMaterial = WorldSurface.Load("HeadlandShingle");
             if (!sandMaterial) sandMaterial = Gfx.Mat(new Color(.72f,.63f,.44f),.08f);
-            rockMaterial = WorldSurface.Load("Aerial_Rocks_02");
+            rockMaterial = WorldSurface.Load("HeadlandSlate");
             if (!rockMaterial)
             {
                 rockMaterial = Gfx.NewMat(new Color(.80f,.76f,.66f),.09f);
-                var ground = Resources.Load<Texture2D>("Tex/forest_floor");
+                var ground = Resources.Load<Texture2D>("Forest/slate");
                 if (rockMaterial && ground)
                 {
                     rockMaterial.mainTexture = ground;
@@ -162,6 +168,7 @@ namespace WarZone
                 else rockMaterial = Gfx.Mat(new Color(.34f,.36f,.37f),.06f);
             }
             ground = WorldSurface.IslandGround(terrainMaterial, rockMaterial, sandMaterial, bank);
+            if (!ground) asphalt = Gfx.Mat(new Color(.18f,.17f,.16f),.18f);
             waterMaterial = Gfx.Mat(new Color(.035f, .20f, .30f), .82f);
         }
 
@@ -206,14 +213,10 @@ namespace WarZone
             {
                 Chunk chunk = loaded[remove[i]];
                 terrain.Remove(chunk.collider);
-                if (ground)
-                {
-                    // Leave the visual in place. Physics residency still follows the original 3x3 window.
-                    chunk.collider.enabled = false;
-                    if (chunk.surface) chunk.surface.shadowCastingMode=ShadowCastingMode.Off;
-                    loaded.Remove(remove[i]);
-                    continue;
-                }
+                horizon.Show(remove[i],true);
+                // Bound the lifetime of high detail meshes and cooked colliders on long drives.
+                if (chunk.surface) chunk.surface.enabled = false;
+                if (chunk.collider) chunk.collider.enabled = false;
                 if (chunk.gameObject != null) Destroy(chunk.gameObject);
                 if (chunk.mesh != null) Destroy(chunk.mesh);
                 if (chunk.colliderMesh != null) Destroy(chunk.colliderMesh);
@@ -227,71 +230,10 @@ namespace WarZone
                 if (!loaded.ContainsKey(cell)) pendingChunks.Enqueue(cell);
         }
 
-        // Asset stores one Float32 height and two masks per vertex. Generated by this same
-        // grid builder in the editor, including pad, bridge, road and river stitching rules.
-        const int GridVersion = 0x34475A57;
-#if UNITY_EDITOR
-        public static byte[] BakeHorizon()
-        {
-            if (cuts.Count != 0 || Application.isPlaying) return null;
-            LoadRanges();
-            using (var stream = new System.IO.MemoryStream())
-            using (var writer = new System.IO.BinaryWriter(stream))
-            {
-                writer.Write(GridVersion);
-                for (int z=0; z<CellsPerAxis; z++)
-                    for (int x=0; x<CellsPerAxis; x++)
-                    {
-                        var grid = new IslandGrid(new Vector2Int(x,z));
-                        grid.Sample(false);
-                        grid.Write(writer);
-                    }
-                writer.Flush();
-                return stream.ToArray();
-            }
-        }
-#endif
-        void LoadHorizon()
-        {
-            var source=Resources.Load<TextAsset>("WarZone_URP/IslandGrid");
-            if (!source || !System.BitConverter.IsLittleEndian) return;
-            var bytes=source.bytes;
-            Resources.UnloadAsset(source);
-            if (bytes.Length<4 || System.BitConverter.ToInt32(bytes,0)!=GridVersion) return;
-            int at=4;
-            // Validate all spans before publishing even the first tile.
-            for (int i=0; i<CellsPerAxis*CellsPerAxis; i++)
-            {
-                if (bytes.Length-at<4) return;
-                int n=System.BitConverter.ToInt32(bytes,at);
-                if (n!=Segments && n!=RiverSegments) return;
-                at+=4+12*(n+1)*(n+1);
-            }
-            if (at!=bytes.Length) return;
-            at=4;
-            float[] scratch=new float[(RiverSegments+1)*(RiverSegments+1)*3];
-            for (int z=0; z<CellsPerAxis; z++)
-                for (int x=0; x<CellsPerAxis; x++)
-                {
-                    var key=new Vector2Int(x,z);
-                    int n=System.BitConverter.ToInt32(bytes,at);
-                    at+=4;
-                    int size=12*(n+1)*(n+1);
-                    System.Buffer.BlockCopy(bytes,at,scratch,0,size);
-                    at+=size;
-                    if (segmentCache.TryGetValue(key,out int known) && known!=n) continue;
-                    segmentCache[key]=n;
-                    var grid=new IslandGrid(key);
-                    grid.Read(scratch);
-                    landscape.Add(key,grid.Publish(transform,ground));
-                }
-        }
-
-        // Reuse resident triangles for vegetation, including crater changes. No new collision surface.
         internal float VegetationHeight(float x, float z)
         {
             var key=new Vector2Int(WorldToCell(x),WorldToCell(z));
-            if (!landscape.TryGetValue(key,out var cell)) return MeshHeight(x,z);
+            if (!loaded.TryGetValue(key,out var cell)) return MeshHeight(x,z);
             int n=SegmentsFor(key.x,key.y);
             float step=CellSize/n;
             float gx=(x-(key.x*CellSize-HalfWorld))/step, gz=(z-(key.y*CellSize-HalfWorld))/step;
@@ -309,8 +251,7 @@ namespace WarZone
             return v[j+1].y+(h01-v[j+1].y)*(1f-fx)+(h10-v[j+1].y)*(1f-fz);
         }
 
-        // A single in-flight grid. Yield between small vertex batches, and never publish a
-        // partially edited surface if a crater, teleport or nearby physics request intervenes.
+        // Canopy creation yields to collision streaming. Far terrain is already present.
         System.Collections.IEnumerator FillHorizon()
         {
             var done = new HashSet<Vector2Int>();
@@ -328,27 +269,30 @@ namespace WarZone
                         best = d;
                     }
 
-                if (landscape.TryGetValue(key,out var cached))
-                {
-                    canopy?.Build(cached.gameObject.transform,cached.vertices,SegmentsFor(key.x,key.y),CellSize,key);
-                    done.Add(key);
-                    yield return null;
-                    continue;
-                }
-                var grid = new IslandGrid(key);
-                int revision = cutRevision;
-                while (!landscape.ContainsKey(key))
-                {
-                    if (revision != cutRevision) { revision = cutRevision; grid.Restart(); }
-                    if (pendingChunks.Count == 0 && grid.Sample(true))
-                    {
-                        landscape.Add(key, grid.Publish(transform, ground));
-                        break;
-                    }
-                    yield return null;
-                }
+                canopy.Build(transform,CellSize,key);
+                done.Add(key);
                 yield return null;
             }
+        }
+
+        internal static Vector2 SurfaceUv(float x,float z) =>
+            new Vector2(Mathf.Min(64f,River.Distance(x,z)), Mathf.PerlinNoise((x+2400)*.013f,(z+2400)*.013f));
+
+        // At tile boundaries the two triangulations have different neighbors.
+        // Use the same central difference on both sides so sunlight does not reveal the seam.
+        internal static void MatchEdges(Mesh mesh,Vector3[] vertices,Vector3 origin)
+        {
+            var normals = mesh.normals;
+            const float d = CellSize/Segments;
+            for (int i=0; i<vertices.Length; i++)
+            {
+                Vector3 p = vertices[i];
+                if (p.x>0 && p.x<CellSize && p.z>0 && p.z<CellSize) continue;
+                p += origin;
+                normals[i] = new Vector3(NaturalHeight(p.x-d,p.z)-NaturalHeight(p.x+d,p.z),
+                    2*d,NaturalHeight(p.x,p.z-d)-NaturalHeight(p.x,p.z+d)).normalized;
+            }
+            mesh.normals = normals;
         }
 
         sealed class IslandGrid
@@ -358,8 +302,7 @@ namespace WarZone
             readonly Vector3 origin;
             readonly Vector3[] vertices;
             readonly Vector2[] uv;
-            int cursor;
-            static readonly int[] coarse = Indices(Segments), fine = Indices(RiverSegments);
+            static readonly int[] full = Indices(Segments);
 
             internal IslandGrid(Vector2Int key)
             {
@@ -384,54 +327,24 @@ namespace WarZone
                 return indices;
             }
 
-            internal void Restart() => cursor = 0;
-
-#if UNITY_EDITOR
-            internal void Write(System.IO.BinaryWriter target)
+            internal void Sample()
             {
-                target.Write(segments);
-                for (int i=0; i<vertices.Length; i++)
-                {
-                    target.Write(vertices[i].y);
-                    target.Write(uv[i].x);
-                    target.Write(uv[i].y);
-                }
-            }
-#endif
-            internal void Read(float[] input)
-            {
-                float step=CellSize/segments;
-                int side=segments+1;
-                for (int i=0; i<vertices.Length; i++)
-                {
-                    vertices[i]=new Vector3((i%side)*step,input[3*i],(i/side)*step);
-                    uv[i]=new Vector2(input[3*i+1],input[3*i+2]);
-                }
-            }
-
-            internal bool Sample(bool budgeted)
-            {
-                double deadline = Time.realtimeSinceStartupAsDouble + .00125;
                 float step = CellSize / segments;
-                while (cursor < vertices.Length)
+                for (int cursor = 0; cursor < vertices.Length; cursor++)
                 {
                     int x = cursor % (segments+1), z = cursor / (segments+1);
                     float wx = origin.x + x*step, wz = origin.z + z*step;
                     vertices[cursor] = new Vector3(x*step, VertexHeight(wx,wz,x,z,segments), z*step);
-                    uv[cursor] = new Vector2(Mathf.Min(64f,River.Distance(wx,wz)),
-                        Mathf.PerlinNoise((wx+2400)*.013f,(wz+2400)*.013f));
-                    cursor++;
-                    if (budgeted && (cursor & 63) == 0 && Time.realtimeSinceStartupAsDouble >= deadline)
-                        return false;
+                    uv[cursor] = SurfaceUv(wx,wz);
                 }
-                return true;
             }
 
             internal Chunk Publish(Transform parent, Material mat)
             {
                 var mesh = new Mesh { name = "Island grid", vertices = vertices, uv = uv };
-                mesh.triangles = segments == Segments ? coarse : fine;
+                mesh.triangles = full;
                 mesh.RecalculateNormals();
+                MatchEdges(mesh,vertices,origin);
                 var go = new GameObject("IslandCell_" + key.x + "_" + key.y);
                 go.transform.SetParent(parent, false);
                 go.transform.position = origin;
@@ -445,18 +358,14 @@ namespace WarZone
 
         Chunk BuildChunk(int cellX, int cellZ)
         {
+            horizon.Show(new Vector2Int(cellX,cellZ),false);
             if (!ground) return BuildLegacyChunk(cellX,cellZ);
             var key = new Vector2Int(cellX,cellZ);
-            if (!landscape.TryGetValue(key, out var chunk))
-            {
-                var grid = new IslandGrid(key);
-                grid.Sample(false);
-                chunk = grid.Publish(transform, ground);
-                landscape.Add(key,chunk);
-            }
-            if (!chunk.collider) chunk.collider = chunk.gameObject.AddComponent<MeshCollider>();
-            if (chunk.collider.sharedMesh != chunk.mesh) chunk.collider.sharedMesh = chunk.mesh;
-            chunk.collider.enabled = true;
+            var grid = new IslandGrid(key);
+            grid.Sample();
+            var chunk = grid.Publish(transform, ground);
+            chunk.collider = chunk.gameObject.AddComponent<MeshCollider>();
+            chunk.collider.sharedMesh = chunk.mesh;
             if (chunk.surface && AdaptiveGraphics.ActiveQuality>=2) chunk.surface.shadowCastingMode=ShadowCastingMode.On;
             terrain.Add(chunk.collider);
             return chunk;
@@ -471,6 +380,7 @@ namespace WarZone
             var vertices = new Vector3[side * side];
             var uv = new Vector2[vertices.Length];
             var grassTriangles = new List<int>(segments * segments * 6);
+            var pavedTriangles = new List<int>();
             var bankTriangles = new List<int>();
             var sandTriangles = new List<int>();
             var rockTriangles = new List<int>();
@@ -496,9 +406,9 @@ namespace WarZone
                     int b = a + side;
                     float wx = originX + (x + .5f) * step;
                     float wz = originZ + (z + .5f) * step;
-                    float radius = new Vector2(wx / HalfWorld, wz / HalfWorld).magnitude;
+
                     float h = HeightAt(wx, wz);
-                    List<int> target = radius > .965f && radius < 1.035f
+                    List<int> target = HeadlandSurvey.Paved(wx,wz) ? pavedTriangles : h < -.2f && River.Distance(wx,wz)>18f
                         ? sandTriangles : h > 42f ? rockTriangles
                         : River.Distance(wx, wz) < 15f ? bankTriangles : grassTriangles;
                     target.Add(a); target.Add(b); target.Add(a + 1);
@@ -510,11 +420,12 @@ namespace WarZone
             var mesh = new Mesh { name = "IslandTerrain_" + cellX + "_" + cellZ };
             mesh.vertices = vertices;
             mesh.uv = uv;
-            mesh.subMeshCount = 4;
+            mesh.subMeshCount = 5;
             mesh.SetTriangles(grassTriangles, 0, false);
             mesh.SetTriangles(sandTriangles, 1, false);
             mesh.SetTriangles(rockTriangles, 2, false);
             mesh.SetTriangles(bankTriangles, 3, false);
+            mesh.SetTriangles(pavedTriangles, 4, false);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
 
@@ -529,60 +440,25 @@ namespace WarZone
             go.transform.position = new Vector3(originX, 0f, originZ);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = go.AddComponent<MeshRenderer>();
-            renderer.sharedMaterials = new[] { terrainMaterial, sandMaterial, rockMaterial, bankMaterial };
+            renderer.sharedMaterials = new[] { terrainMaterial, sandMaterial, rockMaterial, bankMaterial, asphalt };
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = true;
             var solid = go.AddComponent<MeshCollider>();
             solid.sharedMesh = colliderMesh;
             terrain.Add(solid);
 
-            return new Chunk { gameObject = go, mesh = mesh, colliderMesh = colliderMesh, vertices=vertices, collider=solid };
+            return new Chunk { gameObject = go, mesh = mesh, colliderMesh = colliderMesh, vertices=vertices, collider=solid, surface=renderer };
         }
 
-        public static float SampleHeight(float x, float z) { return HeightAt(x, z); }
+        public static float SampleHeight(float x, float z) => MeshHeight(x,z);
 
-        static readonly Dictionary<Vector2Int, int> segmentCache = new Dictionary<Vector2Int, int>();
-
-        static int SegmentsFor(int cellX, int cellZ)
-        {
-            var key = new Vector2Int(cellX, cellZ);
-            int result;
-            if (segmentCache.TryGetValue(key, out result)) return result;
-            // fine grid when the river passes through (or right next to) the cell
-            float x = -HalfWorld + (cellX + .5f) * CellSize, z = -HalfWorld + (cellZ + .5f) * CellSize;
-            result = Segments;
-            float half = CellSize * .5f + 20f;
-            for (float dz = -half; dz <= half && result == Segments; dz += 10f)
-                for (float dx = -half; dx <= half; dx += 10f)
-                    if (River.Distance(x + dx, z + dz) < 14f) { result = RiverSegments; break; }
-            segmentCache[key] = result;
-            return result;
-        }
-
-        /// Border vertices of fine cells follow the coarse neighbour so no cracks open (except at the river,
-        /// where the neighbour is fine as well).
-        static float VertexHeight(float wx, float wz, int x, int z, int segments)
-        {
-            bool edgeX = x == 0 || x == segments, edgeZ = z == 0 || z == segments;
-            int ratio = segments / Segments;
-            if (ratio > 1 && (edgeX || edgeZ) && River.Distance(wx, wz) > 35f)
-            {
-                int along = edgeX ? z : x;
-                float t = (along % ratio) / (float)ratio;
-                if (t > 0f)
-                {
-                    float back = t * (CellSize / Segments), ahead = (1f - t) * (CellSize / Segments);
-                    float a = edgeX ? HeightAt(wx, wz - back) : HeightAt(wx - back, wz);
-                    float b = edgeX ? HeightAt(wx, wz + ahead) : HeightAt(wx + ahead, wz);
-                    return Mathf.Lerp(a, b, t);
-                }
-            }
-            return HeightAt(wx, wz);
-        }
+        static int SegmentsFor(int cx,int cz) => Segments;
+        static float VertexHeight(float wx,float wz,int x,int z,int segments) => HeightAt(wx,wz);
 
         /// Sample the same cell-local vertices and stitched edges as BuildChunk and SetCut.
         public static float MeshHeight(float x, float z)
         {
+            if (cuts.Count == 0) return NaturalHeight(x,z);
             int cellX = WorldToCell(x), cellZ = WorldToCell(z);
             int segments = SegmentsFor(cellX, cellZ);
             float originX = cellX * CellSize - HalfWorld, originZ = cellZ * CellSize - HalfWorld;
@@ -605,28 +481,6 @@ namespace WarZone
             return h11 + (h01 - h11) * (1f - fx) + (h10 - h11) * (1f - fz);
         }
 
-        static float[] padLevels;
-        static byte[] ridges;
-        internal static void LoadRanges()
-        {
-            var file = Resources.Load<TextAsset>("Real/Ranges");
-            ridges = file != null ? file.bytes : null;
-            padLevels = null;
-        }
-
-        // Two heightfields sampled from the supplied landscapes, with a soft perimeter.
-        static float Relief(float x, float z, int offset)
-        {
-            if (ridges == null || ridges.Length != 32768 || Mathf.Abs(x)>=1f || Mathf.Abs(z)>=1f) return 0;
-            float u=(x+1)*63.5f, v=(z+1)*63.5f;
-            int a=Mathf.Min((int)u,126), b=Mathf.Min((int)v,126), i=offset+b*128+a;
-            float h=Mathf.Lerp(Mathf.Lerp(ridges[i],ridges[i+1],u-a),
-                               Mathf.Lerp(ridges[i+128],ridges[i+129],u-a),v-b);
-            float fade=1f-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.45f,1f,x*x+z*z));
-            return fade*(.2f+.8f*h/255f);
-        }
-
-        // HeightAt is also used for cells streamed in after the impact.
         static readonly List<PowerField.CastState> cuts=new List<PowerField.CastState>(8);
         const float CutRadius=24f;
 
@@ -634,8 +488,7 @@ namespace WarZone
         {
             if(add) cuts.Add(cut);
             else if(!cuts.Remove(cut)) return;
-            cutRevision++;
-            foreach(var pair in ground ? landscape : loaded)
+            foreach(var pair in loaded)
             {
                 var cell=pair.Value;
                 var origin=cell.gameObject.transform.position;
@@ -657,6 +510,7 @@ namespace WarZone
                 if (cell.collider) cell.collider.sharedMesh = null;
                 cell.mesh.vertices=v;
                 cell.mesh.RecalculateNormals();
+                MatchEdges(cell.mesh,v,origin);
                 cell.mesh.RecalculateBounds();
                 if (!cell.colliderMesh)
                 {
@@ -672,23 +526,7 @@ namespace WarZone
         /// Natural terrain with a level pad under every building.
         static float HeightAt(float x, float z)
         {
-            var sites = GameBootstrap.Layout;
-            if (padLevels == null)
-            {
-                var levels = new float[sites.Length];
-                for (int i = 0; i < sites.Length; i++) levels[i] = NaturalHeight(sites[i].x, sites[i].z);
-                padLevels = levels;
-            }
-            float height = NaturalHeight(x, z);
-            for (int i = 0; i < sites.Length; i++)
-            {
-                float dx = x - sites[i].x, dz = z - sites[i].z;
-                if (dx * dx + dz * dz >= 75f * 75f) continue;
-                // flat radius covers the building plus one coarse terrain triangle
-                float w = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(44f, 75f, Mathf.Sqrt(dx * dx + dz * dz)));
-                height = Mathf.Lerp(height, padLevels[i], w);
-            }
-            height = IslandDistrictBuilder.RoadBed(x,z,height);
+            float height = NaturalHeight(x,z);
             float original=height;
             foreach(var cut in cuts)
             {
@@ -702,80 +540,20 @@ namespace WarZone
             return height;
         }
 
-        internal static float NaturalHeight(float x, float z)
-        {
-            float nx = x / HalfWorld;
-            float nz = z / HalfWorld;
-            float radius = Mathf.Sqrt(nx * nx + nz * nz);
-
-            float broadNoise = Mathf.PerlinNoise((x + 3100f) * .0011f, (z + 1700f) * .0011f);
-            float detailNoise = Mathf.PerlinNoise((x - 900f) * .0032f, (z + 2400f) * .0032f);
-            float rolling = 4f + broadNoise * 13f + detailNoise * 3.5f;
-
-            float ridgeX = x / 520f;
-            float ridgeZ = (z - 1510f) / 360f;
-            float mountainRidge = Mathf.Exp(-(ridgeX * ridgeX) - (ridgeZ * ridgeZ)) * 105f;
-            float inlandBlend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.12f, .82f, radius));
-            mountainRidge += 145f*Relief((x+280f)/690f,(z-1280f)/475f,0)
-                           + 164f*Relief((x-1280f)/510f,(z+175f)/620f,16384);
-            float height = (rolling + mountainRidge) * inlandBlend;
-
-            // Fold exposed uplands along warped contours. Apply before pads,
-            // river incision and road grading so all consumers share one surface.
-            if (height > 34f)
-            {
-                float ridge = 1f - Mathf.Abs(2f * Mathf.PerlinNoise(
-                    52f + x*.009f + detailNoise*1.7f, 37f + z*.005f + broadNoise*2f) - 1f);
-                float relief = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(34f,104f,height));
-                height += relief * (ridge*ridge - .48f) * 23f;
-            }
-
-            // Broken headlands above the beach. The tidal edge, estuary and
-            // district grading retain their existing ownership of the shoreline.
-            if (radius > .84f && radius < .95f)
-            {
-                float shelf = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.84f,.914f,radius))
-                    * Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.95f,.921f,radius));
-                float bluff = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.42f,.7f,
-                    Mathf.PerlinNoise(93f+x*.004f,71f+z*.004f)));
-                float strata = Mathf.PerlinNoise(74f+x*.024f+detailNoise,23f+z*.016f);
-                float mouth = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(25f,95f,River.Distance(x,z)));
-                height += shelf * bluff * mouth * (16f + 38f*strata);
-            }
-
-            // Broad, navigable level pads for the planned major districts.
-            height = Flatten(height, x, z, 0f, 0f, 430f, 0f);              // Central city
-            height = Flatten(height, x, z, -1250f, 900f, 330f, 8f);        // Airport
-            height = Flatten(height, x, z, 1450f, -1050f, 300f, 1.5f);     // Harbor
-            height = Flatten(height, x, z, -1450f, -1150f, 330f, 6f);      // Military base
-            height = Flatten(height, x, z, 1050f, 1050f, 270f, 4f);        // East village
-            height = Flatten(height, x, z, -950f, -250f, 245f, 3f);        // West village
-
-            height = River.Carve(height, x, z);
-
-            float land = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.91f, 1.045f, radius));
-            return Mathf.Lerp(-14f, height, land);
-        }
-
-        static float Flatten(float height, float x, float z, float centerX, float centerZ, float radius, float level)
-        {
-            float distance = Vector2.Distance(new Vector2(x, z), new Vector2(centerX, centerZ));
-            float weight = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(radius * .72f, radius, distance));
-            return Mathf.Lerp(height, level, weight);
-        }
+        internal static float NaturalHeight(float x, float z) => HeadlandSurvey.Height(x,z);
 
         void OnDestroy()
         {
-            foreach (var pair in landscape.Count > 0 ? landscape : loaded)
+            foreach (var pair in loaded)
             {
                 if (pair.Value.collider) terrain.Remove(pair.Value.collider);
                 if (pair.Value.gameObject != null) Destroy(pair.Value.gameObject);
                 if (pair.Value.mesh != null) Destroy(pair.Value.mesh);
                 if (pair.Value.colliderMesh != null) Destroy(pair.Value.colliderMesh);
             }
+            horizon?.Release();
             canopy?.Release();
             if (ground) Destroy(ground);
-            landscape.Clear();
             cuts.Clear();
             loaded.Clear();
         }

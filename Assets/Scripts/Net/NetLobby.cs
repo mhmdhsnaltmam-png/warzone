@@ -45,9 +45,10 @@ namespace WarZone.Net
         const byte CrateSync = 255;
         const float SendInterval = .1f;
         const float PuppetTimeout = 6f;
-        const float RemoteScale = 1.12f; // اللاعب الآخر أكبر قليلاً ليكون أوضح
 
         class Puppet { public GroundContactFx contacts; public AirWake wake; public Transform t, shell; public Vector3 shellPos; public Vector3 pos, lastGround; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd, strideSpeed; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
+                             public Vector3 segmentStart;
+                             public float startYaw, segmentSeconds;
                              public DropAircraft cabin;
                              public ushort flightPose; public Renderer[] gDown, gUp; public bool gearIsDown = true; public JetEngineLoop jsound; }
 
@@ -145,6 +146,8 @@ namespace WarZone.Net
                 var utp = go.AddComponent<UnityTransport>();
                 nm = go.AddComponent<NetworkManager>();
                 nm.NetworkConfig = new NetworkConfig();
+                // Old peers would resolve the same crate IDs at different locations.
+                nm.NetworkConfig.ProtocolVersion = 401;
                 nm.NetworkConfig.NetworkTransport = utp;
                 nm.NetworkConfig.EnableSceneManagement = false;
                 go.SetActive(true);
@@ -581,7 +584,7 @@ namespace WarZone.Net
                 if (real != null) PrepareRemote(real);
                 else GlbLoader.Spawn("Enemy_Soldier", Phase1CharacterFactory.StandingHeight, pp.vis.transform, pp.vis.transform.position, 0f, false, true);
                 pp.yOff = 0f;
-                root.transform.localScale = Vector3.one * RemoteScale;
+                // Keep the factory height and collider scale identical on all clients.
                 pp.t = root.transform; pp.pos = p;
                 pp.t.position = p + Vector3.up * pp.yOff;
                 root.AddComponent<RemoteHandsIK>();
@@ -596,8 +599,17 @@ namespace WarZone.Net
             }
             else if (pp.shell != null && pp.shell.gameObject.activeSelf) pp.shell.gameObject.SetActive(false);
             if (mode == 0 && !dropping) pp.lastGround = p;
-            if (pp.airMode != mode || (dropping && !pp.rp.Dropping && (p-pp.t.position).sqrMagnitude > 400f))
-                pp.t.SetPositionAndRotation(p, Quaternion.Euler(0f,yaw,0f));
+            float interval=Time.unscaledTime-pp.last;
+            bool resetPose=pp.last<=0f || pp.airMode!=mode || interval>.55f ||
+                (p-pp.t.position).sqrMagnitude>400f || (!pp.rp.Alive && alive);
+            if(resetPose)
+            {
+                pp.t.SetPositionAndRotation(p+Vector3.up*pp.yOff,Quaternion.Euler(0f,yaw,0f));
+                pp.strideSpeed=0f;
+            }
+            pp.segmentStart=pp.t.position;
+            pp.startYaw=pp.t.eulerAngles.y;
+            pp.segmentSeconds=resetPose ? 0f : Mathf.Clamp(interval,.075f,.15f);
             if (pp.rp.Alive && !alive) Toast("[تشخيص] اللاعب الآخر مات", 4f);
             pp.rp.Dropping = dropping;
             pp.flightPose = pose;
@@ -929,7 +941,7 @@ namespace WarZone.Net
                     AskServer(CrateSync, 0);
                 }
                 sendTimer += Time.unscaledDeltaTime;
-                if (sendTimer >= SendInterval) { sendTimer = 0; try { SendMyState(); } catch (Exception) { } }
+                if (sendTimer >= SendInterval) { sendTimer %= SendInterval; try { SendMyState(); } catch (Exception) { } }
             }
             expired.Clear();
             var dead = expired;
@@ -943,7 +955,11 @@ namespace WarZone.Net
                 bool showShell = pp.shell != null && pp.shell.gameObject.activeSelf;
                 Vector3 oldShell = showShell ? pp.shell.position : Vector3.zero;
                 Vector3 before = pp.t.position;
-                pp.t.position = Vector3.Lerp(pp.t.position, target, k);
+                // One bounded sample interval for ground avatars. No extrapolation
+                // through walls. Gameplay queries continue to use the received pp.pos.
+                bool stride=pp.airMode==0 && pp.rp && !pp.rp.Dropping && pp.segmentSeconds>0f;
+                float progress=stride ? Mathf.Clamp01((Time.unscaledTime-pp.last)/pp.segmentSeconds) : 1f;
+                pp.t.position=stride ? Vector3.Lerp(pp.segmentStart,target,progress) : Vector3.Lerp(before,target,k);
                 if (pp.airMode==0 && pp.rp && pp.rp.Alive && !pp.rp.Prone && (target-before).sqrMagnitude<9f)
                     pp.contacts.Sample(pp.t.position-Vector3.up*pp.yOff,pp.t.right,pp.rp.Dropping,pp.rp.Crouched,true);
                 else pp.contacts=default;
@@ -991,7 +1007,8 @@ namespace WarZone.Net
                     }
                 }
                 else
-                    pp.t.rotation = Quaternion.Slerp(pp.t.rotation, Quaternion.Euler(0, pp.yaw, 0), k);
+                    pp.t.rotation = stride ? Quaternion.Euler(0,Mathf.LerpAngle(pp.startYaw,pp.yaw,progress),0) :
+                        Quaternion.Slerp(pp.t.rotation, Quaternion.Euler(0, pp.yaw, 0), k);
                 if (pp.airMode >= 4 && pp.airMode < 4 + drivers.Length && drivers[pp.airMode - 4] == kv.Key)
                 {
                     var car = TrainingCar.At(pp.airMode - 4);

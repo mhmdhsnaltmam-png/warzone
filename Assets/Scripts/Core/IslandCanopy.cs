@@ -8,7 +8,7 @@ namespace WarZone
     // A single mesh per tile, with no raycasts, colliders or shadow draw.
     internal sealed class IslandCanopy
     {
-        const int Samples = 18, Capacity = Samples*Samples*8;
+        const int Samples = 32, Capacity = Samples*Samples*8;
         readonly List<Vector3> vertices = new List<Vector3>(Capacity);
         readonly List<Vector3> normals = new List<Vector3>(Capacity);
         readonly List<Vector2> uv = new List<Vector2>(Capacity);
@@ -22,37 +22,32 @@ namespace WarZone
         internal IslandCanopy()
         {
             var shader = Resources.Load<Shader>("Shaders/ForestFoliage");
-            var atlas = Resources.Load<Texture2D>("Forest/forest_atlas");
+            var atlas = Resources.Load<Texture2D>("Forest/headland_atlas");
             if (!shader || !shader.isSupported || !atlas) return;
             material = new Material(shader) { name = "Distant canopy" };
             material.SetTexture("_BaseMap",atlas);
             material.SetFloat("_Horizon",1);
         }
 
-        internal void Build(Transform root, Vector3[] grid, int n, float size, Vector2Int key)
+        internal void Build(Transform root, float size, Vector2Int key)
         {
             if (!material) return;
             var noise = new FoliageNoise(key.x*73856093 ^ key.y*19349663);
             vertices.Clear(); normals.Clear(); uv.Clear(); colors.Clear(); indices.Clear();
-            Vector3 origin = root.position;
+            Vector3 origin = new Vector3(key.x*size-2000,0,key.y*size-2000);
             for (int z = 0; z < Samples; z++)
                 for (int x = 0; x < Samples; x++)
                 {
                     float u = (x+.12f+.76f*noise.Next())/Samples;
                     float v = (z+.12f+.76f*noise.Next())/Samples;
                     float wx = origin.x+u*size, wz = origin.z+v*size;
-                    if (wx*wx+wz*wz > 1880f*1880f || ForestField.Blocked(wx,wz)) continue;
-                    float fx = u*n, fz = v*n;
-                    int a = (int)fx+(int)fz*(n+1), b = a+n+1;
-                    fx -= (int)fx; fz -= (int)fz;
-                    Vector3 p = fx+fz <= 1 ?
-                        grid[a]*(1-fx-fz)+grid[a+1]*fx+grid[b]*fz :
-                        grid[b+1]*(fx+fz-1)+grid[b]*(1-fx)+grid[a+1]*(1-fz);
-                    if (p.y < -.3f || p.y > 92) continue;
+                    if (!ForestField.Grows(wx,wz,noise.Next())) continue;
+                    Vector3 p = new Vector3(u*size,HeadlandSurvey.Height(wx,wz),v*size);
+                    if (p.y < -.3f || p.y > 150) continue;
                     bool pine = ForestField.IsPine(wx,wz,p.y,noise.Next());
-                    float h = pine ? 15 + noise.Next()*8 : 12 + noise.Next()*6;
+                    float h = ForestField.Stature(pine,noise.Next(),p.y);
                     var tint = pine ? new Color32(179,205,191,255) :
-                        noise.Next() > .65f ? new Color32(250,193,122,255) : new Color32(212,229,180,255);
+                        noise.Next() > .65f ? new Color32(239,216,154,255) : new Color32(212,229,180,255);
                     float angle = noise.Next()*Mathf.PI;
                     var side = new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*h*(pine ? .39f : .51f);
                     Card(p,side,h,pine,tint);
@@ -65,6 +60,7 @@ namespace WarZone
             mesh.UploadMeshData(true);
             var go = new GameObject("Distant groves");
             go.transform.SetParent(root,false);
+            go.transform.position = origin;
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var view = go.AddComponent<MeshRenderer>();
             view.enabled = false;
@@ -99,7 +95,7 @@ namespace WarZone
                 var view = cells[i];
                 if (!view) continue;
                 Vector3 offset = view.bounds.ClosestPoint(viewer)-viewer;
-                bool visible = tier >= 1 && offset.x*offset.x+offset.z*offset.z < far*far;
+                bool visible = (tier >= 1 || AdaptiveGraphics.KeepNearDetail) && offset.x*offset.x+offset.z*offset.z < far*far;
                 if (view.enabled != visible) view.enabled = visible;
             }
         }

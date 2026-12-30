@@ -13,6 +13,9 @@ namespace WarZone.EditorTools
 
         internal static void PrepareSurfaces(string folder)
         {
+            Prepare(folder, "HeadlandDuff", "headlandduff", 3.5f);
+            Prepare(folder, "HeadlandSlate", "headlandslate", 5f);
+            Prepare(folder, "HeadlandShingle", "headlandshingle", 3f);
             Prepare(folder, "Asphalt_02", "asphalt_02", 4f);
             Prepare(folder, "Forest_Ground_01", "forrest_ground_01", 5f);
             Prepare(folder, "Aerial_Rocks_02", "aerial_rocks_02", 8f);

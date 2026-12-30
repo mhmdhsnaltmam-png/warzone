@@ -8,40 +8,28 @@ namespace WarZone
     {
         internal const float Ocean = -3.2f;
         public const float Level = -.55f;       // water surface inland
-        public const float ValleyOuter = 110f;  // terrain is eased down to level ground inside this distance
-
-        static readonly Vector2[] Path =
+        static readonly Vector2[] Path = MakePath();
+        static Vector2[] MakePath()
         {
-            new Vector2(1100, 1900), new Vector2(900, 1500), new Vector2(650, 1100), new Vector2(340, 640),
-            new Vector2(230, 330), new Vector2(170, 175), new Vector2(170, 95), new Vector2(125, 30),
-            new Vector2(80, 0), new Vector2(70, -40), new Vector2(75, -90), new Vector2(65, -150),
-            new Vector2(95, -230), new Vector2(200, -600), new Vector2(150, -1000), new Vector2(250, -1500),
-            new Vector2(300, -2000)
-        };
-
-        public static float Distance(float x, float z)
-        {
-            float best = float.MaxValue;
-            for (int i = 0; i + 1 < Path.Length; i++)
-            {
-                Vector2 a = Path[i], b = Path[i + 1];
-                float dx = b.x - a.x, dz = b.y - a.y;
-                float t = Mathf.Clamp01(((x - a.x) * dx + (z - a.y) * dz) / (dx * dx + dz * dz));
-                float px = a.x + dx * t - x, pz = a.y + dz * t - z;
-                float d = px * px + pz * pz;
-                if (d < best) best = d;
-            }
-            return Mathf.Sqrt(best);
+            var x=HeadlandRoutes.Channel;
+            var path=new Vector2[x.Length];
+            for(int j=0;j<x.Length;j++) path[j]=new Vector2(x[x.Length-1-j],2000f-25f*j);
+            return path;
         }
 
-        /// Lowers the natural height into a flat valley with a 1.7 m deep channel.
-        public static float Carve(float height, float x, float z)
+        static int Reach(float z) => Mathf.Clamp(Mathf.FloorToInt((z+2000f)/25f),0,HeadlandRoutes.Channel.Length-2);
+        public static float Centre(float z)
         {
-            float d = Distance(x, z);
-            if (d >= ValleyOuter) return height;
-            height = Mathf.Lerp(height, 0f, 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(25f, ValleyOuter, d)));
-            if (d < 13f) height = Mathf.Min(height, Mathf.Lerp(-1.7f, 0f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(6f, 13f, d))));
-            return height;
+            int j=Reach(z);
+            return Mathf.Lerp(HeadlandRoutes.Channel[j],HeadlandRoutes.Channel[j+1],(z+2000f)/25f-j);
+        }
+
+        // Same transverse measure as the terrain bake. Constant time even for dense bends.
+        public static float Distance(float x,float z)
+        {
+            int j=Reach(z);
+            float slope=(HeadlandRoutes.Channel[j+1]-HeadlandRoutes.Channel[j])/25f;
+            return Mathf.Abs(x-Centre(z))/Mathf.Sqrt(1f+slope*slope);
         }
 
         /// Points along the river, one every few metres (used to place bank rocks).
@@ -60,19 +48,11 @@ namespace WarZone
             }
         }
 
-        static float ChannelSurface(float radius)
-        {
-            float land = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.91f,1.045f,radius));
-            return Mathf.Lerp(-14f,Level,land);
-        }
+        static float ChannelSurface(float z) =>
+            Mathf.Lerp(Level,-15f,Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(1660f,1840f,Mathf.Abs(z))));
 
-        // Shared by both local contact cues and their remote replay. Never moves a boat or actor.
-        internal static float SurfaceAt(Vector3 p)
-        {
-            if (Distance(p.x,p.z) >= 12f) return Ocean;
-            float radius = Mathf.Sqrt(p.x*p.x+p.z*p.z)/2000f;
-            return Mathf.Max(Ocean,ChannelSurface(radius));
-        }
+        internal static float SurfaceAt(Vector3 p) =>
+            Distance(p.x,p.z)<15f ? Mathf.Max(Ocean,ChannelSurface(p.z)) : Ocean;
 
         public static void BuildWater(Transform parent)
         {
@@ -82,15 +62,15 @@ namespace WarZone
             foreach (var p in Walk(8f, n => normal = n))
             {
                 length += Vector2.Distance(last, p); last = p;
-                float radius = p.magnitude / 2000f;
-                if (radius > .971f) continue;
+                if (Mathf.Abs(p.y)>1800f) continue;
+
                 var n = prevNormal == Vector2.zero ? normal : (normal + prevNormal).normalized;
                 prevNormal = normal;
                 // Follow the bed down the coastal shelf and cross below the ocean at both mouths.
-                float y = ChannelSurface(radius);
+                float y = ChannelSurface(p.y);
                 int i = verts.Count;
-                verts.Add(new Vector3(p.x - n.x * 12f, y, p.y - n.y * 12f));
-                verts.Add(new Vector3(p.x + n.x * 12f, y, p.y + n.y * 12f));
+                verts.Add(new Vector3(p.x - n.x * 15f, y, p.y - n.y * 15f));
+                verts.Add(new Vector3(p.x + n.x * 15f, y, p.y + n.y * 15f));
                 uvs.Add(new Vector2(0f, length / 12f)); uvs.Add(new Vector2(2f, length / 12f));
                 if (i >= 2)
                 {
@@ -149,9 +129,21 @@ namespace WarZone
                     var dir = new Vector3(r.x, 0f, r.y).normalized;
                     // longer when the road meets the river at an angle
                     float sin = Mathf.Max(.35f, Mathf.Abs(cross) / (r.magnitude * e.magnitude));
-                    float len = 30f / sin;
+                    float len = 48f / sin;
                     var rot = Quaternion.LookRotation(dir);
-                    var pos = new Vector3(at.x, 0f, at.y);
+                    // Raise the deck for boats. The approaches descend to the graded roads.
+                    var pos = new Vector3(at.x, 1.6f, at.y);
+                    for(int sign=-1;sign<=1;sign+=2)
+                    {
+                        var end=pos+dir*(sign*len*.5f);
+                        var landing=end+dir*(sign*17f);
+                        landing.y=IslandTerrainStreamer.MeshHeight(landing.x,landing.z)+.018f;
+                        var edge=end+Vector3.up*.05f;
+                        var slope=landing-edge;
+                        var tilt=Quaternion.LookRotation(slope);
+                        Box(parent,"Bridge approach",(landing+edge)*.5f-tilt*Vector3.up*.13f,
+                            tilt,new Vector3(13f,.26f,slope.magnitude+.06f),deck);
+                    }
                     var bridge = Box(parent, "Bridge", pos + Vector3.down * .12f, rot, new Vector3(13f, .34f, len), deck);
                     var side = rot * Vector3.right * 6.3f;
                     // Visible fascia, brackets and posts share a single draw, separate from the solid deck.
@@ -165,14 +157,14 @@ namespace WarZone
             }
         }
 
-        static GameObject Box(Transform parent, string name, Vector3 pos, Quaternion rot, Vector3 size, Material mat)
+        internal static GameObject Box(Transform parent, string name, Vector3 pos, Quaternion rot, Vector3 size, Material mat)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
             go.transform.SetParent(parent, false);
             go.transform.SetPositionAndRotation(pos, rot);
             go.transform.localScale = size;
-            go.GetComponent<Renderer>().sharedMaterial = mat;
+            if (mat) go.GetComponent<Renderer>().sharedMaterial = mat;
             return go;
         }
     }

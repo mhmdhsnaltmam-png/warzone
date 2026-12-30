@@ -733,13 +733,13 @@ namespace WarZone
             // speed in the locomotion clock only, with a cap for network corrections.
             float sprint = Mathf.Max(walk, pc != null ? pc.sprintSpeed : 6.6f);
             float animTarget = !prone && speed > .1f
-                ? Mathf.Lerp(.76f, 1f, Mathf.Clamp01(speed / walk)) * Mathf.Clamp(speed / sprint, 1f, 1.25f)
+                ? Mathf.Lerp(.56f, 1f, Mathf.Clamp01(speed / walk)) * Mathf.Clamp(speed / sprint, 1f, 1.25f)
                 : 1f;
             // المشي للخلف: معامل سرعة في الـ Controller (سرعة الـ Animator نفسها لا تقبل السالب).
             if (hasAnimSpeed)
             {
                 // Apply cadence to the locomotion tree alone, leaving jump and combat clocks intact.
-                float cadence = Mathf.Lerp(Mathf.Abs(realAnimator.GetFloat(AnimSpeedHash)),animTarget,1f-Mathf.Exp(-10f*dt));
+                float cadence = Mathf.Lerp(Mathf.Abs(realAnimator.GetFloat(AnimSpeedHash)),animTarget,1f-Mathf.Exp(-16f*dt));
                 realAnimator.SetFloat(AnimSpeedHash, reverseAnim ? -cadence : cadence);
             }
             // لا توجد حركة زحف: نثبّت وضعية الوقوف بدل أن تركض الساقان والجندي منبطح.

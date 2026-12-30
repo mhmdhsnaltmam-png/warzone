@@ -12,13 +12,57 @@ namespace WarZone
         const int Capacity = 90000;
         readonly float[] ms = new float[Capacity];
         readonly int[] tiers = new int[4];
-        int count, initialGC;
+        int count, initialGC, overBudget, overTwoFrames;
+        double longestOverrun, currentOverrun;
         double elapsed;
         long peak;
         bool running;
         string startPose;
 
 #if UNITY_EDITOR
+        // Move the real controller in solo play. All captures still go through the gameplay camera.
+        [UnityEditor.MenuItem("War Zone/Review/Visit/Forest road")]
+        static void ForestRoad() => Visit(-688,-160,0);
+        [UnityEditor.MenuItem("War Zone/Review/Visit/City")]
+        static void City() => Visit(-345,30,100);
+        [UnityEditor.MenuItem("War Zone/Review/Visit/Bridge west approach")]
+        static void Crossing() => Visit(38,30,90);
+        [UnityEditor.MenuItem("War Zone/Review/Visit/Pier")]
+        static void Port() => Visit(1598,-880,85);
+        [UnityEditor.MenuItem("War Zone/Review/Visit/Airfield")]
+        static void Airfield() => Visit(-1140,1025,270);
+        [UnityEditor.MenuItem("War Zone/Review/Visit/Training vehicles")]
+        static void Vehicles() => Visit(-30,-70,180);
+        [UnityEditor.MenuItem("War Zone/Review/Visit/East village")]
+        static void East() => Visit(1030,950,0);
+        [UnityEditor.MenuItem("War Zone/Review/Visit/West village")]
+        static void West() => Visit(-940,-230,180);
+        [UnityEditor.MenuItem("War Zone/Review/Visit/Industry")]
+        static void Industry() => Visit(620,-820,275);
+        [UnityEditor.MenuItem("War Zone/Review/Visit/Military")]
+        static void Base() => Visit(-1150,-1100,0);
+        [UnityEditor.MenuItem("War Zone/Review/Visit/Board transport")]
+        static void Flight() => Visit(0,0,0,true);
+
+        static void Visit(float x,float z,float yaw,bool fly=false)
+        {
+            var rig=CameraRig.I;
+            if (!Application.isPlaying || !rig || !rig.isActiveAndEnabled || !rig.player ||
+                !rig.player.isActiveAndEnabled || !rig.player.GroundedNow || rig.player.Dropping ||
+                rig.aiming || Net.NetLobby.InRoom || Time.timeScale<=0f)
+            {
+                Debug.LogWarning("Visit requires solo play on foot, grounded and out of ADS.");
+                return;
+            }
+            var probe=rig.GetComponent<IslandReview>();
+            if (probe && probe.running) return;
+            rig.ResetFraming();
+            rig.yaw=yaw;
+            rig.pitch=fly ? 15f : 7f;
+            if (fly) rig.player.BoardTransport();
+            else rig.player.Teleport(new Vector3(x,IslandTerrainStreamer.MeshHeight(x,z)+.25f,z));
+        }
+
         [UnityEditor.MenuItem("War Zone/Review/Measure 60 seconds")]
         static void Measure()
         {
@@ -76,7 +120,8 @@ namespace WarZone
         {
             if (!CameraRig.I || !CameraRig.I.player || !CameraRig.I.cam) return;
             Array.Clear(tiers,0,tiers.Length);
-            count = 0;
+            count = overBudget = overTwoFrames = 0;
+            longestOverrun = currentOverrun = 0;
             peak = 0;
             elapsed = 0;
             startPose = Pose();
@@ -97,6 +142,14 @@ namespace WarZone
             if (dt <= 0) return;
             ms[count++] = 1000f*dt;
             elapsed += dt;
+            if (dt > 1f/60f)
+            {
+                overBudget++;
+                if (dt > 2f/60f) overTwoFrames++;
+                currentOverrun += dt;
+                longestOverrun = Math.Max(longestOverrun,currentOverrun);
+            }
+            else currentOverrun = 0;
             tiers[AdaptiveGraphics.ActiveQuality]++;
             if (count % 60 == 1) peak = Math.Max(peak,Profiler.GetTotalAllocatedMemoryLong());
 #if UNITY_EDITOR
@@ -107,6 +160,14 @@ namespace WarZone
             if (elapsed < duration && count < Capacity) return;
             running = false;
             int collections = GC.CollectionCount(0)-initialGC;
+            string stem = Output();
+            // Preserve the unsorted sequence for hitch correlation. No file I/O during measurement.
+            using (var writer = new StreamWriter(stem+".csv"))
+            {
+                writer.WriteLine("sample,frame_ms");
+                for (int i=0; i<count; i++)
+                    writer.WriteLine(i+","+ms[i].ToString("F4",System.Globalization.CultureInfo.InvariantCulture));
+            }
             Array.Sort(ms,0,count);
             int tail = Mathf.CeilToInt(count*.01f);
             double worst = 0;
@@ -116,8 +177,9 @@ namespace WarZone
                 startPose+"\n"+Pose()+"\n"+
                 $"frames={count} seconds={elapsed:F3} fps={count/elapsed:F2} low1={1000*tail/worst:F2} " +
                 $"p50ms={Percentile(.5f):F2} p95ms={Percentile(.95f):F2} p99ms={Percentile(.99f):F2} " +
+                $"over16_67ms={overBudget} over33_33ms={overTwoFrames} longestOverBudgetSeconds={longestOverrun:F3} " +
                 $"maxMs={ms[count-1]:F2} peakSampledUnityBytes={peak} gc0={collections} tierFrames={string.Join(",",tiers)}";
-            string path = Output()+".txt";
+            string path = stem+".txt";
             File.WriteAllText(path,report);
             Debug.Log(path+"\n"+report);
         }

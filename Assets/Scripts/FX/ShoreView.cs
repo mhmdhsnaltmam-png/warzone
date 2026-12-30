@@ -28,12 +28,21 @@ namespace WarZone
             needsSingleSample = SystemInfo.graphicsDeviceType == GraphicsDeviceType.OpenGLES3;
         }
 
-        internal static bool InRange(float altitude, float radiusSq, float bankDistance, bool wasNear)
+        static bool InRange(Vector3 p, bool wasNear)
         {
+            if (p.y <= River.Ocean || p.y >= (wasNear ? 42f : 32f)) return false;
             float reach = wasNear ? 76f : 54f;
-            float coast = 1880f - reach;
-            return altitude > River.Ocean && altitude < (wasNear ? 42f : 32f) &&
-                (radiusSq > coast * coast || bankDistance <= reach);
+            if (River.Distance(p.x,p.z) <= reach || IslandTerrainStreamer.MeshHeight(p.x,p.z) <= River.Ocean)
+                return true;
+            // Sample the actual coastline instead of assuming a circular island.
+            // Eight probes at 5 Hz, no texture readback.
+            for (int i=0; i<8; i++)
+            {
+                float angle=i*(Mathf.PI*.25f);
+                if (IslandTerrainStreamer.MeshHeight(p.x+reach*Mathf.Cos(angle),p.z+reach*Mathf.Sin(angle)) <= River.Ocean)
+                    return true;
+            }
+            return false;
         }
 
         void LateUpdate()
@@ -50,8 +59,7 @@ namespace WarZone
                 // Retain a small angular margin so a level camera does not toggle the pass.
                 float slope = Mathf.Sin(.5f * lens.fieldOfView * Mathf.Deg2Rad);
                 bool visible = lens.transform.forward.y < slope + (near ? .08f : 0f);
-                near = AdaptiveGraphics.ShoreBudget && visible &&
-                    InRange(p.y, p.x*p.x + p.z*p.z, River.Distance(p.x,p.z), near);
+                near = AdaptiveGraphics.ShoreBudget && visible && InRange(p,near);
             }
             if (near && !active)
             {

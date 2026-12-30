@@ -51,6 +51,7 @@ Shader "WarZone/IslandWater"
                 return half4(SampleSceneColor(saturate(bestUV)), confidence);
             }
             #endif
+            TEXTURE2D(_WZSurvey); SAMPLER(sampler_WZSurvey);
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
             CBUFFER_START(UnityPerMaterial)
                 float4 _MainTex_ST;
@@ -75,11 +76,13 @@ Shader "WarZone/IslandWater"
                 half3 v=SafeNormalize(eye);
                 float d2 = dot(eye,eye);
                 half nearWaves = 1.0h - smoothstep(1600.0,40000.0,d2);
-                // Coordinate 1 is the channel centre, 0/2 are 12 m from the centre.
-                // The bank profile follows River.Carve. Sea depth is estimated from the coastal shelf.
-                float bank = abs(i.uv.x - 1.0) * 12.0;
-                float riverDepth = saturate((1.7 * (1.0 - smoothstep(6.0,13.0,bank)) - .55) / 1.15);
-                float seaDepth = smoothstep(1910.0,2040.0,length(i.world.xz));
+                // Coordinate 1 is the channel centre, 0/2 are 15 m from the centre.
+                // Baked shelf distance keeps foam and shallow colour on the irregular coast.
+                float bank = abs(i.uv.x - 1.0) * 15.0;
+                float riverDepth = saturate((2.15 * (1.0 - smoothstep(7.0,15.0,bank)) - .55) / 1.6);
+                float2 atlasUV=saturate(i.world.xz*.00025+.5)*(2047./2048.)+.5/2048.;
+                float shelf=(.5-SAMPLE_TEXTURE2D(_WZSurvey,sampler_WZSurvey,atlasUV).g)*210.;
+                float seaDepth=smoothstep(-2.,88.,shelf);
                 half mouth = smoothstep(-3.18,-1.75,i.world.y);
                 half depth = lerp(seaDepth,riverDepth,_Channel*mouth);
                 half shoreWeight = 0;
@@ -161,7 +164,9 @@ Shader "WarZone/IslandWater"
                 UNITY_BRANCH if (shoreWeight > .001h && depth < .56h)
                     body = lerp(body, SampleSceneColor(screenUV), shoreWeight*(1.0h-smoothstep(0,.56h,depth))*.76h);
                 #endif
-                half shoal = (1.0h-smoothstep(.0h,.23h,depth))*nearWaves;
+                half shoal=(1.0h-smoothstep(.0h,.23h,depth))*nearWaves;
+                float surf=(1.-smoothstep(1.5,10.,abs(shelf-3.-2.*swell.x)))*(1.-_Channel);
+                surf*=1.-smoothstep(90000.,1210000.,d2);
                 half foamCrest = swell.x+.6h*small.y;
                 half wash = 1.0h-smoothstep(.015h,.08h,abs(depth-.075h-.035h*foamCrest));
                 half foam = saturate(smoothstep(.46h,1.35h,foamCrest) +
@@ -170,6 +175,7 @@ Shader "WarZone/IslandWater"
                 half crest = saturate(.54h + .31h*swell.x - .20h*swell.y + .29h*small.x);
                 path *= lerp(1.0h,.42h+1.24h*crest,nearWaves);
                 half3 lit = lerp(body,sky,fresnel);
+                lit=lerp(lit,half3(.68,.78,.77)*(.48h+.52h*visibility),surf*(.32h+.47h*crest));
                 lit += (.16h*foam + glint*.46h + path*_WZDusk*.72h) * sun.color * visibility;
                 return half4(WZHaze(WZDisplay(lit),i.air.x),1);
             }

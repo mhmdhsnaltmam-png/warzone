@@ -843,8 +843,7 @@ namespace WarZone
             miniRelief = ReliefLayer(miniMapWorld, 4000f*roadScale);
             AddAtlasRoads(miniMapWorld, roadScale);
 
-            Vector2[] districtMarkers={Vector2.zero,new Vector2(-1250,900),new Vector2(1450,-1050),
-                new Vector2(-1450,-1150),new Vector2(1050,1050),new Vector2(-950,-250)};
+            var districtMarkers=HeadlandRoutes.Towns;
             for(int i=0;i<districtMarkers.Length;i++)
             {
                 var marker=Rt("MiniMapDistrict"+i,miniMapWorld,new Vector2(.5f,.5f),new Vector2(.5f,.5f),
@@ -953,12 +952,13 @@ namespace WarZone
             float mapScale = CurrentMapPixels * .5f / CurrentMapHalfExtent;
             AddAtlasRoads(islandMapFrame, mapScale);
             AddFootprints(islandMapFrame, mapScale);
-            AddMapDistrict("المدينة",0f,0f);
-            AddMapDistrict("المطار",-1250f,900f);
-            AddMapDistrict("الميناء",1450f,-1050f);
-            AddMapDistrict("القاعدة العسكرية",-1450f,-1150f);
-            AddMapDistrict("القرية الشرقية",1050f,1050f);
-            AddMapDistrict("القرية الغربية",-950f,-250f);
+            string[] towns={"المدينة","المطار","الميناء","القاعدة العسكرية","القرية الشرقية","القرية الغربية","المنطقة الصناعية"};
+            for(int i=0;i<towns.Length;i++)
+            {
+                Vector2 centre=HeadlandRoutes.Towns[i];
+                AddMapDistrict(towns[i],centre.x,centre.y);
+            }
+            AddMapDistrict("التدريب",0f,0f);
 
             zoneRing = Rt("SafeZone", islandMapFrame, new Vector2(.5f, .5f),
                 new Vector2(.5f, .5f), WorldToMap(0f, -10f), Vector2.zero);

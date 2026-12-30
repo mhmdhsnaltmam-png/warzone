@@ -35,7 +35,7 @@ namespace WarZone
         internal static bool IsBoatSlot(int id) => id == 2 || id == 3;
         internal void SetCarSlot(byte id) { if (!Boat && id < VehicleCount && !IsBoatSlot(id)) Index = id; }
         internal bool Boat { get; private set; }
-        internal float Reach => Boat ? 7.5f : 6.5f;
+        internal float Reach => Boat ? 8.6f : 6.5f;
         internal byte Index { get; private set; }
         internal static TrainingCar At(int i)
         {
@@ -51,7 +51,9 @@ namespace WarZone
 
         internal void Place(Vector3 point, float yaw)
         {
-            if (driver == null) transform.SetPositionAndRotation(point, Quaternion.Euler(0f, yaw, 0f));
+            if (driver != null) return;
+            Quaternion flat=Quaternion.Euler(0f,yaw,0f);
+            transform.SetPositionAndRotation(point,Boat ? flat : AxlePose(point,flat));
         }
 
         const int World = ~(1 << 2);
@@ -114,6 +116,19 @@ namespace WarZone
                 World, QueryTriggerInteraction.Ignore) && hit.normal.y > .85f;
         }
 
+        // The old level box could catch the road before the front axle reached a ramp.
+        // Test both axle contacts in the same heading frame used by parked/replicated cars.
+        Quaternion AxlePose(Vector3 centre, Quaternion flat)
+        {
+            Vector3 direction = flat * (lateral ? Vector3.right : Vector3.forward);
+            Vector3 contact = direction*1.52f;
+            if (!Ground(centre+contact,out var front) || !Ground(centre-contact,out var rear))
+                return flat;
+            Vector3 slope = front.point-rear.point;
+            if (Mathf.Abs(slope.y)>.95f) return flat;
+            return Quaternion.FromToRotation(direction,slope.normalized)*flat;
+        }
+
         void Update()
         {
             if (driver == null) return;
@@ -121,8 +136,8 @@ namespace WarZone
             float dt = Mathf.Min(.05f, Time.deltaTime);
             speed = Mathf.MoveTowards(speed, stick.y * (stick.y < 0 ? 6f : Boat ? 12f : 16f), (Boat ? 7f : 12f) * dt);
             var turn = Quaternion.AngleAxis(stick.x * (Boat ? .85f : Mathf.Clamp(speed * .25f, -1f, 1f)) * 85f * dt, Vector3.up);
-            var rot = turn * transform.rotation;
-            Vector3 next = transform.position + turn * Forward * (speed * dt);
+            var rot = turn * Quaternion.Euler(0f,transform.eulerAngles.y,0f);
+            Vector3 next = transform.position + rot * (lateral ? Vector3.right : Vector3.forward) * (speed * dt);
             var half = hull.size * .5f;
             half.y = Mathf.Max(.1f, half.y - .16f);
             if (Boat)
@@ -134,9 +149,13 @@ namespace WarZone
                     transform.SetPositionAndRotation(next, rot);
                 else speed = 0f;
             }
-            else if (Ground(next, out var hit) && !Physics.CheckBox(hit.point + rot * hull.center,
-                half, rot, World, QueryTriggerInteraction.Ignore))
-                transform.SetPositionAndRotation(hit.point, rot);
+            else if (Ground(next,out var hit) && hit.point.y > River.SurfaceAt(hit.point))
+            {
+                rot=AxlePose(hit.point,rot);
+                if (!Physics.CheckBox(hit.point + rot * hull.center,half,rot,World,QueryTriggerInteraction.Ignore))
+                    transform.SetPositionAndRotation(hit.point, rot);
+                else speed = 0f;
+            }
             else speed = 0f;
             driver.transform.position = transform.position;
         }
@@ -167,7 +186,7 @@ namespace WarZone
             Vector3 side = Vector3.Cross(Vector3.up, Forward);
             Vector3 exit = entry;
             bool clear = false;
-            for (int i = 0; i < (Boat ? 14 : 2); i++)
+            for (int i = 0; i < (Boat ? 18 : 2); i++)
             {
                 float gap = 2.2f + (i / 2) * .85f;
                 var candidate = transform.position + (i % 2 == 0 ? side : -side) * gap;

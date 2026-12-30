@@ -31,7 +31,7 @@ namespace WarZone
         internal static bool Afloat(Vector3 pos)
         {
             return Mathf.Abs(pos.y - River.Level) < .12f &&
-                pos.x*pos.x + pos.z*pos.z < 1810f*1810f && River.Distance(pos.x,pos.z) < 7.8f &&
+                Mathf.Abs(pos.z) < 1660f && River.Distance(pos.x,pos.z) < 7.8f &&
                 IslandTerrainStreamer.MeshHeight(pos.x,pos.z) < River.Level - .22f;
         }
 

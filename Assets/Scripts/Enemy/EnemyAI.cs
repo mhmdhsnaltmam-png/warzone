@@ -94,7 +94,7 @@ namespace WarZone
             IgnoreOwnColliders();
             health.Changed += OnChanged;
             health.Died += OnDied;
-            target = RandomRoadPoint();
+            target = PatrolPoint(transform.position);
             // Spread perception raycasts across frames instead of synchronizing every enemy.
             perceptionInterval = Random.Range(.18f, .26f);
             nextSee = Time.time + Random.value * perceptionInterval;
@@ -207,11 +207,29 @@ namespace WarZone
         }
 
         // ---------------- أدوات ----------------
-        public static Vector3 RandomRoadPoint()
+        public static Vector3 RandomRoadPoint() => PatrolPoint(Vector3.zero);
+
+        static Vector3 PatrolPoint(Vector3 origin)
         {
-            float line = Random.Range(-4, 4) * 60f + 30f;
-            float along = Random.Range(-200f, 200f);
-            return Random.value < .5f ? new Vector3(line, 0, along) : new Vector3(along, 0, line);
+            Vector2 p=new Vector2(origin.x,origin.z);
+            float best=float.PositiveInfinity;
+            Vector2 goal=p;
+            foreach(var segment in HeadlandRoutes.Roads)
+            {
+                var a=new Vector2(segment.x,segment.y);
+                var axis=new Vector2(segment.z,segment.w)-a;
+                float t=Mathf.Clamp01(Vector2.Dot(p-a,axis)/axis.sqrMagnitude);
+                float cost=(p-a-axis*t).sqrMagnitude;
+                if(cost>best) continue;
+                float score=cost+Random.Range(0f,225f);
+                if(score>=best) continue;
+                best=score;
+                float step=Random.Range(19f,48f)/axis.magnitude;
+                float dest=t+(Random.value<.5f ? step : -step);
+                if(dest<=0 || dest>=1) dest=t+(t<.5f ? step : -step);
+                goal=a+axis*Mathf.Clamp01(dest);
+            }
+            return new Vector3(goal.x,IslandTerrainStreamer.MeshHeight(goal.x,goal.y),goal.y);
         }
 
         /// صوت إطلاق نار: يجذب الأعداء غير المنشغلين
@@ -329,7 +347,7 @@ namespace WarZone
             }
             else if (playerHp.IsDead && state != EnemyState.Patrol && state != EnemyState.Dead)
             {
-                SetState(EnemyState.Patrol); target = RandomRoadPoint();
+                SetState(EnemyState.Patrol); target = PatrolPoint(transform.position);
             }
         }
 
@@ -353,7 +371,7 @@ namespace WarZone
                     if (GoTo(target, walk, dt) || now - stateEnter > 25f)
                     {
                         stateUntil = now + Random.Range(1f, 3f);
-                        target = RandomRoadPoint(); stateEnter = now + 3f;
+                        target = PatrolPoint(transform.position); stateEnter = now + 3f;
                     }
                     break;
 
@@ -363,7 +381,7 @@ namespace WarZone
                     break;
 
                 case EnemyState.Search:
-                    if (now > stateUntil) { target = RandomRoadPoint(); SetState(EnemyState.Patrol); break; }
+                    if (now > stateUntil) { target = PatrolPoint(transform.position); SetState(EnemyState.Patrol); break; }
                     if (GoTo(searchPoint, walk, dt))
                         searchPoint = lastKnown + new Vector3(Random.Range(-12f, 12f), 0, Random.Range(-12f, 12f));
                     break;
@@ -697,8 +715,8 @@ namespace WarZone
                 float angle = Random.Range(0f, 360f);
                 float distance = Random.Range(minDistance, maxDistance);
                 Vector3 candidate = center + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * distance;
-                candidate.x = Mathf.Clamp(candidate.x, -215f, 215f);
-                candidate.z = Mathf.Clamp(candidate.z, -215f, 215f);
+                candidate.x = Mathf.Clamp(candidate.x, -1970f, 1970f);
+                candidate.z = Mathf.Clamp(candidate.z, -1970f, 1970f);
                 candidate.y = IslandTerrainStreamer.SampleHeight(candidate.x, candidate.z);
 
                 if (!IsEncounterPointClear(candidate, center, taken, worldMask, crowdRadiusSqr))
@@ -717,8 +735,8 @@ namespace WarZone
                 {
                     float angle = slice * 22.5f + ring * 11.25f;
                     Vector3 candidate = center + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * distance;
-                    candidate.x = Mathf.Clamp(candidate.x, -215f, 215f);
-                    candidate.z = Mathf.Clamp(candidate.z, -215f, 215f);
+                    candidate.x = Mathf.Clamp(candidate.x, -1970f, 1970f);
+                    candidate.z = Mathf.Clamp(candidate.z, -1970f, 1970f);
                     candidate.y = IslandTerrainStreamer.SampleHeight(candidate.x, candidate.z);
 
                     if (!IsEncounterPointClear(candidate, center, taken, worldMask, crowdRadiusSqr))
@@ -736,6 +754,9 @@ namespace WarZone
         static bool IsEncounterPointClear(Vector3 candidate, Vector3 center,
             List<Vector3> taken, int worldMask, float crowdRadiusSqr)
         {
+            if (candidate.y < -.1f || River.Distance(candidate.x,candidate.z)<16f ||
+                !Physics.Raycast(candidate+Vector3.up*.5f,Vector3.down,out var floor,.9f,worldMask,QueryTriggerInteraction.Ignore) ||
+                floor.normal.y<.82f || !IslandTerrainStreamer.IsTerrain(floor.collider)) return false;
             if ((candidate - center).sqrMagnitude < 22f * 22f)
                 return false;
 

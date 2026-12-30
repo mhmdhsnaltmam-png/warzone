@@ -76,7 +76,8 @@ namespace WarZone
         {
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
                     zone, eventData.position, eventData.pressEventCamera, out Vector2 point)) return;
-            SprintGesture = point.y - center.y > radius * 1.25f;
+            // Hysteresis avoids repeatedly relatching sprint near the thumb threshold.
+            SprintGesture = point.y - center.y > radius * (SprintGesture ? 1.08f : 1.25f);
             Vector2 delta = Vector2.ClampMagnitude(point - center, radius);
             handle.anchoredPosition = delta;
             Value = delta / Mathf.Max(1f, radius);

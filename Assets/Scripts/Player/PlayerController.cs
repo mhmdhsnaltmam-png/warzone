@@ -101,9 +101,10 @@ namespace WarZone
             if (weapon) { weapon.SetAim(false); weapon.PressFire(false); }
         }
 
-        internal static bool AtCabin(Vector3 p) => Mathf.Abs(p.x)<.1f && Mathf.Abs(p.y-330f)<.1f;
+        const float TransitAltitude=410f;
+        internal static bool AtCabin(Vector3 p) => Mathf.Abs(p.x)<.1f && Mathf.Abs(p.y-TransitAltitude)<.1f;
         static Vector3 RoutePoint(float t) =>
-            new Vector3(0f,330f,Mathf.Lerp(-1690f,1690f,t/RouteSeconds));
+            new Vector3(0f,TransitAltitude,Mathf.Lerp(-1690f,1690f,t/RouteSeconds));
 
         void LeaveTransport()
         {
@@ -398,8 +399,15 @@ namespace WarZone
             else
                 response = accelerating
                     ? airAcceleration : airDeceleration;
-            if (grounded && hasInput && Vector3.Dot(hv, wish) < 0f)
-                response = Mathf.Max(response, groundDeceleration * 1.25f);
+            if (grounded && hasInput)
+            {
+                // A turn redirects velocity without changing the weapon's speed cap.
+                float turn = 1f - Mathf.Clamp01(Vector3.Dot(hv,wish) /
+                    Mathf.Max(.01f,hv.magnitude*wish.magnitude));
+                float launch = 1f-Mathf.Clamp01(hv.sqrMagnitude/4f);
+                response = Mathf.Max(response,groundAcceleration*(1f+.72f*turn+.21f*launch));
+            }
+            else if (grounded) response=groundDeceleration*1.18f;
             if (dropping) response = Mathf.Lerp(18f, 11f, deployBlend);
             hv = Vector3.MoveTowards(
                 hv, wish, response * dt

@@ -44,13 +44,13 @@ namespace WarZone
                     float shade = Mathf.Clamp(1f + (previous - row[x]) * .08f, .72f, 1.28f);
                     previous = row[x] = h;
                     Color c;
-                    if (h < River.Level)
+                    if (h < River.SurfaceAt(new Vector3(wx,h,z)))
                         c = Color.Lerp(ocean, shallows, Mathf.InverseLerp(-14f, -2f, h));
                     else if (h < -.08f) c = new Color32(204,186,137,255);
                     else
                     {
-                        c = Color.Lerp(field, woods, Mathf.InverseLerp(1f,15f,h));
-                        c = Color.Lerp(c, rock, Mathf.InverseLerp(14f,65f,h));
+                        c = Color.Lerp(field, woods, (HeadlandSurvey.Cover(wx,z)&127)/127f);
+                        c = Color.Lerp(c, rock, Mathf.InverseLerp(42f,145f,h));
                         if (h > 16f && h % 10f < 1.1f) shade *= .81f;
                         c *= shade;
                         c.a = 1f;

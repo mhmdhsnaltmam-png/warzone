@@ -27,7 +27,7 @@ namespace WarZone
             float scale = 200f / Screen.height * Sens;
             VehicleView.Drag(pixels.x * scale, -pixels.y * scale);
         }
-        Vector2 pendingLook;
+        Vector2 pendingLook, touchThisFrame;
         bool restoreAim;
         bool transportView;
         float departure, exitAge;
@@ -108,7 +108,7 @@ namespace WarZone
             float k = 200f / Screen.height * Sens * zoomK * Mathf.Lerp(1f, gain, aimEase);
 
             if (frame.Drag(px.x * k, -px.y * k, pitch)) return;
-            pendingLook += new Vector2(px.x * k, -px.y * k);
+            touchThisFrame += new Vector2(px.x * k, -px.y * k);
         }
 
         public void AddRecoil(float up, float side)
@@ -150,7 +150,7 @@ namespace WarZone
         internal void SelectFrame(TraversalFrame.Mode mode)
         {
             if (firstPerson || !isActiveAndEnabled || !player || player.OnTransport || aiming) return;
-            pendingLook = Vector2.zero;
+            touchThisFrame = pendingLook = Vector2.zero;
             frame.Select(mode, pitch);
         }
 
@@ -170,7 +170,7 @@ namespace WarZone
         internal void ResetFraming()
         {
             VehicleView = default;
-            pendingLook = recoil = Vector2.zero;
+            touchThisFrame = pendingLook = recoil = Vector2.zero;
             shake = 0f;
             frame = default;
             departure = dropTilt = 0f;
@@ -198,16 +198,18 @@ namespace WarZone
             if (dt <= 0f)
                 return;
 
-            // تمرير السحب المتراكم بنعومة (~25ms) بدل القفز بقيمة كل حدث لمس.
-            if (pendingLook.sqrMagnitude > 1e-8f)
-            {
-                Vector2 step = pendingLook * (1f - Mathf.Exp(-40f * dt));
-                pendingLook -= step;
-                if (pendingLook.sqrMagnitude < 1e-6f) { step += pendingLook; pendingLook = Vector2.zero; }
-                yaw += step.x;
-                pitch = Mathf.Clamp(pitch + step.y, -80f, 80f);
-            }
-            else pendingLook = Vector2.zero;
+            // Apply most of the angular delta in this frame. Filter only the
+            // residual. Never integrate displacement as a rate or discard slow scope drags.
+            float direct=aiming ? .48f : .72f;
+            Vector2 step=touchThisFrame*direct;
+            pendingLook+=touchThisFrame-step;
+            touchThisFrame=Vector2.zero;
+            Vector2 tail=pendingLook*(1f-Mathf.Exp(-58f*dt));
+            pendingLook-=tail;
+            step+=tail;
+            yaw+=step.x;
+            pitch=Mathf.Clamp(pitch+step.y,-80f,80f);
+            if ((pitch>=80f && pendingLook.y>0f) || (pitch<=-80f && pendingLook.y<0f)) pendingLook.y=0f;
 
             if (transportView != player.OnTransport)
             {
@@ -389,9 +391,9 @@ namespace WarZone
                 bobPhase = Mathf.Repeat(bobPhase + hs * dt * Mathf.PI / stepLen, 2f * Mathf.PI);
 
             float amount = player.sprinting ? .022f : (player.stance == Stance.Stand ? .013f : .008f);
-            amount *= Mathf.Lerp(1f, .25f, aimEase);
+            amount *= Mathf.Lerp(1f, .08f, aimEase);
 
-            float vertical = -Mathf.Abs(Mathf.Sin(bobPhase)) * amount * 1.6f * bobBlend + amount * .8f * bobBlend;
+            float vertical = Mathf.Cos(2f*bobPhase) * amount * .62f * bobBlend;
             float horizontal = Mathf.Cos(bobPhase) * amount * .6f * bobBlend;
 
             return rotation * new Vector3(horizontal, vertical, 0f);

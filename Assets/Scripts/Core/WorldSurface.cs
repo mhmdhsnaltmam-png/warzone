@@ -52,6 +52,8 @@ namespace WarZone
             Bind(mat, "_Rock", rock);
             Bind(mat, "_Sand", sand);
             mat.SetTexture("_Bank", bank);
+            Material asphalt = Load("Asphalt_02");
+            mat.SetTexture("_Paving", asphalt ? asphalt.mainTexture : bank);
             mat.SetVector("_Scale", new Vector4(soil.mainTextureScale.x, rock.mainTextureScale.x,
                 sand.mainTextureScale.x, .25f));
             return mat;

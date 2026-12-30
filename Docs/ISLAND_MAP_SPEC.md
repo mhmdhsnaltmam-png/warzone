@@ -1,7 +1,6 @@
 # WAR ZONE — Island map production specification
 
-Status: design specification only. The final island map is NOT implemented yet.
-Working branch: `feature/polish-models`.
+This is the historical map proposal. See [the current local island implementation and validation status](HEADLANDS_AR.md) for the current coordinates and test results.
 
 ## Design target
 

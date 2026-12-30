@@ -84,8 +84,8 @@ namespace WarZone
         void Start()
         {
             var shader = Resources.Load<Shader>("Shaders/ForestFoliage");
-            var tex = Resources.Load<Texture2D>("Forest/grass_blades");
-            clump = ModelLoader.Load("grass");
+            var tex = Resources.Load<Texture2D>("Forest/sedges");
+            clump = ModelLoader.Load("sedgeFan");
             if (shader == null || tex == null || clump == null) { enabled = false; return; }
             var up = new Vector3[clump.vertexCount];
             for (int i = 0; i < up.Length; i++) up[i] = Vector3.up;   // light blades like the ground under them
@@ -106,7 +106,7 @@ namespace WarZone
             if (instanced)
             {
                 for (int i = 0; i < 56; i++) unused.Push(new Patch());
-                var stoneMap = Resources.Load<Texture2D>("Forest/rock_albedo");
+                var stoneMap = Resources.Load<Texture2D>("Forest/slate");
                 if (stoneMap)
                 {
                     gravel = GravelMesh();
@@ -236,10 +236,10 @@ namespace WarZone
                 {
                     float x = origin.x + (gx + rnd.Next()) * step;
                     float z = origin.z + (gz + rnd.Next()) * step;
-                    float size = .9f + rnd.Next() * .8f, yaw = rnd.Next() * 360f;
+                    float size = .74f + rnd.Next() * .55f, yaw = rnd.Next() * 360f;
                     if (ForestField.HardSurface(x, z) || River.Distance(x, z) < 12f) continue;
                     float y = terrain ? terrain.VegetationHeight(x,z) : IslandTerrainStreamer.MeshHeight(x,z);
-                    if (y < -.6f || y > 42f) continue;
+                    if (y < -.6f || y > 123f) continue;
                     float growth = Mathf.PerlinNoise(200f + x*.085f, 200f + z*.085f);
                     size *= Mathf.SmoothStep(.78f, 1.25f, Mathf.InverseLerp(.27f, .73f, growth));
                     if (patch != null)
