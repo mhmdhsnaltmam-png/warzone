@@ -55,6 +55,7 @@ namespace WarZone
         float bobBlend;
         float aimEase;
         CameraBoom obstruction;
+        float centreWeight;
 
         const int IgnoreMask = ~(1 << 2);
         static float sensitivity = 1f;
@@ -180,6 +181,7 @@ namespace WarZone
             departure = dropTilt = 0f;
             restoreAim = cameraReady = nearBody = false;
             obstruction = default;
+            centreWeight = 0f;
             aimEase = eyeBlend = SightWeight = bobBlend = 0f;
             RefreshBody();
         }
@@ -294,6 +296,15 @@ namespace WarZone
             eyeBlend = cameraReady ? Mathf.MoveTowards(eyeBlend, target, blendDt * 6f) : target;
             float eyeK = Mathf.SmoothStep(0f, 1f, eyeBlend);
             SightWeight = mounted && (aiming || SightWeight > 0f) ? eyeK : 0f;
+            // If the physical eye overlaps a lintel, start from the controller's
+            // interior and find a safe eye below it. Never cast out through a wall.
+            float lensRadius = CameraClearance.Corner(cam.nearClipPlane, cam.aspect, cam.fieldOfView);
+            if (Physics.CheckSphere(pivot, lensRadius, IgnoreMask, QueryTriggerInteraction.Ignore))
+            {
+                Vector3 lower = pivot - Vector3.up * Mathf.Min(.4f, player.EyeHeight * .45f);
+                if (!Physics.CheckSphere(lower, lensRadius, IgnoreMask, QueryTriggerInteraction.Ignore))
+                    pivot = CameraClearance.Offset(cam, lower, pivot - lower, Mathf.Max(lensRadius, .21f), IgnoreMask);
+            }
             Vector3 eye = pivot;
             Vector3 finalPosition = eye;
             if (eyeK < 1f)
@@ -306,14 +317,8 @@ namespace WarZone
                 else pivotY = Mathf.Lerp(pivotY, height, 1f - Mathf.Exp(-14f * dt));
                 // When prone the desired pivot may lie above a low ceiling. Start at the actual eye.
                 float lift = pivotY - pivot.y;
-                float clearance = Mathf.Max(.1f, CameraClearance.Corner(cam.nearClipPlane, cam.aspect, cam.fieldOfView));
-                if (lift > .001f && !Physics.CheckSphere(pivot, clearance, IgnoreMask, QueryTriggerInteraction.Ignore))
-                {
-                    if (Physics.SphereCast(pivot, clearance, Vector3.up, out var ceiling, lift, IgnoreMask,
-                        QueryTriggerInteraction.Ignore)) lift = Mathf.Max(0f, ceiling.distance - .03f);
-                    pivot.y += lift;
-                }
-                else if (lift < 0f) pivot = CameraClearance.Offset(cam, pivot, Vector3.up * lift, clearance, IgnoreMask);
+                if (Mathf.Abs(lift) > .001f)
+                    pivot = CameraClearance.Offset(cam, pivot, Vector3.up * lift, Mathf.Max(.1f, lensRadius), IgnoreMask);
                 float shoulder = Mathf.Lerp(.65f, .45f, aimK) * (1f - focus) * (1f-departure);
                 // At the default 70° lens a 1.8 m body occupies about 46% of the frame.
                 // Keep the original shoulder and ADS distances for precision shots.
@@ -325,11 +330,50 @@ namespace WarZone
                 if (departure > 0f) boom *= Mathf.Pow(69f / boom, departure);
                 pivot.y -= (pivot.y - player.transform.position.y) * departure;
                 Vector3 off = rot * new Vector3(shoulder, 0f, -boom) +
-                    Vector3.up * (.2f - .54f * focus + 1.35f * flight + wide * 1.6f) * (1f-departure);
+                    Vector3.up * ((eye.y + .001f < player.transform.position.y + player.EyeHeight ? 0f : .2f) - .54f * focus + 1.35f * flight + wide * 1.6f) * (1f-departure);
                 float requested = off.magnitude;
                 Vector3 direction = off / Mathf.Max(requested, .0001f);
                 float clear = CameraClearance.Reach(cam, pivot, direction, requested, .21f, IgnoreMask);
-                // The desired third-person position was already sphere-cast above.
+                // A door jamb, tree or parked aircraft can catch the right shoulder
+                // while the centre lane is still free. Recast before moving laterally.
+                // Do not alter the aim direction or interpolate through the jamb.
+                bool recenter = false;
+                if (clear < 1.55f && shoulder > .01f && departure <= 0f && flight < .01f)
+                {
+                    Vector3 centred = off - rot * new Vector3(shoulder, 0f, 0f);
+                    float length = centred.magnitude;
+                    float available = CameraClearance.Reach(cam, pivot, centred / length, length, .21f, IgnoreMask);
+                    if (available > clear + (centreWeight > 0f ? .08f : .24f))
+                    {
+                        recenter = true;
+                        centreWeight = 1f;
+                        direction = centred / length;
+                        requested = length;
+                        clear = available;
+                    }
+                }
+                if (!recenter && centreWeight > 0f)
+                {
+                    centreWeight = Mathf.MoveTowards(centreWeight, 0f, 4f * blendDt);
+                    off -= rot * new Vector3(shoulder * centreWeight, 0f, 0f);
+                    requested = off.magnitude;
+                    direction = off / requested;
+                    clear = CameraClearance.Reach(cam, pivot, direction, requested, .21f, IgnoreMask);
+                }
+                // On steps the damped pivot and eye may lie on opposite sides
+                // of a sill. Validate the direct eye segment before releasing.
+                if ((pivot - eye).sqrMagnitude > .0001f && departure <= 0f)
+                {
+                    Vector3 end = pivot + direction * clear;
+                    Vector3 line = end - eye;
+                    float visible = CameraClearance.Reach(cam, eye, line.normalized, line.magnitude, lensRadius, IgnoreMask);
+                    if (visible + .001f < line.magnitude)
+                    {
+                        pivot = eye;
+                        direction = line.normalized;
+                        clear = Mathf.Min(clear, visible);
+                    }
+                }
                 float smoothDist = obstruction.Resolve(requested, clear, blendDt);
                 finalPosition = pivot + direction * smoothDist;
             }
@@ -337,6 +381,7 @@ namespace WarZone
             {
                 pivotY = eye.y;
                 obstruction = default;
+                centreWeight = 0f;
             }
 
             if (eyeK > 0f)
@@ -347,7 +392,7 @@ namespace WarZone
                 else eyeY = Mathf.Lerp(eyeY, eye.y, 1f - Mathf.Exp(-30f * dt));
                 Vector3 close = new Vector3(eye.x, eyeY, eye.z);
                 if (firstPerson) close += GetHeadBob(rot, dt);
-                finalPosition = ConstrainEye(Vector3.Lerp(finalPosition, close, eyeK));
+                finalPosition = ConstrainEye(eye, Vector3.Lerp(finalPosition, close, eyeK));
             }
             else eyeY = eye.y;
             restoreAim = false;
@@ -357,7 +402,9 @@ namespace WarZone
             finalPosition = CameraClearance.Offset(cam, finalPosition, tremor, .09f, IgnoreMask);
             // Hide only the local body (including backpack/sling) while the lens
             // crosses the head or a wall pushes it into the character.
-            float boundary = nearBody ? 1.14f : .96f;
+            float boundary = eyeK > 0f || firstPerson
+                ? (nearBody ? 1.14f : .96f)
+                : (nearBody ? .76f : .60f);
             nearBody = (finalPosition - eye).sqrMagnitude < boundary * boundary;
             RefreshBody();
 
@@ -374,10 +421,8 @@ namespace WarZone
         }
 
         // Shared by head bob and the physical reflex sight. Both displacements start at the eye.
-        Vector3 ConstrainEye(Vector3 desired)
+        Vector3 ConstrainEye(Vector3 eye, Vector3 desired)
         {
-            if (!player) return desired;
-            Vector3 eye = player.transform.position + Vector3.up * player.EyeHeight;
             return cam ? CameraClearance.Offset(cam, eye, desired - eye, .105f, IgnoreMask) : desired;
         }
 

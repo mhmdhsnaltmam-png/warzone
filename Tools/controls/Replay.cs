@@ -147,6 +147,26 @@ class Replay
         float rest=w.Distance;
         for(int i=0;i<hz;i++) w.Step();
         Near(w.Distance,rest,"stationary");
+        Physics.jamb=.28f;
+        w.Step();
+        Check(w.Distance>2.7f && w.rig.body.BodyVisible,"free centre path beside jamb");
+        Physics.jamb=float.PositiveInfinity;
+        for(int i=0;i<hz/2;i++) w.Step();
+        Near(w.Distance,rest,"shoulder returns");
+        Physics.lintel=1.69f;
+        w.Step();
+        Check(w.rig.cam.transform.position.y<1.69f && w.Distance>1f,"low lintel recovery");
+        Physics.lintel=float.PositiveInfinity;
+        for(int i=0;i<hz;i++) w.Step();
+        Physics.pane=.93f;
+        w.Step();
+        Check(w.Distance<.93f && w.rig.body.BodyVisible,"reverse pane without false first person");
+        Check(!Physics.queriesHitBackfaces,"restore global backface flag");
+        Physics.queriesHitBackfaces=true;
+        w.Step();
+        Check(Physics.queriesHitBackfaces,"respect existing backface setting");
+        Physics.queriesHitBackfaces=false;
+        Physics.pane=float.PositiveInfinity;
         Physics.wall=.6f;
         w.Step();
         Check(w.Distance<=.6f && !w.rig.body.BodyVisible,"contact and hide body");
@@ -157,6 +177,7 @@ class Replay
         {
             float old=w.Distance;
             w.Step();
+            Check(w.Distance-old<=6f/hz+.001f,"release speed bounded");
             Check(w.Distance>=old-.0001f && w.Distance<=rest+.0001f,"recovery bounded");
         }
         Near(w.Distance,rest,"recovered");

@@ -154,8 +154,9 @@ namespace UnityEngine
     public static class Physics
     {
         public static float floor,wall=float.PositiveInfinity;
-        public static bool ceiling,inside;
-        public static bool CheckSphere(Vector3 o,float r,int m,QueryTriggerInteraction q)=>inside;
+        public static bool ceiling,inside,queriesHitBackfaces;
+        public static float pane=float.PositiveInfinity, lintel=float.PositiveInfinity, jamb=float.PositiveInfinity;
+        public static bool CheckSphere(Vector3 o,float r,int m,QueryTriggerInteraction q)=>inside || o.y+r>=lintel;
         public static bool CheckCapsule(Vector3 a,Vector3 b,float r,int m,QueryTriggerInteraction q)=>ceiling;
         public static int OverlapCapsuleNonAlloc(Vector3 a,Vector3 b,float r,Collider[] hits,int m,QueryTriggerInteraction q)
         {
@@ -167,12 +168,16 @@ namespace UnityEngine
         public static bool Raycast(Vector3 o,Vector3 d,out RaycastHit h,float l,int m,QueryTriggerInteraction q)
         {
             h=new RaycastHit {distance=o.y-floor,normal=Vector3.up,point=new Vector3(o.x,floor,o.z)};
+            if (queriesHitBackfaces && d.z<-.5f && pane<=l) { h.distance=pane; return true; }
             return d.y<-.99f && h.distance>=0 && h.distance<=l;
         }
         public static bool SphereCast(Vector3 o,float r,Vector3 d,out RaycastHit h,float l,int m,QueryTriggerInteraction q)
         {
-            h=new RaycastHit { distance=wall };
-            return wall<l;
+            float stop=wall;
+            if (d.x>.1f) stop=MathF.Min(stop,jamb);
+            if (d.y>0f) stop=MathF.Min(stop,(lintel-o.y-r)/d.y);
+            h=new RaycastHit { distance=stop };
+            return stop<l;
         }
     }
 }

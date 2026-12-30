@@ -73,7 +73,7 @@ namespace WarZone
                 float elapsed = Math.Max(0f, dt - hold);
                 hold = Math.Max(0f, hold - dt);
                 if (clear > limit)
-                    limit += (clear - limit) * (1f - (float)Math.Exp(-8f * elapsed));
+                    limit += Math.Min(6f * elapsed, (clear - limit) * (1f - (float)Math.Exp(-8f * elapsed)));
                 if (!obstructed && hold == 0f && limit >= requested - .001f)
                 {
                     constrained = false;
