@@ -4,7 +4,8 @@ using UnityEngine.EventSystems;
 namespace WarZone
 {
     /// عصا حركة عائمة مع دعم لمس مستقل عن دقة الشاشة.
-    public class TouchJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
+    public class TouchJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler,
+        IInitializePotentialDragHandler, ICancelHandler
     {
         public RectTransform zone;
         public RectTransform baseRt;
@@ -21,7 +22,10 @@ namespace WarZone
             if (baseRt != null) idle = baseRt.anchoredPosition;
         }
 
-        void ResetInput()
+        public void OnInitializePotentialDrag(PointerEventData data) => data.useDragThreshold = false;
+        public void OnCancel(BaseEventData data) => ResetInput();
+
+        internal void ResetInput()
         {
             SprintGesture = false;
             Value = Vector2.zero;
@@ -46,7 +50,7 @@ namespace WarZone
 
         public void OnPointerDown(PointerEventData eventData)
         {
-            if (pointerId != int.MinValue || zone == null || baseRt == null || handle == null) return;
+            if (Time.timeScale <= 0f || pointerId != int.MinValue || zone == null || baseRt == null || handle == null) return;
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
                     zone, eventData.position, eventData.pressEventCamera, out center)) return;
 
@@ -59,17 +63,16 @@ namespace WarZone
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (eventData.pointerId == pointerId) UpdateValue(eventData);
+            if (eventData.pointerId != pointerId) return;
+            Vector2 p = eventData.position;
+            if (Time.timeScale <= 0f || p.x < 0f || p.y < 0f || p.x >= Screen.width || p.y >= Screen.height)
+                ResetInput();
+            else UpdateValue(eventData);
         }
 
         public void OnPointerUp(PointerEventData eventData)
         {
-            if (eventData.pointerId != pointerId) return;
-            SprintGesture = false;
-            pointerId = int.MinValue;
-            Value = Vector2.zero;
-            handle.anchoredPosition = Vector2.zero;
-            baseRt.anchoredPosition = idle;
+            if (eventData.pointerId == pointerId) ResetInput();
         }
 
         void UpdateValue(PointerEventData eventData)

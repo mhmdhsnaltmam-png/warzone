@@ -6,20 +6,37 @@ using UnityEngine.EventSystems;
 namespace WarZone
 {
     /// زر لمس يضمن تحرير الأمر حتى مع تعدد نقاط اللمس أو تعطيل العنصر.
-    public class TouchButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDragHandler
+    public class TouchButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDragHandler,
+        IInitializePotentialDragHandler, ICancelHandler
     {
         public Action onDown;
         public Action onUp;
         public Action<Vector2> onDrag;
+
+        LookGesture look;
+        float slop;
+        internal void BindLook(LookGesture gesture, Action<Vector2> apply, float threshold)
+        {
+            look = gesture;
+            onDrag = apply;
+            slop = threshold;
+        }
+
+        public void OnInitializePotentialDrag(PointerEventData data)
+        {
+            if (onDrag != null) data.useDragThreshold = false;
+        }
 
         readonly HashSet<int> activePointers = new HashSet<int>();
         public void OnPointerDown(PointerEventData eventData)
         {
             if (!activePointers.Add(eventData.pointerId)) return;
             if (onDrag != null) eventData.useDragThreshold = false;
+            if (Time.timeScale > 0f)
+                look?.Begin(eventData.pointerId, eventData.position.x, eventData.position.y, slop);
             if (activePointers.Count == 1)
             {
-                transform.localScale = Vector3.one * .92f;
+                if (look == null || slop > 0f) transform.localScale = Vector3.one * .92f;
                 onDown?.Invoke();
             }
         }
@@ -27,6 +44,7 @@ namespace WarZone
         public void OnPointerUp(PointerEventData eventData)
         {
             if (!activePointers.Remove(eventData.pointerId)) return;
+            look?.End(eventData.pointerId);
             if (activePointers.Count == 0)
             {
                 transform.localScale = Vector3.one;
@@ -36,17 +54,24 @@ namespace WarZone
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (activePointers.Contains(eventData.pointerId)) onDrag?.Invoke(eventData.delta);
+            int id = eventData.pointerId;
+            if (!activePointers.Contains(id) || onDrag == null) return;
+            if (look == null) { onDrag(eventData.delta); return; } // HUD layout editor
+            if (Time.timeScale <= 0f) { look.End(id); return; }
+            if (look.Move(id, eventData.position.x, eventData.position.y, Screen.width, Screen.height,
+                    out float x, out float y)) onDrag(new Vector2(x, y));
         }
 
         void ReleaseAllPointers()
         {
             bool wasPressed = activePointers.Count > 0;
+            if (look != null) foreach (int id in activePointers) look.End(id);
             activePointers.Clear();
             transform.localScale = Vector3.one;
             if (wasPressed) onUp?.Invoke();
         }
 
+        public void OnCancel(BaseEventData data) => ReleaseAllPointers();
         void OnDisable() => ReleaseAllPointers();
 
         // Android may interrupt touch delivery when the app loses focus or is backgrounded.

@@ -5,6 +5,7 @@ namespace WarZone
     public enum Stance { Stand, Crouch, Prone }
 
     [RequireComponent(typeof(CharacterController))]
+    [DefaultExecutionOrder(20)]
     public class PlayerController : MonoBehaviour
     {
         public TouchJoystick joystick;

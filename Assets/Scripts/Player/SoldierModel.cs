@@ -3,6 +3,7 @@ using UnityEngine;
 namespace WarZone
 {
     /// نموذج جندي إجرائي مع حركة تدريجية للمشي والجري والانحناء والانبطاح.
+    [DefaultExecutionOrder(30)]
     public class SoldierModel : MonoBehaviour
     {
         internal const float ProneAngle = 88f;

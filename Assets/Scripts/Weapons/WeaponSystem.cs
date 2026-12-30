@@ -705,6 +705,7 @@ namespace WarZone
         // عند التصويب بمنظار ACOG/قناص نُخفي الجندي والسلاح حتى لا يحجبا الصورة داخل المنظار.
         internal string HoloFrameId { get; set; }
         bool scopeHidden;
+        internal bool ScopeHidden => scopeHidden;
         GameObject scopeModel;
         readonly System.Collections.Generic.List<Renderer> scopeHiddenRenderers =
             new System.Collections.Generic.List<Renderer>();
@@ -758,13 +759,11 @@ namespace WarZone
                     rs[i].enabled = false; scopeHiddenRenderers.Add(rs[i]);
                 }
             }
-            if (rig.body != null && !rig.firstPerson) rig.body.SetVisible(false);
+            rig.RefreshBody();
         }
 
         // ---------- تصويب M4 عبر السكوب الحقيقي ----------
-        // الكاميرا تتحرك إلى خلف نافذة مجسم السكوب على محور السلاح، فيبقى السكوب جزءاً من السلاح
-        // (يتحرك مع الارتداد والاهتزاز) بدل إطار مسطح على الشاشة.
-        float sightBlend;
+        // Align the sight to the settled camera, never the camera to animated geometry.
         Vector3 restPos; Quaternion restRot = Quaternion.identity;   // وضع السلاح بدون ارتداد
         GameObject sightCacheFor;
         Transform mountedHolo;
@@ -799,21 +798,10 @@ namespace WarZone
             float height = mountedHolo.TransformVector(Vector3.up * .0675f).magnitude;
             float halfFov = Mathf.Clamp(rig.cam.fieldOfView, 10f, 120f) * .5f * Mathf.Deg2Rad;
             float distance = height / (2f * .56f * Mathf.Tan(halfFov));
-            // الكاميرا تتبع السكوب بدون ارتداد المجسم، فلا تهتز مع كل طلقة.
             Vector3 rearLocal = Quaternion.Inverse(holder.rotation) * (rear - holder.position);
-            rearLocal = restPos + restRot * (Quaternion.Inverse(modelRoot.localRotation) * (rearLocal - modelRoot.localPosition));
+            // Remove the previous frame's switch/reload/kick; feedback is applied once below.
+            rearLocal = Quaternion.Inverse(modelRoot.localRotation) * (rearLocal - modelRoot.localPosition);
             return rearLocal - Vector3.forward * distance;
-        }
-
-        void AlignCameraToSight(float dt)
-        {
-            if (rig.firstPerson || !HasMountedHolo) { sightBlend = 0f; return; }
-            sightBlend = Mathf.MoveTowards(sightBlend, Aiming ? 1f : 0f, dt * 7f);
-            if (sightBlend <= 0f) return;
-            Vector3 eye = holder.position + holder.rotation * HoloEyeOffset();
-            float k01 = sightBlend * sightBlend * (3f - 2f * sightBlend);
-            var ct2 = rig.cam.transform;
-            ct2.position = rig.ConstrainEye(Vector3.Lerp(ct2.position, eye, k01));
         }
 
         static bool IsUnderSight(Transform t)
@@ -829,7 +817,7 @@ namespace WarZone
             for (int i = 0; i < scopeHiddenRenderers.Count; i++)
                 if (scopeHiddenRenderers[i] != null) scopeHiddenRenderers[i].enabled = true;
             scopeHiddenRenderers.Clear();
-            if (rig != null && rig.body != null) rig.body.SetVisible(!rig.firstPerson);
+            if (rig) rig.RefreshBody();
         }
 
         // ---------- عرض السلاح ----------
@@ -930,6 +918,15 @@ namespace WarZone
                 else
                     holder.SetPositionAndRotation(player.transform.position + Vector3.up * (player.EyeHeight - .3f) + r * new Vector3(.3f, 0, .4f), r);
             }
+            if (rig.SightWeight > 0f && HasMountedHolo)
+            {
+                // World-space holder is independent of the soldier's shoulder.
+                // The same settled eye and rotation drive the reticle and equipment.
+                Vector3 sight = ct.position - ct.rotation * HoloEyeOffset();
+                float weight = rig.SightWeight;
+                holder.SetPositionAndRotation(Vector3.Lerp(holder.position, sight, weight),
+                    Quaternion.Slerp(holder.rotation, ct.rotation, weight));
+            }
             float rl = Reloading ? Mathf.Sin(reloadT * Mathf.PI) : 0f;
             float strike = Striking ? Mathf.Sin(Mathf.PI * (strikeUntil - Time.time) / .38f) : 0f;
             float visualKick = soldier ? soldier.FireKick * Current.s.VisualKick : 0f;
@@ -960,8 +957,6 @@ namespace WarZone
                     modelRoot.TransformPoint(leftLocal), modelRoot.rotation, Current.s.IsHandgun,
                     support, view ? ct : null);
             }
-
-            AlignCameraToSight(dt);
 
             // أعد التسجيل عند العودة للمنظور الثالث أو عند تبديل السلاح، حتى لا تبقى قراءة قديمة.
             if (wasFirstPerson && !rig.firstPerson) weaponAnchorDiagnosticLogged = false;

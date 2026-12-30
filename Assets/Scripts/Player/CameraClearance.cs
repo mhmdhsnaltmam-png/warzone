@@ -22,6 +22,9 @@ namespace WarZone
             // shoulder against a wall). Retry with just the physical near-plane envelope.
             if (Physics.CheckSphere(origin, radius, mask, ignore))
             {
+                // Both casts can skip a collider enclosing the starting point.
+                // Never release the boom through that surface.
+                if (radius <= near || Physics.CheckSphere(origin, near, mask, ignore)) return 0f;
                 radius = near;
                 if (Physics.Raycast(origin, direction, out var edge, desired + near, mask, ignore))
                     desired = Mathf.Min(desired, Mathf.Max(0f, edge.distance - near));

@@ -6,6 +6,7 @@ namespace WarZone
     /// طبقة المنظار: نقطة حمراء / هولوغرام / ACOG 4x / قناصة 8x.
     /// إطارات V5 من المجسمات الأصلية. كل العناصر raycastTarget=false
     /// حتى لا تعترض لمس الأزرار.
+    [DefaultExecutionOrder(110)] // Read the current lens and weapon presentation.
     public class ScopeOverlay : MonoBehaviour
     {
         WeaponSystem ws;
@@ -307,7 +308,7 @@ namespace WarZone
         }
 
         // ------------------------------------------------------------ تحديث
-        void Update()
+        void LateUpdate()
         {
             Optic want = Optic.Iron;
             float alpha = 0f;
