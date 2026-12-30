@@ -132,13 +132,16 @@ namespace UnityEngine
         public bool enabled=true,isGrounded=true;
         public Vector3 velocity,center;
         public float radius,height,stepOffset,slopeLimit;
+        public float stopZ=float.PositiveInfinity;
         public CollisionFlags Move(Vector3 v) {
             Vector3 next=transform.position+v;
             isGrounded=next.y<=Physics.floor;
             if (isGrounded) next.y=Physics.floor;
+            bool side=next.z>stopZ;
+            if (side) next.z=stopZ;
             velocity=(next-transform.position)/Time.deltaTime;
             transform.position=next;
-            return isGrounded?CollisionFlags.Below:CollisionFlags.None;
+            return (isGrounded?CollisionFlags.Below:CollisionFlags.None) | (side?CollisionFlags.Sides:CollisionFlags.None);
         }
     }
     public struct Ray { public Ray(Vector3 o,Vector3 d) {} }

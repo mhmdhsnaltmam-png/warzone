@@ -229,6 +229,31 @@ class Replay
         Console.WriteLine($"camera {hz} Hz, flight weight at touchdown {frame.Flight:F5}, rest {rest:F4} m");
     }
 
+    static void Doorway(int hz)
+    {
+        var w = new World(hz);
+        w.player.controller.stopZ = 1f;
+        w.Forward();
+        for(int i=0;i<hz;i++) w.Step();
+        Near(w.player.transform.position.z,1,"wall stays solid");
+        Near(w.player.HorizontalSpeed,0,"no simulated walk through obstacle");
+        w.stick.OnDrag(Point(1,150,390));
+        w.Step();
+        Check(w.player.transform.position.z<1f,"first reverse frame clears jamb");
+        w.player.controller.stopZ=float.PositiveInfinity;
+        for(int i=0;i<6;i++)
+        {
+            Physics.floor=-.148f;
+            w.Step();
+            Check(w.player.GroundedNow,"inner descending step");
+            Physics.floor=-.445f;
+            w.Step();
+            Check(w.player.GroundedNow,"outer descending step");
+            Physics.floor=0;
+            w.Step();
+        }
+    }
+
     static void Motion(int hz)
     {
         var w=new World(hz);
@@ -356,6 +381,7 @@ class Replay
             }
             Camera(hz);
             Motion(hz);
+            Doorway(hz);
             Contacts(hz);
             Drop(hz);
         }

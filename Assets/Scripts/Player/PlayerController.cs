@@ -487,7 +487,23 @@ namespace WarZone
             vy += gravity * dt;
             if (grounded && vy <= 0f && travel.sqrMagnitude > .000001f)
                 displacement = FollowStep(travel, displacement);
+            Vector3 before = transform.position;
             var flags = cc.Move(travel + Vector3.up * displacement);
+            // A sustained push against a jamb used to store full forward momentum.
+            // Remove only rejected horizontal motion after a grounded side contact.
+            // Preserve tangential travel, successful step-ups and airborne steering.
+            if (grounded && (flags & CollisionFlags.Sides) != 0 &&
+                (flags & CollisionFlags.Below) != 0 && transform.position.y <= before.y + .005f)
+            {
+                Vector3 rejected = travel - (transform.position - before);
+                rejected.y = 0f;
+                float lost = rejected.sqrMagnitude;
+                if (lost > .000001f && Vector3.Dot(travel, rejected) > 0f)
+                {
+                    float into = Vector3.Dot(hv, rejected);
+                    if (into > 0f) hv -= rejected * Mathf.Min(into / lost, 1f / dt);
+                }
+            }
             if ((flags & CollisionFlags.Above) != 0 && vy > 0f) vy = 0f;
             GroundedNow = (flags & CollisionFlags.Below) != 0 && vy <= 0f;
 
