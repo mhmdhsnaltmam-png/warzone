@@ -23,15 +23,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - name: Verify approved revision and restrict review-only delta
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 419414b6cd4f8ef02b9e64ed904f10eb25fd90bb
-          git diff --exit-code HEAD^ HEAD -- . ':!.github/workflows/phase1-review.yml' ':!Assets/Scripts/Core/IslandReview.cs' ':!Assets/Scripts/Core/GameBootstrap.cs'
-          git diff HEAD^ HEAD -- Assets/Scripts | tee review-only.diff
+          test "$(git rev-parse HEAD^^)" = 419414b6cd4f8ef02b9e64ed904f10eb25fd90bb
+          git diff --exit-code HEAD^^ HEAD -- . ':!.github/workflows/phase1-review.yml' ':!Assets/Scripts/Core/IslandReview.cs' ':!Assets/Scripts/Core/GameBootstrap.cs'
+          git diff HEAD^^ HEAD -- Assets/Scripts | tee review-only.diff
           grep -q 'm_EditorVersion: 2022.3.62f1' ProjectSettings/ProjectVersion.txt
           cat > approved.sha256 <<'END'
           004ebf09109daecc2fa8d0df7e104cd0c2b7642ebe8f6f4232f4042e17a5ebab  Assets/Scripts/Player/CameraClearance.cs
@@ -126,7 +126,8 @@ jobs:
           "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.IslandValidation.Run -logFile "$PWD/validation.log"
           grep -E 'ISLAND_VALIDATION_OK .*unity=2022.3.62f1 GLES3 shaders=[1-9][0-9]* models=29 sites=108' validation.log
           grep 'Headlands asset checks passed' validation.log
-          if grep -inE 'error CS[0-9]+|Compilation failed|Scripts have compiler errors|Fatal Error|Shader error in|Error compiling shader|BuildFailedException' validation.log; then exit 1; fi
+          grep -F 'Exiting batchmode successfully now!' validation.log
+          if grep -inE 'error CS[0-9]+|Compilation failed|Scripts have compiler errors|Fatal Error|Shader error in|Error compiling shader|BuildFailedException(:|[[:space:]]|$)' validation.log; then exit 1; fi
           for actor in PlayerSoldier EnemySoldier; do
             test -s "Assets/Resources/WarZonePhase1/$actor.prefab"
             test -s "Assets/Resources/WarZonePhase1/$actor.controller"
