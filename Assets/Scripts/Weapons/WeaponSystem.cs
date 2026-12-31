@@ -40,7 +40,6 @@ namespace WarZone
         readonly Collider[] explosionHits = new Collider[128];
         readonly System.Collections.Generic.HashSet<Health> explosionSeen =
             new System.Collections.Generic.HashSet<Health>();
-        Vector3 fpsOffset = new Vector3(.22f, -.22f, .45f);
 
         public void Init(PlayerController p, CameraRig r)
         {
@@ -730,7 +729,8 @@ namespace WarZone
         void UpdateScopeView()
         {
             bool want = false;
-            if (Aiming && Current != null && rig != null && rig.cam != null &&
+            if (Current != null && rig != null && rig.cam != null &&
+                (Aiming || (scopeHidden && scopeModel == Current.model)) &&
                 (Current.s.optic == Optic.Acog || Current.s.optic == Optic.Scope8))
             {
                 float t = rig.AdsProgress;
@@ -882,9 +882,12 @@ namespace WarZone
                 // Frame the firing hand, not the mesh pivot (very different on launchers).
                 Vector3 hip = kit ? new Vector3(.175f, -.162f, .35f)
                     : new Vector3(.15f, -.125f, .42f) - rightLocal * holder.localScale.x;
-                Vector3 target = Aiming ? new Vector3(0, -Arsenal.SightHeight(stats), depth) : hip;
-                if (Aiming && HasMountedHolo) target = -HoloEyeOffset();
-                else if (Aiming && !kit && stats.optic != Optic.Acog && stats.optic != Optic.Scope8)
+                // Keep both endpoints live on release so reversing ADS never
+                // restarts from hip or reuses a previous weapon's offset.
+                float aim = rig.AimWeight;
+                Vector3 target = aim > 0f ? new Vector3(0, -Arsenal.SightHeight(stats), depth) : hip;
+                if (aim > 0f && HasMountedHolo) target = -HoloEyeOffset();
+                else if (aim > 0f && !kit && stats.optic != Optic.Acog && stats.optic != Optic.Scope8)
                 {
                     // Preserve the sight line while keeping the trigger hand in
                     // frame on deep receivers and at the peak of recoil.
@@ -892,12 +895,11 @@ namespace WarZone
                     float required = (-target.y - rightLocal.y) / Mathf.Tan(halfFov) - rightLocal.z;
                     target.z = Mathf.Max(target.z, required + .065f);
                 }
-                float speed = reflex && Aiming ? 28f : 14f;
-                fpsOffset = Vector3.Lerp(fpsOffset, target, 1f - Mathf.Exp(-speed * dt));
+                Vector3 fpsOffset = rig.WeaponOffset(hip, target);
                 Quaternion pose = ct.rotation;
                 if (kit)
                 {
-                    float side = Mathf.Clamp01(fpsOffset.x / hip.x);
+                    float side = 1f - aim;
                     pose *= Quaternion.Euler(-3f * side, -6f * side, 0);
                 }
                 holder.SetPositionAndRotation(ct.TransformPoint(fpsOffset), pose);
@@ -913,8 +915,9 @@ namespace WarZone
                     float lower = Aiming || TriggerActive || Reloading || Striking ? 0f :
                         Mathf.Max(player.sprinting && player.GroundedNow ? 1f : 0f, soldier.AirCarry);
                     loweredBlend = Mathf.MoveTowards(loweredBlend, lower, dt * 4f);
-                    soldier.ApplyAimPose(rig.pitch, 1f - loweredBlend * .6f, Aiming);
-                    Quaternion gunRot = r * Quaternion.Euler(loweredBlend * 14f, loweredBlend * -8f, 0f);
+                    float carry = rig.CarryWeight(loweredBlend);
+                    soldier.ApplyAimPose(rig.pitch, 1f - carry * .6f, Aiming);
+                    Quaternion gunRot = r * Quaternion.Euler(carry * 14f, carry * -8f, 0f);
                     holder.SetPositionAndRotation(soldier.HoldOrigin(gunRot, Current.s, leftLocal), gunRot);
                 }
                 else if (handAnchor != null)

@@ -54,6 +54,16 @@ namespace WarZone
 
         float aimEase, adsProgress;
         internal float AimWeight => aimEase * aimEase * (3f - 2f * aimEase);
+        // Resolve in the current camera frame. Never filter a previous world
+        // pose, or chase an optic whose depth changes with the current FOV.
+        internal Vector3 WeaponOffset(Vector3 hip, Vector3 sight)
+        {
+            float weight = AimWeight;
+            return weight >= 1f ? sight : Vector3.Lerp(hip, sight, weight);
+        }
+
+        internal float CarryWeight(float lowered) => lowered * (1f - AimWeight);
+
         internal float ReticleOpacity(bool magnified) => magnified
             ? Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.45f,.95f,adsProgress))
             : Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0f,.6f,adsProgress));

@@ -76,6 +76,36 @@ partial class Replay
 #if !BASELINE
             if(verify)
             {
+                foreach(Optic lens in Enum.GetValues(typeof(Optic)))
+                {
+                    var actor=new World(hz);
+                    actor.rig.ToggleView();
+                    actor.weapon.HasMountedHolo=lens==Optic.Holo;
+                    var hip=new Vector3(.175f,-.162f,.35f);
+                    actor.Forward();
+                    for(int i=0;i<hz*3;i++)
+                    {
+                        bool ads=i>=hz/2 && i<2*hz;
+                        if(i==hz/2 || i==2*hz) actor.rig.SetAim(ads,45,lens);
+                        if(i==hz/3) actor.stick.OnDrag(Point(1,150,650));
+                        if(i==hz) actor.stick.OnDrag(Point(1,260));
+                        if(i==hz+hz/3) actor.stick.OnDrag(Point(1,40));
+                        float before=actor.rig.yaw;
+                        float sign=i%2==0?1:-1;
+                        actor.rig.AddLook(new Vector2(sign*10,0));
+                        actor.Step();
+                        Check((actor.rig.yaw-before)*sign>0,"same frame turn "+lens);
+                        var sight=new Vector3(.002f,-.07f,18f/actor.rig.cam.fieldOfView);
+                        var position=actor.rig.WeaponOffset(hip,sight);
+                        if(i>=hz && ads)
+                        {
+                            Near((position-sight).magnitude,0,"current lens depth "+lens,.000001f);
+                            Near(actor.rig.CarryWeight(1),0,"no residual sprint tilt");
+                        }
+                        if(i<hz/2 || i>hz*2.5f)
+                            Near((position-hip).magnitude,0,"hip at rest "+lens);
+                    }
+                }
                 var lateral=new World(hz);
                 float arm=lateral.Distance;
                 lateral.stick.OnPointerDown(Point(1,250));
