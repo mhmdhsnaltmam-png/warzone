@@ -1,4 +1,4 @@
-name: WAR ZONE isolated Android validation e83e069
+name: WAR ZONE validate and package 550a660 with IslandReview
 on:
   push:
     branches: [test/roadmap-e83e069]
@@ -6,18 +6,27 @@ permissions:
   contents: read
 jobs:
   validate:
+    if: contains(github.event.head_commit.message, '[review-550a660]')
     runs-on: ubuntu-22.04
-    timeout-minutes: 105
+    timeout-minutes: 250
     steps:
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift /usr/local/share/powershell /usr/local/julia* /opt/microsoft /opt/az 2>/dev/null || true
+          sudo docker image prune --all --force > /dev/null 2>&1 || true
+          sudo apt-get clean
+          df -h /
       - uses: actions/checkout@v4
         with:
-          ref: e83e06912d583b8d2684b55c46f5581edfb1716e
+          ref: 550a6609d4bf12918ebba477392a2efd36e1d6e6
           persist-credentials: false
       - name: Verify exact source and 38 approved files
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = e83e06912d583b8d2684b55c46f5581edfb1716e
+          test "$(git rev-parse HEAD)" = 550a6609d4bf12918ebba477392a2efd36e1d6e6
           git log -1 --format='%H %T' | tee source.txt
+          test "$(git rev-parse HEAD^{tree})" = 1cc48d3a2f7dd7ce8a5d9b9a46a033d804cefc89
           git diff --exit-code
           test -f Packages/manifest.json
           test -d Assets/Scripts
@@ -171,7 +180,8 @@ jobs:
           grep 'PHASE1_CHARACTER_OK' validation.log
           sha256sum --check --quiet approved.sha256
           sha256sum --check --quiet runtime.sha256
-      - name: Inspect all prepared humanoids, controller links and portrait map
+      - id: actors
+        name: Inspect all prepared humanoids, controller links and portrait map
         run: |
           set -euo pipefail
           "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.LocalRoadmapReview.Check -logFile "$PWD/actors.log"
@@ -180,6 +190,7 @@ jobs:
           if grep -inE 'error CS[0-9]+|Compilation failed|Scripts have compiler errors|Fatal Error|Shader error in|Error compiling shader' actors.log; then exit 1; fi
           sha256sum --check --quiet approved.sha256
           sha256sum --check --quiet runtime.sha256
+          echo "passed=yes" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: success()
         with:
@@ -192,7 +203,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: validation-e83e069
+          name: validation-550a660
           path: |
             source.txt
             approved.sha256
@@ -200,3 +211,122 @@ jobs:
             smoke.log
             validation.log
             actors.log
+      - name: Build test APK after validation only
+        id: package
+        if: success() && steps.actors.outputs.passed == 'yes'
+        timeout-minutes: 135
+        run: |
+          set -euo pipefail
+          mkdir -p build/Android Assets/StreamingAssets
+          {
+            echo "phase1=550a6609d4bf12918ebba477392a2efd36e1d6e6"
+            echo "review=$GITHUB_SHA"
+            echo "run=$GITHUB_RUN_ID"
+            echo "unity=2022.3.62f1 GLES3 ARM64 IL2CPP WZ_REVIEW"
+            cat approved.sha256
+          } > Assets/StreamingAssets/Phase1-build.txt
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          src = Path("Assets/Editor/BuildScript.cs").read_text()
+          assert src.count("options = BuildOptions.None,") == 1
+          wrapper = src[:src.index("    /// <summary>Guarantees runtime shaders")]
+          wrapper = wrapper.replace("public static class BuildScript", "public static class IslandReviewBuild")
+          wrapper = wrapper.replace('[MenuItem("WAR ZONE/Build Android APK")]', '')
+          wrapper = wrapper.replace("options = BuildOptions.None,", 'options = BuildOptions.None, extraScriptingDefines = new[] { "WZ_REVIEW" },')
+          Path("Assets/Editor/IslandReviewBuild.cs").write_text(wrapper + "}\n#endif\n")
+          PYTHON
+          sha256sum --check --quiet runtime.sha256
+          sha256sum -c approved.sha256
+          echo "Non-development + WZ_REVIEW (prepared assets from passed validation)"
+          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.IslandReviewBuild.BuildAndroid -customBuildPath "$PWD/build/Android" -logFile "$PWD/unity.log" &
+          UPID=$!
+          while kill -0 $UPID 2>/dev/null; do
+            sleep 60
+            echo "=== $(date +%H:%M:%S) alive, log lines: $(wc -l < unity.log) ==="
+            tail -n 3 unity.log | cut -c1-200
+          done
+          CODE=0
+          wait "$UPID" || CODE=$?
+          echo "Unity exit code: $CODE"
+          exit $CODE
+      - name: Check APK and performance recorder
+        run: |
+          set -euo pipefail
+          apk=build/Android/WarZone.apk
+          test -s "$apk"
+          sha256sum "$apk" | tee apk.sha256
+          stat -c 'APK_BYTES=%s' "$apk" | tee size.txt
+          grep -E 'WAR ZONE build result: Succeeded .*errors=0' unity.log
+          sha256sum --check --quiet runtime.sha256
+          sha256sum -c approved.sha256
+          if grep -E 'Shader error in|Error compiling shader|error CS[0-9]+' unity.log; then exit 1; fi
+          python3 - <<'PYTHON'
+          import zipfile, json, pathlib
+          with zipfile.ZipFile("build/Android/WarZone.apk") as apk:
+              assert "lib/arm64-v8a/libil2cpp.so" in apk.namelist()
+              data=apk.read(next(n for n in apk.namelist() if n.endswith("/global-metadata.dat")))
+              for item in [b"IslandReview", b"peakSampledUnityBytes", b"tierFrames", b"overCapBudget", b"thermal_status", b"memory_warning", b"unity_bytes", b"longestOverBudgetSeconds", b"IslandTerrainStreamer", b"HeadlandHorizon", b"WeaponCrates", b"NetLobby"]:
+                  assert item in data, item
+              assert apk.read("assets/Phase1-build.txt")==pathlib.Path("Assets/StreamingAssets/Phase1-build.txt").read_bytes()
+              for item in [b"LookGesture", b"CameraBoom", b"IntegratePlanar", b"FollowStep", b"FrameBudget", b"SupportsSpawn", b"CancelGameplayInput", b"BeginRespawn", b"EndRespawn", b"CameraClearance"]:
+                  assert item in data, item
+              assert b"AlignCameraToSight" not in data
+              hooks=json.loads(apk.read("assets/bin/Data/RuntimeInitializeOnLoads.json"))["root"]
+              assert len([h for h in hooks if h["className"]=="IslandReview" and h["methodName"]=="Install"])==1
+              print("PHASE1_PROVENANCE_OK ISLAND_REVIEW_IN_APK ARM64 IL2CPP")
+          PYTHON
+          signer=$(find -L "$(dirname "$UNITY_EDITOR_PATH")/Data/PlaybackEngines/AndroidPlayer/SDK/build-tools" -name apksigner | sort -V | tail -1)
+          test -n "$signer"
+          chmod +x "$signer"
+          "$signer" verify --verbose --print-certs "$apk" | tee current-cert.txt
+          aapt="$(dirname "$signer")/aapt"
+          test -x "$aapt"
+          if test -x "$aapt"; then
+            "$aapt" dump badging "$apk" > package.txt
+            if grep -q "^application-debuggable" package.txt; then exit 1; fi
+            grep -E "^package:|^native-code:|^sdkVersion:|^targetSdkVersion:|^application-debuggable" package.txt || true
+          fi
+      - name: Show log tail
+        if: always()
+        run: |
+          grep -nE "error CS|Build Finished|Build succeeded|BuildFailed|Exception|FAILURE|Gradle|il2cpp" unity.log | tail -40 | cut -c1-240 || true
+          tail -n 60 unity.log | cut -c1-240 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unity-log
+          path: |
+            unity.log
+            apk.sha256
+            size.txt
+            current-cert.txt
+            package.txt
+      - uses: actions/upload-artifact@v4
+        if: success() && steps.package.outcome == 'success' && steps.actors.outputs.passed == 'yes'
+        with:
+          name: WarZone-550a660-APK
+          compression-level: 0
+          path: build/Android/*.apk
+          if-no-files-found: error
+      - name: Prepare smaller transfers for a large test APK
+        id: parts
+        if: success()
+        run: |
+          if [ "$(stat -c '%s' build/Android/WarZone.apk)" -gt 524288000 ]; then
+            split -n 2 -d build/Android/WarZone.apk "$RUNNER_TEMP/WarZone.part"
+            echo "split=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.parts.outputs.split == 'yes'
+        with:
+          name: phase1-550a660-part00
+          path: ${{ runner.temp }}/WarZone.part00
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: steps.parts.outputs.split == 'yes'
+        with:
+          name: phase1-550a660-part01
+          path: ${{ runner.temp }}/WarZone.part01
+          compression-level: 0
+          retention-days: 1
