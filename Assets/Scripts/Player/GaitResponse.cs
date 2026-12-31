@@ -102,7 +102,7 @@ namespace WarZone
         struct Contact
         {
             Vector3 anchor;
-            float hold, surfaceLift;
+            float hold, surfaceLift, supportY;
             Quaternion tilt;
             bool locked;
 
@@ -124,13 +124,15 @@ namespace WarZone
                     verticalTarget = Mathf.Clamp(hit.point.y-actor.position.y,-.115f,.145f)*weight;
                     Vector3 slide = anchor-ankle;
                     slide.y = 0;
-                    if (!locked || slide.sqrMagnitude > .0144f)
+                    // A different tread must release the previous horizontal anchor.
+                    if (!locked || Mathf.Abs(hit.point.y-supportY)>.075f || slide.sqrMagnitude > .0144f)
                     {
                         anchor = ankle;
                         hold = 0;
                         slide = Vector3.zero;
                     }
-                    locked = true;
+                    supportY = hit.point.y;
+                    locked = weight > .05f;
                     hold = Mathf.MoveTowards(hold,weight,Time.deltaTime*13f);
                     goal += slide * (hold * .56f * (1f-Mathf.InverseLerp(.0036f,.0144f,slide.sqrMagnitude)));
                     tiltTarget = Quaternion.Slerp(Quaternion.identity,

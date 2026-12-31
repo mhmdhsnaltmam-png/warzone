@@ -9,7 +9,7 @@ namespace WarZone
         internal readonly float RightReach, LeftReach;
         readonly Quaternion rightPalm, leftPalm;
         readonly bool rightArticulated, leftArticulated;
-        readonly Quaternion[] tipRest = new Quaternion[10];
+        readonly Quaternion[] rest = new Quaternion[30];
         static readonly AnimationCurve Gather = new AnimationCurve(
             new Keyframe(0,0), new Keyframe(.25f,.48f), new Keyframe(.56f,1), new Keyframe(.92f,0));
         static readonly AnimationCurve Release = new AnimationCurve(
@@ -19,8 +19,8 @@ namespace WarZone
         {
             for (int i = 0; i < digits.Length; i++)
                 digits[i] = animator.GetBoneTransform((HumanBodyBones)((int)HumanBodyBones.LeftThumbProximal + i));
-            for (int i = 0; i < tipRest.Length; i++)
-                if (digits[i*3+2]) tipRest[i] = digits[i*3+2].localRotation;
+            for (int i = 0; i < digits.Length; i++)
+                if (digits[i]) rest[i] = digits[i].localRotation;
             RightReach = BindArm(animator, true, out rightPalm, out rightArticulated);
             LeftReach = BindArm(animator, false, out leftPalm, out leftArticulated);
         }
@@ -68,10 +68,6 @@ namespace WarZone
             wrist.rotation = Quaternion.Slerp(wrist.rotation, target * palm, weight);
             for (int i = 0; i < 5; i++)
             {
-                // Some locomotion clips don't key the distal joint. Avoid adding
-                // another curl to the previous frame or a paused animation.
-                Transform tip = digits[start + i * 3 + 2];
-                if (tip) tip.localRotation = tipRest[start / 3 + i];
                 float curl = start == 15 && i == 1 ? .36f : .85f;
                 Bend(start + i * 3, i, start == 15 ? 1f : -1f, target, curl, weight);
             }
@@ -145,6 +141,8 @@ namespace WarZone
                 if (!bone) continue;
                 if (joint==2)
                 {
+                    // Both grip and skill clips may omit the last joint.
+                    bone.localRotation = rest[first+joint];
                     Transform prev = digits[first+1];
                     if (!prev) continue;
                     Vector3 axis = Vector3.Cross(bone.position-prev.position,target*Vector3.up);
@@ -161,6 +159,8 @@ namespace WarZone
                 if (from.sqrMagnitude < 1e-9f) continue;
                 var turn = Quaternion.FromToRotation(from,target*direction);
                 bone.rotation = Quaternion.Slerp(Quaternion.identity,turn,weight) * bone.rotation;
+                float limit = finger==0 ? 80f : joint==0 ? 90f : 110f;
+                bone.localRotation = Quaternion.RotateTowards(rest[first+joint],bone.localRotation,limit);
             }
         }
 
