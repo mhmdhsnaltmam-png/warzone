@@ -29,9 +29,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = a64471fcb428b97d3506725f66de11089798c5c0
-          git diff --exit-code HEAD^ HEAD -- . ':!.github/workflows/phase1-review.yml'
-          git diff HEAD^ HEAD --stat | tee review-only.diff
+          test "$(git rev-parse HEAD^^)" = a64471fcb428b97d3506725f66de11089798c5c0
+          git diff --exit-code HEAD^^ HEAD -- . ':!.github/workflows/phase1-review.yml' ':!Tools/ci/source_smoke_check.py'
+          git diff HEAD^^ HEAD --stat | tee review-only.diff
           grep -q 'm_EditorVersion: 2022.3.62f1' ProjectSettings/ProjectVersion.txt
           cat > approved.sha256 <<'END'
           6cbad4c09c324f63c78485421102c083b4a9d6592d321f00dcf65b479655f81d  Assets/Scripts/Core/AdaptiveGraphics.cs

@@ -43,7 +43,7 @@ checks = {
         "AnimatorCullingMode.CullUpdateTransforms",
     ],
     "Assets/Scripts/Core/AdaptiveGraphics.cs": [
-        "class AdaptiveGraphics", "DetectHardwareCeiling", "RecommendedFps",
+        "class AdaptiveGraphics", "DetectHardwareCeiling", "FrameBudget.Resolve(", "FrameBudget.Slow(", "FrameBudget.Recovery(",
         "ApplyProfile", "SetUserQuality", "SetTargetFps",
         "resolutionScalingFixedDPIFactor", "fpsAverage",
     ],
@@ -75,9 +75,17 @@ checks = {
         "tracerExpiry[chosen] = now + .04f",
         "nextTracer = (chosen + 1) % TracerPoolSize",
     ],
+    "Assets/Scripts/Core/FrameBudget.cs": [
+        "static class FrameBudget", "static int Resolve(", "static float Recovery(",
+        "static bool Slow(", "ceiling >= 3 ? 60 : ceiling == 2 ? 45 : 30",
+    ],
+    "Assets/Scripts/Player/CameraClearance.cs": [
+        "static class CameraClearance", "Physics.SphereCast(", "Physics.CheckSphere(",
+        "Physics.Raycast(", "Physics.queriesHitBackfaces = false", "finally",
+    ],
     "Assets/Scripts/Player/CameraRig.cs": [
-        "class CameraRig", "Physics.SphereCast(",
-        "The desired third-person position was already sphere-cast above.",
+        "class CameraRig", "CameraClearance.Reach(", "CameraClearance.Offset(",
+        "obstruction.Resolve(requested, clear, blendDt)", "cam.transform.SetPositionAndRotation(",
         "smoothDist", "aimK",
     ],
     "Assets/Scripts/Core/Phase1CharacterFactory.cs": [
