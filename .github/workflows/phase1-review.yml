@@ -1,7 +1,7 @@
-name: WAR ZONE Phase 1 - validate then build 419414b
+name: WAR ZONE Phase 1 - validate then build a64471f
 on:
   push:
-    branches: [test/phase1-419414b-ci]
+    branches: [test/phase1-a64471f-ci]
 permissions:
   contents: read
 concurrency:
@@ -29,39 +29,49 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^^)" = 419414b6cd4f8ef02b9e64ed904f10eb25fd90bb
-          git diff --exit-code HEAD^^ HEAD -- . ':!.github/workflows/phase1-review.yml' ':!Assets/Scripts/Core/IslandReview.cs' ':!Assets/Scripts/Core/GameBootstrap.cs'
-          git diff HEAD^^ HEAD -- Assets/Scripts | tee review-only.diff
+          test "$(git rev-parse HEAD^)" = a64471fcb428b97d3506725f66de11089798c5c0
+          git diff --exit-code HEAD^ HEAD -- . ':!.github/workflows/phase1-review.yml'
+          git diff HEAD^ HEAD --stat | tee review-only.diff
           grep -q 'm_EditorVersion: 2022.3.62f1' ProjectSettings/ProjectVersion.txt
           cat > approved.sha256 <<'END'
-          004ebf09109daecc2fa8d0df7e104cd0c2b7642ebe8f6f4232f4042e17a5ebab  Assets/Scripts/Player/CameraClearance.cs
-          9d7b285e7325f98a3dd26fcf7a48a1311d24b6eb90807997a5c8f47bd27e7767  Assets/Scripts/Player/CameraRig.cs
-          62395714843c9d7fbe9591692842c13270d771663bfecad39d606ee32c3a8b74  Assets/Scripts/Player/ControlMotion.cs
+          6cbad4c09c324f63c78485421102c083b4a9d6592d321f00dcf65b479655f81d  Assets/Scripts/Core/AdaptiveGraphics.cs
+          1e2d45b67d71a4ce044fd59762596c7c424940ab2254e28b62efb491276340b7  Assets/Scripts/Core/ForestField.cs
+          74446d088820ad9e47b99c39ba9d5ef399f730bb2f439902fefeef53a6f2ef5c  Assets/Scripts/Core/FrameBudget.cs
+          da6d83c5c898dc1e76d69b40ac4b76f9ee2e12b25bf16a8d5075cb5e00a65a02  Assets/Scripts/Core/FrameBudget.cs.meta
+          0814dcc711748da49677f50643cd66aef1c62813662314c9c0b47cb8e4c86485  Assets/Scripts/Core/GameBootstrap.cs
+          f1c6929c04254635c69b2052ee47e7b7b7958a9ddb9cc07625742c745f5310c0  Assets/Scripts/Core/IslandReview.cs
+          9842c362778f8eecf212f13beb37578a58c841fe24ecb9c4bb386bd1620c3479  Assets/Scripts/Core/IslandTerrainStreamer.cs
+          4cba73758bf31efec5eaf3f83c99fdd18c53a85da939fd20a4c051054309018b  Assets/Scripts/Core/JetFlight.cs
+          92f812ebdf68485da8f63d55d368c1e32bec9f61dda61abd5f9f4386c207288e  Assets/Scripts/Core/MiniDroneSystem.cs
+          13703becfebd18817c132531c09472e29928140c61a748f882617efc57152e8c  Assets/Scripts/Core/UavFlight.cs
+          753909ff4848739c1965d94c88a3f64949b90648086885e1c0b0a47987234fcd  Assets/Scripts/Player/CameraClearance.cs
+          0292079cc4a174c146037d9210b25c3ef196fa55ee901f023cf69c17bcc1a421  Assets/Scripts/Player/CameraRig.cs
+          168ab187e60c03d4433621db3aa3d112ab49595fbfede9440bd24222be6a6304  Assets/Scripts/Player/ControlMotion.cs
           1205a74dd8c03395081ba5ea77e6ad5b3c2a598648356a18d1f4acd72cda6deb  Assets/Scripts/Player/ControlMotion.cs.meta
-          49064c0f2a48b2b30545c141d8c91e3458f8b148dbaef1fb5ae5f3fab9835e53  Assets/Scripts/Player/PlayerController.cs
+          75b7fbdd9b74ec1cded4cd10d5fec65524a21a846277110efe69e1a627f606b9  Assets/Scripts/Player/PlayerController.cs
           77300cf9ed5729ad597a772d4899044ae9ff9bcd2f7a5712b478d25dfc77bec2  Assets/Scripts/Player/SoldierModel.cs
           904ee5ba9240f2b80c104d4d16dd5ddb442338f4368ebbb3300ddef2d95e6070  Assets/Scripts/Player/TraversalFrame.cs
-          6593ae10b62f6ff247b226b3994499759b68fd6f2cc817862ff409a2c754dbc2  Assets/Scripts/UI/GameUI.cs
-          544e516a1a4b132b9218f5c012aad29a8318aaa8f87be2988d20df06864db792  Assets/Scripts/UI/ScopeOverlay.cs
-          f788da908365d74314d3af66782665dabd208c202412167fa005e1a5f98f684f  Assets/Scripts/UI/TouchButton.cs
+          7bb8b899c5dabc4641c21c83e4b0a0317777d037b4e0840186cb3c747b6cc32c  Assets/Scripts/UI/GameUI.cs
+          c61abb5a1fe352ec89e05f5dbe127e18bb572c3dcdd3c0a8ff6535492f6b8ecb  Assets/Scripts/UI/ScopeOverlay.cs
+          eed3a08f01777b0285652c27222f08fdce7d6a7020492e868dc7de4f43400240  Assets/Scripts/UI/TouchButton.cs
           de4f10198e8640489307e86419e7daf79708e043378ff00e31495eef3179a332  Assets/Scripts/UI/TouchJoystick.cs
           f5057724022e877ee9a098f31f5fcecdb2cb98d2e2d8724304923799d9ae9b21  Assets/Scripts/Weapons/WeaponSystem.cs
           4dc58c2b3ae5b0df43ebf41afa1fc2d9610b6e47dfd5f136b80fd362f8408b79  Tools/controls/Comparison.cs
-          2e4c6bdcadaced22623bb8afe343c11d2ad69a1aa1e22bd5f0fa8e2a738569a3  Tools/controls/Replay.cs
-          18d4e68fa078840abf5f7d10db05234147cbb2844ddb811a8bf0664f781a7fb4  Tools/controls/Replay.csproj
-          fe78f9675ad3098a82ce2f3dcd78c22a85bafc33c4c56bb85c66776225dfb7d7  Tools/controls/TestWorld.cs
-          f779266893b21e743263c7085dac6abd724d3e29316cfa771b46cb9699be5ab7  Tools/controls/compare.py
+          23b22342035a7d5df6568818660eeb2f713e79bea6581b307bc792da1feb4fd2  Tools/controls/Replay.cs
+          62e11f51c31b6b0752a7ee541cc5d668e9de693d26e9cdafe6837f021bbc8598  Tools/controls/Replay.csproj
+          d4099a057f421a4be96ac008b81ca56f50504002f0ae4bd75ce212c1a169483f  Tools/controls/TestWorld.cs
+          b237eca10e99ecc5e39cc225f2fbb5f8159cafffa6bcfbfc28735bec45fa1cad  Tools/controls/compare.py
+          c3806c29135dfc2c6e463e611c76b103c7ac430d9b4b8cc043b3e199e8b370ea  Tools/controls/house4.py
           END
           sha256sum --check approved.sha256
           mkdir -p Assets/StreamingAssets
           {
-            echo "phase1=419414b6cd4f8ef02b9e64ed904f10eb25fd90bb"
+            echo "phase1=a64471fcb428b97d3506725f66de11089798c5c0"
             echo "review=$GITHUB_SHA"
             echo "run=$GITHUB_RUN_ID"
             echo "unity=2022.3.62f1 GLES3 ARM64 IL2CPP WZ_REVIEW"
             cat approved.sha256
-            sha256sum Assets/Scripts/Core/{IslandReview,GameBootstrap}.cs
-          } | tee Assets/StreamingAssets/Phase1-build.txt
+            } | tee Assets/StreamingAssets/Phase1-build.txt
           git ls-files -z 'Assets/Scripts/*.cs' | xargs -0 sha256sum > runtime.sha256
           test -s Assets/Scripts/Core/IslandReview.cs
           git diff --exit-code
@@ -204,7 +214,7 @@ jobs:
               for item in [b"IslandReview", b"peakSampledUnityBytes", b"tierFrames", b"over16_67ms", b"longestOverBudgetSeconds", b"IslandTerrainStreamer", b"HeadlandHorizon", b"WeaponCrates", b"NetLobby"]:
                   assert item in data, item
               assert apk.read("assets/Phase1-build.txt")==pathlib.Path("Assets/StreamingAssets/Phase1-build.txt").read_bytes()
-              for item in [b"LookGesture", b"CameraBoom", b"IntegratePlanar", b"FollowStep"]:
+              for item in [b"LookGesture", b"CameraBoom", b"IntegratePlanar", b"FollowStep", b"FrameBudget", b"SupportsSpawn", b"CancelGameplayInput", b"BeginRespawn", b"EndRespawn", b"CameraClearance"]:
                   assert item in data, item
               assert b"AlignCameraToSight" not in data
               hooks=json.loads(apk.read("assets/bin/Data/RuntimeInitializeOnLoads.json"))["root"]
@@ -237,7 +247,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && steps.package.outcome == 'success' && steps.validate.outputs.passed == 'yes'
         with:
-          name: WarZone-419414b-APK
+          name: WarZone-a64471f-APK
           compression-level: 0
           path: build/Android/*.apk
           if-no-files-found: error
@@ -252,14 +262,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.parts.outputs.split == 'yes'
         with:
-          name: phase1-419414b-part00
+          name: phase1-a64471f-part00
           path: ${{ runner.temp }}/WarZone.part00
           compression-level: 0
           retention-days: 1
       - uses: actions/upload-artifact@v4
         if: steps.parts.outputs.split == 'yes'
         with:
-          name: phase1-419414b-part01
+          name: phase1-a64471f-part01
           path: ${{ runner.temp }}/WarZone.part01
           compression-level: 0
           retention-days: 1
