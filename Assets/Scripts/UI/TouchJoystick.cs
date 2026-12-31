@@ -51,8 +51,10 @@ namespace WarZone
         public void OnPointerDown(PointerEventData eventData)
         {
             if (Time.timeScale <= 0f || pointerId != int.MinValue || zone == null || baseRt == null || handle == null) return;
+            Vector2 start = eventData.position;
+            if (!(start.x >= 0f && start.y >= 0f && start.x < Screen.width && start.y < Screen.height)) return;
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                    zone, eventData.position, eventData.pressEventCamera, out center)) return;
+                    zone, start, eventData.pressEventCamera, out center)) return;
 
             eventData.useDragThreshold = false;
             pointerId = eventData.pointerId;
@@ -78,7 +80,11 @@ namespace WarZone
         void UpdateValue(PointerEventData eventData)
         {
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                    zone, eventData.position, eventData.pressEventCamera, out Vector2 point)) return;
+                    zone, eventData.position, eventData.pressEventCamera, out Vector2 point))
+            {
+                ResetInput();
+                return;
+            }
             // Hysteresis avoids repeatedly relatching sprint near the thumb threshold.
             SprintGesture = point.y - center.y > radius * (SprintGesture ? 1.08f : 1.25f);
             Vector2 delta = Vector2.ClampMagnitude(point - center, radius);

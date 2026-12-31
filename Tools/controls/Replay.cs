@@ -91,6 +91,8 @@ class Replay
         fire.BindLook(g,w.rig.AddLook,1.2f);
         w.Forward();
         fire.OnPointerDown(Point(3,800));
+        pad.OnPointerDown(Point(99,-20));
+        pad.OnDrag(Point(99,800));
         pad.OnPointerDown(Point(2,200));
         fire.OnDrag(Point(3,1200));
         pad.OnPointerDown(Point(5,500));
@@ -320,6 +322,9 @@ class Replay
     {
         var w=new World(hz);
         w.Forward();
+        w.stick.OnDrag(Point(1,380,650));
+        w.Step();
+        Check(!w.player.sprinting,"diagonal below forward threshold");
         w.stick.OnDrag(Point(1,150,650));
         for(int n=0;n<hz;n++) w.Step();
         Check(w.player.sprinting,"sprint gesture");

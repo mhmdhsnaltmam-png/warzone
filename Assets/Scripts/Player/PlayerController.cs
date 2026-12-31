@@ -427,11 +427,14 @@ namespace WarZone
 
             MoveInput = inp;
 
+            // Latch only an eligible forward gesture. An initially diagonal
+            // drag must still reach sprint when it straightens without lifting.
+            bool gesture = joystick != null && joystick.SprintGesture && inp.y > .72f &&
+                speedMultiplier >= 1f && stance == Stance.Stand && !dropping;
             if (dropping || stance != Stance.Stand || inp.y < .12f)
                 sprinting = false;
-            else if (!previousGesture && joystick != null && joystick.SprintGesture && inp.y > .72f && speedMultiplier >= 1f)
-                sprinting = true;
-            previousGesture = joystick != null && joystick.SprintGesture;
+            else if (!previousGesture && gesture) sprinting = true;
+            previousGesture = gesture;
 
             float speed;
 

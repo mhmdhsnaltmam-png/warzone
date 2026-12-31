@@ -30,6 +30,8 @@ namespace WarZone
         readonly HashSet<int> activePointers = new HashSet<int>();
         public void OnPointerDown(PointerEventData eventData)
         {
+            var start = eventData.position;
+            if (look != null && !(start.x >= 0f && start.y >= 0f && start.x < Screen.width && start.y < Screen.height)) return;
             if (!activePointers.Add(eventData.pointerId)) return;
             if (onDrag != null) eventData.useDragThreshold = false;
             if (Time.timeScale > 0f)
