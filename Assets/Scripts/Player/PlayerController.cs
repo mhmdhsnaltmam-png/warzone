@@ -257,8 +257,11 @@ namespace WarZone
                 sprinting = !sprinting;
         }
 
+        internal System.Func<Vector3,bool> RespawnReady;
+
         public void Teleport(Vector3 p)
         {
+            RespawnReady = null;
             CloseChute();
             cc.enabled = false;
             contacts=default;
@@ -372,6 +375,11 @@ namespace WarZone
         {
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
+            if (RespawnReady != null)
+            {
+                if (!RespawnReady(transform.position)) return;
+                RespawnReady = null;
+            }
 
             if (OnTransport)
             {

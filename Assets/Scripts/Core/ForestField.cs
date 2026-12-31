@@ -129,12 +129,25 @@ namespace WarZone
             }
         }
 
+        internal bool SupportsSpawn(Vector3 p)
+        {
+            if (!enabled) return true;
+            for (int x=-1; x<=1; x+=2)
+                for (int z=-1; z<=1; z+=2)
+                {
+                    var key=new Vector2Int(Mathf.FloorToInt((p.x+x)/CellSize),Mathf.FloorToInt((p.z+z)/CellSize));
+                    if (!cells.TryGetValue(key,out var c) || (c.go && c.col==null)) return false;
+                }
+            return true;
+        }
+
         void Update()
         {
             if (!player) return;
 
             Vector3 p = player.position;
-            if (Time.unscaledTime >= nextPlan) { nextPlan = Time.unscaledTime + .3f; Plan(p); }
+            if (Time.unscaledTime >= nextPlan ||
+                (new Vector2(p.x,p.z)-planCenter).sqrMagnitude > CellSize*CellSize*.25f) { nextPlan = Time.unscaledTime + .3f; Plan(p); }
 
             // Spread building over frames to avoid hitches.
             AdvanceBlends();
@@ -530,14 +543,22 @@ namespace WarZone
         // ---------- Solid trunks near the player ----------
         void UpdateColliders(Vector3 p)
         {
-            bool needsSolids = pc == null || pc.enabled || TrainingCar.Instance != null;
+            // Death alone should not tear down and rebuild the entire nearby ring.
+            // Always prioritise contact distance. Stagger outer groups on approach.
+            bool builtOuter=false;
             var p2 = new Vector2(p.x, p.z);
             foreach (var kv in cells)
             {
                 var cell = kv.Value;
-                bool want = needsSolids && (Center(kv.Key) - p2).sqrMagnitude < SolidReach * SolidReach;
+                float distanceSq = (Center(kv.Key) - p2).sqrMagnitude;
+                bool want = distanceSq < SolidReach * SolidReach;
                 if (want && cell.col == null && cell.go != null)
                 {
+                    if (distanceSq > ColliderRange * ColliderRange)
+                    {
+                        if (builtOuter) continue;
+                        builtOuter=true;
+                    }
                     Scatter(kv.Key);
                     var group = trunks.Count>0 ? trunks.Pop() : new Trunks();
                     cell.col = group;

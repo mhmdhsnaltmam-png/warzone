@@ -1353,6 +1353,11 @@ namespace WarZone
             RespawnNow();
         }
 
+        IslandTerrainStreamer spawnTerrain;
+        ForestField spawnForest;
+        bool SpawnReady(Vector3 p) =>
+            (!spawnTerrain || spawnTerrain.SupportsSpawn(p)) && (!spawnForest || spawnForest.SupportsSpawn(p));
+
         public void RespawnNow()
         {
             if (SettingsOpen) SetPause(false);
@@ -1364,7 +1369,11 @@ namespace WarZone
             deadPanel.SetActive(false); pc.enabled = true; ws.enabled = true;
             tracksHealth=false; dmgT=recoveryPulse=0f;
             if (vignette) vignette.enabled=false;
-            hp.Init(100f, 50f); ws.ResetAmmo(); if (miniDrones != null) miniDrones.ResetCharges(); pc.Teleport(spawn); rig.ResetFraming(); rig.yaw = 0; rig.pitch = 0;
+            hp.Init(100f, 50f); ws.ResetAmmo(); if (miniDrones != null) miniDrones.ResetCharges(); pc.Teleport(spawn);
+            spawnTerrain = pc.GetComponentInParent<IslandTerrainStreamer>();
+            spawnForest = pc.GetComponentInParent<ForestField>();
+            pc.RespawnReady = SpawnReady;
+            rig.ResetFraming(); rig.yaw = 0; rig.pitch = 0;
         }
 
         // ---------- أحداث ----------

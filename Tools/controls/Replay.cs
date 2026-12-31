@@ -355,6 +355,15 @@ class Replay
         Near(w.player.EyeHeight,1.65f,"stand");
         w.player.Teleport(new Vector3(25,1,20));
         Check(!w.player.GroundedNow && w.player.MoveInput.magnitude==0,"teleport reset");
+        w.player.RespawnReady = _ => false;
+        for(int i=0;i<3;i++) w.Step();
+        Near(w.player.transform.position.y,1f,"no movement over missing seam");
+        w.player.RespawnReady = _ => true;
+        w.Step();
+        Check(w.player.RespawnReady==null && w.player.transform.position.y<1,"resume on readiness");
+        w.player.RespawnReady = _ => false;
+        w.player.Teleport(new Vector3(25,1,20));
+        Check(w.player.RespawnReady==null,"superseding teleport clears wait");
         int jumps=0;
         w.player.Jumped+=()=>jumps++;
         for(int i=0;i<hz && w.player.transform.position.y>Physics.floor+.38f;i++) w.Step();

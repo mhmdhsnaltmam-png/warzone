@@ -67,6 +67,18 @@ namespace WarZone
             }
         }
 
+        // The respawn point is on x=0, shared by two physics tiles.
+        internal bool SupportsSpawn(Vector3 p)
+        {
+            for (int x=-1; x<=1; x+=2)
+                for (int z=-1; z<=1; z+=2)
+                {
+                    var k=new Vector2Int(WorldToCell(p.x+x),WorldToCell(p.z+z));
+                    if (!loaded.TryGetValue(k,out var c) || !c.collider || !c.collider.enabled) return false;
+                }
+            return true;
+        }
+
         void Update()
         {
             if (!player) return;
@@ -74,6 +86,7 @@ namespace WarZone
             RecoverPlayerIfFallen();
             // Crossing a tile normally has 500 metres of preload. A teleport has none.
             int cx = WorldToCell(player.position.x), cz = WorldToCell(player.position.z);
+            bool cold = !loaded.ContainsKey(new Vector2Int(cx,cz));
             if (cx != lastX || cz != lastZ)
             {
                 // Avoid unloading three neighbours on every step across a street on a seam.
@@ -83,7 +96,8 @@ namespace WarZone
                     RefreshChunks(false);
             }
 
-            if (pendingChunks.Count != 0)
+            // A cold refresh has already built and cooked one mesh this frame.
+            if (!cold && pendingChunks.Count != 0)
             {
                 var next = pendingChunks.Dequeue();
                 if (!loaded.ContainsKey(next)) loaded.Add(next,BuildChunk(next.x,next.y));
@@ -226,8 +240,25 @@ namespace WarZone
             pendingChunks.Clear();
             var center = new Vector2Int(cx,cz);
             if (!loaded.ContainsKey(center)) loaded.Add(center,BuildChunk(cx,cz));
+            // Queue the closest tile edges first, including the opposite side of a seam.
+            remove.Clear();
             foreach (var cell in wanted)
-                if (!loaded.ContainsKey(cell)) pendingChunks.Enqueue(cell);
+                if (!loaded.ContainsKey(cell)) remove.Add(cell);
+            Vector3 p = player.position;
+            while (remove.Count > 0)
+            {
+                int best=0;
+                float nearest=float.PositiveInfinity;
+                for (int i=0;i<remove.Count;i++)
+                {
+                    float dx=Mathf.Max(0,Mathf.Abs((remove[i].x+.5f)*CellSize-HalfWorld-p.x)-CellSize*.5f);
+                    float dz=Mathf.Max(0,Mathf.Abs((remove[i].y+.5f)*CellSize-HalfWorld-p.z)-CellSize*.5f);
+                    float d=dx*dx+dz*dz;
+                    if (d<nearest) { nearest=d; best=i; }
+                }
+                pendingChunks.Enqueue(remove[best]);
+                remove.RemoveAt(best);
+            }
         }
 
         internal float VegetationHeight(float x, float z)
