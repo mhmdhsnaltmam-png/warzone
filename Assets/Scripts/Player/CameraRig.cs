@@ -55,7 +55,7 @@ namespace WarZone
         float bobBlend;
         float aimEase;
         CameraBoom obstruction;
-        float centreWeight;
+        float centreWeight, shoulderHold;
 
         const int IgnoreMask = ~(1 << 2);
         static float sensitivity = 1f;
@@ -181,7 +181,7 @@ namespace WarZone
             departure = dropTilt = 0f;
             restoreAim = cameraReady = nearBody = false;
             obstruction = default;
-            centreWeight = 0f;
+            centreWeight = shoulderHold = 0f;
             aimEase = eyeBlend = SightWeight = bobBlend = 0f;
             RefreshBody();
         }
@@ -235,6 +235,7 @@ namespace WarZone
                 exitAge = 0f;
                 if (departure > 0) dropTilt = Mathf.Clamp(18f+pitch,5f,65f)-pitch;
                 transportView=player.OnTransport;
+                centreWeight = shoulderHold = 0f;
                 nearBody = cameraReady = false;
                 obstruction = default;
                 RefreshBody();
@@ -346,6 +347,9 @@ namespace WarZone
                     if (available > clear + (centreWeight > 0f ? .08f : .24f))
                     {
                         recenter = true;
+                        // A thin edge can alternate between hit and miss each frame.
+                        // Wait for sustained clearance before returning the shoulder.
+                        shoulderHold = .10f;
                         centreWeight = 1f;
                         direction = centred / length;
                         requested = length;
@@ -354,7 +358,9 @@ namespace WarZone
                 }
                 if (!recenter && centreWeight > 0f)
                 {
-                    centreWeight = Mathf.MoveTowards(centreWeight, 0f, 4f * blendDt);
+                    float release = Mathf.Max(0f, blendDt - shoulderHold);
+                    shoulderHold = Mathf.Max(0f, shoulderHold - blendDt);
+                    centreWeight = Mathf.MoveTowards(centreWeight, 0f, 4f * release);
                     off -= rot * new Vector3(shoulder * centreWeight, 0f, 0f);
                     requested = off.magnitude;
                     direction = off / requested;
@@ -381,7 +387,7 @@ namespace WarZone
             {
                 pivotY = eye.y;
                 obstruction = default;
-                centreWeight = 0f;
+                centreWeight = shoulderHold = 0f;
             }
 
             if (eyeK > 0f)

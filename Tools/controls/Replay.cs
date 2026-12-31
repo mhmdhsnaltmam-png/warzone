@@ -165,6 +165,12 @@ class Replay
         Physics.jamb=.28f;
         w.Step();
         Check(w.Distance>2.7f && w.rig.body.BodyVisible,"free centre path beside jamb");
+        for(int i=0;i<hz;i++)
+        {
+            Physics.jamb=i%2==0 ? float.PositiveInfinity : .28f;
+            w.Step();
+            Near(w.rig.cam.transform.position.x,0,"no alternating shoulder snaps");
+        }
         Physics.jamb=float.PositiveInfinity;
         for(int i=0;i<hz/2;i++) w.Step();
         Near(w.Distance,rest,"shoulder returns");
