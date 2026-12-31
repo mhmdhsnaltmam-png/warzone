@@ -1,12 +1,12 @@
-name: WAR ZONE validate and package 550a660 with IslandReview
+name: WAR ZONE Unity GLES3 only fd4356a
 on:
   push:
-    branches: [test/roadmap-e83e069]
+    branches: [test/sight-fd4356a]
 permissions:
   contents: read
 jobs:
   validate:
-    if: contains(github.event.head_commit.message, '[review-550a660]')
+    if: contains(github.event.head_commit.message, '[review-fd4356a]')
     runs-on: ubuntu-22.04
     timeout-minutes: 250
     steps:
@@ -19,14 +19,14 @@ jobs:
           df -h /
       - uses: actions/checkout@v4
         with:
-          ref: 550a6609d4bf12918ebba477392a2efd36e1d6e6
+          ref: fd4356af1c5526da15c2074d44e2ac4fa6a40465
           persist-credentials: false
-      - name: Verify exact source and 38 approved files
+      - name: Verify exact source and 50 approved files
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 550a6609d4bf12918ebba477392a2efd36e1d6e6
+          test "$(git rev-parse HEAD)" = fd4356af1c5526da15c2074d44e2ac4fa6a40465
           git log -1 --format='%H %T' | tee source.txt
-          test "$(git rev-parse HEAD^{tree})" = 1cc48d3a2f7dd7ce8a5d9b9a46a033d804cefc89
+          test "$(git rev-parse HEAD^{tree})" = d5f27ec171058c463eb991ef3eb5a39e03b3f5a5
           git diff --exit-code
           test -f Packages/manifest.json
           test -d Assets/Scripts
@@ -37,41 +37,53 @@ jobs:
           4534d9e2cec1047e887cb013c20ab20f909c39861f2e5fa38cbacdb3bd492311  Assets/Editor/LocalRoadmapReview.cs.meta
           1b1fa64767a002de268b0cd087712fc35e66db4e16a5120d886189388d08ce6c  Assets/Editor/Phase1AssetImporter.cs
           acb67d7020dd2f88c513fb8a2752c6069f2da993e40711522314fc3e8c712195  Assets/Scripts/Core/AdaptiveGraphics.cs
-          4002e29843606d90f7463f4b8354c6ae2983e65ac6f8820a5ebb08b99b22f42d  Assets/Scripts/Core/ForestField.cs
+          d818e2ffc8bcd3335bb4f204db0b9fc09be2593166a8339aa81f6810f4691a09  Assets/Scripts/Core/ForestField.cs
           3c7b40d09f9d0b475c3640e682c4d0a62d2e9eb12d7f2a8e8131e093220a6c08  Assets/Scripts/Core/FrameBudget.cs
-          453bedd0ca289c08e8f769889afec92fe817ea4edbf72ca1a5575f5933ab9057  Assets/Scripts/Core/IslandReview.cs
-          8fbd735bbe05706dbc17ad31cb08dfcd8fd341eea5fa7643c6f9d8c233a378df  Assets/Scripts/Core/IslandTerrainStreamer.cs
+          b2e81b27305a1a7795f0e63b5c4504a4b028a0e435a7954b51024c9a56b2468c  Assets/Scripts/Core/IslandReview.cs
+          f9fca231542333b74b58d510676364cc1d2e9198f6dea2d1bd1e2f11e6f68421  Assets/Scripts/Core/IslandTerrainStreamer.cs
+          761ac945bc41b77e1607f632153e34da5c1b67c643eefc80abaf070a98c625ac  Assets/Scripts/Core/JetFlight.cs
+          48876a5f126e90516f6e8df3f39d01677abb047c397da17aad569262e5d6c980  Assets/Scripts/Core/MiniDroneProjectile.cs
           7ec3a55821ed9a15ac79b1ac0e12dadc28e7eae9ffe947751991c42796e6fb89  Assets/Scripts/Core/Phase1CharacterFactory.cs
           2fd626d0d018fe64dda199355326411c2531f513bf2f711369d8abfcdd52b07f  Assets/Scripts/Core/ShowcaseProps.cs
+          2d52f113f8d4ba9eafd40f4333c4ae7c73ccb6a173808eb46845c4b74568d06f  Assets/Scripts/Core/TrainingCar.cs
+          76e7f3b419a400fc73dbf048ef4aaca348ab70b835bcb16058987497770b4507  Assets/Scripts/Core/UavFlight.cs
           3a5fdc66a85d6ab3cfcecb86e4c542a89e5d48b95ec7adf2889381631c07b245  Assets/Scripts/Net/NetLobby.cs
           891a250eb8ce0d6e1b04c4ce41b93db188c6a8ede975316410e39581c15d8367  Assets/Scripts/Net/RemotePresentation.cs
           5f89da79be7b032b58bbfc949dbb9291cb944e1c86256f3f9016cf1c9ab33228  Assets/Scripts/Net/RemotePresentation.cs.meta
-          0beabe77294a3351072c31055250c7721fbf62820f5416a6fbe00523dafbeced  Assets/Scripts/Player/CameraRig.cs
+          1bed5636751eee4f53df2ea06b3033ce2a1ea3269a35a6d75173489fed712b60  Assets/Scripts/Player/CameraRig.cs
+          4fa541ce7e1c2f8ef18a9f318a7686c49b3b1112b087a1ca6dbfbdf6397c5397  Assets/Scripts/Player/ControlMotion.cs
           a1efb0a7d33a694a39172864739a8829cd986505437f943d779b51dbf747999b  Assets/Scripts/Player/GaitResponse.cs
           18ce7fcd54857a8a0eefc4327bfd430143d96e3ddec1bb63c59b594bce1dd4f7  Assets/Scripts/Player/HeroTrain.cs
           d7cd7ef8ef0dc496ca3cf3c04081c685dd02a9dd5a0f6ea7b6a902b159fcd407  Assets/Scripts/Player/HeroTrain.cs.meta
-          a5200c601c375c114f180e60a1a0249c0e174fdd38129437a67df991fdc8db58  Assets/Scripts/Player/PlayerController.cs
+          75b03c7a0fae3a103d5572871b23d3535f3429811ee42da32a66ab9a95a0e95b  Assets/Scripts/Player/PlayerController.cs
           46d9e9c64d270a89e0d05b7b0d0560883f18f5019ee6cc8e5d95348a41d6f7e3  Assets/Scripts/Player/PowerHands.cs
+          f4a9883963ce9a28069021758ed65b2944b277e8c2ae0a4998c3a5e98b119ead  Assets/Scripts/Player/SoldierModel.cs
           57ec526adce6f24f5f3c28d4274b6d82a9ac421bdc96066008f9945224572b10  Assets/Scripts/Player/TrainSpring.cs
           95e1b03be2a9e16da3cbc278ef498787f340d100bc991cccdaf46a979a34f991  Assets/Scripts/Player/TrainSpring.cs.meta
-          681d0dfb57539f9cc74c9f72b44ebd8a0a36e7be34dbbffa327a3d2ff3aacaf7  Assets/Scripts/UI/ScopeOverlay.cs
-          bf0a12e5eb0a8d3218ac55b330871429cbd11b64a239c1765cf2fd9881510869  Assets/Scripts/UI/TouchButton.cs
-          80adef83e1ccae0e75deb6bbe1beb5dee3cfa47c7c0d244c8d7c2f5e36786b2a  Assets/Scripts/UI/TouchJoystick.cs
-          adf83f2aac4a54c42f5788342883968aacca1ae22d2893d1635b75ddc1afca41  Assets/Scripts/Weapons/WeaponSystem.cs
+          6c8d2a750385a66434135a75f3462dfec34ff6f5aaba82d5f43f2451251d3b16  Assets/Scripts/Player/TraversalFrame.cs
+          8b7c760d59f75f189f5cecc671488f70272e6076cab0b41b2bb34e50d71b760c  Assets/Scripts/UI/GameUI.cs
+          bc452b683b451dbd1c92031c49fbf5e29d28f003b523133325d02c509a1e50f1  Assets/Scripts/UI/ScopeOverlay.cs
+          f58b76337434e47ba0625e6872f88af77ffae6ea0d9628d8cc1d171536d57bf0  Assets/Scripts/UI/TouchButton.cs
+          c1bf9039d4f3ad3c3615cbbfac6deb481505fb3f811808bf8e54587a522b4b05  Assets/Scripts/UI/TouchJoystick.cs
+          13e8c8630daeac4c6d997a8566ecd6ede524dbad7d45595b05731104477726bb  Assets/Scripts/Weapons/WeaponSystem.cs
+          7080af0c293f32fb782e97052749fce1367af0f7e6e2a2cacdf31ff2e2780e05  Assets/Scripts/Weapons/WeaponViewPolish.cs
           cb3fce96e0496eb3c7416fa57451ce46a4da56eadacad4128ff2e7556af82087  Assets/Shaders/WarZoneLit.shader
           81b8a8470a5cb1725b8c5359cb13717bcebeeae2eff034c12b1f2722284c201b  Docs/LOCAL_PHASE_REPORT_AR.md
           2f9bcc2a6d550e6399970711102058e6b5c4c6fbbfb981ff4ed1a038c9f31492  Tools/controls/Comparison.cs
-          750b2a8434729e599e7aebdb97d594797bffa4bbabcec00460ee5284666c5094  Tools/controls/Replay.cs
-          f220e09194b16df294a9c916de65e85575cfab5a042fe94c08f7bb2ba8f60288  Tools/controls/Replay.csproj
+          b090fed1d9e7243c14f038f26ef20922085b0214e4d0235ecea117dfda16e6b8  Tools/controls/Precision.cs
+          2f1a17eda2f580578fda5f6d6cc3f94fa39509b17603cfa1ff7d60cc163da69f  Tools/controls/Replay.cs
+          55e5476c4ef93a2938c116487094e6fa170fb80c59764a1a81e49ae198de7494  Tools/controls/Replay.csproj
+          cb4599f6faac8d15a483ad987af539ca67540ae45b1aee1981dd431fe261fd5d  Tools/controls/TestWorld.cs
           c0dfe943db2cbd800656d32204a3bb7e447ca87ade6af67b9c3808ae0a605c17  Tools/controls/accept_local.py
-          16a80b3cd28222af383a5b247b8ccad737818b9fa05e371dc72743f294d1cccc  Tools/controls/audit_local.py
+          f610d8bc4cd2063a02a10cbe5724d3fbecac409ce0d1c73462dd1537136307d6  Tools/controls/audit_local.py
           61e6459981973ea1a7497f135b5ee80906b778ddd4f1b37cfe34e5f18c0c9fec  Tools/controls/check_rigs.py
-          c72175dc731dd4bd41ccfaa2feec75a05fab4c84dcd5134fa995dcdd231216b4  Tools/controls/compare.py
+          16489cfe488ecb8da40995919518d54be26f920a6c0e5d80040e555ff7df36a0  Tools/controls/compare.py
           4991afc2ff135b0f7b9dacfd67f6c3f1c4053e1c9ed1f1b4f25eb05ae3274e03  Tools/controls/entrances.py
           80bb5878b2840240da67f55d93b2e97014cfb6d560caa1ccea0da3fab69f8726  Tools/controls/grid_replay.py
+          ef5d6f7d012e9c675c42c664c546723eaf6c08669c0d354a0d2bf4614de5cc8b  Tools/controls/precision_compare.py
           330735bc0e3f19e879a5b8699cdee9af5e83b21c30b667282b5125c962f6fed6  Tools/controls/review_trace.py
           HASHES
-          test "$(wc -l < approved.sha256)" = 38
+          test "$(wc -l < approved.sha256)" = 50
           sha256sum -c approved.sha256
           git ls-files -z 'Assets/Scripts/*.cs' 'Assets/Editor/*.cs' 'Assets/Shaders/*' 'Assets/WarZoneOutfits/*.fbx' 'Assets/WarZoneOutfits/*.jpg' 'Assets/Resources/*.bytes' | xargs -0 sha256sum > runtime.sha256
       - name: Download and stage Phase 1 character assets
@@ -92,11 +104,9 @@ jobs:
         run: |
           set -euo pipefail
           cat > /tmp/check.patch <<'PYTHON'
-          diff --git a/Tools/ci/source_smoke_check.py b/Tools/ci/source_smoke_check.py
-          index 6071c98..58eb08d 100644
-          --- a/Tools/ci/source_smoke_check.py
-          +++ b/Tools/ci/source_smoke_check.py
-          @@ -43,7 +43,7 @@ checks = {
+          --- before
+          +++ after
+          @@ -43,7 +43,7 @@
                    "AnimatorCullingMode.CullUpdateTransforms",
                ],
                "Assets/Scripts/Core/AdaptiveGraphics.cs": [
@@ -105,7 +115,7 @@ jobs:
                    "ApplyProfile", "SetUserQuality", "SetTargetFps",
                    "resolutionScalingFixedDPIFactor", "fpsAverage",
                ],
-          @@ -75,9 +75,17 @@ checks = {
+          @@ -75,9 +75,17 @@
                    "tracerExpiry[chosen] = now + .04f",
                    "nextTracer = (chosen + 1) % TracerPoolSize",
                ],
@@ -125,11 +135,35 @@ jobs:
                    "smoothDist", "aimK",
                ],
                "Assets/Scripts/Core/Phase1CharacterFactory.cs": [
+          @@ -138,7 +146,7 @@
+               ],
+               "Assets/Scripts/Player/PlayerController.cs": [
+                   "class PlayerController", "void Update()",
+          -        "public float HorizontalSpeed => cc != null ? new Vector2(cc.velocity.x, cc.velocity.z).magnitude : 0f",
+          +        "public float HorizontalSpeed", "if (!cc || !cc.enabled) return 0f;", "Vector3 velocity = cc.velocity;", "return new Vector2(velocity.x,velocity.z).magnitude;",
+                   "if (inp.sqrMagnitude < .0144f) inp = Vector2.zero",
+                   "Squared dead-zone check avoids a square root on every movement frame",
+               ],
+          @@ -191,7 +199,7 @@
+                   "realModelRoot", "realModelBaseRotation", "realModelRoot.localRotation = realModelBaseRotation",
+                   "public bool HasArmRig", "static void SolveTwoBone(", "keepMaterialColor",
+                   "float stanceSpeed = pc.stance == Stance.Prone ? pc.proneSpeed :",
+          -        "float targetMove = Mathf.Clamp01(pc.HorizontalSpeed / maxAnimationSpeed)",
+          +        "Vector2 mi = pc.TravelDirection;", "float measuredSpeed = mi.magnitude;", "float targetMove = Mathf.Clamp01(measuredSpeed / maxAnimationSpeed)",
+                   "realAnimator.SetFloat(MoveSpeedHash, gait, .065f, dt)", "Mathf.InverseLerp(walk, pc != null ? pc.sprintSpeed : 6.6f, speed)", "Vector2 mi = pc.TravelDirection;",
+                   "root.localPosition = Vector3.zero",
+                   "void RefreshWeaponAnchor()", "WeaponAnchor = null;",
           PYTHON
           cp Tools/ci/source_smoke_check.py Tools/ci/roadmap_smoke.py
           patch --batch Tools/ci/roadmap_smoke.py /tmp/check.patch
-          echo '9ffd747c13e821408b6202a0b0d5809b43f1c51b62d85213ca03a3ec57120dba  Tools/ci/roadmap_smoke.py' | sha256sum --check
+          echo '8eb6776166196f49662b238cfcd1ab55773ed934d41512b7a7e239c858ec8b18  Tools/ci/roadmap_smoke.py' | sha256sum --check
           python3 Tools/ci/roadmap_smoke.py | tee smoke.log
+      - name: Replay touch, movement and sight transitions
+        run: |
+          set -euo pipefail
+          dotnet build Tools/controls/Replay.csproj -p:BaseIntermediateOutputPath="$RUNNER_TEMP/obj/" -o "$RUNNER_TEMP/replay/"
+          dotnet "$RUNNER_TEMP/replay/Replay.dll" | tee replay.log
+          grep 'PASS .* assertions. Synthetic replay only.' replay.log
       - name: Install Unity Hub 3.19.5 (last version with the layout the setup action expects)
         run: |
           wget -qO - https://hub.unity3d.com/linux/keys/public | gpg --dearmor | sudo tee /usr/share/keyrings/Unity_Technologies_ApS.gpg > /dev/null
@@ -203,130 +237,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: validation-550a660
+          name: validation-fd4356a
           path: |
             source.txt
             approved.sha256
             runtime.sha256
             smoke.log
+            replay.log
             validation.log
             actors.log
-      - name: Build test APK after validation only
-        id: package
-        if: success() && steps.actors.outputs.passed == 'yes'
-        timeout-minutes: 135
-        run: |
-          set -euo pipefail
-          mkdir -p build/Android Assets/StreamingAssets
-          {
-            echo "phase1=550a6609d4bf12918ebba477392a2efd36e1d6e6"
-            echo "review=$GITHUB_SHA"
-            echo "run=$GITHUB_RUN_ID"
-            echo "unity=2022.3.62f1 GLES3 ARM64 IL2CPP WZ_REVIEW"
-            cat approved.sha256
-          } > Assets/StreamingAssets/Phase1-build.txt
-          python3 - <<'PYTHON'
-          from pathlib import Path
-          src = Path("Assets/Editor/BuildScript.cs").read_text()
-          assert src.count("options = BuildOptions.None,") == 1
-          wrapper = src[:src.index("    /// <summary>Guarantees runtime shaders")]
-          wrapper = wrapper.replace("public static class BuildScript", "public static class IslandReviewBuild")
-          wrapper = wrapper.replace('[MenuItem("WAR ZONE/Build Android APK")]', '')
-          wrapper = wrapper.replace("options = BuildOptions.None,", 'options = BuildOptions.None, extraScriptingDefines = new[] { "WZ_REVIEW" },')
-          Path("Assets/Editor/IslandReviewBuild.cs").write_text(wrapper + "}\n#endif\n")
-          PYTHON
-          sha256sum --check --quiet runtime.sha256
-          sha256sum -c approved.sha256
-          echo "Non-development + WZ_REVIEW (prepared assets from passed validation)"
-          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.IslandReviewBuild.BuildAndroid -customBuildPath "$PWD/build/Android" -logFile "$PWD/unity.log" &
-          UPID=$!
-          while kill -0 $UPID 2>/dev/null; do
-            sleep 60
-            echo "=== $(date +%H:%M:%S) alive, log lines: $(wc -l < unity.log) ==="
-            tail -n 3 unity.log | cut -c1-200
-          done
-          CODE=0
-          wait "$UPID" || CODE=$?
-          echo "Unity exit code: $CODE"
-          exit $CODE
-      - name: Check APK and performance recorder
-        run: |
-          set -euo pipefail
-          apk=build/Android/WarZone.apk
-          test -s "$apk"
-          sha256sum "$apk" | tee apk.sha256
-          stat -c 'APK_BYTES=%s' "$apk" | tee size.txt
-          grep -E 'WAR ZONE build result: Succeeded .*errors=0' unity.log
-          sha256sum --check --quiet runtime.sha256
-          sha256sum -c approved.sha256
-          if grep -E 'Shader error in|Error compiling shader|error CS[0-9]+' unity.log; then exit 1; fi
-          python3 - <<'PYTHON'
-          import zipfile, json, pathlib
-          with zipfile.ZipFile("build/Android/WarZone.apk") as apk:
-              assert "lib/arm64-v8a/libil2cpp.so" in apk.namelist()
-              data=apk.read(next(n for n in apk.namelist() if n.endswith("/global-metadata.dat")))
-              for item in [b"IslandReview", b"peakSampledUnityBytes", b"tierFrames", b"overCapBudget", b"thermal_status", b"memory_warning", b"unity_bytes", b"longestOverBudgetSeconds", b"IslandTerrainStreamer", b"HeadlandHorizon", b"WeaponCrates", b"NetLobby"]:
-                  assert item in data, item
-              assert apk.read("assets/Phase1-build.txt")==pathlib.Path("Assets/StreamingAssets/Phase1-build.txt").read_bytes()
-              for item in [b"LookGesture", b"CameraBoom", b"IntegratePlanar", b"FollowStep", b"FrameBudget", b"SupportsSpawn", b"CancelGameplayInput", b"BeginRespawn", b"EndRespawn", b"CameraClearance"]:
-                  assert item in data, item
-              assert b"AlignCameraToSight" not in data
-              hooks=json.loads(apk.read("assets/bin/Data/RuntimeInitializeOnLoads.json"))["root"]
-              assert len([h for h in hooks if h["className"]=="IslandReview" and h["methodName"]=="Install"])==1
-              print("PHASE1_PROVENANCE_OK ISLAND_REVIEW_IN_APK ARM64 IL2CPP")
-          PYTHON
-          signer=$(find -L "$(dirname "$UNITY_EDITOR_PATH")/Data/PlaybackEngines/AndroidPlayer/SDK/build-tools" -name apksigner | sort -V | tail -1)
-          test -n "$signer"
-          chmod +x "$signer"
-          "$signer" verify --verbose --print-certs "$apk" | tee current-cert.txt
-          aapt="$(dirname "$signer")/aapt"
-          test -x "$aapt"
-          if test -x "$aapt"; then
-            "$aapt" dump badging "$apk" > package.txt
-            if grep -q "^application-debuggable" package.txt; then exit 1; fi
-            grep -E "^package:|^native-code:|^sdkVersion:|^targetSdkVersion:|^application-debuggable" package.txt || true
-          fi
-      - name: Show log tail
-        if: always()
-        run: |
-          grep -nE "error CS|Build Finished|Build succeeded|BuildFailed|Exception|FAILURE|Gradle|il2cpp" unity.log | tail -40 | cut -c1-240 || true
-          tail -n 60 unity.log | cut -c1-240 || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: unity-log
-          path: |
-            unity.log
-            apk.sha256
-            size.txt
-            current-cert.txt
-            package.txt
-      - uses: actions/upload-artifact@v4
-        if: success() && steps.package.outcome == 'success' && steps.actors.outputs.passed == 'yes'
-        with:
-          name: WarZone-550a660-APK
-          compression-level: 0
-          path: build/Android/*.apk
-          if-no-files-found: error
-      - name: Prepare smaller transfers for a large test APK
-        id: parts
-        if: success()
-        run: |
-          if [ "$(stat -c '%s' build/Android/WarZone.apk)" -gt 524288000 ]; then
-            split -n 2 -d build/Android/WarZone.apk "$RUNNER_TEMP/WarZone.part"
-            echo "split=yes" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: actions/upload-artifact@v4
-        if: steps.parts.outputs.split == 'yes'
-        with:
-          name: phase1-550a660-part00
-          path: ${{ runner.temp }}/WarZone.part00
-          compression-level: 0
-          retention-days: 1
-      - uses: actions/upload-artifact@v4
-        if: steps.parts.outputs.split == 'yes'
-        with:
-          name: phase1-550a660-part01
-          path: ${{ runner.temp }}/WarZone.part01
-          compression-level: 0
-          retention-days: 1
