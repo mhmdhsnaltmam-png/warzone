@@ -19,7 +19,7 @@ namespace WarZone
         public bool firstPerson = false;
         public float yaw, pitch, baseFov = 70f;
         TraversalFrame frame;
-        float pivotY, filteredPace;
+        float pivotY, filteredPace, unsupported;
         internal VehicleOrbit VehicleView;
 
         internal void LookPad(Vector2 pixels)
@@ -311,6 +311,10 @@ namespace WarZone
                 if (!Physics.CheckSphere(lower, lensRadius, IgnoreMask, QueryTriggerInteraction.Ignore))
                     pivot = CameraClearance.Offset(cam, lower, pivot - lower, Mathf.Max(lensRadius, .21f), IgnoreMask);
             }
+            // A momentary loss of ground contact on stairs should not bypass
+            // the vertical filter for one frame. Track jumps and chutes immediately.
+            unsupported = player.GroundedNow ? 0f : unsupported + dt;
+            bool followHeight = player.Rising || player.Dropping || unsupported > .055f;
             Vector3 eye = pivot;
             Vector3 finalPosition = eye;
             if (eyeK < 1f)
@@ -318,7 +322,7 @@ namespace WarZone
                 // منبطحاً أو منحنياً: لا تنزل كاميرا المنظور الثالث إلى مستوى رأس الجندي.
                 float height = Mathf.Max(pivot.y, player.transform.position.y + .95f);
                 // Preserve the existing vertical filter on foot. No lag on ADS or fast drops.
-                if (!cameraReady || restoreAim || !player.GroundedNow || Mathf.Abs(height - pivotY) > 1.2f)
+                if (!cameraReady || restoreAim || followHeight || Mathf.Abs(height - pivotY) > 1.2f)
                     pivotY = height;
                 else pivotY = Mathf.Lerp(pivotY, height, 1f - Mathf.Exp(-14f * dt));
                 // When prone the desired pivot may lie above a low ceiling. Start at the actual eye.
@@ -398,7 +402,7 @@ namespace WarZone
             if (eyeK > 0f)
             {
                 // Never derive the eye from a hand bone, a weapon or its animated sight.
-                if (!cameraReady || !player.GroundedNow || Mathf.Abs(eyeY - eye.y) > .5f)
+                if (!cameraReady || followHeight || Mathf.Abs(eyeY - eye.y) > .5f)
                     eyeY = eye.y;
                 else eyeY = Mathf.Lerp(eyeY, eye.y, 1f - Mathf.Exp(-30f * dt));
                 Vector3 close = new Vector3(eye.x, eyeY, eye.z);

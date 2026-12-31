@@ -53,6 +53,7 @@ namespace WarZone
 
         CharacterController cc;
         Vector3 hv;
+        internal bool Rising => vy > 0f;
         float vy;
         bool chuteOpen, dropping;
         float deployBlend;

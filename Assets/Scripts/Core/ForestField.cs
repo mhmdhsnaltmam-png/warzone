@@ -577,7 +577,7 @@ namespace WarZone
                     for (int i=trees.Count;i<group.solids.Count;i++) group.solids[i].enabled=false;
                     group.root.SetActive(true);
                 }
-                else if (!want) RetireTrunks(cell);
+                else if (distanceSq > (SolidReach+6f)*(SolidReach+6f)) RetireTrunks(cell);
             }
         }
 

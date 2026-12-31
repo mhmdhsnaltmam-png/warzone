@@ -99,8 +99,22 @@ namespace WarZone
             // A cold refresh has already built and cooked one mesh this frame.
             if (!cold && pendingChunks.Count != 0)
             {
-                var next = pendingChunks.Dequeue();
-                if (!loaded.ContainsKey(next)) loaded.Add(next,BuildChunk(next.x,next.y));
+                var next = pendingChunks.Peek();
+                bool ready = true;
+                if (ground && !loaded.ContainsKey(next))
+                {
+                    preparing ??= new IslandGrid(next);
+                    float dx=Mathf.Abs(player.position.x-((next.x+.5f)*CellSize-HalfWorld));
+                    float dz=Mathf.Abs(player.position.z-((next.y+.5f)*CellSize-HalfWorld));
+                    bool urgent=Mathf.Max(dx,dz)<CellSize*.5f+40f;
+                    ready=preparing.Sample(urgent ? int.MaxValue : 1700);
+                }
+                if (ready)
+                {
+                    pendingChunks.Dequeue();
+                    if (!loaded.ContainsKey(next)) loaded.Add(next,BuildChunk(next.x,next.y,preparing));
+                    preparing=null;
+                }
             }
             if (Time.unscaledTime < refreshAt) return;
             refreshAt = Time.unscaledTime + RefreshInterval;
@@ -237,6 +251,7 @@ namespace WarZone
                 loaded.Remove(remove[i]);
             }
 
+            preparing=null;
             pendingChunks.Clear();
             var center = new Vector2Int(cx,cz);
             if (!loaded.ContainsKey(center)) loaded.Add(center,BuildChunk(cx,cz));
@@ -326,6 +341,7 @@ namespace WarZone
             mesh.normals = normals;
         }
 
+        IslandGrid preparing;
         sealed class IslandGrid
         {
             readonly Vector2Int key;
@@ -358,16 +374,18 @@ namespace WarZone
                 return indices;
             }
 
-            internal void Sample()
+            int cursor;
+            internal bool Sample(int budget)
             {
                 float step = CellSize / segments;
-                for (int cursor = 0; cursor < vertices.Length; cursor++)
+                for (; cursor < vertices.Length && budget>0; cursor++,budget--)
                 {
                     int x = cursor % (segments+1), z = cursor / (segments+1);
                     float wx = origin.x + x*step, wz = origin.z + z*step;
                     vertices[cursor] = new Vector3(x*step, VertexHeight(wx,wz,x,z,segments), z*step);
                     uv[cursor] = SurfaceUv(wx,wz);
                 }
+                return cursor==vertices.Length;
             }
 
             internal Chunk Publish(Transform parent, Material mat)
@@ -387,13 +405,13 @@ namespace WarZone
             }
         }
 
-        Chunk BuildChunk(int cellX, int cellZ)
+        Chunk BuildChunk(int cellX, int cellZ, IslandGrid prepared=null)
         {
             horizon.Show(new Vector2Int(cellX,cellZ),false);
             if (!ground) return BuildLegacyChunk(cellX,cellZ);
             var key = new Vector2Int(cellX,cellZ);
-            var grid = new IslandGrid(key);
-            grid.Sample();
+            var grid = prepared ?? new IslandGrid(key);
+            grid.Sample(int.MaxValue);
             var chunk = grid.Publish(transform, ground);
             chunk.collider = chunk.gameObject.AddComponent<MeshCollider>();
             chunk.collider.sharedMesh = chunk.mesh;

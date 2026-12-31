@@ -19,11 +19,14 @@ namespace WarZone
         bool running;
         string startPose;
         bool restart;
+        System.Threading.Tasks.Task export;
         struct Trace
         {
             internal int frame, cap, effective, requested, collections, respawns;
             internal float cpu, gpu, distance, respawnMs;
-            internal bool waiting, visible;
+            internal int thermal;
+            internal long unityBytes;
+            internal bool waiting, visible, pressure;
         }
         readonly Trace[] trace = new Trace[Capacity];
         readonly FrameTiming[] timings = new FrameTiming[1];
@@ -145,6 +148,7 @@ namespace WarZone
         void Begin()
         {
             if (!CameraRig.I || !CameraRig.I.player || !CameraRig.I.cam) return;
+            if (export != null) { restart = true; return; }
             Array.Clear(tiers,0,tiers.Length);
             count = overBudget = overTwoFrames = 0;
             longestOverrun = currentOverrun = 0;
@@ -157,6 +161,12 @@ namespace WarZone
 
         void Update()
         {
+            if (export != null)
+            {
+                if (!export.IsCompleted) return;
+                if (export.IsFaulted) Debug.LogException(export.Exception);
+                export=null;
+            }
             bool ready = Application.isFocused && !GameUI.SettingsOpen && Time.timeScale > 0 &&
                 CameraRig.I && CameraRig.I.cam && CameraRig.I.player;
             if (restart && ready) { restart=false; Begin(); return; }
@@ -178,6 +188,8 @@ namespace WarZone
                 collections=GC.CollectionCount(0)-initialGC, respawns=respawns, respawnMs=spawnMs,
                 waiting=rig.player.RespawnReady!=null, visible=rig.body && rig.body.BodyVisible,
                 distance=Vector3.Distance(rig.cam.transform.position,rig.player.transform.position+Vector3.up*rig.player.EyeHeight),
+                thermal=AdaptiveGraphics.Thermal, pressure=AdaptiveGraphics.MemoryPressure,
+                unityBytes=count%60==0 ? Profiler.GetTotalAllocatedMemoryLong() : -1,
                 cpu=-1, gpu=-1
             };
             // FrameTimingManager returns delayed samples. Missing timings are not zero-ms frames.
@@ -193,16 +205,16 @@ namespace WarZone
             trace[count]=sample;
             ms[count++] = 1000f*dt;
             elapsed += dt;
-            if (dt > 1f/60f)
+            if (dt * Math.Max(1,sample.cap) > 1f)
             {
                 overBudget++;
-                if (dt > 2f/60f) overTwoFrames++;
+                if (dt * Math.Max(1,sample.cap) > 2f) overTwoFrames++;
                 currentOverrun += dt;
                 longestOverrun = Math.Max(longestOverrun,currentOverrun);
             }
             else currentOverrun = 0;
             tiers[AdaptiveGraphics.ActiveQuality]++;
-            if (count % 60 == 1) peak = Math.Max(peak,Profiler.GetTotalAllocatedMemoryLong());
+            peak = Math.Max(peak,sample.unityBytes);
 #if UNITY_EDITOR
             const int duration = 60;
 #else
@@ -217,13 +229,22 @@ namespace WarZone
         {
             int collections = GC.CollectionCount(0)-initialGC;
             string stem = Output() + (interrupted ? "-partial" : "");
+            string header = $"{SystemInfo.deviceModel} {SystemInfo.graphicsDeviceName} {Application.unityVersion}\n" +
+                $"partial={interrupted} ceiling={AdaptiveGraphics.HardwareCeiling} hz={AdaptiveGraphics.RefreshHz}\n"+
+                startPose+"\n"+Pose()+"\n";
+            export = System.Threading.Tasks.Task.Run(()=>WriteSamples(stem,header,collections));
+        }
+
+        // Begin waits for completion, so the worker owns both arrays until it returns.
+        void WriteSamples(string stem,string header,int collections)
+        {
             using (var writer = new StreamWriter(stem+"-trace.csv"))
             {
-                writer.WriteLine("sample,unity_frame,latest_cpu_ms,latest_gpu_ms,gc0,cap,requested,effective,respawns,waiting,spawn_ready_ms,body_visible,eye_distance_m");
+                writer.WriteLine("sample,unity_frame,latest_cpu_ms,latest_gpu_ms,gc0,cap,requested,effective,respawns,waiting,spawn_ready_ms,body_visible,eye_distance_m,thermal_status,memory_warning,unity_bytes");
                 for (int i=0; i<count; i++)
                 {
                     var t=trace[i];
-                    writer.WriteLine(FormattableString.Invariant($"{i},{t.frame},{t.cpu:F3},{t.gpu:F3},{t.collections},{t.cap},{t.requested},{t.effective},{t.respawns},{t.waiting},{t.respawnMs:F3},{t.visible},{t.distance:F3}"));
+                    writer.WriteLine(FormattableString.Invariant($"{i},{t.frame},{t.cpu:F3},{t.gpu:F3},{t.collections},{t.cap},{t.requested},{t.effective},{t.respawns},{t.waiting},{t.respawnMs:F3},{t.visible},{t.distance:F3},{t.thermal},{t.pressure},{t.unityBytes}"));
                 }
             }
             // Preserve the unsorted sequence for hitch correlation. No file I/O during measurement.
@@ -234,20 +255,18 @@ namespace WarZone
                     writer.WriteLine(i+","+ms[i].ToString("F4",System.Globalization.CultureInfo.InvariantCulture));
             }
             Array.Sort(ms,0,count);
-            int tail = Mathf.CeilToInt(count*.01f);
+            int tail = (int)Math.Ceiling(count*.01);
             double worst = 0;
             for (int i=count-tail;i<count;i++) worst += ms[i];
-            float Percentile(float p) => ms[Mathf.CeilToInt(count*p)-1];
-            string report = $"{SystemInfo.deviceModel} {SystemInfo.graphicsDeviceName} {Application.unityVersion}\n" +
-                $"partial={interrupted} ceiling={AdaptiveGraphics.HardwareCeiling} hz={AdaptiveGraphics.RefreshHz}\n"+
-                startPose+"\n"+Pose()+"\n"+
+            float Percentile(float p) => ms[(int)Math.Ceiling(count*p)-1];
+            string report = header +
                 $"frames={count} seconds={elapsed:F3} fps={count/elapsed:F2} low1={1000*tail/worst:F2} " +
                 $"p50ms={Percentile(.5f):F2} p95ms={Percentile(.95f):F2} p99ms={Percentile(.99f):F2} " +
-                $"over16_67ms={overBudget} over33_33ms={overTwoFrames} longestOverBudgetSeconds={longestOverrun:F3} " +
+                $"overCapBudget={overBudget} overTwoBudgets={overTwoFrames} longestOverBudgetSeconds={longestOverrun:F3} " +
                 $"maxMs={ms[count-1]:F2} peakSampledUnityBytes={peak} gc0={collections} tierFrames={string.Join(",",tiers)}";
             string path = stem+".txt";
             File.WriteAllText(path,report);
-            Debug.Log(path+"\n"+report);
+
         }
     }
 }
