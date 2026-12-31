@@ -14,8 +14,8 @@ namespace WarZone.Net
             inst.wasOutside && inst.playerHp && !inst.playerHp.IsDead;
         internal static readonly Vector3 ZoneCenter = new Vector3(0f, 0f, -10f);
 
-        internal static float RouteElapsed => inst != null && InRoom && inst.zoneLive &&
-            inst.nm != null && inst.nm.IsListening ? Mathf.Max(0f,(float)(inst.nm.ServerTime.Time-inst.zoneStart)) : -1f;
+        internal static float RouteElapsed => inst != null && InRoom && inst.nm != null && inst.nm.IsListening
+            ? (inst.zoneLive ? Mathf.Max(0f,(float)(inst.nm.ServerTime.Time-inst.zoneStart)) : inst.TrainingElapsed) : -1f;
 
         static float RadiusAt(float elapsed)
         {
@@ -57,8 +57,19 @@ namespace WarZone.Net
             entryPending = false;
             if (zoneLive) { DropIntoZone(); return; }
             if (roomWeapons != null) roomWeapons.SetAim(false);
-            // Free training entry is independent of the timed zone flight.
-            pc.BoardTransport();
+            if(nm.IsServer)
+            {
+                trainingRouteKnown=true;
+                RefreshCabinSlots();
+            }
+            if(TrainingElapsed>=0f && TrainingElapsed<PlayerController.RouteSeconds)
+            { pc.BoardTransport(true); return; }
+            if(!trainingRouteKnown) { entryPending=true; return; }
+            // A late arrival after the common flight ended uses the existing
+            // ground-entry location instead of spawning a second aircraft.
+            var point=ZoneCenter+new Vector3((SeatFor(nm.LocalClientId)-1.5f)*12f,0f,0f);
+            point.y=IslandTerrainStreamer.SampleHeight(point.x,point.z);
+            pc.StartDrop(point);
         }
 
         void BeginZone()
@@ -104,11 +115,12 @@ namespace WarZone.Net
             pc.StartDrop(point);
         }
 
-        internal static bool RouteHost => InRoom && inst && inst.zoneLive && inst.nm && inst.nm.IsServer && !inst.roundEnding;
+        internal static bool RouteHost => InRoom && inst && inst.nm && inst.nm.IsServer && !inst.roundEnding;
 
         internal static void PublishAircraft()
         {
             if (!RouteHost) return;
+            if(!inst.zoneLive) { inst.PublishCabinSnapshot(false); return; }
             foreach (var id in inst.nm.ConnectedClientsIds)
                 if (id != NetworkManager.ServerClientId) inst.SendZone(id);
         }
@@ -143,6 +155,7 @@ namespace WarZone.Net
             if (roomWeapons != null) roomWeapons.SetLootMode(true);
             zoneStart = start;
             zoneLive = true;
+            awaitingZoneEntry=false;
             if (deploy) { entryPending = false; DropIntoZone(); }
             else if (entryPending) EnterByParachute();
             Toast("المنطقة الآمنة نشطة، راجع الخريطة");

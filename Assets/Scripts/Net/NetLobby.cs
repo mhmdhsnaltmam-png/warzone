@@ -19,11 +19,14 @@ namespace WarZone.Net
         public bool Alive = true;
         public int AirMode;
         internal float ReloadBlend;
-        internal bool Crouched, Prone, Reverse, SupportsReverse, Dropping;
+        internal bool Crouched, Prone, Reverse, SupportsReverse, Dropping, Boarded;
         internal float LegAngle;
         internal int Outfit;
         internal float NextOutfit;
         internal ParachuteView Canopy;
+        internal Animator CabinAnimator;
+        internal CharGroundSnap CabinSnap;
+        internal Transform CabinVisual;
         void OnEnable() => Active.Add(this);
         void OnDisable() => Active.Remove(this);
     }
@@ -44,12 +47,12 @@ namespace WarZone.Net
         Coroutine roundTask;
         const byte CrateSync = 255;
         const float SendInterval = .1f;
-        const float PuppetTimeout = 6f;
+        const float PuppetTimeout = 12f;
 
         class Puppet { public GroundContactFx contacts; public AirWake wake; public Transform t, shell; public Vector3 shellPos; public Vector3 pos, lastGround; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd, strideSpeed; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
                              public Vector3 segmentStart;
                              public float startYaw, segmentSeconds;
-                             public DropAircraft cabin;
+                             public DropAircraft cabin; public byte aircraft;
                              public ushort flightPose; public Renderer[] gDown, gUp; public bool gearIsDown = true; public JetEngineLoop jsound; }
 
 
@@ -147,7 +150,7 @@ namespace WarZone.Net
                 nm = go.AddComponent<NetworkManager>();
                 nm.NetworkConfig = new NetworkConfig();
                 // Old peers would resolve the same crate IDs at different locations.
-                nm.NetworkConfig.ProtocolVersion = 401;
+                nm.NetworkConfig.ProtocolVersion = 402; // Shared cabin roster and clock.
                 nm.NetworkConfig.NetworkTransport = utp;
                 nm.NetworkConfig.EnableSceneManagement = false;
                 go.SetActive(true);
@@ -241,6 +244,7 @@ namespace WarZone.Net
             graceUntil = Time.unscaledTime + 4f; roundEnding = false;
             zoneLive = wasOutside = false;
             roundId = 0;
+            ResetCabinClock(true);
             ResetPowers();
             nextCrateAsk = 0;
             WeaponCrates.ResetAll(); cratesSynced = false;
@@ -269,6 +273,7 @@ namespace WarZone.Net
                 cmm.RegisterNamedMessageHandler(MsgFx, OnClientGotFx);
                 cmm.RegisterNamedMessageHandler(MsgRound, OnRoundMessage);
                 cmm.RegisterNamedMessageHandler(ZoneMessage, ReceiveZone);
+                cmm.RegisterNamedMessageHandler(CabinMessage, ReceiveCabin);
                 cmm.RegisterNamedMessageHandler(MsgCrate, OnClientGotCrate);
             }
             if (nm.IsServer && challenge==0) ResetPowers();
@@ -318,7 +323,7 @@ namespace WarZone.Net
             var shell = ReadShell(r, ref mode);
             dropping &= mode == 0;
             if (mode >= 4 + drivers.Length || !(p.sqrMagnitude < 16000000f) || !(Mathf.Abs(yaw) < 1000000f)) return;
-            if (zoneLive || !dropping || !alive || !PlayerController.AtCabin(p)) aircraft = 0;
+            if (!dropping || !alive || mode!=0 || !PlayerController.AtCabin(p)) aircraft = 0;
             if (mode == 3 && !NetWorldSync.AcceptFlight(sender)) return;
             if (!AcceptDrive(mode, sender, p, yaw)) return;
             if (mode >= 4 && !alive) { Release((byte)(mode - 4)); return; }
@@ -398,7 +403,7 @@ namespace WarZone.Net
             GetAirState(out mode, out p, out yaw);
             bool alive = playerHp == null || !playerHp.IsDead;
             bool dropping = mode == 0 && pc.Dropping;
-            byte aircraft = dropping && pc.OnTransport && !zoneLive ? (byte)(pc.AircraftIndex + 1) : (byte)0;
+            byte aircraft = dropping && pc.OnTransport ? (byte)(pc.AircraftIndex + 1) : (byte)0;
             ushort pose = mode == 3 && jetRef != null ? jetRef.FlightPose : (ushort)0;
             var shell = grenadeSource != null ? grenadeSource.InFlight : null;
             if (nm.IsServer) { Broadcast(nm.LocalClientId, p, yaw, alive, mode, shell, pose, dropping, aircraft); return; }
@@ -524,8 +529,26 @@ namespace WarZone.Net
         {
             foreach (var col in model.GetComponentsInChildren<Collider>(true)) Destroy(col);
             foreach (var renderer in model.GetComponentsInChildren<Renderer>(true))
+            {
                 if (renderer.name.StartsWith("FirstPersonArmsMesh_", StringComparison.Ordinal))
-                    renderer.enabled = false;
+                { renderer.enabled=false; continue; }
+                renderer.forceRenderingOff=false;
+                if(renderer is SkinnedMeshRenderer skin)
+                {
+                    var bounds=skin.localBounds;
+                    bounds.Expand(bounds.size*.10f);
+                    skin.localBounds=bounds;
+                    skin.updateWhenOffscreen=false; // Preserve mobile skinning budget.
+                }
+            }
+            foreach(var group in model.GetComponentsInChildren<LODGroup>(true))
+            {
+                var lods=group.GetLODs();
+                if(lods.Length==0) continue;
+                int last=lods.Length-1;
+                lods[last].screenRelativeTransitionHeight=Mathf.Min(lods[last].screenRelativeTransitionHeight,.001f);
+                group.SetLODs(lods);
+            }
         }
 
         internal static bool ChangeOutfit(RemotePlayer rp, int outfit)
@@ -551,6 +574,8 @@ namespace WarZone.Net
             next.name = "V";
             pp.vis = next;
             pp.anim = animator;
+            rp.CabinAnimator=animator; rp.CabinVisual=next.transform;
+            rp.CabinSnap=model.GetComponentInChildren<CharGroundSnap>(true);
             rp.Outfit = outfit;
             return true;
         }
@@ -583,6 +608,8 @@ namespace WarZone.Net
                 if (real == null) real = Phase1CharacterFactory.Attach("EnemySoldier", pp.vis.transform, Phase1CharacterFactory.StandingHeight, out pp.anim);
                 if (real != null) PrepareRemote(real);
                 else GlbLoader.Spawn("Enemy_Soldier", Phase1CharacterFactory.StandingHeight, pp.vis.transform, pp.vis.transform.position, 0f, false, true);
+                pp.rp.CabinAnimator=pp.anim; pp.rp.CabinVisual=pp.vis.transform;
+                pp.rp.CabinSnap=pp.vis.GetComponentInChildren<CharGroundSnap>(true);
                 pp.yOff = 0f;
                 // Keep the factory height and collider scale identical on all clients.
                 pp.t = root.transform; pp.pos = p;
@@ -599,8 +626,9 @@ namespace WarZone.Net
             }
             else if (pp.shell != null && pp.shell.gameObject.activeSelf) pp.shell.gameObject.SetActive(false);
             if (mode == 0 && !dropping) pp.lastGround = p;
+            bool boarded=alive && dropping && mode==0 && aircraft!=0 && PlayerController.AtCabin(p);
             float interval=Time.unscaledTime-pp.last;
-            bool resetPose=pp.last<=0f || pp.airMode!=mode || interval>.55f ||
+            bool resetPose=pp.last<=0f || pp.airMode!=mode || pp.rp.Boarded!=boarded || interval>1.25f ||
                 (p-pp.t.position).sqrMagnitude>400f || (!pp.rp.Alive && alive);
             if(resetPose)
             {
@@ -612,28 +640,21 @@ namespace WarZone.Net
             }
             pp.segmentStart=pp.t.position;
             pp.startYaw=pp.t.eulerAngles.y;
-            pp.segmentSeconds=resetPose ? 0f : Mathf.Clamp(interval,.075f,.15f);
+            pp.segmentSeconds=resetPose ? 0f : Mathf.Clamp(interval,.075f,.22f);
             if (pp.rp.Alive && !alive) Toast("[تشخيص] اللاعب الآخر مات", 4f);
             pp.rp.Dropping = dropping;
+            pp.rp.Boarded = boarded;
+            pp.aircraft=boarded ? aircraft : (byte)0;
             pp.flightPose = pose;
             pp.pos = p; pp.yaw = yaw; pp.last = Time.unscaledTime;
             if (pp.rp != null) { pp.rp.Alive = alive; pp.rp.AirMode = mode; }
             if (pp.enemy != null) pp.enemy.state = alive ? EnemyState.Patrol : EnemyState.Dead;
-            bool ground = mode == 0 && !(dropping && PlayerController.AtCabin(p));
-            // Independently boarded training flights can occupy the exact same route.
-            // Keep the local fuselage clear when two flights overlap.
-            bool cabinShown = false;
-            if (alive && !zoneLive && !ground && mode == 0 && aircraft != 0 &&
-                (!pc || !pc.OnTransport || (p - pc.transform.position).sqrMagnitude > 60f * 60f))
-            {
-                if (pp.cabin == null) pp.cabin = new DropAircraft();
-                if (pp.cabin.Select((byte)(aircraft - 1), pp.t)) { pp.cabin.Place(p); cabinShown = true; }
-            }
-            else pp.cabin?.Hide();
-            // While both players ride overlapping training flights the remote fuselage stays hidden;
-            // keep the soldier itself visible then, otherwise the other player simply vanishes.
-            bool sharedRide = zoneLive && pc && pc.OnTransport;
-            bool showBody = RemotePresentation.Body(alive,mode,!ground,cabinShown,sharedRide);
+            bool ground = mode==0 && !boarded;
+            // Cabin passengers use a seat transform in LateUpdate, not a second
+            // aircraft or a standing avatar at the exterior model's origin.
+            bool sharedRide=boarded && pc && pc.InsideSharedCabin && cabinSlots.TryGetValue(id,out byte seat) && seat!=LocalCabinSlot;
+            bool showBody=RemotePresentation.Body(alive,mode,boarded,false,sharedRide);
+            if(!boarded) pp.cabin?.Hide();
             if (pp.vis != null && pp.vis.activeSelf != showBody) pp.vis.SetActive(showBody);
             if (pp.cap != null) pp.cap.enabled = alive && ground;
             if (pp.airMode != mode) SetAir(pp, mode);
@@ -772,7 +793,9 @@ namespace WarZone.Net
             if (JetFlight.Instance != null) JetFlight.Instance.FinishRound();
             GameUI.Instance.RespawnNow();
             AllowRespawn = false;
-            pc.BoardTransport();
+            ResetCabinClock(false);
+            entryPending=true;
+            if (nm.IsServer) { PublishCabinSnapshot(true); EnterByParachute(); }
             Toast("بدأت جولة جديدة", 3f);
         }
 
@@ -870,6 +893,7 @@ namespace WarZone.Net
                 nm.CustomMessagingManager.SendNamedMessage(MsgCrate, sender, w, NetworkDelivery.ReliableSequenced);
             }
             for (byte i = 0; i < drivers.Length; i++) SendCar(sender, Snapshot, i);
+            PublishCabinSnapshot(true);
             SendZone(sender);
             SyncPowers(sender);
         }
@@ -894,7 +918,8 @@ namespace WarZone.Net
                 bool waitForZone = false;
                 if (r.TryBeginRead(1)) r.ReadValueSafe(out waitForZone);
                 cratesSynced = true;
-                if (entryPending && !waitForZone && !ending) EnterByParachute();
+                awaitingZoneEntry=waitForZone;
+                if (entryPending && !waitForZone && !ending && trainingRouteKnown) EnterByParachute();
                 return;
             }
             if (!cratesSynced || epoch != roundId) return;
@@ -907,6 +932,7 @@ namespace WarZone.Net
             remoteRockets?.Tick(Time.deltaTime);
             CheckCars();
             TickZone();
+            TickCabinRoster();
             if (puppets.Count > 0 && Time.unscaledTime > nextReveal)
             {
                 nextReveal = Time.unscaledTime + .3f;
@@ -937,7 +963,7 @@ namespace WarZone.Net
             if (nm != null && nm.IsListening && session != null)
             {
                 if (!handlersRegistered) RegisterHandlers();
-                if (entryPending && InRoom && (nm.IsServer || (cratesSynced && zoneLive)) && !roundEnding)
+                if (entryPending && InRoom && (nm.IsServer || (cratesSynced && (zoneLive || (trainingRouteKnown && !awaitingZoneEntry)))) && !roundEnding)
                     EnterByParachute();
                 if (InRoom && !cratesSynced && !nm.IsServer && nm.IsConnectedClient && Time.unscaledTime > nextCrateAsk)
                 {
@@ -953,9 +979,17 @@ namespace WarZone.Net
             {
                 var pp = kv.Value;
                 if (pp.t == null) { dead.Add(kv.Key); continue; }
-                if (Time.unscaledTime - pp.last > PuppetTimeout) { Toast("[تشخيص] توقفت رسائل موقع اللاعب الآخر", 4f); Destroy(pp.t.gameObject); dead.Add(kv.Key); continue; }
+                if ((nm && nm.IsServer && !nm.ConnectedClients.ContainsKey(kv.Key)) || Time.unscaledTime - pp.last > PuppetTimeout) { Toast("[تشخيص] توقفت رسائل موقع اللاعب الآخر", 4f); Destroy(pp.t.gameObject); dead.Add(kv.Key); continue; }
+                if(pp.cap && Time.unscaledTime-pp.last>1.5f) pp.cap.enabled=false;
                 float k = 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime);
                 Vector3 target = pp.pos + Vector3.up * pp.yOff;
+                if(pp.rp && pp.rp.Boarded)
+                {
+                    // Presentation is committed by the cabin LateUpdate.
+                    pp.contacts=default; pp.strideSpeed=0f;
+                    if(pp.anim) SoldierModel.DriveGait(pp.anim,pc,0f,false,false,pp.rp.SupportsReverse,Mathf.Max(.0001f,Time.unscaledDeltaTime));
+                    continue;
+                }
                 bool showShell = pp.shell != null && pp.shell.gameObject.activeSelf;
                 Vector3 oldShell = showShell ? pp.shell.position : Vector3.zero;
                 Vector3 before = pp.t.position;
@@ -1020,11 +1054,6 @@ namespace WarZone.Net
                 {
                     var car = TrainingCar.At(pp.airMode - 4);
                     if (car != null) car.Place(pp.t.position, pp.t.eulerAngles.y);
-                }
-                if (pp.cabin != null && pp.cabin.Visible)
-                {
-                    if (zoneLive) pp.cabin.Hide();
-                    else pp.cabin.Place(pp.t.position - Vector3.up * pp.yOff);
                 }
                 if (showShell)
                 {

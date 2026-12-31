@@ -18,7 +18,7 @@ namespace WarZone
         int missileAmmo = 80;
         int bombAmmo = 60;
         EnemyAI lockedTarget;
-        bool camFpv; float scanUntil, nextScan, flashUntil, nextBomb;
+        bool camFpv; float cameraFov=70f, cameraZoom=70f; float scanUntil, nextScan, flashUntil, nextBomb;
         readonly System.Collections.Generic.List<EnemyAI> scanned = new System.Collections.Generic.List<EnemyAI>(44);
         GUIStyle sBtn, sBtnBig, sHud, sTag;
         Vector3 home; GameObject weaponHolder;
@@ -106,6 +106,8 @@ namespace WarZone
             FindRefs();
             if (pc == null || rig == null) return;
             Flying = true;
+            camFpv=true;
+            if(rig.cam) cameraZoom=cameraFov=rig.cam.fieldOfView;
             StartEngineAudio();
             pc.enabled = false;
             if (ws != null) ws.enabled = false;
@@ -141,6 +143,7 @@ namespace WarZone
             flightUI = null;
             if (rig != null)
             {
+                if(rig.cam) rig.cam.fieldOfView=cameraFov;
                 rig.enabled = true; rig.yaw = yaw; rig.pitch = 0f;
                 if (rig.body != null) rig.body.SetVisible(!rig.firstPerson);
             }
@@ -162,7 +165,10 @@ namespace WarZone
             transform.rotation = Quaternion.Euler(-pitch, yaw, roll);
 
             Vector3 fwd = Quaternion.Euler(-pitch, yaw, 0) * Vector3.forward;
-            curSpeed = Mathf.MoveTowards(curSpeed, speed, 22f * dt);
+            // Gamepad magnitude controls the fictional aircraft cruise rate smoothly.
+            float inputMagnitude=Mathf.Clamp01(j.magnitude);
+            float cruise=Mathf.Lerp(speed*.60f,speed*1.35f,Mathf.SmoothStep(0f,1f,inputMagnitude));
+            curSpeed = Mathf.MoveTowards(curSpeed, cruise, 22f * dt);
             UpdateEngineAudio();
             float step = curSpeed * dt;
             // فحص حجمي يحمي أجنحة/جسم الطائرة من اختراق الحواف؛ استعلام واحد لكل إطار.
@@ -499,6 +505,7 @@ namespace WarZone
         {
             if (!Flying || rig == null || rig.cam == null || rig.enabled) return;
             var cam = rig.cam.transform;
+            rig.cam.fieldOfView=Mathf.Lerp(rig.cam.fieldOfView,camFpv ? cameraZoom : cameraFov,1f-Mathf.Exp(-10f*Time.deltaTime));
             if (camFpv)
             {
                 Vector3 f2 = Quaternion.Euler(-pitch, yaw, 0) * Vector3.forward;
@@ -625,6 +632,8 @@ namespace WarZone
                 return;
             }
 
+            if(camFpv) CameraArtOverlay.Draw(false);
+
             // لوحة جهاز التحكم (أعلى الوسط)
             if (Time.time >= nextHudEnemyCount)
             {
@@ -649,6 +658,13 @@ namespace WarZone
             float lx = W * .015f, ly = H * .015f;
             if (FBtn(new Rect(lx, ly, fs, fs), "uav_exit", "EXIT", false, sBtn)) Exit(false);
             if (FBtn(new Rect(lx, ly + (fs + gap), fs, fs), "uav_cam", camFpv ? "CAM: FPV" : "CAM: CHASE", false, sBtn)) camFpv = !camFpv;
+            if(camFpv)
+            {
+                float zw=Mathf.Clamp(H*.09f,42f,82f), zh=Mathf.Clamp(H*.066f,34f,60f);
+                float zx=lx+fs+gap, zy=ly+fs+gap;
+                if(GUI.Button(new Rect(zx,zy,zw,zh),"ZOOM +",sBtn)) cameraZoom=Mathf.Max(25f,cameraZoom-8f);
+                if(GUI.Button(new Rect(zx,zy+zh+gap,zw,zh),"ZOOM -",sBtn)) cameraZoom=Mathf.Min(cameraFov,cameraZoom+8f);
+            }
             if (FBtn(new Rect(lx, ly + (fs + gap) * 2f, fs, fs), "uav_turn", "TURN 90", false, sBtn))
             {
                 yawOffset = Mathf.Repeat(yawOffset + 90f, 360f);

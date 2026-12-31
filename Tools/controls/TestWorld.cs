@@ -218,8 +218,16 @@ namespace WarZone
         public DropAircraft(bool b) {}
         public void Clear() {}
         public void Hide()=>Visible=false;
+        public void SetInterior(bool inside) {}
         public void Place(Vector3 v)=>Visible=true;
         public bool Select(byte i,Transform t) {Index=i;return true;}
+    }
+    public class CabinPresentation {
+        public static Vector3 Seat(int i)=>CabinLayout.Seat(i);
+        public static float SeatYaw(int i)=>CabinLayout.Yaw(i);
+        public void Show(Transform parent,Vector3 p) {}
+        public void Hide() {}
+        public void Clear() {}
     }
     public class ParachuteView : MonoBehaviour {public void Show(bool b){}}
     public struct GroundContactFx { public void Sample(Vector3 a,Vector3 b,bool c,bool d,bool e) {} }
@@ -233,6 +241,8 @@ namespace WarZone.Net
     public static class NetLobby {
         public static bool RouteHost;
         public static float RouteElapsed;
+        public static int LocalCabinSlot;
+        public static bool CabinWaitingForPeers;
         public static void PublishAircraft() {}
         public static void Toast(string s) {}
     }

@@ -25,7 +25,7 @@ namespace WarZone
         float liftInput;
         float liftInputUntil;
 
-        bool fpv;
+        bool fpv = true;
         bool finished;
         bool detonated;
 
@@ -654,6 +654,7 @@ namespace WarZone
         {
             if (finished)
                 return;
+            if(fpv && !GameUI.SettingsOpen) CameraArtOverlay.Draw(true);
 
             if (buttonStyle == null)
             {

@@ -71,8 +71,13 @@ namespace WarZone
         internal float DropClearance { get; private set; } = float.PositiveInfinity;
 
         readonly DropAircraft transport = new DropAircraft(true);
+        readonly CabinPresentation cabin = new CabinPresentation();
         Vector3 cabinPosition;
         internal byte AircraftIndex => transport.Index;
+        internal bool InsideSharedCabin => OnTransport && sharedRoute;
+        internal Vector3 CabinPosition => cabinPosition;
+        internal bool TransportVisible => transport.Visible;
+        internal int CabinSlot => Net.NetLobby.LocalCabinSlot;
         internal bool CanSwitchAircraft => OnTransport && (!sharedRoute || Net.NetLobby.RouteHost);
 
         internal void SwitchAircraft()
@@ -87,10 +92,11 @@ namespace WarZone
             bool visible = transport.Visible;
             if (!transport.Select(index, transform.parent)) return false;
             if (visible) transport.Place(cabinPosition);
+            transport.SetInterior(InsideSharedCabin);
             return true;
         }
 
-        void OnDestroy() { transport.Clear(); }
+        void OnDestroy() { cabin.Clear(); transport.Clear(); }
         float routeTime;
         bool sharedRoute;
         internal const float RouteSeconds = 52f;
@@ -107,6 +113,8 @@ namespace WarZone
             cabinPosition = transform.position;
             transport.Place(cabinPosition);
             OnTransport=dropping=true;
+            transport.SetInterior(InsideSharedCabin);
+            if(InsideSharedCabin) cabin.Show(transform.parent,cabinPosition);
             GroundedNow=false;
             var weapon=GetComponent<WeaponSystem>();
             if (weapon) { weapon.SetAim(false); weapon.PressFire(false); }
@@ -120,13 +128,20 @@ namespace WarZone
         void LeaveTransport()
         {
             OnTransport=false;
+            cabin.Hide();
+            transport.SetInterior(false);
             transport.Hide();
         }
 
         internal void BailOut()
         {
             if (!OnTransport) return;
+            if(InsideSharedCabin && Net.NetLobby.CabinWaitingForPeers)
+            { Net.NetLobby.Toast("انتظر دخول لاعب آخر للطائرة المشتركة"); return; }
+            if(InsideSharedCabin) cc.Move(CabinPresentation.Seat(CabinSlot)*1.4f);
             OnTransport=false;
+            cabin.Hide();
+            transport.SetInterior(false);
             vy=-6f;
             OpenChute();
         }
@@ -398,9 +413,11 @@ namespace WarZone
                 float clock=sharedRoute ? Net.NetLobby.RouteElapsed : -1f;
                 routeTime=clock>=0f ? Mathf.Max(routeTime,clock) : routeTime+dt;
                 Vector3 next=RoutePoint(routeTime);
+                // No physical colliders in the visual cabin: use one route origin for every passenger.
                 cc.Move(next-transform.position);
                 cabinPosition = next;
                 transport.Place(next);
+                if(InsideSharedCabin) cabin.Show(transform.parent,next);
                 if (routeTime>=RouteSeconds) BailOut();
                 return;
             }
@@ -458,6 +475,9 @@ namespace WarZone
             if (dropping)
             {
                 float above=transform.position.y-IslandTerrainStreamer.SampleHeight(transform.position.x,transform.position.z);
+                // Brake early above a streamed roof or elevated surface as well as terrain.
+                if(Physics.Raycast(transform.position,Vector3.down,out var dropGround,20f,~(1<<2),QueryTriggerInteraction.Ignore))
+                    above=Mathf.Min(above,dropGround.distance);
                 DropClearance = above;
                 speed = Mathf.Lerp(16f,Mathf.Lerp(8f,33f,Mathf.InverseLerp(12f,75f,above)),deployBlend);
             }
@@ -505,10 +525,14 @@ namespace WarZone
                         ~(1 << 2), QueryTriggerInteraction.Ignore)) OpenChute();
                 }
                 deployBlend = Mathf.MoveTowards(deployBlend, chuteOpen ? 1f : 0f, dt * 1.45f);
-                vy = Mathf.Max(vy, Mathf.SmoothStep(-34f, -5.5f, deployBlend));
             }
-            float displacement = vy * dt + .5f * gravity * dt * dt;
-            vy += gravity * dt;
+            float displacement;
+            if(dropping) displacement=DropDescent.Step(ref vy,gravity,DropDescent.Cap(deployBlend,DropClearance),dt);
+            else
+            {
+                displacement=vy*dt+.5f*gravity*dt*dt;
+                vy+=gravity*dt;
+            }
             if (grounded && vy <= 0f && travel.sqrMagnitude > .000001f)
                 displacement = FollowStep(travel, displacement);
             Vector3 before = transform.position;

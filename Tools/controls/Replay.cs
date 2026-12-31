@@ -411,6 +411,50 @@ partial class Replay
         Check(w.Distance < 3.3f,"short arm by landing");
     }
 
+    static void SharedCabinAndDescent()
+    {
+        var seats=new System.Collections.Generic.Dictionary<ulong,byte>();
+        var departed=new System.Collections.Generic.List<ulong>();
+        CabinLayout.Assign(seats,new ulong[]{0,11,42,93},departed);
+        Check(seats.Count==4,"four slots");
+        for(int i=0;i<4;i++) for(int j=i+1;j<4;j++)
+            Check((CabinLayout.Seat(i)-CabinLayout.Seat(j)).magnitude>2f,"seat separation");
+        byte host=seats[0],existing=seats[42],vacant=seats[11];
+        CabinLayout.Assign(seats,new ulong[]{93,42,0,1001},departed);
+        Check(seats[0]==host && seats[42]==existing && seats[1001]==vacant && !seats.ContainsKey(11),"stable roster and seat reuse");
+        float first=0;
+        foreach(int hz in new[]{30,60,90,120})
+        {
+            // Constant cap is integrated exactly for every event rate.
+            float v=-6f, pos=0f;
+            for(int i=0;i<hz*3;i++) pos+=DropDescent.Step(ref v,-22f,-11f,1f/hz);
+            Near(pos,-33f+25f/44f,"terminal velocity integrated",.0015f);
+            Near(v,-11f,"terminal cap");
+            var w=new World(hz);
+            WarZone.Net.NetLobby.RouteElapsed=2f;
+            WarZone.Net.NetLobby.LocalCabinSlot=1;
+            w.player.BoardTransport(true);
+            Check(w.player.InsideSharedCabin,"interior view");
+            w.Step();
+            var offset=CabinLayout.Seat(1); offset.x*=.83f;
+            Near((w.rig.cam.transform.position-w.player.CabinPosition-offset-Vector3.up*1.42f).magnitude,0f,"seat camera",.0001f);
+            WarZone.Net.NetLobby.CabinWaitingForPeers=true;
+            w.player.BailOut();
+            Check(w.player.OnTransport,"wait for common route");
+            WarZone.Net.NetLobby.CabinWaitingForPeers=false;
+            w.player.BailOut();
+            Check(!w.player.OnTransport && w.player.ChuteOpen,"jump exits cabin");
+            // Start at 410 m to reproduce a full flight descent.
+            w.player.Teleport(new Vector3(0,0,0)); w.player.BoardTransport(false); w.player.BailOut();
+            int n=0;
+            while(w.player.Dropping && n<hz*100) { w.Step(); n++; }
+            float duration=(float)n/hz;
+            Check(w.player.GroundedNow && !w.player.Dropping,"410m touchdown");
+            Check(duration<50f && duration>30f,"fast but staged descent");
+            if(first==0) first=duration; else Near(duration,first,"landing time across rates",.15f);
+            Console.WriteLine($"410m drop {hz}Hz = {duration:F3}s");
+        }
+    }
     static void Main(string[] args)
     {
         bool measure = args.Length>0 && args[0]=="--measure";
@@ -436,8 +480,9 @@ partial class Replay
         for(int mode=0;mode<=5;mode++)
         {
             bool visible=RemotePresentation.Body((state&1)!=0,mode,(state&2)!=0,(state&4)!=0,(state&8)!=0);
-            Check(visible==(mode==0 && (state==3 || (state&3)==1)),"remote visibility matrix");
+            Check(visible==(mode==0 && (state&1)!=0 && ((state&2)==0 || (state&8)!=0)),"shared cabin visibility matrix");
         }
+        SharedCabinAndDescent();
         Check(RemotePresentation.HoldHeading(true,2,0,.14f) &&
             !RemotePresentation.HoldHeading(true,2,0,.21f) &&
             !RemotePresentation.HoldHeading(true,2,.01f,.14f),"packet gap heading");

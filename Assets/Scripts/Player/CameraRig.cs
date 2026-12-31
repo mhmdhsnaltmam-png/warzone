@@ -287,6 +287,7 @@ namespace WarZone
                 exitAge = 0f;
                 if (departure > 0) dropTilt = Mathf.Clamp(18f+pitch,5f,65f)-pitch;
                 transportView=player.OnTransport;
+                if(player.InsideSharedCabin) { yaw=CabinPresentation.SeatYaw(player.CabinSlot); pitch=0f; }
                 centreWeight = shoulderHold = 0f;
                 nearBody = cameraReady = false;
                 obstruction = default;
@@ -294,6 +295,15 @@ namespace WarZone
             }
             if (transportView)
             {
+                if(player.InsideSharedCabin)
+                {
+                    var seat=CabinPresentation.Seat(player.CabinSlot);
+                    seat.x*=.83f;
+                    var look=Quaternion.Euler(Mathf.Clamp(pitch,-50f,50f),yaw,0f);
+                    cam.transform.SetPositionAndRotation(player.CabinPosition+seat+Vector3.up*1.42f,look);
+                    cam.fieldOfView=Mathf.Lerp(cam.fieldOfView,baseFov,1f-Mathf.Exp(-10f*dt));
+                    return;
+                }
                 var orbit=Quaternion.Euler(Mathf.Clamp(18f+pitch,5f,65f),yaw,0f);
                 cam.transform.SetPositionAndRotation(player.transform.position+orbit*Vector3.back*69f,orbit);
                 cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, baseFov, 1f - Mathf.Exp(-10f * dt));

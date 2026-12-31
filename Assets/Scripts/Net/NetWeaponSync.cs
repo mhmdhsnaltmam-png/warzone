@@ -349,7 +349,7 @@ namespace WarZone.Net
 
                 Look look;
                 bool known = looks.TryGetValue(rp.ClientId, out look);
-                if (rp.Canopy != null) rp.Canopy.Show(known && rp.Alive && rp.AirMode == 0 && (look.stance & 64) != 0);
+                if (rp.Canopy != null) rp.Canopy.Show(known && rp.Alive && rp.Dropping && !rp.Boarded && rp.AirMode == 0 && (look.stance & 64) != 0);
                 int outfit = SoldierModel.NormalizeOutfit(((look.stance >> 2) & 7) | ((look.weapon & 128) >> 4));
                 if (known && rp.Outfit != outfit && NetLobby.ChangeOutfit(rp, outfit))
                 {
@@ -357,6 +357,23 @@ namespace WarZone.Net
                         Fx.OutfitChange(rp.transform.position,rp.Outfit);
                     bodies.Remove(rp.ClientId);
                     if (h != null) { h.hand = null; h.handSearched = false; }
+                }
+                if(rp.Boarded)
+                {
+                    if(rp.CabinVisual && rp.CabinVisual.gameObject.activeInHierarchy)
+                    {
+                        if(rp.CabinSnap) { rp.CabinSnap.suspended=true; rp.CabinSnap.airborne=true; }
+                        CabinPresentation.PoseSeated(rp.CabinAnimator,rp.CabinVisual,rp.transform);
+                    }
+                    if(h!=null)
+                    {
+                        h.dance.Stop();
+                        if(h.root) h.root.SetActive(false);
+                        if(h.back) h.back.SetActive(false);
+                        if(h.bag) h.bag.gameObject.SetActive(false);
+                        if(h.companion) h.companion.Suspend(true);
+                    }
+                    continue;
                 }
                 int poseIndex = look.stance & 3;
                 var stance = known && poseIndex <= (int)Stance.Prone ? (Stance)poseIndex : Stance.Stand;
