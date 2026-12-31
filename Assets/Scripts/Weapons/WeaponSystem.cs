@@ -935,8 +935,11 @@ namespace WarZone
                 Arsenal.Zoom(Current.s.sight) == 1) visualKick *= .24f;
             // ارتداد المجسم البصري أخف (خاصة أثناء التصويب) حتى لا يبدو السلاح مرتجفاً.
             visualKick *= Aiming ? .3f : .65f;
-            restPos = new Vector3(-strike * .09f, -rl * .12f - switchAnim * .25f, strike * .23f);
-            restRot = Quaternion.Euler(rl * 40f + switchAnim * 50f, -strike * 24f, strike * 16f);
+            // Ease the visual endpoints without changing reload or trigger timing.
+            float lower = Mathf.SmoothStep(0f, 1f, switchAnim);
+            float tilt = Mathf.SmoothStep(0f, 1f, rl);
+            restPos = new Vector3(-strike * .09f, -tilt * .12f - lower * .25f, strike * .23f);
+            restRot = Quaternion.Euler(tilt * 40f + lower * 50f, -strike * 24f, strike * 16f);
             modelRoot.localPosition = restPos + new Vector3(0f, 0f, -visualKick * .05f);
             modelRoot.localRotation = restRot * Quaternion.Euler(-visualKick * 3f, 0f, 0f);
             // Sample this frame's muzzle after the holder has followed the shoulder or camera.

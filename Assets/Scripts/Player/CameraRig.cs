@@ -130,6 +130,11 @@ namespace WarZone
         internal float AdsProgress => cam == null ? 0f :
             Mathf.InverseLerp(baseFov, adsFov, cam.fieldOfView);
 
+        // Keep the overlay independent of animated weapon bones. Fade the
+        // bezel instead of flipping it fully on when FOV passes one threshold.
+        internal float BezelOpacity => Mathf.SmoothStep(0f, 1f,
+            Mathf.InverseLerp(.38f, .72f, AdsProgress));
+
         internal void SetBaseFov(float value)
         {
             baseFov = Mathf.Clamp(value, 60f, 100f);

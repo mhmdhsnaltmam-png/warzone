@@ -332,7 +332,7 @@ namespace WarZone
 
             if (weapon != shownWeapon || want != shown || masked != shownMasked) { shownWeapon = weapon; shown = want; shownMasked = masked; ApplyReticleVisibility(); lastFrac = -1f; }
             if (aiming && weapon != null && weapon == ws.HoloFrameId)
-                alpha = rig.AdsProgress > .55f ? 1f : 0f;
+                alpha = rig.BezelOpacity;
             group.alpha = aiming ? alpha : 0f;
             if (aiming && !custom && !scopedOptic)
             {

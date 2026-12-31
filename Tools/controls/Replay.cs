@@ -208,14 +208,21 @@ class Replay
         for(int i=0;i<4;i++)
         {
             w.rig.SetAim(true,45,Optic.Holo);
+            float lastAlpha=0;
+            bool faded=false;
             for(int n=0;n<hz/3;n++)
             {
                 float old=w.Distance;
                 w.Step();
                 Check(w.Distance<=old+.0001f,"ADS approach");
+                float alpha=w.rig.BezelOpacity;
+                Check(alpha>=lastAlpha && alpha<=1,"bezel monotone");
+                faded |= alpha>0 && alpha<1;
+                lastAlpha=alpha;
                 if (w.Distance<.96f) Check(!w.rig.body.BodyVisible,"hair on entry");
             }
             Near(w.Distance,0,"eye locked");
+            Check(faded && lastAlpha==1,"continuous sight entry");
             w.rig.SetAim(false,45,Optic.Holo);
             for(int n=0;n<hz/3;n++)
             {
