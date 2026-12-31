@@ -28,7 +28,8 @@ namespace WarZone.Net
             public float lastRifleShot = -1f;
             public bool handSearched;
             public GameObject back;
-            public RackSurface rack;
+            public RackSurface rack, leftRack;
+            public bool parked;
             public Transform bag;
             public int bagIndex = -1;
             public int backIdx = -1;
@@ -137,7 +138,7 @@ namespace WarZone.Net
             root = null; stats = null;
             if (instance == null || catalog == null) return false;
             Held h;
-            if (!instance.held.TryGetValue(id, out h) || h == null || h.root == null || !h.root.activeSelf) return false;
+            if (!instance.held.TryGetValue(id, out h) || h == null || h.root == null || !h.root.activeSelf || h.parked) return false;
             if (h.idx < 0 || h.idx >= catalog.Length) return false;
             root = h.root.transform;
             stats = catalog[h.idx];
@@ -409,7 +410,7 @@ namespace WarZone.Net
                 if (h != null && h.bag != null)
                 {
                     if (h.bag.gameObject.activeSelf != visible) h.bag.gameObject.SetActive(visible);
-                    if (visible) BackPack.Place(h.bag, backPose);
+                    if (visible) BackPack.Place(h.bag, backPose,body!=null ? body.carryFit.StrapSpan : 0);
                 }
                 int idx = Decode(look.weapon & 15, look.kit, out int sight);
                 if (!visible || !ValidIndex(idx))
@@ -422,27 +423,11 @@ namespace WarZone.Net
                 if (h == null) { h = new Held(); held[rp.ClientId] = h; }
                 int back = Decode(look.carried & 15, look.backKit, out int backSight);
                 ShowCarried(rp, h, backPose, back, backSight);
-                if (dancing)
-                {
-                    if (h.root && h.root.activeSelf) h.root.SetActive(false);
-                    continue;
-                }
-                if (body!=null && look.gesture!=0 && !rp.Dropping && rp.AirMode==0)
-                {
-                    float fraction=(Time.time-look.started)/GameUI.CastDuration(look.gesture);
-                    if(fraction>=0f && fraction<1f && body.rHand && body.lHand)
-                    {
-                        if(h.root && h.root.activeSelf) h.root.SetActive(false);
-                        SoldierModel.PoseGesture(Quaternion.Euler(body.pitch,rp.transform.eulerAngles.y,0f),
-                            fraction,look.gesture,body.rArm,body.rElbow,body.rHand,body.lArm,body.lElbow,body.lHand,
-                            body.hands);
-                        continue;
-                    }
-                }
                 if (h.root == null || h.idx != idx || h.sight != sight)
                 {
                     if (h.root != null) Destroy(h.root);
                     h.root = BuildGun(idx, sight, out h.muzzle);
+                    h.leftRack=null;
                     h.sight = sight;
                     h.reloadBlend = 0f;
                     h.insertAt = -1f;
@@ -452,6 +437,25 @@ namespace WarZone.Net
                 }
                 if (!h.root.activeSelf) h.root.SetActive(true);
 
+                if(h.parked) h.root.transform.localScale=Vector3.one;
+                h.parked=false;
+                if (dancing)
+                {
+                    ParkActive(h,backPose);
+                    continue;
+                }
+                if (body!=null && look.gesture!=0 && !rp.Dropping && rp.AirMode==0)
+                {
+                    float fraction=(Time.time-look.started)/GameUI.CastDuration(look.gesture);
+                    if(fraction>=0f && fraction<1f && body.rHand && body.lHand)
+                    {
+                        ParkActive(h,backPose);
+                        SoldierModel.PoseGesture(Quaternion.Euler(body.pitch,rp.transform.eulerAngles.y,0f),
+                            fraction,look.gesture,body.rArm,body.rElbow,body.rHand,body.lArm,body.lElbow,body.lHand,
+                            body.hands);
+                        continue;
+                    }
+                }
                 if (!h.handSearched)
                 {
                     h.handSearched = true;
@@ -635,6 +639,20 @@ namespace WarZone.Net
                 b.capsule.center = new Vector3(0f, lying ? .3f : height * .5f, 0f);
             }
             return b;
+        }
+
+        static void ParkActive(Held h,Pose pose)
+        {
+            if(!h.bag) { h.root.SetActive(false); return; }
+            if(h.leftRack==null)
+            {
+                var t=h.root.transform;
+                if(catalog[h.idx].series<0 && t.childCount==1) t=t.GetChild(0);
+                h.leftRack=RackSurface.Gun(t);
+            }
+            h.parked=true;
+            h.root.transform.localScale=Vector3.one*RackSurface.GunScale;
+            h.leftRack.Place(h.root.transform,pose,h.bagIndex,true);
         }
 
         void ShowCarried(RemotePlayer rp, Held h, Pose backPose, int idx, int sight)

@@ -79,10 +79,18 @@ namespace WarZone
                         for(int i=0;i<stats.Length;i++)
                         {
                             for(int b=-1;b<BackPack.Models.Length;b++)
+                            for(int side=0;side<(b<0 ? 1 : 2);side++)
                             {
-                                guns[i].Place(mount,pose,b);
+                                bool left=side==1;
+                                guns[i].Place(mount,pose,b,left);
                                 Vector3 relative=mount.TransformPoint(guns[i].Center)-pose.position;
-                                maxError=Mathf.Max(maxError,(relative+pose.forward*guns[i].Contact(b)).magnitude);
+                                if(b>=0)
+                                {
+                                    float sign=left ? -1 : 1;
+                                    Require(Vector3.Dot(relative,pose.right)*sign>.05f &&
+                                        Vector3.Dot(mount.forward,pose.up)*sign>.999f,"vertical side rail");
+                                }
+                                maxError=Mathf.Max(maxError,(relative-pose.rotation*guns[i].Offset(b,left)).magnitude);
                                 checks++;
                             }
                             stats[i].GetGrips(true,out var grip,out var support);

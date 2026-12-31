@@ -16,6 +16,7 @@ namespace WarZone
         public Transform CarryBone => boneChest != null ? boneChest : boneSpine;
         public Transform CarryHips => boneHips;
         CarryFit carryFit;
+        internal float StrapSpan => carryFit.StrapSpan;
         internal Pose CarryPose => carryFit.Pose(root ? root : transform);
         internal Transform CompanionShoulder => boneLUpper;
         public bool BodyVisible => visible;

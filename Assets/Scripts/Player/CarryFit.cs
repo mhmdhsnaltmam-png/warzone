@@ -9,6 +9,7 @@ namespace WarZone
         Transform chest;
         Quaternion basis;
         Vector3 offset;
+        internal float StrapSpan {get; private set;}
         internal float Depth {get; private set;}
         internal Pose Pose(Transform frame)
         {
@@ -32,6 +33,7 @@ namespace WarZone
             var baked=new Mesh();
             int[] histogram=new int[64];
             int count=0;
+            float front=0;
             try
             {
                 foreach(var skin in frame.GetComponentsInChildren<SkinnedMeshRenderer>(true))
@@ -43,6 +45,8 @@ namespace WarZone
                     foreach(var v in points)
                     {
                         var p=local.MultiplyPoint3x4(v)-center;
+                        if(Mathf.Abs(p.x)<width*.32f && Mathf.Abs(p.y)<height*.12f && p.z<width*.6f)
+                            front=Mathf.Max(front,p.z);
                         if(Mathf.Abs(p.x)>width*.19f || Mathf.Abs(p.y)>height*.19f || p.z>=0 || -p.z>width*.65f) continue;
                         histogram[Mathf.Min(63,(int)(-p.z*250f))]++;
                         count++;
@@ -59,6 +63,7 @@ namespace WarZone
             for(int i=0;count>=12 && i<histogram.Length;i++)
                 if((remaining-=histogram[i])<=0){depth=(i+.5f)*.004f;break;}
             fit.Depth=Mathf.Clamp(depth,.065f,.21f);
+            fit.StrapSpan=Mathf.Clamp(fit.Depth+front+.009f,.16f,.34f);
             fit.offset=center-Vector3.forward*fit.Depth;
             return fit;
         }
@@ -72,6 +77,11 @@ namespace WarZone
         internal const float BagScale=.95f, GunScale=.72f;
         internal static readonly Quaternion Rotation=Quaternion.LookRotation(
             new Vector3(-.62f,1,0),new Vector3(-1,-.62f,0));
+        // The magazine faces outwards. Turn the opposite rail around the chest normal.
+        static readonly Quaternion Right=Quaternion.LookRotation(Vector3.up,Vector3.left);
+        static readonly Quaternion Left=Quaternion.LookRotation(Vector3.down,Vector3.right);
+        readonly float[,] sides=new float[2,H];
+        internal float RailDepth {get;private set;}
         static readonly RackSurface[] bags=new RackSurface[BackPack.Models.Length];
         static readonly List<Vector3> vertices=new List<Vector3>();
         readonly float[] outer=new float[W*H];
@@ -131,6 +141,13 @@ namespace WarZone
                     Vector3 p=m.MultiplyPoint3x4(v)-Center;
                     p=pack ? new Vector3(-p.x,p.y,p.z)*BagScale : Rotation*p*GunScale;
                     // In chest space the inside face of the weapon points +Z.
+                    var rail=pack ? p : Right*((m.MultiplyPoint3x4(v)-Center)*GunScale);
+                    int row=Mathf.RoundToInt(rail.y*50f)+H/2;
+                    if(row>=0 && row<H && (!pack || rail.z>.015f))
+                    {
+                        sides[0,row]=Mathf.Max(sides[0,row],rail.x);
+                        sides[1,row]=Mathf.Max(sides[1,row],-rail.x);
+                    }
                     int x=Mathf.RoundToInt(p.x*50f)+W/2, y=Mathf.RoundToInt(p.y*50f)+H/2;
                     if(x<0 || x>=W || y<0 || y>=H || p.z<=0) continue;
                     int cell=y*W+x;
@@ -139,6 +156,7 @@ namespace WarZone
                     Samples++;
                 }
             }
+            if(pack) RailDepth=Peak*.52f;
             vertices.Clear();
             if(!pack && Samples==0) Peak=bounds.extents.x*GunScale;
         }
@@ -159,10 +177,30 @@ namespace WarZone
             if(Samples==0) depth+=Peak;
             return cached[bag]=depth;
         }
-        internal void Place(Transform mount,Pose pose,int bag)
+        readonly float[,] distances=new float[2,BackPack.Models.Length];
+        internal Vector3 Offset(int bag,bool left)
         {
-            Quaternion q=pose.rotation*Rotation;
-            mount.SetPositionAndRotation(pose.position-pose.forward*Contact(bag)-q*(Center*GunScale),q);
+            if(bag<0 || bag>=bags.Length || bags[bag]==null) return Vector3.back*Contact(bag);
+            var pack=bags[bag];
+            int side=left ? 1 : 0;
+            if(distances[side,bag]==0)
+            {
+                float x=0;
+                for(int i=0;i<H;i++)
+                {
+                    float inner=sides[1,left ? H-1-i : i];
+                    for(int j=Mathf.Max(0,i-1);j<=Mathf.Min(H-1,i+1);j++)
+                        x=Mathf.Max(x,pack.sides[side,j]+inner);
+                }
+                distances[side,bag]=x;
+            }
+            return new Vector3((left ? -1 : 1)*distances[side,bag],0,-pack.RailDepth);
+        }
+        internal void Place(Transform mount,Pose pose,int bag,bool left=false)
+        {
+            bool packed=bag>=0 && bag<bags.Length && bags[bag]!=null;
+            Quaternion q=pose.rotation*(packed ? (left ? Left : Right) : Rotation);
+            mount.SetPositionAndRotation(pose.position+pose.rotation*Offset(bag,left)-q*(Center*GunScale),q);
         }
     }
 }

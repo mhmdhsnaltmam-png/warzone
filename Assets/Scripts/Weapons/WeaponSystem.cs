@@ -711,6 +711,7 @@ namespace WarZone
 
         void OnDisable()
         {
+            if(modelRoot) modelRoot.localScale=Vector3.one;
             rockets?.Clear();
             Dance.Stop();
             if (scopeHidden) RestoreScopeView();
@@ -836,9 +837,32 @@ namespace WarZone
         {
             if (Current?.s == null || player == null || rig == null || rig.cam == null ||
                 holder == null || modelRoot == null) return;
+            modelRoot.localScale=Vector3.one;
             UpdateScopeView();
             UpdateWeaponPose();
             UpdateSling();
+        }
+
+        Transform parkedModel;
+        RackSurface leftRack;
+        void ParkActive(Transform cameraTransform)
+        {
+            int bag=BackPack.Selected;
+            if(bag<0 || !soldier || !soldier.BodyVisible || rig.firstPerson || !Current.model ||
+                !player.isActiveAndEnabled || !soldier.isActiveAndEnabled)
+            {
+                holder.SetPositionAndRotation(cameraTransform.position-cameraTransform.up*2f-cameraTransform.forward,cameraTransform.rotation);
+                return;
+            }
+            if(parkedModel!=Current.model.transform || !parkedModel)
+            {
+                parkedModel=Current.model.transform;
+                leftRack=RackSurface.Gun(parkedModel);
+            }
+            modelRoot.localPosition=Vector3.zero;
+            modelRoot.localRotation=Quaternion.identity;
+            modelRoot.localScale=Vector3.one*RackSurface.GunScale;
+            leftRack.Place(holder,soldier.CarryPose,bag,true);
         }
 
         void UpdateWeaponPose()
@@ -852,7 +876,7 @@ namespace WarZone
             {
                 if (CanDance && !rig.firstPerson && Dance.Sample(soldier.DanceAnimator, Dance.Id, Dance.Started))
                 {
-                    holder.SetPositionAndRotation(ct.position - ct.up * 2f - ct.forward, ct.rotation);
+                    ParkActive(ct);
                     return;
                 }
                 Dance.Stop();
@@ -862,7 +886,7 @@ namespace WarZone
             {
                 pendingUntil=0;
                 fireHeld=false;
-                holder.SetPositionAndRotation(ct.position - ct.up * 2f - ct.forward, ct.rotation);
+                ParkActive(ct);
                 if (soldier)
                 {
                     soldier.ApplyAimPose(rig.pitch,1);

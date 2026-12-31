@@ -42,11 +42,13 @@ namespace WarZone
             bool show = soldier.BodyVisible && soldier.isActiveAndEnabled;
             if (bag.gameObject.activeSelf != show) bag.gameObject.SetActive(show);
             if (!show) return;
-            Place(bag, soldier.CarryPose);
+            Place(bag, soldier.CarryPose,soldier.StrapSpan);
         }
 
-        internal static void Place(Transform model, Pose pose)
+        internal static void Place(Transform model, Pose pose,float span)
         {
+            var straps=model.GetComponent<StrapFit>();
+            if(straps && span>0) straps.Fit(span);
             model.SetPositionAndRotation(pose.position,
                 Quaternion.LookRotation(-pose.forward, pose.up));
         }
@@ -63,6 +65,7 @@ namespace WarZone
             model = go.transform;
             model.localScale = Vector3.one * RackSurface.BagScale;
             RackSurface.Pack(model,want);
+            go.AddComponent<StrapFit>();
             var mat = HdWeapon.GetPbr(Stems[want]);
             foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
             foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
