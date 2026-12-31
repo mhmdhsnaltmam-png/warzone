@@ -9,6 +9,7 @@ Shader "WarZone/Lit"
         _BumpScale("Normal scale",Float)=1
         _MetallicGlossMap("Metal and gloss",2D)="white" {}
         _RawGLTF("glTF maps",Float)=0
+        _Portrait("Portrait mask", Float)=0
         _PackedARM("Packed AO, roughness and metal", Float)=0
         _OcclusionStrength("Ambient occlusion",Range(0,1))=0
         _OcclusionMap("Unity occlusion",2D)="white" {}
@@ -40,7 +41,7 @@ Shader "WarZone/Lit"
         TEXTURE2D(_EmissionMap); SAMPLER(sampler_EmissionMap);
         CBUFFER_START(UnityPerMaterial)
             half _Metallic, _Smoothness, _BumpScale, _RawGLTF;
-            half _PackedARM, _OcclusionStrength, _Cutoff, _ZWrite;
+            half _Portrait, _PackedARM, _OcclusionStrength, _Cutoff, _ZWrite;
             float _WZExterior;
             half _WZBuilding;
             half4 _EmissionColor, _WZFlow, _WZTrim, _WZTip;
@@ -184,6 +185,13 @@ Shader "WarZone/Lit"
                 bool arm = _RawGLTF > .5h || _PackedARM > .5h;
                 metal = arm ? mask.b * _Metallic : mask.r;
                 smooth = arm ? 1.0h - mask.g * (1.0h - _Smoothness) : mask.a * _Smoothness;
+                UNITY_BRANCH if (_Portrait > .5h && _WZDetail >= 2)
+                {
+                    Light sun = GetMainLight();
+                    half ndl = dot(n,sun.direction);
+                    half wrap = saturate((ndl+.35h)*.74h)-saturate(ndl);
+                    albedo *= 1.0h + half3(.24h,.085h,.04h)*wrap*mask.g*i.access.z;
+                }
                 if (arm) ao = lerp(1.0h, mask.r, _OcclusionStrength);
                 #endif
                 UNITY_BRANCH if (_OcclusionStrength > 0 && _RawGLTF < .5h && _PackedARM < .5h)

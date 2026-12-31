@@ -192,6 +192,8 @@ namespace WarZone
                         {
                             fresh.SetTexture("_MetallicGlossMap",old.GetTexture("_MetallicGlossMap"));
                             fresh.EnableKeyword("_METALLICGLOSSMAP");
+                            if (fresh.HasProperty("_Portrait") && old.GetTexture("_MetallicGlossMap").name == "Hero9Surface")
+                                fresh.SetFloat("_Portrait",1f);
                         }
                     }
                     if (tex == null)
