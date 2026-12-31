@@ -414,6 +414,18 @@ class Replay
     static void Main()
     {
         Touch();
+        foreach(int hz in new[]{30,60,90,120})
+        {
+            TrainSpring spring = default;
+            for(int j=0;j<4*hz;j++)
+            {
+                spring.Step(1f/hz,j<hz ? 8 : 0);
+                Check(spring.angle>=0 && spring.angle<=12,"bounded train");
+            }
+            Near(spring.angle,0,"train rest");
+            spring.Step(.25f,8);
+            Near(spring.speed,0,"reset hitch");
+        }
         Check(FrameBudget.Resolve(120,0,3)==60 && FrameBudget.Resolve(60,0,1)==30,"auto rate");
         Check(FrameBudget.Resolve(120,30,3)==30 && FrameBudget.Resolve(90,60,3)==45,"manual rate");
         Check(FrameBudget.Slow(23,30,21,92) && !FrameBudget.Slow(59,60,40,236),"throughput vs jitter");

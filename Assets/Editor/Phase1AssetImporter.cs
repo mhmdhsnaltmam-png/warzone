@@ -84,11 +84,85 @@ namespace WarZone.EditorTools
                 MeasureOutfit(instance, skins);
                 ApplyCharacterColorMaterial(instance, name, texture);
                 AddFirstPersonArms(instance, avatar, name);
+#if WZ_TRAIN_PREVIEW
+                if (name=="Hero9") PrepareTrain(instance,skins[0]);
+#endif
                 PrefabUtility.SaveAsPrefabAsset(instance, ResourcesRoot + "/" + name + ".prefab", out bool saved);
                 if (!saved) throw new InvalidOperationException("Cannot save " + name);
                 Debug.Log("OUTFIT_OK " + name);
             }
             finally { UnityEngine.Object.DestroyImmediate(instance); }
+        }
+
+        // Opt-in during character preparation only. Never rewrite the FBX or first-person arms.
+        static void PrepareTrain(GameObject root,SkinnedMeshRenderer skin)
+        {
+            var bones=new List<Transform>(skin.bones);
+            int hips=bones.FindIndex(b=>b.name=="Hips");
+            if (hips<0) throw new InvalidOperationException("Missing Hero9 hips");
+            var clone=UnityEngine.Object.Instantiate(skin.sharedMesh);
+            var bind=new List<Matrix4x4>(clone.bindposes);
+            var vertices=clone.vertices;
+            Matrix4x4 matrix=root.transform.worldToLocalMatrix*skin.transform.localToWorldMatrix;
+            float floor=float.PositiveInfinity, top=float.NegativeInfinity;
+            for (int i=0;i<vertices.Length;i++)
+            {
+                vertices[i]=matrix.MultiplyPoint3x4(vertices[i]);
+                floor=Mathf.Min(floor,vertices[i].y);
+                top=Mathf.Max(top,vertices[i].y);
+            }
+            float scale=(top-floor)/1.900567f;
+            Transform Link(Transform parent,float height)
+            {
+                var link=new GameObject("Train"+bones.Count).transform;
+                link.SetParent(parent,false);
+                link.position=root.transform.TransformPoint(new Vector3(0,floor+height*scale,-.14f*scale));
+                link.rotation=root.transform.rotation;
+                bones.Add(link);
+                bind.Add(link.worldToLocalMatrix*skin.transform.localToWorldMatrix);
+                return link;
+            }
+            var rig=root.AddComponent<HeroTrain>();
+            rig.skin=skin;
+            int first=bones.Count;
+            // Reference orientation in hips space, so simulation always starts at identity.
+            var pivot=Link(bones[hips],.72f);
+            rig.upper=Link(pivot,.72f);
+            rig.lower=Link(rig.upper,.43f);
+            var weights=clone.boneWeights;
+            int changed=0;
+            for (int i=0;i<vertices.Length;i++)
+            {
+                var p=(vertices[i]-Vector3.up*floor)/scale;
+                float blend=Mathf.InverseLerp(.105f,.19f,-p.z)*Mathf.InverseLerp(.69f,.43f,p.y);
+                if (blend<=0) continue;
+                BoneWeight w=weights[i];
+                if (w.boneIndex0!=hips || w.weight0<.5f) continue;
+                float share=w.weight0*blend*.45f;
+                // Replace only a negligible fourth influence. Keep descending order.
+                if (w.weight3>.01f || share<w.weight3) continue;
+                w.weight0+=w.weight3-share;
+                w.weight3=share;
+                w.boneIndex3=first+(p.y<.43f ? 2 : 1);
+                var pairs=new (float weight,int index)[]{(w.weight0,w.boneIndex0),(w.weight1,w.boneIndex1),
+                    (w.weight2,w.boneIndex2),(w.weight3,w.boneIndex3)};
+                Array.Sort(pairs,(a,b)=>b.weight.CompareTo(a.weight));
+                weights[i]=new BoneWeight{weight0=pairs[0].weight,boneIndex0=pairs[0].index,
+                    weight1=pairs[1].weight,boneIndex1=pairs[1].index,weight2=pairs[2].weight,
+                    boneIndex2=pairs[2].index,weight3=pairs[3].weight,boneIndex3=pairs[3].index};
+                changed++;
+            }
+            if (changed<50) throw new InvalidOperationException("Check Hero9 train orientation");
+            clone.bindposes=bind.ToArray();
+            clone.boneWeights=weights;
+            string path=MaterialsRoot+"/Hero9Train.asset";
+            Mesh saved=AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (saved) { EditorUtility.CopySerialized(clone,saved); UnityEngine.Object.DestroyImmediate(clone); }
+            else { AssetDatabase.CreateAsset(clone,path); saved=clone; }
+            skin.bones=bones.ToArray();
+            skin.sharedMesh=saved;
+            AssetDatabase.SaveAssets();
+            Debug.Log("Hero9 train vertices "+changed);
         }
 
         static void MeasureOutfit(GameObject instance, SkinnedMeshRenderer[] skins)
