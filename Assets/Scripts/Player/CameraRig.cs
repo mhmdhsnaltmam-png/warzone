@@ -187,6 +187,8 @@ namespace WarZone
 
         // An optic swap changes the lens target, not whether the player has
         // already entered ADS. Never infer that state from a moving denominator.
+        // Block new local flashes from the first ADS input through lens release.
+        internal bool ClearSight => aiming || aimEase > 0f || SightWeight > 0f;
         internal float AdsProgress => adsProgress;
 
         // Keep the overlay independent of animated weapon bones. Fade the

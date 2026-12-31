@@ -546,7 +546,10 @@ namespace WarZone
             var s = c.s; var ct = rig.cam.transform;
             float spread = ComputeSpread(); bool anyHit = false, kill = false;
             Vector3 mp = c.muzzle.position;
-            int tracerLimit = Application.isMobilePlatform ? 1 : 3;
+            // Only suppress foreground effects on this shooter. Preserve hit
+            // feedback, projectile simulation and the remote shot event.
+            bool showLocalFx = !Aiming && !scopeHidden && !rig.ClearSight;
+            int tracerLimit = showLocalFx ? (Application.isMobilePlatform ? 1 : 3) : 0;
 
             Vector3 aim = ct.forward;
             // إذا كان المؤشر على عدو حي فلا نسحب الطلقة نحو الصدر
@@ -582,7 +585,7 @@ namespace WarZone
                     if (s.blast > 0f)
                     {
                         Explode(hit.point + hit.normal * .2f, s, ref anyHit, ref kill);
-                        Fx.Tracer(mp, end);
+                        if (showLocalFx) Fx.Tracer(mp, end);
                         continue;
                     }
                     float dmg = s.damage * Mathf.Lerp(1f, .5f, hit.distance / s.range);
@@ -616,7 +619,7 @@ namespace WarZone
             }
 
             if (soldier != null) soldier.PlayFireAnimation();
-            if (s.series != 24) { Fx.Muzzle(c.muzzle,s); SheetFx.EjectShell(c.muzzle,s); }
+            if (showLocalFx && s.series != 24) { Fx.Muzzle(c.muzzle,s); SheetFx.EjectShell(c.muzzle,s); }
             EnemyAI.NotifyGunshot(mp, s.cls == WeaponClass.Pistol ? 45f : 90f);
             Sfx.PlayWeapon(s.sound, mp, Random.Range(.96f, 1.04f));
             NetShot?.Invoke(mp, firstEnd, s.sound, firstContact);

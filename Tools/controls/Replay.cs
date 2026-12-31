@@ -318,7 +318,9 @@ partial class Replay
             var w=new World(hz);
             w.rig.firstPerson=first;
             w.weapon.HasMountedHolo=optic==Optic.Holo;
+            Check(!w.rig.ClearSight,"ordinary shot effects available");
             w.rig.SetAim(true,45,optic);
+            Check(w.rig.ClearSight,"suppress flash immediately on ADS");
             w.Forward();
             w.weapon.TriggerActive=true;
             for(int i=0;i<hz;i++) w.Step();
@@ -332,14 +334,17 @@ partial class Replay
                 Time.time=(i+1f)/hz;
                 w.Step();
                 var forward=Quaternion.Euler(w.rig.pitch,w.rig.yaw,0)*Vector3.forward;
+                Check(w.rig.ClearSight,"suppress local effects through burst");
                 Near((forward-w.rig.cam.transform.forward).magnitude,0,"moving recoil centerline",.00001f);
             }
             Near(w.rig.pitch,pitch-2f,"vertical recoil preserved");
             Near(w.rig.yaw,yaw+.45f,"horizontal recoil preserved");
             Check(!w.rig.ShotRecovery,"pose recovers");
             w.rig.SetAim(false,45,optic);
+            Check(w.rig.ClearSight,"no flash during exit");
             w.weapon.TriggerActive=false;
             for(int i=0;i<hz;i++) w.Step();
+            Check(!w.rig.ClearSight,"restore ordinary effects");
             Near(w.rig.ModelKickWeight,.65f,"hip kick restored");
             Time.time=0;
         }
