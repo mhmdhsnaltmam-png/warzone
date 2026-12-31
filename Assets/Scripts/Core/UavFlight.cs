@@ -105,6 +105,7 @@ namespace WarZone
         {
             FindRefs();
             if (pc == null || rig == null) return;
+            ResetRepeatTouch();
             Flying = true;
             camFpv=true;
             if(rig.cam) cameraZoom=cameraFov=rig.cam.fieldOfView;
@@ -123,6 +124,7 @@ namespace WarZone
 
         void Exit(bool crashed)
         {
+            ResetRepeatTouch();
             Flying = false;
             StopEngineAudio();
             Vector3 p = transform.position;
@@ -556,12 +558,44 @@ namespace WarZone
             return t;
         }
 
+        // Unity's IMGUI repeat button only tracks the emulated primary pointer.
+        // Mobile HUD repeat controls own their own contact, independent of the joystick.
+        HudHoldContact repeatTouch;
+        int repeatTouchFrame=-1;
+        bool repeatTouchValue;
+        void ResetRepeatTouch()
+        {
+            repeatTouch.Reset(); repeatTouchFrame=-1; repeatTouchValue=false;
+        }
+        bool RepeatTouch(Rect rect)
+        {
+            if(Time.timeScale<=0f) { ResetRepeatTouch(); return false; }
+            if (repeatTouchFrame==Time.frameCount) return repeatTouchValue;
+            repeatTouchFrame=Time.frameCount;
+            repeatTouch.BeginFrame(Screen.width,Screen.height);
+            for (int i=0;i<Input.touchCount;i++)
+            {
+                Touch touch=Input.GetTouch(i);
+                bool active=touch.phase!=TouchPhase.Ended && touch.phase!=TouchPhase.Canceled;
+                Vector2 point=new Vector2(touch.position.x,Screen.height-touch.position.y);
+                repeatTouch.Sample(touch.fingerId,touch.phase==TouchPhase.Began,active,rect.Contains(point));
+            }
+            return repeatTouchValue=repeatTouch.EndFrame();
+        }
+        void OnApplicationFocus(bool focused) { if(!focused) ResetRepeatTouch(); }
+        void OnApplicationPause(bool paused) { if(paused) ResetRepeatTouch(); }
+        void OnDisable() => ResetRepeatTouch();
+
         // زر بصورة جاهزة؛ إن غابت الصورة يعود للزر القديم.
         bool FBtn(Rect r, string tex, string label, bool repeat, GUIStyle fallback)
         {
+            bool multiTouch=repeat && (Input.touchCount>0 || repeatTouch.Active);
             Texture2D t = UavTex(tex);
             if (t == null)
+            {
+                if (multiTouch) { GUI.Box(r,label,fallback); return RepeatTouch(r); }
                 return repeat ? GUI.RepeatButton(r, label, fallback) : GUI.Button(r, label, fallback);
+            }
 
             float asp = t.width / (float)t.height;
             Rect d = r;
@@ -584,6 +618,7 @@ namespace WarZone
             sFlightLabel.normal.textColor = new Color(.6f, 1f, .95f, 1f);
             GUI.Label(lr, label, sFlightLabel);
 
+            if (multiTouch) return RepeatTouch(r);
             return repeat
                 ? GUI.RepeatButton(r, GUIContent.none, GUIStyle.none)
                 : GUI.Button(r, GUIContent.none, GUIStyle.none);
@@ -611,9 +646,9 @@ namespace WarZone
 
         void OnGUI()
         {
-            if (GameUI.SettingsOpen) return;
+            if (GameUI.SettingsOpen) { ResetRepeatTouch(); return; }
             FindRefs();
-            if (pc == null || (Flying && flightUI != null && flightUI.IslandMapOpen)) return;
+            if (pc == null || (Flying && flightUI != null && flightUI.IslandMapOpen)) { ResetRepeatTouch(); return; }
             MakeStyles();
             float H = Screen.height, W = Screen.width;
             float bw = W * .10f, bh = H * .085f, gap = H * .012f;

@@ -57,6 +57,37 @@ namespace WarZone
         internal void Cancel() { owner = None; threshold = 0f; }
     }
 
+    // A generic repeat-button contact for the mobile game HUD. Each control
+    // owns the finger that began inside it; other touches never steal ownership.
+    internal struct HudHoldContact
+    {
+        int owner, width, height;
+        bool held, seen;
+        internal bool Active => held;
+
+        internal void BeginFrame(int w, int h)
+        {
+            if (held && (width!=w || height!=h)) Reset();
+            width=w; height=h; seen=false;
+        }
+
+        internal void Sample(int id,bool began,bool active,bool inside)
+        {
+            if (!held && began && active && inside) { held=true; owner=id; }
+            if (!held || owner!=id) return;
+            if (!active || !inside) { Reset(); return; }
+            seen=true;
+        }
+
+        internal bool EndFrame()
+        {
+            if (!seen) Reset();
+            return held;
+        }
+
+        internal void Reset() { held=false; seen=false; }
+    }
+
     internal static class GaitBlend
     {
         // Fade the locomotion tree promptly when travel actually stops.

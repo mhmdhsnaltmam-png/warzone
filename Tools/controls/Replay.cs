@@ -507,6 +507,47 @@ partial class Replay
             Check(actor.Distance<15,"cabin exit no exterior 69m pullback");
         }
     }
+    static void HudContact()
+    {
+        HudHoldContact control=default;
+        control.BeginFrame(2200,1000);
+        control.Sample(3,true,true,false); // movement contact began elsewhere
+        Check(!control.EndFrame(),"outside press does not capture");
+        control.BeginFrame(2200,1000);
+        control.Sample(3,false,true,true); // pre-existing drag crossing control
+        Check(!control.EndFrame(),"foreign drag does not capture");
+        control.BeginFrame(2200,1000);
+        control.Sample(3,false,true,false);
+        control.Sample(8,true,true,true);
+        Check(control.EndFrame(),"second contact captures while first is active");
+        for(int i=0;i<120;i++)
+        {
+            control.BeginFrame(2200,1000);
+            control.Sample(3,false,true,i%2==0);
+            control.Sample(8,false,true,true);
+            Check(control.EndFrame(),"independent held contact");
+        }
+        control.BeginFrame(2200,1000);
+        control.Sample(3,false,true,true);
+        control.Sample(8,false,false,true);
+        Check(!control.EndFrame(),"owner release independent of other contact");
+        control.BeginFrame(2200,1000);
+        control.Sample(9,true,true,true);
+        Check(control.EndFrame(),"fresh owner");
+        control.BeginFrame(1920,1080);
+        control.Sample(9,false,true,true);
+        Check(!control.EndFrame(),"resize cancels contact");
+        control.BeginFrame(1920,1080);
+        control.Sample(10,true,true,true);
+        Check(control.EndFrame(),"contact restart");
+        control.BeginFrame(1920,1080);
+        Check(!control.EndFrame(),"missing contact cancels");
+        control.BeginFrame(1920,1080);
+        control.Sample(11,true,true,true);
+        Check(control.EndFrame(),"manual reset setup");
+        control.Reset();
+        Check(!control.Active,"manual reset");
+    }
     static void Main(string[] args)
     {
         bool measure = args.Length>0 && args[0]=="--measure";
@@ -536,6 +577,7 @@ partial class Replay
         }
         SharedCabinAndDescent();
         CenteredLayoutAndFlightView();
+        HudContact();
         Check(RemotePresentation.HoldHeading(true,2,0,.14f) &&
             !RemotePresentation.HoldHeading(true,2,0,.21f) &&
             !RemotePresentation.HoldHeading(true,2,.01f,.14f),"packet gap heading");
