@@ -56,7 +56,11 @@ namespace WarZone
         }
         void OnDestroy()
         {
-            if(copies!=null) foreach(var copy in copies) if(copy) Destroy(copy);
+            if(copies!=null) foreach(var copy in copies) if(copy)
+            {
+                if(Application.isPlaying) Destroy(copy);
+                else DestroyImmediate(copy);
+            }
         }
     }
 }

@@ -41,6 +41,49 @@ namespace WarZone
             Debug.Log("RACK_OK actors=12 packs=3 weapons=31");
         }
 
+        // Verify real pack instances, including re-fitting when changing outfits.
+        static void CheckStraps(string actor, float span)
+        {
+            Require(span>0 && span<.4f,actor+" torso measurement");
+            foreach(string key in BackPack.Models)
+            {
+                var pack=GlbLoader.Clone(key,null);
+                Require(pack,key);
+                try
+                {
+                    pack.transform.localScale=Vector3.one*RackSurface.BagScale;
+                    var filters=pack.GetComponentsInChildren<MeshFilter>(true);
+                    var sources=System.Array.ConvertAll(filters,f=>f.sharedMesh);
+                    var straps=pack.AddComponent<StrapFit>();
+                    straps.Fit(span>.24f ? .18f : .32f);
+                    straps.Fit(span);
+                    float front=0;
+                    int body=0;
+                    for(int i=0;i<filters.Length;i++)
+                    {
+                        var fitted=filters[i].sharedMesh;
+                        Require(fitted && fitted!=sources[i],key+" private mesh");
+                        var local=pack.transform.worldToLocalMatrix*filters[i].transform.localToWorldMatrix;
+                        var before=sources[i].vertices;
+                        var after=fitted.vertices;
+                        Require(before.Length==after.Length,key+" topology");
+                        for(int j=0;j<before.Length;j++)
+                        {
+                            var point=local.MultiplyPoint3x4(after[j]);
+                            Require(point.sqrMagnitude<4f,key+" finite position");
+                            front=Mathf.Max(front,-point.z*RackSurface.BagScale);
+                            if(local.MultiplyPoint3x4(before[j]).z<.001f) continue;
+                            Require((after[j]-before[j]).sqrMagnitude<1e-10f,key+" cargo moved");
+                            body++;
+                        }
+                    }
+                    Require(body>0 && front>span && front<span+.04f,actor+" "+key+" harness depth");
+                    Debug.Log($"RACK_STRAPS {actor} {key} span={span:F4} front={front:F4} cargo={body}");
+                }
+                finally { Object.DestroyImmediate(pack); }
+            }
+        }
+
         static void CheckActor(string name,WeaponStats[] stats,RackSurface[] guns)
         {
             var frame=new GameObject(name+"Review");
@@ -60,6 +103,7 @@ namespace WarZone
                 var hands=new PowerHands(a);
                 var fit=CarryFit.Bind(frame.transform,chest,Bone(HumanBodyBones.Hips),l,r);
                 Require(fit.Depth>0 && hands.LeftReach>0 && hands.RightReach>0,name+" binding");
+                CheckStraps(name,fit.StrapSpan);
                 var output=AnimationPlayableOutput.Create(graph,"pose",a);
                 graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
                 graph.Play();
