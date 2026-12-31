@@ -39,6 +39,21 @@ class Comparison
         const string label="after";
         touch.BindLook(new LookGesture(),r.AddLook,1.2f);
 #endif
+#if ROADMAP
+        for(int i=0;i<rate;i++) Tick();
+        Physics.jamb=.28f;
+        Tick();
+        float peak=0;
+        for(int i=0;i<rate;i++)
+        {
+            Physics.jamb=i%2==0 ? float.PositiveInfinity : .28f;
+            Tick();
+            peak=Math.Max(peak,Math.Abs(r.cam.transform.position.x));
+        }
+        Physics.jamb=float.PositiveInfinity;
+        for(int i=0;i<rate;i++) Tick();
+        Console.WriteLine($"jamb_peak_x_m,{label},{rate},{peak:F6}");
+#endif
         p.joystick.OnPointerDown(new PointerEventData {pointerId=1,position=new Vector2(100,400)});
         p.joystick.OnDrag(new PointerEventData {pointerId=1,position=new Vector2(100,510)});
         for(int i=0;i<rate;i++) Tick();
