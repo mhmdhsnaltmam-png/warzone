@@ -69,6 +69,37 @@ namespace WarZone
         }
     }
 
+    // Presentation clock for the fictional passenger cabin. No network or gameplay
+    // timing changes: display advances continuously while the authoritative clock
+    // can be corrected by the transport. Freeze during the waiting-room phase.
+    internal static class CabinViewClock
+    {
+        internal static float Advance(float current, float authoritative, float dt, bool waiting)
+        {
+            if (waiting || dt <= 0f) return current;
+            float predicted = current + dt;
+            float error = authoritative - predicted;
+            // A resumed client may have missed several seconds; do not spend the
+            // remainder of the route far behind its authoritative location.
+            if (error > .65f) return authoritative;
+            float adjustment = error * (1f - (float)Math.Exp(-4f * dt));
+            return predicted + Math.Max(-.35f * dt, Math.Min(.35f * dt, adjustment));
+        }
+    }
+
+    // Centered decorative texture box, independent of touch input and gameplay.
+    internal static class CameraArtLayout
+    {
+        internal const float Fraction = .50f;
+        internal static void Size(float width, float height, float aspect, out float w, out float h)
+        {
+            if (width <= 0f || height <= 0f || aspect <= 0f)
+            { w=h=0f; return; }
+            w = Math.Min(width * Fraction, height * Fraction * aspect);
+            h = w / aspect;
+        }
+    }
+
     // Only the obstruction limit is damped. Lens, shoulder and posture transitions
     // already have their own time functions and should not get a second filter.
     internal struct CameraBoom

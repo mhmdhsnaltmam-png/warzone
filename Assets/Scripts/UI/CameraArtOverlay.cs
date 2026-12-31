@@ -24,7 +24,8 @@ namespace WarZone
             if(!art) return;
             Color before=GUI.color;
             GUI.color=Color.white;
-            GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),art,ScaleMode.ScaleToFit,true);
+            CameraArtLayout.Size(Screen.width, Screen.height, (float)art.width/art.height, out float w, out float h);
+            GUI.DrawTexture(new Rect((Screen.width-w)*.5f,(Screen.height-h)*.5f,w,h),art,ScaleMode.ScaleToFit,true);
             GUI.color=before;
         }
     }

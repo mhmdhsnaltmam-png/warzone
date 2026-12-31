@@ -1010,7 +1010,7 @@ namespace WarZone.Net
                     Vector3 dv = pp.t.position - before; dv.y = 0f;
                     pp.spd = Mathf.Lerp(pp.spd, dv.magnitude / dtu, 1f - Mathf.Exp(-10f * dtu));
                     // Teleports and aerial displacement are not stride samples.
-                    float strideLimit = Mathf.Max(1f, pc != null ? pc.sprintSpeed : 6.6f) * 1.25f;
+                    float strideLimit = Mathf.Max(1f, pc != null ? pc.sprintSpeed : PlayerController.DefaultSprintSpeed) * 1.25f;
                     if (pp.airMode != 0 || pp.rp.Dropping || dv.sqrMagnitude > 4f)
                         pp.strideSpeed = 0f;
                     else

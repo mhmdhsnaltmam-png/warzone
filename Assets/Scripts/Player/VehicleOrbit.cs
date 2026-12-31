@@ -14,8 +14,15 @@ namespace WarZone
             hold = 1.3f;
         }
 
-        internal Quaternion Step(float dt)
+        internal Quaternion Step(float dt, bool recenter = true)
         {
+            if (!recenter)
+            {
+                // Direct displacement from the look surface; without a return timer
+                // the presentation does not unexpectedly rotate after touch release.
+                x=targetX; y=targetY;
+                return Quaternion.Euler(y,x,0f);
+            }
             if (hold > 0f)
             {
                 hold -= dt;

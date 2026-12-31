@@ -294,7 +294,7 @@ partial class Replay
         for(int i=0;i<hz;i++) w.Step();
         float stop=w.player.transform.position.z;
         Near(w.player.HorizontalSpeed,0,"deceleration");
-        Near(stop-walk,.5f*3.8f*3.8f/(32f*1.18f),"stopping distance");
+        Near(stop-walk,.5f*4.5f*4.5f/(45f*1.18f),"stopping distance");
         Near(walk,WalkIrregular(),"walk distance vs irregular frames",.002f);
         Time.deltaTime=1f/hz;
         float peak=0;
@@ -335,13 +335,13 @@ partial class Replay
         w.stick.OnDrag(Point(1,150,650));
         for(int n=0;n<hz;n++) w.Step();
         Check(w.player.sprinting,"sprint gesture");
-        Near(w.player.HorizontalSpeed,6.6f,"sprint cap",.002f);
+        Near(w.player.HorizontalSpeed,7.8f,"sprint cap",.002f);
         w.stick.OnDrag(Point(1,150,390));
         for(int n=0;n<hz;n++) w.Step();
-        Near(w.player.TravelDirection.y,-3.8f,"reverse",.002f);
+        Near(w.player.TravelDirection.y,-4.5f,"reverse",.002f);
         w.stick.OnDrag(Point(1,260,500));
         for(int n=0;n<hz;n++) w.Step();
-        Near(w.player.TravelDirection.x,3.8f,"strafe",.002f);
+        Near(w.player.TravelDirection.x,4.5f,"strafe",.002f);
 
         Physics.floor=-.24f;
         w.Step();
@@ -455,6 +455,58 @@ partial class Replay
             Console.WriteLine($"410m drop {hz}Hz = {duration:F3}s");
         }
     }
+    static void CenteredLayoutAndFlightView()
+    {
+        foreach (var size in new[]{(2200,1000),(2400,1080),(1920,1080),(1280,720),(1080,2400)})
+        foreach(float aspect in new[]{16f/9f, 9f/16f, 1f})
+        {
+            CameraArtLayout.Size(size.Item1,size.Item2,aspect,out float w,out float h);
+            Check(w<=size.Item1*.5f+.001f && h<=size.Item2*.5f+.001f,"art stays in center half");
+            Near(w/h,aspect,"art aspect",.0001f);
+            Check(w>0 && h>0,"art visible");
+        }
+        foreach(int hz in new[]{30,60,90,120})
+        {
+            float display=0,dt=1f/hz;
+            Near(CabinViewClock.Advance(display,0,dt,true),0,"wait stationary");
+            Near(CabinViewClock.Advance(display,5,dt,false),5,"resume after large route gap");
+            for(int i=1;i<=hz*4;i++)
+            {
+                float clock=i*dt+((i%2==0) ? .035f : -.035f);
+                float next=CabinViewClock.Advance(display,clock,dt,false);
+                Check(next>=display && next-display<=dt*1.35f+.00001f,"monotonic bounded cabin view");
+                display=next;
+            }
+            Near(display,4,"cab view tracks clock",.025f);
+            var orbit=new VehicleOrbit();
+            orbit.Drag(70,15);
+            var forward=orbit.Step(dt,false)*Vector3.forward;
+            for(int i=0;i<hz*3;i++)
+                Near((orbit.Step(dt,false)*Vector3.forward-forward).magnitude,0,"no delayed flight camera return");
+            var actor=new World(hz);
+            actor.player.BoardTransport(false);
+            actor.Step();
+            actor.rig.AddLook(new Vector2(0,-10000));
+            actor.Step();
+            Near(actor.rig.pitch,47,"exterior pitch stops");
+            actor.rig.AddLook(new Vector2(0,10));
+            actor.Step();
+            Check(actor.rig.pitch<47,"reverse immediately from transport limit");
+            WarZone.Net.NetLobby.RouteElapsed=2f;
+            actor=new World(hz);
+            actor.player.BoardTransport(true);
+            actor.Step();
+            actor.rig.AddLook(new Vector2(0,-10000));
+            actor.Step();
+            Near(actor.rig.pitch,50,"cabin pitch stops");
+            actor.rig.AddLook(new Vector2(0,10));
+            actor.Step();
+            Check(actor.rig.pitch<50,"cabin reverse immediately");
+            actor.player.BailOut();
+            actor.Step();
+            Check(actor.Distance<15,"cabin exit no exterior 69m pullback");
+        }
+    }
     static void Main(string[] args)
     {
         bool measure = args.Length>0 && args[0]=="--measure";
@@ -483,6 +535,7 @@ partial class Replay
             Check(visible==(mode==0 && (state&1)!=0 && ((state&2)==0 || (state&8)!=0)),"shared cabin visibility matrix");
         }
         SharedCabinAndDescent();
+        CenteredLayoutAndFlightView();
         Check(RemotePresentation.HoldHeading(true,2,0,.14f) &&
             !RemotePresentation.HoldHeading(true,2,0,.21f) &&
             !RemotePresentation.HoldHeading(true,2,.01f,.14f),"packet gap heading");

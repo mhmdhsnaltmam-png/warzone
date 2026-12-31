@@ -717,9 +717,9 @@ namespace WarZone
         internal static void DriveGait(Animator realAnimator, PlayerController pc, float speed, bool prone,
             bool reverseAnim, bool hasAnimSpeed, float dt)
         {
-            float walk = Mathf.Max(.1f, pc != null ? pc.walkSpeed : 3.8f);
+            float walk = Mathf.Max(.1f, pc != null ? pc.walkSpeed : PlayerController.DefaultWalkSpeed);
             float gait = speed <= walk ? .5f * speed / walk :
-                .5f + .5f * Mathf.InverseLerp(walk, pc != null ? pc.sprintSpeed : 6.6f, speed);
+                .5f + .5f * Mathf.InverseLerp(walk, pc != null ? pc.sprintSpeed : PlayerController.DefaultSprintSpeed, speed);
             // Share the same deceleration curve for local and replicated avatars.
             float previous = realAnimator.GetFloat(MoveSpeedHash);
             if (gait >= previous)
@@ -731,9 +731,10 @@ namespace WarZone
             // سرعة الأنيميشن تتبع السرعة الفعلية لتقليل انزلاق القدمين.
             // Beyond the last blend key the pose no longer changes. Track boost
             // speed in the locomotion clock only, with a cap for network corrections.
-            float sprint = Mathf.Max(walk, pc != null ? pc.sprintSpeed : 6.6f);
+            float sprint = Mathf.Max(walk, pc != null ? pc.sprintSpeed : PlayerController.DefaultSprintSpeed);
+            float clipSpeed = Mathf.Lerp(3.8f,6.6f,Mathf.InverseLerp(walk,sprint,speed));
             float animTarget = !prone && speed > .1f
-                ? Mathf.Lerp(.56f, 1f, Mathf.Clamp01(speed / walk)) * Mathf.Clamp(speed / sprint, 1f, 1.25f)
+                ? Mathf.Lerp(.56f, 1f, Mathf.Clamp01(speed / walk)) * Mathf.Clamp(speed / clipSpeed, 1f, 1.25f)
                 : 1f;
             // المشي للخلف: معامل سرعة في الـ Controller (سرعة الـ Animator نفسها لا تقبل السالب).
             if (hasAnimSpeed)

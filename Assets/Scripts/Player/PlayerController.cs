@@ -11,15 +11,16 @@ namespace WarZone
         public TouchJoystick joystick;
 
         [Header("Movement")]
-        public float walkSpeed = 3.8f;
-        public float sprintSpeed = 6.6f;
+        internal const float DefaultWalkSpeed = 4.5f, DefaultSprintSpeed = 7.8f;
+        public float walkSpeed = DefaultWalkSpeed;
+        public float sprintSpeed = DefaultSprintSpeed;
         public float crouchSpeed = 2f;
         public float proneSpeed = 1f;
         public float speedMultiplier = 1f;
 
         [Header("Movement Response")]
-        public float groundAcceleration = 24f;
-        public float groundDeceleration = 32f;
+        public float groundAcceleration = 30f;
+        public float groundDeceleration = 45f;
         public float airAcceleration = 7f;
         public float airDeceleration = 4f;
 
@@ -97,7 +98,7 @@ namespace WarZone
         }
 
         void OnDestroy() { cabin.Clear(); transport.Clear(); }
-        float routeTime;
+        float routeTime, displayRouteTime;
         bool sharedRoute;
         internal const float RouteSeconds = 52f;
         internal bool OnTransport { get; private set; }
@@ -108,7 +109,7 @@ namespace WarZone
             float elapsed = shared ? Net.NetLobby.RouteElapsed : 0f;
             if (!SelectAircraft(AircraftIndex)) { StartDrop(new Vector3(0,0,-10)); return; }
             Teleport(RoutePoint(elapsed));
-            routeTime=elapsed;
+            routeTime=displayRouteTime=Mathf.Max(0f,elapsed);
             sharedRoute=shared;
             cabinPosition = transform.position;
             transport.Place(cabinPosition);
@@ -412,7 +413,11 @@ namespace WarZone
             {
                 float clock=sharedRoute ? Net.NetLobby.RouteElapsed : -1f;
                 routeTime=clock>=0f ? Mathf.Max(routeTime,clock) : routeTime+dt;
-                Vector3 next=RoutePoint(routeTime);
+                // Keep the authority clock for the exit decision, but absorb small network clock corrections in presentation.
+                displayRouteTime = sharedRoute && clock>=0f
+                    ? CabinViewClock.Advance(displayRouteTime,clock,dt,Net.NetLobby.CabinWaitingForPeers)
+                    : routeTime;
+                Vector3 next=RoutePoint(displayRouteTime);
                 // No physical colliders in the visual cabin: use one route origin for every passenger.
                 cc.Move(next-transform.position);
                 cabinPosition = next;
