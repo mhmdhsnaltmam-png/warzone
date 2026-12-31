@@ -117,6 +117,15 @@ namespace WarZone
             if (mask != null) mat.SetTexture("_MaskMap", mask);
             var glow = Resources.Load<Texture2D>("WeaponHD/" + variant + "_glow");
             if (glow != null) { mat.SetTexture("_EmissionMap", glow); mat.SetColor("_EmissionColor", Color.white * (stem == "bag_ice" ? .35f : 2.4f)); }
+            if (stem.StartsWith("bag_", System.StringComparison.Ordinal) && mat.HasProperty("_BagWeave"))
+            {
+                var weave = Resources.Load<Texture2D>("WeaponHD/bag_weave");
+                if (weave)
+                {
+                    mat.SetTexture("_BagWeave", weave);
+                    mat.EnableKeyword("WZ_BAG_WEAVE");
+                }
+            }
             mats[key] = mat;
             return mat;
         }

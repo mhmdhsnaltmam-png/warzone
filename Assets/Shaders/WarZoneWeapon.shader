@@ -7,6 +7,7 @@ Shader "WarZone/Weapon"
         [MainColor] _BaseColor("Color", Color) = (1,1,1,1)
         [MainTexture] _BaseMap("Texture", 2D) = "white" {}
         _BumpMap("Normal", 2D) = "bump" {}
+        [NoScaleOffset] _BagWeave("Pack weave (RG slope, B height)", 2D) = "gray" {}
         _MaskMap("Metallic (RGB) Smoothness (A)", 2D) = "black" {}
         _EmissionMap("Emission", 2D) = "black" {}
         _EmissionColor("Emission Color", Color) = (1.1,1.1,1.1,1)
@@ -21,7 +22,7 @@ Shader "WarZone/Weapon"
             Tags { "LightMode"="UniversalForward" }
             HLSLPROGRAM
             #pragma target 3.0
-            #pragma multi_compile_local _ WZ_HOLO WZ_ICE_RAIL
+            #pragma multi_compile_local _ WZ_HOLO WZ_ICE_RAIL WZ_BAG_WEAVE
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
@@ -35,6 +36,9 @@ Shader "WarZone/Weapon"
             half _WZDetail;
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
+            #if defined(WZ_BAG_WEAVE)
+            TEXTURE2D(_BagWeave); SAMPLER(sampler_BagWeave);
+            #endif
             TEXTURE2D(_MaskMap); SAMPLER(sampler_MaskMap);
             TEXTURE2D(_EmissionMap); SAMPLER(sampler_EmissionMap);
             CBUFFER_START(UnityPerMaterial)
@@ -91,8 +95,20 @@ Shader "WarZone/Weapon"
                 #endif
                 half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb * _BaseColor.rgb;
                 half3 nts = UnpackNormal(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, i.uv));
-                half3 n = WZNormal(normalize(i.normalWS),i.tangentWS,nts,1.0h);
                 half4 mask = SAMPLE_TEXTURE2D(_MaskMap, sampler_MaskMap, i.uv);
+                #if defined(WZ_BAG_WEAVE)
+                // 16 repeats of a 256px textile tile. Fade before yarn becomes subpixel.
+                float2 uvDetail = i.uv * 16.0;
+                float2 dx = ddx(uvDetail) * 256.0;
+                float2 dy = ddy(uvDetail) * 256.0;
+                half fabric = (1.0h - saturate(mask.r)) * (1.0h - smoothstep(.4h,.8h,mask.a));
+                half amount = fabric * (1.0 - smoothstep(4.0,16.0,max(dot(dx,dx),dot(dy,dy))));
+                half3 yarn = SAMPLE_TEXTURE2D(_BagWeave,sampler_BagWeave,uvDetail).rgb - .5h;
+                nts.xy += yarn.rg * (.55h * amount);
+                albedo *= 1.0h + yarn.b * (.20h * amount);
+                mask.a = saturate(mask.a - yarn.b * (.16h * amount));
+                #endif
+                half3 n = WZNormal(normalize(i.normalWS),i.tangentWS,nts,1.0h);
                 half3 col = WZShade(albedo,mask.r,mask.a,1.0h,n,i.positionWS,_WZDetail>=2,1.0h);
                 col += SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb * _EmissionColor.rgb;
                 #if defined(WZ_HOLO)

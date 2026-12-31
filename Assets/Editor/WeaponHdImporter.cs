@@ -8,10 +8,12 @@ public class WeaponHdImporter : AssetPostprocessor
     {
         if (!assetPath.Contains("/Resources/WeaponHD/")) return;
         var t = (TextureImporter)assetImporter;
+        bool bag = assetPath.Contains("/bag_");
+        bool weave = assetPath.EndsWith("/bag_weave.tga");
         bool normal = assetPath.EndsWith("_normal.png");
         bool mask = assetPath.EndsWith("_mask.png");
         t.textureType = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
-        t.sRGBTexture = !normal && !mask;
+        t.sRGBTexture = !normal && !mask && !weave;
         t.alphaSource = mask ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None;
         t.alphaIsTransparency = false;
         t.mipmapEnabled = true;
@@ -22,6 +24,18 @@ public class WeaponHdImporter : AssetPostprocessor
         a.overridden = true;
         a.maxTextureSize = assetPath.Contains("/m4_") && !assetPath.EndsWith("_glow.png") ? 4096 : 2048;
         a.format = normal ? TextureImporterFormat.ASTC_5x5 : TextureImporterFormat.ASTC_6x6;
+        if (bag)
+        {
+            a.compressionQuality = 100;
+            if (weave)
+            {
+                t.wrapMode = TextureWrapMode.Repeat;
+                a.maxTextureSize = 256;
+                a.format = TextureImporterFormat.ASTC_4x4;
+            }
+            else if (assetPath.EndsWith("_base.jpg"))
+                a.format = TextureImporterFormat.ASTC_5x5;
+        }
         t.SetPlatformTextureSettings(a);
     }
 }
