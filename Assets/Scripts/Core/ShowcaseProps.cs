@@ -26,6 +26,39 @@ namespace WarZone
         public bool enterable;
         internal MeshRenderer exterior;
         static readonly int Exterior = Shader.PropertyToID("_WZExterior");
+        // Both original flights have 0.375 m risers vs the controller's 0.35 m.
+        // Add visible concrete tread caps and one outer tread, preserving the landing.
+        static void FitBrickSteps(Transform building)
+        {
+            Material concrete=null;
+            foreach (var part in building.GetComponentsInChildren<MeshFilter>())
+            {
+                if (!part.sharedMesh) continue;
+                Vector3 extent=part.sharedMesh.bounds.size;
+                if (extent.z>0 && extent.y/extent.z<.07f && extent.y/extent.z>.05f &&
+                    extent.x/extent.z>1 && extent.x/extent.z<1.05f)
+                {
+                    concrete=part.GetComponent<MeshRenderer>().sharedMaterial;
+                    break;
+                }
+            }
+            if (!concrete) return;
+            for (int side=-1;side<=1;side+=2)
+            for (int i=0;i<3;i++)
+            {
+                float top=.286f*(i+1);
+                float bottom=i==0 ? 0 : i==1 ? .389f : .765f;
+                var tread=GameObject.CreatePrimitive(PrimitiveType.Cube);
+                tread.name="Entry tread";
+                tread.transform.SetParent(building,false);
+                tread.transform.localPosition=new Vector3(side<0 ? 1.28f/1.08f : 0,
+                    (top+bottom)*.5f,side*(9.84f-.425f*i)/1.08f);
+                tread.transform.localScale=new Vector3((side<0 ? 3.4f : 4.04f)/1.08f,
+                    top-bottom,.426f/1.08f);
+                tread.GetComponent<MeshRenderer>().sharedMaterial=concrete;
+            }
+        }
+
         MeshRenderer[] details;
         MaterialPropertyBlock fade;
         float shell=1f, targetShell=1f;
@@ -103,6 +136,8 @@ namespace WarZone
                         var body = inst.transform.Find("Mesh");
                         if (body) body.localPosition += Vector3.down * drop;
                     }
+                    if (inst && enterable && createCollider && res=="Bld_Brick" && Mathf.Approximately(size,20f))
+                        FitBrickSteps(inst.transform);
                     if (inst && exterior)
                     {
                         details=inst.GetComponentsInChildren<MeshRenderer>(true);
