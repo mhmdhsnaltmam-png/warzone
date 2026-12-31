@@ -61,7 +61,7 @@ namespace WarZone
         public float EyeHeight { get; private set; } = 1.65f;
 
         CharacterController cc;
-        Vector3 hv;
+        Vector3 hv, previousWish;
         internal bool Rising => vy > 0f;
         float vy;
         bool chuteOpen, dropping;
@@ -293,7 +293,7 @@ namespace WarZone
             transform.position = p;
             cc.enabled = true;
 
-            hv = Vector3.zero;
+            hv = previousWish = Vector3.zero;
             GroundedNow = previousGesture = false;
             MoveInput = Vector2.zero;
             vy = 0f;
@@ -334,19 +334,34 @@ namespace WarZone
         // supplies the entire frame's velocity and contacts to the animator.
         Vector3 IntegratePlanar(Vector3 wish, bool grounded, bool hasInput, float dt)
         {
+            // Track a continuous ground turn along the arc, not at the final
+            // heading for the whole frame. Starts, stops and reversals still
+            // use the current stick immediately and keep the acceleration cap.
+            Vector3 startWish = previousWish;
+            previousWish = grounded ? wish : Vector3.zero;
             float wishSq = wish.sqrMagnitude;
             float wishSpeed = Mathf.Sqrt(wishSq);
+            float changeSq = (wish-startWish).sqrMagnitude;
+            bool turning = grounded && hasInput && changeSq > .0000001f &&
+                Mathf.Abs(startWish.sqrMagnitude-wishSq)<.001f &&
+                Vector3.Dot(startWish,wish)>.90f*wishSq;
+            Vector3 endWish = wish;
             int steps = Mathf.Clamp(Mathf.CeilToInt(dt * 120f), 1, 48);
             float step = dt / steps;
             Vector3 travel = Vector3.zero;
             for (int i = 0; i < steps; i++)
             {
+                if (turning)
+                    wish = i==steps-1 ? endWish :
+                        Vector3.Lerp(startWish,endWish,(i+1f)/steps).normalized*wishSpeed;
                 Vector3 delta = wish - hv;
                 float difference = delta.magnitude;
                 if (difference < .00001f)
                 {
                     hv = wish;
-                    return travel + wish * (dt - step * i);
+                    if (!turning) return travel + wish * (dt - step * i);
+                    travel += wish * step;
+                    continue;
                 }
 
                 float speedSq = hv.sqrMagnitude;
@@ -369,7 +384,7 @@ namespace WarZone
                 if (response * step >= difference)
                 {
                     float ramp = difference / response;
-                    travel += wish * step - delta * (.5f * ramp);
+                    travel += wish * step - delta * (.5f * (turning ? step : ramp));
                     hv = wish;
                 }
                 else

@@ -936,7 +936,7 @@ namespace WarZone
                 if (usedArmRig)
                 {
                     // وضعية حمل احترافية: السلاح عند الكتف باتجاه التصويب، واليدان تمسكانه بـ IK.
-                    float lower = Aiming || TriggerActive || Reloading || Striking ? 0f :
+                    float lower = Aiming || TriggerActive || rig.ShotRecovery || Reloading || Striking ? 0f :
                         Mathf.Max(player.sprinting && player.GroundedNow ? 1f : 0f, soldier.AirCarry);
                     loweredBlend = Mathf.MoveTowards(loweredBlend, lower, dt * 4f);
                     float carry = rig.CarryWeight(loweredBlend);
@@ -968,11 +968,7 @@ namespace WarZone
             float rl = Reloading ? Mathf.Sin(reloadT * Mathf.PI) : 0f;
             float strike = Striking ? Mathf.Sin(Mathf.PI * (strikeUntil - Time.time) / .38f) : 0f;
             float visualKick = soldier ? soldier.FireKick * Current.s.VisualKick : 0f;
-            // The camera already kicks. Keep the reflex lens in front of the near plane.
-            if (rig.firstPerson && Aiming && Current.s.series >= 0 && Current.s.sight >= 0 &&
-                Arsenal.Zoom(Current.s.sight) == 1) visualKick *= .24f;
-            // ارتداد المجسم البصري أخف (خاصة أثناء التصويب) حتى لا يبدو السلاح مرتجفاً.
-            visualKick *= Aiming ? .3f : .65f;
+            visualKick *= rig.ModelKickWeight;
             // Ease the visual endpoints without changing reload or trigger timing.
             float switchEase = Mathf.SmoothStep(0f, 1f, switchAnim);
             float tilt = Mathf.SmoothStep(0f, 1f, rl);

@@ -284,6 +284,67 @@ partial class Replay
         }
     }
 
+    static void MovingAim(int hz,bool sprint,bool scoped)
+    {
+        var w=new World(hz);
+        w.Forward();
+        w.player.sprinting=sprint;
+        if(scoped) w.rig.SetAim(true,10,Optic.Scope8);
+        w.weapon.TriggerActive=true;
+        for(int i=0;i<hz;i++) w.Step();
+        Vector3 start=w.player.transform.position;
+        float drift=0;
+        for(int i=1;i<=hz;i++)
+        {
+            Time.time=(float)i/hz;
+            w.rig.yaw=i*180f/hz;
+            w.Step();
+            var expected=Quaternion.Euler(w.rig.pitch,w.rig.yaw,0)*Vector3.forward;
+            drift=Math.Max(drift,(expected-w.rig.cam.transform.forward).magnitude);
+        }
+        var travel=w.player.transform.position-start;
+        Console.WriteLine($"curve {hz} sprint={sprint} scoped={scoped} x={travel.x:F6} z={travel.z:F6} drift={drift:F7}");
+        Near(travel.z,0,"half-circle endpoint",.001f);
+        Near(travel.x,2f*(sprint ? w.player.sprintSpeed : w.player.walkSpeed)/Mathf.PI,"arc radius",.001f);
+        Near(drift,0,"moving centerline",.00001f);
+        Time.time=0;
+    }
+
+    static void FiringView(int hz)
+    {
+        foreach(Optic optic in Enum.GetValues(typeof(Optic)))
+        foreach(bool first in new[]{false,true})
+        {
+            var w=new World(hz);
+            w.rig.firstPerson=first;
+            w.weapon.HasMountedHolo=optic==Optic.Holo;
+            w.rig.SetAim(true,45,optic);
+            w.Forward();
+            w.weapon.TriggerActive=true;
+            for(int i=0;i<hz;i++) w.Step();
+            if(first || w.weapon.HasMountedHolo)
+                Near(w.rig.ModelKickWeight,0,"no double lens recoil");
+            float pitch=w.rig.pitch, yaw=w.rig.yaw;
+            w.rig.AddRecoil(2f,1f);
+            Check(w.rig.ShotRecovery,"brief firing pose");
+            for(int i=0;i<hz;i++)
+            {
+                Time.time=(i+1f)/hz;
+                w.Step();
+                var forward=Quaternion.Euler(w.rig.pitch,w.rig.yaw,0)*Vector3.forward;
+                Near((forward-w.rig.cam.transform.forward).magnitude,0,"moving recoil centerline",.00001f);
+            }
+            Near(w.rig.pitch,pitch-2f,"vertical recoil preserved");
+            Near(w.rig.yaw,yaw+.45f,"horizontal recoil preserved");
+            Check(!w.rig.ShotRecovery,"pose recovers");
+            w.rig.SetAim(false,45,optic);
+            w.weapon.TriggerActive=false;
+            for(int i=0;i<hz;i++) w.Step();
+            Near(w.rig.ModelKickWeight,.65f,"hip kick restored");
+            Time.time=0;
+        }
+    }
+
     static void Motion(int hz)
     {
         var w=new World(hz);
@@ -597,6 +658,9 @@ partial class Replay
             }
             Camera(hz);
             Motion(hz);
+            MovingAim(hz,false,false);
+            MovingAim(hz,true,true);
+            FiringView(hz);
             Doorway(hz);
             Contacts(hz);
             Drop(hz);

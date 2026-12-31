@@ -52,7 +52,7 @@ namespace WarZone
         float dropTilt;
         bool cameraReady;
 
-        float aimEase, adsProgress;
+        float aimEase, adsProgress, breathWeight, shotHold;
         internal float AimWeight => aimEase * aimEase * (3f - 2f * aimEase);
         // Resolve in the current camera frame. Never filter a previous world
         // pose, or chase an optic whose depth changes with the current FOV.
@@ -61,6 +61,12 @@ namespace WarZone
             float weight = AimWeight;
             return weight >= 1f ? sight : Vector3.Lerp(hip, sight, weight);
         }
+
+        // A lens already following the recoiling camera must not receive a
+        // second recoil transform from its animated model.
+        internal float ModelKickWeight => Mathf.Lerp(.65f,.30f,AimWeight) *
+            (1f - (firstPerson ? AimWeight : SightWeight));
+        internal bool ShotRecovery => shotHold > 0f;
 
         internal float CarryWeight(float lowered) => lowered * (1f - AimWeight);
 
@@ -169,6 +175,7 @@ namespace WarZone
 
         public void AddRecoil(float up, float side)
         {
+            shotHold = .18f;
             recoil += new Vector2(up, side * .45f);
         }
 
@@ -244,6 +251,7 @@ namespace WarZone
             restoreAim = cameraReady = nearBody = false;
             obstruction = default;
             centreWeight = shoulderHold = 0f;
+            breathWeight = shotHold = 0f;
             aimEase = eyeBlend = SightWeight = adsProgress = unsupported = 0f;
             opticBlend = 1f;
             RefreshBody();
@@ -383,7 +391,9 @@ namespace WarZone
             // A momentary loss of ground contact on stairs should not bypass
             // the vertical filter for one frame. Track jumps and chutes immediately.
             unsupported = player.GroundedNow ? 0f : unsupported + dt;
-            bool followHeight = player.Rising || player.Dropping || unsupported > .055f;
+            // Brief step-downs transition continuously into full airborne tracking.
+            float fallWeight = player.Rising || player.Dropping ? 1f :
+                Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.055f,.145f,unsupported));
             Vector3 eye = pivot;
             Vector3 finalPosition = eye;
             if (eyeK < 1f)
@@ -391,9 +401,9 @@ namespace WarZone
                 // منبطحاً أو منحنياً: لا تنزل كاميرا المنظور الثالث إلى مستوى رأس الجندي.
                 float height = Mathf.Max(pivot.y, player.transform.position.y + .95f);
                 // Preserve the existing vertical filter on foot. No lag on ADS or fast drops.
-                if (!cameraReady || restoreAim || followHeight || Mathf.Abs(height - pivotY) > 1.2f)
+                if (!cameraReady || restoreAim || fallWeight >= 1f || Mathf.Abs(height - pivotY) > 1.2f)
                     pivotY = height;
-                else pivotY = Mathf.Lerp(pivotY, height, 1f - Mathf.Exp(-14f * dt));
+                else pivotY = Mathf.Lerp(pivotY, height, 1f - (1f-fallWeight)*Mathf.Exp(-14f * dt));
                 // When prone the desired pivot may lie above a low ceiling. Start at the actual eye.
                 float lift = pivotY - pivot.y;
                 if (Mathf.Abs(lift) > .001f)
@@ -471,9 +481,9 @@ namespace WarZone
             if (eyeK > 0f)
             {
                 // Never derive the eye from a hand bone, a weapon or its animated sight.
-                if (!cameraReady || followHeight || Mathf.Abs(eyeY - eye.y) > .5f)
+                if (!cameraReady || fallWeight >= 1f || Mathf.Abs(eyeY - eye.y) > .5f)
                     eyeY = eye.y;
-                else eyeY = Mathf.Lerp(eyeY, eye.y, 1f - Mathf.Exp(-30f * dt));
+                else eyeY = Mathf.Lerp(eyeY, eye.y, 1f - (1f-fallWeight)*Mathf.Exp(-30f * dt));
                 Vector3 close = new Vector3(eye.x, eyeY, eye.z);
                 finalPosition = ConstrainEye(eye, Vector3.Lerp(finalPosition, close, eyeK));
             }
@@ -492,10 +502,13 @@ namespace WarZone
             RefreshBody();
 
             // اهتزاز تنفّس خفيف عند المنظار المكبّر (أقل عند الانحناء/الانبطاح).
+            shotHold = Mathf.Max(0f,shotHold-dt);
+            bool settled = !firing && shotHold<=0f && !player.IsMoving && player.GroundedNow;
+            breathWeight = Mathf.MoveTowards(breathWeight,settled ? 1f : 0f,blendDt*(settled ? 3f : 16f));
             if (aimK > 0f && cam.fieldOfView < 30f)
             {
                 float steady = player.stance == Stance.Prone ? .25f : player.stance == Stance.Crouch ? .55f : 1f;
-                float amp = Mathf.InverseLerp(30f, 8f, cam.fieldOfView) * .09f * steady * aimK;
+                float amp = Mathf.InverseLerp(30f, 8f, cam.fieldOfView) * .09f * steady * aimK * Mathf.SmoothStep(0f,1f,breathWeight);
                 float t = Time.time;
                 rot *= Quaternion.Euler(Mathf.Sin(t * 1.3f) * amp, Mathf.Sin(t * .9f + 1.7f) * amp, 0f);
             }
