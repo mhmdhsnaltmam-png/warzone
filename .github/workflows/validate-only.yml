@@ -1,0 +1,202 @@
+name: WAR ZONE isolated Android validation e83e069
+on:
+  push:
+    branches: [test/roadmap-e83e069]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 105
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e83e06912d583b8d2684b55c46f5581edfb1716e
+          persist-credentials: false
+      - name: Verify exact source and 38 approved files
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = e83e06912d583b8d2684b55c46f5581edfb1716e
+          git log -1 --format='%H %T' | tee source.txt
+          git diff --exit-code
+          test -f Packages/manifest.json
+          test -d Assets/Scripts
+          grep -F 'm_EditorVersion: 2022.3.62f1' ProjectSettings/ProjectVersion.txt
+          cat > approved.sha256 <<'HASHES'
+          3a1b6fc7c35b360a0c78442a4fd4cf1069c5ab2e187cd396755071cea7aaec42  Assets/Editor/CharacterSurfaceImporter.cs
+          f5dc9bbd1ff8da18887fd417dfcfb8fb78d7ba099653aa8f7bdf0f4a72ed75f1  Assets/Editor/LocalRoadmapReview.cs
+          4534d9e2cec1047e887cb013c20ab20f909c39861f2e5fa38cbacdb3bd492311  Assets/Editor/LocalRoadmapReview.cs.meta
+          1b1fa64767a002de268b0cd087712fc35e66db4e16a5120d886189388d08ce6c  Assets/Editor/Phase1AssetImporter.cs
+          acb67d7020dd2f88c513fb8a2752c6069f2da993e40711522314fc3e8c712195  Assets/Scripts/Core/AdaptiveGraphics.cs
+          4002e29843606d90f7463f4b8354c6ae2983e65ac6f8820a5ebb08b99b22f42d  Assets/Scripts/Core/ForestField.cs
+          3c7b40d09f9d0b475c3640e682c4d0a62d2e9eb12d7f2a8e8131e093220a6c08  Assets/Scripts/Core/FrameBudget.cs
+          453bedd0ca289c08e8f769889afec92fe817ea4edbf72ca1a5575f5933ab9057  Assets/Scripts/Core/IslandReview.cs
+          8fbd735bbe05706dbc17ad31cb08dfcd8fd341eea5fa7643c6f9d8c233a378df  Assets/Scripts/Core/IslandTerrainStreamer.cs
+          7ec3a55821ed9a15ac79b1ac0e12dadc28e7eae9ffe947751991c42796e6fb89  Assets/Scripts/Core/Phase1CharacterFactory.cs
+          2fd626d0d018fe64dda199355326411c2531f513bf2f711369d8abfcdd52b07f  Assets/Scripts/Core/ShowcaseProps.cs
+          3a5fdc66a85d6ab3cfcecb86e4c542a89e5d48b95ec7adf2889381631c07b245  Assets/Scripts/Net/NetLobby.cs
+          891a250eb8ce0d6e1b04c4ce41b93db188c6a8ede975316410e39581c15d8367  Assets/Scripts/Net/RemotePresentation.cs
+          5f89da79be7b032b58bbfc949dbb9291cb944e1c86256f3f9016cf1c9ab33228  Assets/Scripts/Net/RemotePresentation.cs.meta
+          0beabe77294a3351072c31055250c7721fbf62820f5416a6fbe00523dafbeced  Assets/Scripts/Player/CameraRig.cs
+          a1efb0a7d33a694a39172864739a8829cd986505437f943d779b51dbf747999b  Assets/Scripts/Player/GaitResponse.cs
+          18ce7fcd54857a8a0eefc4327bfd430143d96e3ddec1bb63c59b594bce1dd4f7  Assets/Scripts/Player/HeroTrain.cs
+          d7cd7ef8ef0dc496ca3cf3c04081c685dd02a9dd5a0f6ea7b6a902b159fcd407  Assets/Scripts/Player/HeroTrain.cs.meta
+          a5200c601c375c114f180e60a1a0249c0e174fdd38129437a67df991fdc8db58  Assets/Scripts/Player/PlayerController.cs
+          46d9e9c64d270a89e0d05b7b0d0560883f18f5019ee6cc8e5d95348a41d6f7e3  Assets/Scripts/Player/PowerHands.cs
+          57ec526adce6f24f5f3c28d4274b6d82a9ac421bdc96066008f9945224572b10  Assets/Scripts/Player/TrainSpring.cs
+          95e1b03be2a9e16da3cbc278ef498787f340d100bc991cccdaf46a979a34f991  Assets/Scripts/Player/TrainSpring.cs.meta
+          681d0dfb57539f9cc74c9f72b44ebd8a0a36e7be34dbbffa327a3d2ff3aacaf7  Assets/Scripts/UI/ScopeOverlay.cs
+          bf0a12e5eb0a8d3218ac55b330871429cbd11b64a239c1765cf2fd9881510869  Assets/Scripts/UI/TouchButton.cs
+          80adef83e1ccae0e75deb6bbe1beb5dee3cfa47c7c0d244c8d7c2f5e36786b2a  Assets/Scripts/UI/TouchJoystick.cs
+          adf83f2aac4a54c42f5788342883968aacca1ae22d2893d1635b75ddc1afca41  Assets/Scripts/Weapons/WeaponSystem.cs
+          cb3fce96e0496eb3c7416fa57451ce46a4da56eadacad4128ff2e7556af82087  Assets/Shaders/WarZoneLit.shader
+          81b8a8470a5cb1725b8c5359cb13717bcebeeae2eff034c12b1f2722284c201b  Docs/LOCAL_PHASE_REPORT_AR.md
+          2f9bcc2a6d550e6399970711102058e6b5c4c6fbbfb981ff4ed1a038c9f31492  Tools/controls/Comparison.cs
+          750b2a8434729e599e7aebdb97d594797bffa4bbabcec00460ee5284666c5094  Tools/controls/Replay.cs
+          f220e09194b16df294a9c916de65e85575cfab5a042fe94c08f7bb2ba8f60288  Tools/controls/Replay.csproj
+          c0dfe943db2cbd800656d32204a3bb7e447ca87ade6af67b9c3808ae0a605c17  Tools/controls/accept_local.py
+          16a80b3cd28222af383a5b247b8ccad737818b9fa05e371dc72743f294d1cccc  Tools/controls/audit_local.py
+          61e6459981973ea1a7497f135b5ee80906b778ddd4f1b37cfe34e5f18c0c9fec  Tools/controls/check_rigs.py
+          c72175dc731dd4bd41ccfaa2feec75a05fab4c84dcd5134fa995dcdd231216b4  Tools/controls/compare.py
+          4991afc2ff135b0f7b9dacfd67f6c3f1c4053e1c9ed1f1b4f25eb05ae3274e03  Tools/controls/entrances.py
+          80bb5878b2840240da67f55d93b2e97014cfb6d560caa1ccea0da3fab69f8726  Tools/controls/grid_replay.py
+          330735bc0e3f19e879a5b8699cdee9af5e83b21c30b667282b5125c962f6fed6  Tools/controls/review_trace.py
+          HASHES
+          test "$(wc -l < approved.sha256)" = 38
+          sha256sum -c approved.sha256
+          git ls-files -z 'Assets/Scripts/*.cs' 'Assets/Editor/*.cs' 'Assets/Shaders/*' 'Assets/WarZoneOutfits/*.fbx' 'Assets/WarZoneOutfits/*.jpg' 'Assets/Resources/*.bytes' | xargs -0 sha256sum > runtime.sha256
+      - name: Download and stage Phase 1 character assets
+        run: |
+          set -euo pipefail
+          mkdir -p Assets/WarZonePhase1/Source
+          curl --fail --location --retry 3 \
+            "https://github.com/mhmdhsnaltmam-png/warzone/releases/download/phase1-assets-2026-12-07/WARZONE_ASSET_PACK_Phase1.zip" \
+            --output /tmp/WARZONE_ASSET_PACK_Phase1.zip
+          echo "05c0df622717da82e4f772d04a9242d1869dfb6c2d6b65bfe300e40589a49ae6  /tmp/WARZONE_ASSET_PACK_Phase1.zip" | sha256sum --check
+          unzip -q /tmp/WARZONE_ASSET_PACK_Phase1.zip -d /tmp/warzone-phase1
+          cp -a /tmp/warzone-phase1/WARZONE_ASSET_PACK/. Assets/WarZonePhase1/Source/
+          test -s Assets/WarZonePhase1/Source/Rig/PlayerSoldier_Humanoid.fbx
+          test -s Assets/WarZonePhase1/Source/Rig/EnemySoldier_Humanoid.fbx
+          test -s Assets/WarZonePhase1/Source/Animations/PlayerSoldier_CoreAnimations.fbx
+          test -s Assets/WarZonePhase1/Source/Animations/EnemySoldier_CoreAnimations.fbx
+      - name: Validate current camera and frame budget markers using the previous test revision
+        run: |
+          set -euo pipefail
+          cat > /tmp/check.patch <<'PYTHON'
+          diff --git a/Tools/ci/source_smoke_check.py b/Tools/ci/source_smoke_check.py
+          index 6071c98..58eb08d 100644
+          --- a/Tools/ci/source_smoke_check.py
+          +++ b/Tools/ci/source_smoke_check.py
+          @@ -43,7 +43,7 @@ checks = {
+                   "AnimatorCullingMode.CullUpdateTransforms",
+               ],
+               "Assets/Scripts/Core/AdaptiveGraphics.cs": [
+          -        "class AdaptiveGraphics", "DetectHardwareCeiling", "RecommendedFps",
+          +        "class AdaptiveGraphics", "DetectHardwareCeiling", "FrameBudget.Resolve(", "FrameBudget.Slow(", "FrameBudget.Recovery(",
+                   "ApplyProfile", "SetUserQuality", "SetTargetFps",
+                   "resolutionScalingFixedDPIFactor", "fpsAverage",
+               ],
+          @@ -75,9 +75,17 @@ checks = {
+                   "tracerExpiry[chosen] = now + .04f",
+                   "nextTracer = (chosen + 1) % TracerPoolSize",
+               ],
+          +    "Assets/Scripts/Core/FrameBudget.cs": [
+          +        "static class FrameBudget", "static int Resolve(", "static float Recovery(",
+          +        "static bool Slow(", "ceiling >= 3 ? 60 : ceiling == 2 ? 45 : 30",
+          +    ],
+          +    "Assets/Scripts/Player/CameraClearance.cs": [
+          +        "static class CameraClearance", "Physics.SphereCast(", "Physics.CheckSphere(",
+          +        "Physics.Raycast(", "Physics.queriesHitBackfaces = false", "finally",
+          +    ],
+               "Assets/Scripts/Player/CameraRig.cs": [
+          -        "class CameraRig", "Physics.SphereCast(",
+          -        "The desired third-person position was already sphere-cast above.",
+          +        "class CameraRig", "CameraClearance.Reach(", "CameraClearance.Offset(",
+          +        "obstruction.Resolve(requested, clear, blendDt)", "cam.transform.SetPositionAndRotation(",
+                   "smoothDist", "aimK",
+               ],
+               "Assets/Scripts/Core/Phase1CharacterFactory.cs": [
+          PYTHON
+          cp Tools/ci/source_smoke_check.py Tools/ci/roadmap_smoke.py
+          patch --batch Tools/ci/roadmap_smoke.py /tmp/check.patch
+          echo '9ffd747c13e821408b6202a0b0d5809b43f1c51b62d85213ca03a3ec57120dba  Tools/ci/roadmap_smoke.py' | sha256sum --check
+          python3 Tools/ci/roadmap_smoke.py | tee smoke.log
+      - name: Install Unity Hub 3.19.5 (last version with the layout the setup action expects)
+        run: |
+          wget -qO - https://hub.unity3d.com/linux/keys/public | gpg --dearmor | sudo tee /usr/share/keyrings/Unity_Technologies_ApS.gpg > /dev/null
+          sudo sh -c 'echo "deb [signed-by=/usr/share/keyrings/Unity_Technologies_ApS.gpg] https://hub.unity3d.com/linux/repos/deb stable main" > /etc/apt/sources.list.d/unityhub.list'
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          sudo apt-get install -y --allow-downgrades unityhub=3.19.5
+          test -f /opt/unityhub/resources/app.asar
+          printf 'Package: unityhub\nPin: version 3.19.5\nPin-Priority: 1001\n' | sudo tee /etc/apt/preferences.d/unityhub
+          cat <<'EOS' | sudo tee /usr/bin/unity-hub > /dev/null
+          #!/bin/bash
+          xvfb-run --auto-servernum /opt/unityhub/unityhub --no-sandbox "$@" 2>&1 | grep --line-buffered -v -e "ERROR:dbus" -e "Unable to revert mtime" -e "install-state" -e '^$'
+          exit ${PIPESTATUS[0]}
+          EOS
+          sudo chmod +x /usr/bin/unity-hub
+          unity-hub --headless help | head -5
+      - uses: RageAgainstThePixel/unity-setup@v1
+        with:
+          unity-version: 2022.3.62f1
+          build-targets: Android
+      - uses: RageAgainstThePixel/activate-unity-license@v2
+        with:
+          license: personal
+          username: ${{ secrets.UNITY_EMAIL }}
+          password: ${{ secrets.UNITY_PASSWORD }}
+      - name: Full Unity Android validation - import actors, island and compile GLES3 shaders
+        id: validate
+        timeout-minutes: 75
+        run: |
+          set -euo pipefail
+          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.IslandValidation.Run -logFile "$PWD/validation.log"
+          grep -E 'ISLAND_VALIDATION_OK .*unity=2022.3.62f1 GLES3 shaders=[1-9][0-9]* models=29 sites=108' validation.log
+          grep 'Headlands asset checks passed' validation.log
+          grep -F 'Exiting batchmode successfully now!' validation.log
+          if grep -inE 'error CS[0-9]+|Compilation failed|Scripts have compiler errors|Fatal Error|Shader error in|Error compiling shader|BuildFailedException(:|[[:space:]]|$)' validation.log; then exit 1; fi
+          for actor in PlayerSoldier EnemySoldier; do
+            test -s "Assets/Resources/WarZonePhase1/$actor.prefab"
+            test -s "Assets/Resources/WarZonePhase1/$actor.controller"
+            grep -F "FIRST_PERSON_ARMS_OK model=$actor " validation.log
+          done
+          for hero in {5..14}; do
+            test -s "Assets/Resources/WarZonePhase1/Hero$hero.prefab"
+            test -s "Assets/Resources/WarZonePhase1/Hero$hero.overrideController"
+            grep -F "OUTFIT_OK Hero$hero" validation.log
+            grep -F "FIRST_PERSON_ARMS_OK model=Hero$hero " validation.log
+          done
+          find Assets/Resources/WarZonePhase1 -maxdepth 1 -name "PlayerSoldier_FirstPersonArms_*.asset" -print -quit | grep -q .
+          grep 'PHASE1_CHARACTER_OK' validation.log
+          sha256sum --check --quiet approved.sha256
+          sha256sum --check --quiet runtime.sha256
+      - name: Inspect all prepared humanoids, controller links and portrait map
+        run: |
+          set -euo pipefail
+          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.LocalRoadmapReview.Check -logFile "$PWD/actors.log"
+          for actor in PlayerSoldier EnemySoldier Hero{5..14}; do grep -F "$actor fingers=" actors.log; done
+          grep -F 'Exiting batchmode successfully now!' actors.log
+          if grep -inE 'error CS[0-9]+|Compilation failed|Scripts have compiler errors|Fatal Error|Shader error in|Error compiling shader' actors.log; then exit 1; fi
+          sha256sum --check --quiet approved.sha256
+          sha256sum --check --quiet runtime.sha256
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: phase1-prepared-character-prefabs
+          path: |
+            Assets/Resources/WarZonePhase1/*.prefab
+            Assets/Resources/WarZonePhase1/*.controller
+            Assets/Resources/WarZonePhase1/*FirstPersonArms*.asset
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validation-e83e069
+          path: |
+            source.txt
+            approved.sha256
+            runtime.sha256
+            smoke.log
+            validation.log
+            actors.log
