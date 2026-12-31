@@ -24,7 +24,7 @@ def replay(before):
         path = Path(d)
         cs = PROJECT.replace('../../Assets/Scripts/', '').replace('Replay.cs;', 'Comparison.cs;')
         for key in UNITS:
-            if before and key in ("Core/FrameBudget.cs","Player/TrainSpring.cs"):
+            if before and key in ("Core/FrameBudget.cs","Player/TrainSpring.cs","Net/RemotePresentation.cs"):
                 cs = cs.replace(";" + key, "")
                 continue
             if before and key == 'Player/ControlMotion.cs':

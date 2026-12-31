@@ -429,6 +429,15 @@ class Replay
         Check(!FrameBudget.Pressure(-1,0) && !FrameBudget.Pressure(2,0),"unknown and moderate heat");
         Check(FrameBudget.Pressure(3,0) && FrameBudget.Pressure(-1,1),"severe heat or memory warning");
         Check(FrameBudget.Resolve(60,0,2)==30 && FrameBudget.Resolve(90,0,2)==45,"balanced display divisor");
+        for(int state=0;state<16;state++)
+        for(int mode=0;mode<=5;mode++)
+        {
+            bool visible=RemotePresentation.Body((state&1)!=0,mode,(state&2)!=0,(state&4)!=0,(state&8)!=0);
+            Check(visible==(mode==0 && (state==3 || (state&3)==1)),"remote visibility matrix");
+        }
+        Check(RemotePresentation.HoldHeading(true,2,0,.14f) &&
+            !RemotePresentation.HoldHeading(true,2,0,.21f) &&
+            !RemotePresentation.HoldHeading(true,2,.01f,.14f),"packet gap heading");
         Check(FrameBudget.Resolve(120,0,3)==60 && FrameBudget.Resolve(60,0,1)==30,"auto rate");
         Check(FrameBudget.Resolve(120,30,3)==30 && FrameBudget.Resolve(90,60,3)==45,"manual rate");
         Check(FrameBudget.Slow(23,30,21,92) && !FrameBudget.Slow(59,60,40,236),"throughput vs jitter");

@@ -606,6 +606,9 @@ namespace WarZone.Net
             {
                 pp.t.SetPositionAndRotation(p+Vector3.up*pp.yOff,Quaternion.Euler(0f,yaw,0f));
                 pp.strideSpeed=0f;
+                pp.rp.Reverse=false;
+                pp.rp.LegAngle=0f;
+                pp.contacts=default;
             }
             pp.segmentStart=pp.t.position;
             pp.startYaw=pp.t.eulerAngles.y;
@@ -629,7 +632,8 @@ namespace WarZone.Net
             else pp.cabin?.Hide();
             // While both players ride overlapping training flights the remote fuselage stays hidden;
             // keep the soldier itself visible then, otherwise the other player simply vanishes.
-            bool showBody = alive && (ground || (!zoneLive && mode == 0 && !cabinShown && dropping));
+            bool sharedRide = zoneLive && pc && pc.OnTransport;
+            bool showBody = RemotePresentation.Body(alive,mode,!ground,cabinShown,sharedRide);
             if (pp.vis != null && pp.vis.activeSelf != showBody) pp.vis.SetActive(showBody);
             if (pp.cap != null) pp.cap.enabled = alive && ground;
             if (pp.airMode != mode) SetAir(pp, mode);
@@ -983,9 +987,12 @@ namespace WarZone.Net
                     Vector3 local = pp.t.InverseTransformDirection(dv);
                     float angle = !pp.rp.Dropping && !pp.rp.Prone && pp.airMode == 0 && pp.strideSpeed > .25f && dv.sqrMagnitude > .000001f
                         ? Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg : 0f;
-                    pp.rp.Reverse = Mathf.Abs(angle) > (pp.rp.Reverse ? 94f : 108f);
-                    if (pp.rp.Reverse) angle -= Mathf.Sign(angle) * 180f;
-                    pp.rp.LegAngle = Mathf.LerpAngle(pp.rp.LegAngle, Mathf.Clamp(angle,-55f,55f), 1f-Mathf.Exp(-13f*dtu));
+                    if (!RemotePresentation.HoldHeading(stride && !pp.rp.Prone,pp.strideSpeed,dv.sqrMagnitude,Time.unscaledTime-pp.last))
+                    {
+                        pp.rp.Reverse = Mathf.Abs(angle) > (pp.rp.Reverse ? 94f : 108f);
+                        if (pp.rp.Reverse) angle -= Mathf.Sign(angle) * 180f;
+                        pp.rp.LegAngle = Mathf.LerpAngle(pp.rp.LegAngle, Mathf.Clamp(angle,-55f,55f), 1f-Mathf.Exp(-13f*dtu));
+                    }
                     SoldierModel.DriveGait(pp.anim, pc, pp.airMode == 0 && !pp.rp.Dropping ? pp.strideSpeed : 0f, pp.rp.Prone,
                         pp.rp.Reverse, pp.rp.SupportsReverse, dtu);
                 }
