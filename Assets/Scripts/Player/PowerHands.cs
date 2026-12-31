@@ -15,6 +15,22 @@ namespace WarZone
         static readonly AnimationCurve Release = new AnimationCurve(
             new Keyframe(0,0), new Keyframe(.39f,0), new Keyframe(.73f,1), new Keyframe(1,.7f));
 
+        readonly Vector3 rightContact,leftContact;
+        internal Vector3 WristPoint(Vector3 grip,Quaternion aim,float side) =>
+            grip + aim * (side>0 ? rightContact : leftContact);
+
+        Vector3 PalmOffset(Animator animator,bool right,float reach)
+        {
+            int start=right ? 15 : 0;
+            Transform wrist=animator.GetBoneTransform(right ? HumanBodyBones.RightHand : HumanBodyBones.LeftHand);
+            // Middle knuckle follows the palm length; the index-to-pinky span
+            // controls lateral grip clearance. Rigid mitts use measured reach.
+            float length=wrist && digits[start+6] ? Vector3.Distance(wrist.position,digits[start+6].position) : reach*.15f;
+            float span=digits[start+3] && digits[start+12] ? Vector3.Distance(digits[start+3].position,digits[start+12].position) : reach*.1f;
+            float radius=Mathf.Clamp(span*.55f,.022f,.045f);
+            return new Vector3(right?radius:-radius,-radius*.55f,-Mathf.Clamp(length*.74f,.045f,.09f));
+        }
+
         internal PowerHands(Animator animator)
         {
             for (int i = 0; i < digits.Length; i++)
@@ -23,6 +39,8 @@ namespace WarZone
                 if (digits[i]) rest[i] = digits[i].localRotation;
             RightReach = BindArm(animator, true, out rightPalm, out rightArticulated);
             LeftReach = BindArm(animator, false, out leftPalm, out leftArticulated);
+            rightContact=PalmOffset(animator,true,RightReach);
+            leftContact=PalmOffset(animator,false,LeftReach);
         }
 
         float BindArm(Animator animator, bool right, out Quaternion palm, out bool articulated)

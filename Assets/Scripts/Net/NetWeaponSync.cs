@@ -28,7 +28,7 @@ namespace WarZone.Net
             public float lastRifleShot = -1f;
             public bool handSearched;
             public GameObject back;
-            public Vector3 backCenter;
+            public RackSurface rack;
             public Transform bag;
             public int bagIndex = -1;
             public int backIdx = -1;
@@ -96,7 +96,7 @@ namespace WarZone.Net
             public PowerHands hands;
             public Transform rArm,rElbow,rHand,lArm,lElbow,lHand;
             public Transform visual, hips, spine, chest, lThigh, lCalf, lFoot, rThigh, rCalf, rFoot;
-            public Quaternion backBasis;
+            public CarryFit carryFit;
             public CharGroundSnap snap;
             public GaitResponse gait;
             public CapsuleCollider capsule;
@@ -404,12 +404,12 @@ namespace WarZone.Net
                     BackPack.UpdateModel(ref h.bag, ref h.bagIndex, look.bagCode - 1);
                 }
                 var backPose = body != null
-                    ? SoldierModel.BackPose(body.visual, body.chest, body.backBasis)
-                    : SoldierModel.BackPose(rp.transform, null, Quaternion.identity);
+                    ? body.carryFit.Pose(body.visual)
+                    : default(CarryFit).Pose(rp.transform);
                 if (h != null && h.bag != null)
                 {
                     if (h.bag.gameObject.activeSelf != visible) h.bag.gameObject.SetActive(visible);
-                    if (visible) BackPack.Place(h.bag, backPose, rp.Outfit);
+                    if (visible) BackPack.Place(h.bag, backPose);
                 }
                 int idx = Decode(look.weapon & 15, look.kit, out int sight);
                 if (!visible || !ValidIndex(idx))
@@ -549,7 +549,7 @@ namespace WarZone.Net
                     b.hips = anim.GetBoneTransform(HumanBodyBones.Hips);
                     b.chest = anim.GetBoneTransform(HumanBodyBones.Chest);
                     if (b.chest == null) b.chest = anim.GetBoneTransform(HumanBodyBones.Spine);
-                    b.backBasis = SoldierModel.BindBack(visual, b.chest, b.hips, b.lArm, b.rArm);
+                    b.carryFit = CarryFit.Bind(visual, b.chest, b.hips, b.lArm, b.rArm);
                     b.lThigh = anim.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
                     b.lCalf = anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
                     b.lFoot = anim.GetBoneTransform(HumanBodyBones.LeftFoot);
@@ -651,14 +651,14 @@ namespace WarZone.Net
                 h.backSight = sight;
                 h.backIdx = idx;
                 if (h.back == null) return;
-                h.back.transform.localScale = Vector3.one * .72f;
+                h.back.transform.localScale = Vector3.one * RackSurface.GunScale;
                 // Collection models expose Pivot directly. Standard guns have a RemoteGun wrapper.
                 Transform model = h.back.transform;
                 if (catalog[idx].series < 0 && model.childCount == 1) model = model.GetChild(0);
-                h.backCenter = SoldierModel.SlingCenter(model);
+                h.rack = RackSurface.Gun(model);
             }
             if (!h.back.activeSelf) h.back.SetActive(true);
-            SoldierModel.PlaceSling(h.back.transform, h.backCenter, backPose, rp.Outfit, h.bag != null ? h.bagIndex : -1);
+            h.rack.Place(h.back.transform,backPose,h.bag ? h.bagIndex : -1);
         }
 
         static bool ValidIndex(int idx)

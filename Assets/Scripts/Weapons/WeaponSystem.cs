@@ -279,7 +279,7 @@ namespace WarZone
         }
 
         Transform sling;
-        Vector3 slingCenter;
+        RackSurface slingSurface;
         Slot carried;
         /// السلاح المحمول على الظهر (-1 لا يوجد)، ليراه الآخرون.
         public int CarriedIndex => slots == null || carried == null ? -1 : System.Array.IndexOf(slots, carried);
@@ -305,8 +305,8 @@ namespace WarZone
                 sling.gameObject.SetActive(false);
             }
             carried.model.transform.SetParent(sling, false);
-            sling.localScale = Vector3.one * .72f;
-            slingCenter = SoldierModel.SlingCenter(carried.model.transform);
+            sling.localScale = Vector3.one * RackSurface.GunScale;
+            slingSurface = RackSurface.Gun(carried.model.transform);
         }
 
         internal readonly DanceMotion Dance = new DanceMotion();
@@ -330,7 +330,7 @@ namespace WarZone
                 soldier.BodyVisible && soldier.isActiveAndEnabled && player.isActiveAndEnabled;
             if (sling.gameObject.activeSelf != show) sling.gameObject.SetActive(show);
             if (!show) return;
-            SoldierModel.PlaceSling(sling, slingCenter, soldier.CarryPose, soldier.CurrentOutfit, BackPack.Selected);
+            slingSurface.Place(sling,soldier.CarryPose,BackPack.Selected);
         }
 
         public void Select(int i)

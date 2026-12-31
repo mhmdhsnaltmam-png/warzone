@@ -28,21 +28,26 @@ namespace WarZone
             soldier = s ? s : (p ? p.transform : transform).GetComponentInChildren<SoldierModel>(true);
         }
 
+        // Prepare the contact surface before WeaponSystem.LateUpdate on a swap.
+        void Update()
+        {
+            if(soldier) UpdateModel(ref bag,ref shown,Selected);
+        }
+
         void LateUpdate()
         {
             if (soldier == null) { if (bag) bag.gameObject.SetActive(false); return; }
-            int want = Selected;
-            UpdateModel(ref bag, ref shown, want);
+
             if (bag == null) return;
             bool show = soldier.BodyVisible && soldier.isActiveAndEnabled;
             if (bag.gameObject.activeSelf != show) bag.gameObject.SetActive(show);
             if (!show) return;
-            Place(bag, soldier.CarryPose, soldier.CurrentOutfit);
+            Place(bag, soldier.CarryPose);
         }
 
-        internal static void Place(Transform model, Pose pose, int outfit)
+        internal static void Place(Transform model, Pose pose)
         {
-            model.SetPositionAndRotation(pose.position + pose.up * .27f - pose.forward * (SoldierModel.SlingDepth(outfit) * .38f),
+            model.SetPositionAndRotation(pose.position,
                 Quaternion.LookRotation(-pose.forward, pose.up));
         }
 
@@ -56,7 +61,8 @@ namespace WarZone
             if (go == null) return;
             go.name = "BackPack";
             model = go.transform;
-            model.localScale = Vector3.one * .95f;
+            model.localScale = Vector3.one * RackSurface.BagScale;
+            RackSurface.Pack(model,want);
             var mat = HdWeapon.GetPbr(Stems[want]);
             foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
             foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))

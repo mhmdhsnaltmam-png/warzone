@@ -109,8 +109,8 @@ namespace WarZone
                 leftLocal = Vector3.Lerp(leftLocal, new Vector3(-.035f, -.09f - stats.magH,
                     stats.bodyLen * .55f), rp.ReloadBlend);
             Quaternion aim = gun.rotation;
-            SoldierModel.Grip(rUp, rLo, rHand, gun.TransformPoint(rightLocal), aim, 1f);
-            SoldierModel.Grip(lUp, lLo, lHand, gun.TransformPoint(leftLocal), aim, -1f);
+            SoldierModel.Grip(rUp, rLo, rHand, gun.TransformPoint(rightLocal), aim, 1f, hands);
+            SoldierModel.Grip(lUp, lLo, lHand, gun.TransformPoint(leftLocal), aim, -1f, hands);
             hands?.Hold(rHand, lHand, aim, stats.IsHandgun, 1f - rp.ReloadBlend);
         }
     }

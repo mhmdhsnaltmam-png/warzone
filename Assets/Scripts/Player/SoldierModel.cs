@@ -15,8 +15,8 @@ namespace WarZone
         public Transform WeaponAnchor { get; private set; }
         public Transform CarryBone => boneChest != null ? boneChest : boneSpine;
         public Transform CarryHips => boneHips;
-        Quaternion backBasis;
-        internal Pose CarryPose => BackPose(root ? root : transform, CarryBone, backBasis);
+        CarryFit carryFit;
+        internal Pose CarryPose => carryFit.Pose(root ? root : transform);
         internal Transform CompanionShoulder => boneLUpper;
         public bool BodyVisible => visible;
         Renderer[] rends;
@@ -137,6 +137,7 @@ namespace WarZone
         {
             viewArms.Restore();
             powerHands=null;
+            carryFit=default;
             boneChest = boneRUpper = boneRLower = boneRHand = boneLUpper = boneLLower = boneLHand = null;
             boneHips = boneSpine = null;
             boneHead = boneLThigh = boneLCalf = boneLFoot = boneRThigh = boneRCalf = boneRFoot = null;
@@ -159,7 +160,7 @@ namespace WarZone
             boneLUpper = realAnimator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
             boneLLower = realAnimator.GetBoneTransform(HumanBodyBones.LeftLowerArm);
             boneLHand = realAnimator.GetBoneTransform(HumanBodyBones.LeftHand);
-            backBasis = BindBack(root, CarryBone, boneHips, boneLUpper, boneRUpper);
+            carryFit = CarryFit.Bind(root, CarryBone, boneHips, boneLUpper, boneRUpper);
         }
 
         /// true عندما يملك النموذج الحقيقي عظام الصدر والذراعين لتطبيق وضعية حمل السلاح.
@@ -278,12 +279,6 @@ namespace WarZone
 
         /// يثبّت اليد اليمنى على مقبض السلاح واليسرى على الحامل الأمامي مع كوع طبيعي.
         // GunModels centers the mesh at Pivot, while the root is near the grip.
-        internal static Vector3 SlingCenter(Transform model)
-        {
-            var pivot = model.Find("Pivot");
-            return pivot != null ? pivot.localPosition : Vector3.zero;
-        }
-
         // Calibrate once per outfit. Humanoid chest bones have different local axes.
         internal static Quaternion BindBack(Transform frame, Transform chest, Transform hips,
             Transform leftArm, Transform rightArm)
@@ -295,29 +290,6 @@ namespace WarZone
             Quaternion basis = forward.sqrMagnitude > .000001f ? Quaternion.LookRotation(forward, up) : frame.rotation;
             return Quaternion.Inverse(chest.rotation) * basis;
         }
-
-        internal static Pose BackPose(Transform frame, Transform chest, Quaternion basis)
-        {
-            return chest ? new Pose(chest.position, chest.rotation * basis)
-                : new Pose(frame.TransformPoint(Vector3.up * 1.2f), frame.rotation);
-        }
-
-        internal static void PlaceSling(Transform mount, Vector3 center, Pose pose, int outfit, int bagIndex)
-        {
-            Vector3 back = -pose.forward;
-            bool packed = bagIndex >= 0;
-            float depth = SlingDepth(outfit);
-            // Match the pack anchor and clear its outer face.
-            // Outer Z of Sakura is .2046 m, Ice/Dragon .2264 m, all scaled by .95.
-            if (packed) depth = depth * .38f + (bagIndex == 2 ? .2046f : .2264f) * .95f + .055f;
-            Vector3 target = pose.position + pose.up * (packed ? .27f : .22f) + back * depth;
-            Vector3 axis = pose.up - pose.right * .62f;
-            // Rest the broad side on the pack, with the magazine parallel to the back.
-            Quaternion rotation = Quaternion.LookRotation(axis, packed ? Vector3.Cross(axis, back) : back);
-            mount.SetPositionAndRotation(target - rotation * Vector3.Scale(center, mount.localScale), rotation);
-        }
-
-        internal static float SlingDepth(int outfit) => NormalizeOutfit(outfit) != 0 ? .325f : .24f;
 
         internal void CastGesture(Quaternion aim,float progress,byte skill)
         {
@@ -398,10 +370,10 @@ namespace WarZone
         internal Vector3 HoldOrigin(Quaternion aim, WeaponStats stats, Vector3 support) =>
             HoldOrigin(RightShoulderPosition, boneLUpper.position, powerHands.LeftReach, aim, stats, support, proneBlend);
 
-        internal static void Grip(Transform upper, Transform lower, Transform hand, Vector3 grip, Quaternion aim, float side)
+        internal static void Grip(Transform upper, Transform lower, Transform hand, Vector3 grip, Quaternion aim, float side, PowerHands hands)
         {
             if (!upper || !lower || !hand) return;
-            SolveTwoBone(upper, lower, hand, Wrist(grip, aim, side), aim * new Vector3(side * .55f, -1f, 0f), 1f);
+            SolveTwoBone(upper, lower, hand, hands!=null ? hands.WristPoint(grip,aim,side) : Wrist(grip,aim,side), aim * new Vector3(side * .55f, -1f, 0f), 1f);
         }
 
         internal void ApplyArmIK(Vector3 rightGrip, Vector3 leftGrip, Quaternion gunRot,
@@ -410,9 +382,9 @@ namespace WarZone
             if (!HasArmRig || powerHands == null) return;
             if (view && showViewArms && powerHands.RightReach > .02f && powerHands.LeftReach > .02f)
                 viewArms.Place(view, boneRUpper, boneLUpper,
-                    Wrist(rightGrip, gunRot, 1f), Wrist(leftGrip, gunRot, -1f), powerHands);
-            Grip(boneRUpper, boneRLower, boneRHand, rightGrip, gunRot, 1f);
-            Grip(boneLUpper, boneLLower, boneLHand, leftGrip, gunRot, -1f);
+                    powerHands.WristPoint(rightGrip, gunRot, 1f), powerHands.WristPoint(leftGrip, gunRot, -1f), powerHands);
+            Grip(boneRUpper, boneRLower, boneRHand, rightGrip, gunRot, 1f, powerHands);
+            Grip(boneLUpper, boneLLower, boneLHand, leftGrip, gunRot, -1f, powerHands);
             powerHands.Hold(boneRHand, boneLHand, gunRot, pistol, support);
         }
 
