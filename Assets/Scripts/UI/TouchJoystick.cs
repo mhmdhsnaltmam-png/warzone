@@ -16,6 +16,15 @@ namespace WarZone
         Vector2 center;
         Vector2 idle;
         int pointerId = int.MinValue;
+        int viewportWidth, viewportHeight;
+
+        // A display mode change may leave the original finger stationary,
+        // in which case the EventSystem will not deliver another drag.
+        internal void CheckViewport()
+        {
+            if (pointerId != int.MinValue && (Screen.width != viewportWidth || Screen.height != viewportHeight))
+                ResetInput();
+        }
 
         void Start()
         {
@@ -58,6 +67,8 @@ namespace WarZone
 
             eventData.useDragThreshold = false;
             pointerId = eventData.pointerId;
+            viewportWidth = Screen.width;
+            viewportHeight = Screen.height;
             baseRt.anchoredPosition = center;
             handle.anchoredPosition = Vector2.zero;
             UpdateValue(eventData);
@@ -65,6 +76,7 @@ namespace WarZone
 
         public void OnDrag(PointerEventData eventData)
         {
+            CheckViewport();
             if (eventData.pointerId != pointerId) return;
             Vector2 p = eventData.position;
             if (Time.timeScale <= 0f || p.x < 0f || p.y < 0f || p.x >= Screen.width || p.y >= Screen.height)

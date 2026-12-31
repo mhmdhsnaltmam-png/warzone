@@ -19,7 +19,7 @@ namespace WarZone
         public bool firstPerson = false;
         public float yaw, pitch, baseFov = 70f;
         TraversalFrame frame;
-        float pivotY, filteredPace, unsupported;
+        float pivotY, unsupported;
         internal VehicleOrbit VehicleView;
 
         internal void LookPad(Vector2 pixels)
@@ -27,8 +27,9 @@ namespace WarZone
             if (isActiveAndEnabled) { AddLook(pixels); return; }
             if (Screen.height <= 0 || Time.timeScale <= 0f ||
                 !(TrainingCar.Instance || (JetFlight.Instance && JetFlight.Instance.Piloted))) return;
-            float scale = 200f / Screen.height * Sens;
-            VehicleView.Drag(pixels.x * scale, -pixels.y * scale);
+            if (Screen.width <= 0) return;
+            var drag = TouchDegrees(pixels);
+            VehicleView.Drag(drag.x,drag.y);
         }
         Vector2 touchThisFrame;
         bool restoreAim;
@@ -51,9 +52,12 @@ namespace WarZone
         float dropTilt;
         bool cameraReady;
 
-        float bobPhase;
-        float bobBlend;
-        float aimEase;
+        float aimEase, adsProgress;
+        internal float AimWeight => aimEase * aimEase * (3f - 2f * aimEase);
+        internal float ReticleOpacity(bool magnified) => magnified
+            ? Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.45f,.95f,adsProgress))
+            : Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0f,.6f,adsProgress));
+        float opticBlend = 1f, previousGain = 1f;
         CameraBoom obstruction;
         float centreWeight, shoulderHold;
 
@@ -97,10 +101,27 @@ namespace WarZone
         public void AddLook(Vector2 px)
         {
             // الحساسية تتناسب مع التكبير: منظار 8x أبطأ بكثير من نقطة حمراء.
-            if (!isActiveAndEnabled || Time.timeScale <= 0f || Screen.height <= 0) return;
-            float current = cam != null ? cam.fieldOfView : baseFov;
-            float zoomK = Mathf.Clamp(Mathf.Tan(current * Mathf.Deg2Rad * .5f) /
-                Mathf.Tan(Mathf.Max(1f, baseFov) * Mathf.Deg2Rad * .5f), .06f, 1f);
+            if (!isActiveAndEnabled || Time.timeScale <= 0f || Screen.height <= 0 || Screen.width <= 0) return;
+            RotateView(TouchDegrees(px));
+        }
+
+        static Vector2 TouchDegrees(Vector2 pixels) => new Vector2(
+            pixels.x * LookGesture.ReferenceWidth / Screen.width,
+            -pixels.y * LookGesture.ReferenceHeight / Screen.height) * (.2f * Sens);
+
+        // Angular rate is already calibrated in radians/s. It must never be
+        // converted to touchscreen pixels or inherit the normal drag slider.
+        internal void AddGyro(Vector2 rate, float gain, float seconds)
+        {
+            if (!aiming || !isActiveAndEnabled || Time.timeScale<=0 || seconds<=0 || gain<=0) return;
+            float magnitude = Mathf.Sqrt(rate.sqrMagnitude);
+            if (!(magnitude > .01f)) return;
+            float edge = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.01f,.02f,magnitude));
+            RotateView(rate * (edge * gain * Mathf.Rad2Deg * Mathf.Min(seconds,.05f)));
+        }
+
+        float CurrentGain()
+        {
             float gain;
             switch (activeOptic)
             {
@@ -110,10 +131,20 @@ namespace WarZone
                 case Optic.RedDot: gain = reflexSensitivity; break;
                 default: gain = ironSensitivity; break;
             }
-            float k = 200f / Screen.height * Sens * zoomK * Mathf.Lerp(1f, gain, aimEase);
+            return Mathf.Lerp(previousGain, gain, Mathf.SmoothStep(0f,1f,opticBlend));
+        }
 
-            if (frame.Drag(px.x * k, -px.y * k, pitch)) return;
-            touchThisFrame += new Vector2(px.x * k, -px.y * k);
+        void RotateView(Vector2 degrees)
+        {
+            float current = cam != null ? cam.fieldOfView : baseFov;
+            float zoomK = Mathf.Clamp(Mathf.Tan(current * Mathf.Deg2Rad * .5f) /
+                Mathf.Tan(Mathf.Max(1f, baseFov) * Mathf.Deg2Rad * .5f), .06f, 1f);
+            var delta = degrees * (zoomK * Mathf.Lerp(1f, CurrentGain(), aimEase));
+            if (frame.Drag(delta.x,delta.y,pitch)) return;
+            // Apply the pitch stop in event order so reversing off it in the
+            // same render frame does not lose the return stroke.
+            touchThisFrame.x += delta.x;
+            touchThisFrame.y = Mathf.Clamp(touchThisFrame.y + delta.y,-80f-pitch,80f-pitch);
         }
 
         public void AddRecoil(float up, float side)
@@ -127,8 +158,9 @@ namespace WarZone
                 I.shake = Mathf.Max(I.shake, m);
         }
 
-        internal float AdsProgress => cam == null ? 0f :
-            Mathf.InverseLerp(baseFov, adsFov, cam.fieldOfView);
+        // An optic swap changes the lens target, not whether the player has
+        // already entered ADS. Never infer that state from a moving denominator.
+        internal float AdsProgress => adsProgress;
 
         // Keep the overlay independent of animated weapon bones. Fade the
         // bezel instead of flipping it fully on when FOV passes one threshold.
@@ -145,13 +177,18 @@ namespace WarZone
         public void SetAim(bool a, float zoomFov, Optic optic = Optic.Iron)
         {
             if (a) CombatView();
+            if (a && activeOptic != optic)
+            {
+                previousGain = CurrentGain();
+                opticBlend = aimEase > 0f ? 0f : 1f;
+            }
             aiming = a;
             requestedAdsFov = zoomFov;
             float magnification = optic == Optic.Scope8 ? 8f : optic == Optic.Acog ? 4f : 1f;
             adsFov = magnification > 1f
                 ? 2f * Mathf.Rad2Deg * Mathf.Atan(Mathf.Tan(baseFov * Mathf.Deg2Rad * .5f) / magnification)
                 : Mathf.Min(zoomFov, baseFov - 1f);
-            activeOptic = optic;
+            if (a) activeOptic = optic;
         }
 
         internal bool Viewing => frame.Viewing || restoreAim;
@@ -187,7 +224,8 @@ namespace WarZone
             restoreAim = cameraReady = nearBody = false;
             obstruction = default;
             centreWeight = shoulderHold = 0f;
-            aimEase = eyeBlend = SightWeight = bobBlend = 0f;
+            aimEase = eyeBlend = SightWeight = adsProgress = unsupported = 0f;
+            opticBlend = 1f;
             RefreshBody();
         }
 
@@ -195,7 +233,6 @@ namespace WarZone
         {
             frame = default;
             firstPerson = !firstPerson;
-            bobBlend = 0f;
             departure = dropTilt = 0f;
         }
 
@@ -267,7 +304,7 @@ namespace WarZone
                 if (player.Dropping && Physics.Raycast(player.transform.position, Vector3.down,
                         out var ground, 16f, IgnoreMask, QueryTriggerInteraction.Ignore) && ground.normal.y > .5f)
                     altitude = Mathf.Min(altitude, ground.distance);
-                frame.Tick(blendDt, player.GroundedNow, player.Dropping, player.HorizontalSpeed, altitude);
+                frame.Tick(blendDt, player.GroundedNow, player.Dropping, altitude);
                 if (departure > 0f)
                 {
                     exitAge += dt;
@@ -279,21 +316,20 @@ namespace WarZone
                 Mathf.Lerp(dropTilt, player.Dropping ? 13f * flight : 0f, 1f - Mathf.Exp(-7f * blendDt));
             float wide = frame.Wide;
             float focus = frame.Focus;
-            // Dampen speed noise in the lens and boom together. Input and aiming stay immediate.
-            filteredPace = cameraReady ? Mathf.Lerp(filteredPace, frame.Pace, 1f-Mathf.Exp(-12f*dt)) : frame.Pace;
-            float pace = filteredPace;
             Quaternion rot = Quaternion.Euler(Mathf.Clamp(pitch + frame.Elevation + dropTilt * (1f - focus), -80f, 80f),
                 yaw + frame.Orbit, 0f);
             Vector3 pivot = player.transform.position + Vector3.up * player.EyeHeight;
-            float targetFov = aiming ? adsFov : Mathf.Min(105f, baseFov + pace * 1.2f + flight * 4f + wide * 5f);
+            float targetFov = aiming ? adsFov : Mathf.Min(105f, baseFov + flight * 4f + wide * 5f);
             cam.fieldOfView = Mathf.Lerp(
                 cam.fieldOfView,
                 targetFov,
                 1f - Mathf.Exp(-12f * blendDt)
             );
 
+            adsProgress = Mathf.Lerp(adsProgress, aiming ? 1f : 0f, 1f - Mathf.Exp(-12f*blendDt));
+            opticBlend = Mathf.MoveTowards(opticBlend,1f,blendDt*7f);
             aimEase = Mathf.MoveTowards(aimEase, aiming ? 1f : 0f, blendDt * 7f);
-            float aimK = aimEase * aimEase * (3f - 2f * aimEase);
+            float aimK = AimWeight;
 
             bool mounted = (aiming || eyeBlend > 0f) && !firstPerson &&
                 combat && combat.isActiveAndEnabled && combat.HasMountedHolo;
@@ -333,7 +369,7 @@ namespace WarZone
                 // At the default 70° lens a 1.8 m body occupies about 46% of the frame.
                 // Keep the original shoulder and ADS distances for precision shots.
                 float fit = Mathf.Max(2.82f,2.00f / Mathf.Tan(baseFov * Mathf.Deg2Rad * .5f));
-                float boom = Mathf.Lerp(fit + .12f * pace, 1.35f, aimK);
+                float boom = Mathf.Lerp(fit, 1.35f, aimK);
                 boom = Mathf.Lerp(boom, 9.4f, flight);
                 boom = Mathf.Lerp(boom, Mathf.Lerp(3.15f + 2.4f * flight, 5.4f + 4f * flight, wide), focus);
                 // Interpolate apparent size, avoiding a 4-5 m first-frame lurch on aircraft exit.
@@ -406,7 +442,6 @@ namespace WarZone
                     eyeY = eye.y;
                 else eyeY = Mathf.Lerp(eyeY, eye.y, 1f - Mathf.Exp(-30f * dt));
                 Vector3 close = new Vector3(eye.x, eyeY, eye.z);
-                if (firstPerson) close += GetHeadBob(rot, dt);
                 finalPosition = ConstrainEye(eye, Vector3.Lerp(finalPosition, close, eyeK));
             }
             else eyeY = eye.y;
@@ -424,10 +459,10 @@ namespace WarZone
             RefreshBody();
 
             // اهتزاز تنفّس خفيف عند المنظار المكبّر (أقل عند الانحناء/الانبطاح).
-            if (aiming && adsFov < 30f)
+            if (aimK > 0f && cam.fieldOfView < 30f)
             {
                 float steady = player.stance == Stance.Prone ? .25f : player.stance == Stance.Crouch ? .55f : 1f;
-                float amp = Mathf.InverseLerp(30f, 8f, adsFov) * .09f * steady * aimK;
+                float amp = Mathf.InverseLerp(30f, 8f, cam.fieldOfView) * .09f * steady * aimK;
                 float t = Time.time;
                 rot *= Quaternion.Euler(Mathf.Sin(t * 1.3f) * amp, Mathf.Sin(t * .9f + 1.7f) * amp, 0f);
             }
@@ -435,35 +470,10 @@ namespace WarZone
             cam.transform.SetPositionAndRotation(finalPosition, rot);
         }
 
-        // Shared by head bob and the physical reflex sight. Both displacements start at the eye.
+        // Constrain first-person and reflex transitions along the actual eye segment.
         Vector3 ConstrainEye(Vector3 eye, Vector3 desired)
         {
             return cam ? CameraClearance.Offset(cam, eye, desired - eye, .105f, IgnoreMask) : desired;
-        }
-
-        Vector3 GetHeadBob(Quaternion rotation, float dt)
-        {
-            float hs = player.HorizontalSpeed;
-            bool walking = player.IsMoving && player.GroundedNow && hs > .4f;
-
-            bobBlend = Mathf.MoveTowards(
-                bobBlend,
-                walking ? 1f : 0f,
-                dt * (walking ? 5f : 8f)
-            );
-
-            // الاهتزاز مرتبط بالمسافة المقطوعة فعلاً: خطوة كل ~0.85م مشياً و ~1.2م جرياً.
-            float stepLen = player.sprinting ? 1.2f : (player.stance == Stance.Stand ? .85f : .6f);
-            if (walking)
-                bobPhase = Mathf.Repeat(bobPhase + hs * dt * Mathf.PI / stepLen, 2f * Mathf.PI);
-
-            float amount = player.sprinting ? .022f : (player.stance == Stance.Stand ? .013f : .008f);
-            amount *= Mathf.Lerp(1f, .08f, aimEase);
-
-            float vertical = Mathf.Cos(2f*bobPhase) * amount * .62f * bobBlend;
-            float horizontal = Mathf.Cos(bobPhase) * amount * .6f * bobBlend;
-
-            return rotation * new Vector3(horizontal, vertical, 0f);
         }
 
         Vector3 GetSmoothShake(float dt)

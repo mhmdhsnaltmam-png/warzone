@@ -781,6 +781,8 @@ namespace WarZone
                 Img(cross[i], new Color(1, 1, 1, .9f));
             }
             scopeOverlay = ScopeOverlay.Create(cv, ws, rig);
+            scopeOverlay.HipReticle = crossRoot.AddComponent<CanvasGroup>();
+            scopeOverlay.HipReticle.blocksRaycasts = false;
             var hm = Rt("Hit", cv, C, C, Vector2.zero, new Vector2(40, 40)); hitMarker = hm.gameObject; hitBars = new Image[2];
             for (int i = 0; i < 2; i++)
             {
@@ -1713,7 +1715,9 @@ namespace WarZone
                 cross[0].anchoredPosition = new Vector2(0, g + 9); cross[1].anchoredPosition = new Vector2(0, -g - 9);
                 cross[2].anchoredPosition = new Vector2(-g - 9, 0); cross[3].anchoredPosition = new Vector2(g + 9, 0);
             }
-            crossRoot.SetActive(!SettingsOpen && !flight && !rig.Viewing && !(ws.Aiming && ws.Current != null && scopeOverlay != null));
+            // ScopeOverlay crossfades the hip reticle against the current frame's lens.
+            bool showCross = !SettingsOpen && !flight && !rig.Viewing;
+            if (crossRoot.activeSelf != showCross) crossRoot.SetActive(showCross);
             // النصوص تُبنى فقط عند تغيّر القيمة: تجنّب تخصيص ذاكرة (GC) كل إطار.
             int countdown = Net.NetLobby.ZoneSeconds;
             bool zone = countdown >= 0;
@@ -1838,9 +1842,7 @@ namespace WarZone
             if (!ws.Aiming || Screen.height <= 0) return;
             Vector3 rate = aimGyro.rotationRateUnbiased;
             Vector2 delta = new Vector2(-rate.y, rate.x);
-            if (delta.sqrMagnitude < .0001f) return;
-            float seconds = Mathf.Min(Time.unscaledDeltaTime, .05f);
-            rig.AddLook(delta * (gyroGain * Mathf.Rad2Deg * seconds * Screen.height / 200f));
+            rig.AddGyro(delta,gyroGain,Time.unscaledDeltaTime);
         }
 
         void OnApplicationPause(bool paused)

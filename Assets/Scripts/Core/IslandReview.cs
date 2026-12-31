@@ -7,6 +7,7 @@ using UnityEngine.Profiling;
 namespace WarZone
 {
     // Opt-in gameplay sampling. Keep screenshots, sorting and disk I/O outside measured frames.
+    [DefaultExecutionOrder(200)]
     public sealed class IslandReview : MonoBehaviour
     {
         const int Capacity = 90000;
@@ -23,7 +24,7 @@ namespace WarZone
         struct Trace
         {
             internal int frame, cap, effective, requested, collections, respawns;
-            internal float cpu, gpu, distance, respawnMs;
+            internal float cpu, gpu, distance, respawnMs, speed, fov, ads;
             internal int thermal;
             internal long unityBytes;
             internal bool waiting, visible, pressure;
@@ -159,7 +160,7 @@ namespace WarZone
             running = true;
         }
 
-        void Update()
+        void LateUpdate()
         {
             if (export != null)
             {
@@ -187,6 +188,7 @@ namespace WarZone
                 requested=AdaptiveGraphics.RequestedQuality, effective=AdaptiveGraphics.ActiveQuality,
                 collections=GC.CollectionCount(0)-initialGC, respawns=respawns, respawnMs=spawnMs,
                 waiting=rig.player.RespawnReady!=null, visible=rig.body && rig.body.BodyVisible,
+                speed=rig.player.HorizontalSpeed, fov=rig.cam.fieldOfView, ads=rig.AdsProgress,
                 distance=Vector3.Distance(rig.cam.transform.position,rig.player.transform.position+Vector3.up*rig.player.EyeHeight),
                 thermal=AdaptiveGraphics.Thermal, pressure=AdaptiveGraphics.MemoryPressure,
                 unityBytes=count%60==0 ? Profiler.GetTotalAllocatedMemoryLong() : -1,
@@ -240,11 +242,11 @@ namespace WarZone
         {
             using (var writer = new StreamWriter(stem+"-trace.csv"))
             {
-                writer.WriteLine("sample,unity_frame,latest_cpu_ms,latest_gpu_ms,gc0,cap,requested,effective,respawns,waiting,spawn_ready_ms,body_visible,eye_distance_m,thermal_status,memory_warning,unity_bytes");
+                writer.WriteLine("sample,unity_frame,latest_cpu_ms,latest_gpu_ms,gc0,cap,requested,effective,respawns,waiting,spawn_ready_ms,body_visible,eye_distance_m,thermal_status,memory_warning,unity_bytes,speed_m_s,fov_deg,ads_progress");
                 for (int i=0; i<count; i++)
                 {
                     var t=trace[i];
-                    writer.WriteLine(FormattableString.Invariant($"{i},{t.frame},{t.cpu:F3},{t.gpu:F3},{t.collections},{t.cap},{t.requested},{t.effective},{t.respawns},{t.waiting},{t.respawnMs:F3},{t.visible},{t.distance:F3},{t.thermal},{t.pressure},{t.unityBytes}"));
+                    writer.WriteLine(FormattableString.Invariant($"{i},{t.frame},{t.cpu:F3},{t.gpu:F3},{t.collections},{t.cap},{t.requested},{t.effective},{t.respawns},{t.waiting},{t.respawnMs:F3},{t.visible},{t.distance:F3},{t.thermal},{t.pressure},{t.unityBytes},{t.speed:F3},{t.fov:F4},{t.ads:F4}"));
                 }
             }
             // Preserve the unsorted sequence for hitch correlation. No file I/O during measurement.

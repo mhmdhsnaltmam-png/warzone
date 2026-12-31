@@ -476,7 +476,7 @@ namespace WarZone
 
         void LateUpdate()
         {
-            if (!Piloted || rig == null || rig.cam == null) return;
+            if (!Piloted || rig == null || rig.cam == null || rig.enabled) return;
             float dt = Time.deltaTime;
             var cam = rig.cam.transform;
             chaseRotation = Quaternion.Slerp(chaseRotation, Quaternion.Euler(-pitch * .6f, yaw, 0f),

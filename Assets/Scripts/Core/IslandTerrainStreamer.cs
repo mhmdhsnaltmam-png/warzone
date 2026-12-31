@@ -79,6 +79,8 @@ namespace WarZone
             return true;
         }
 
+        static readonly Unity.Profiling.ProfilerMarker BuildChunkMarker = new Unity.Profiling.ProfilerMarker("WarZone.IslandTerrainStreamer.BuildChunk");
+
         void Update()
         {
             if (!player) return;
@@ -407,6 +409,7 @@ namespace WarZone
 
         Chunk BuildChunk(int cellX, int cellZ, IslandGrid prepared=null)
         {
+            using var markerScope = BuildChunkMarker.Auto();
             horizon.Show(new Vector2Int(cellX,cellZ),false);
             if (!ground) return BuildLegacyChunk(cellX,cellZ);
             var key = new Vector2Int(cellX,cellZ);

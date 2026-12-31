@@ -12,6 +12,17 @@ namespace WarZone
         WeaponSystem ws;
         CameraRig rig;
         CanvasGroup group;
+        internal CanvasGroup HipReticle;
+        void SetOpacity(float value)
+        {
+            group.alpha = value;
+            if (HipReticle) HipReticle.alpha = 1f - value;
+        }
+
+        void OnDisable()
+        {
+            if (HipReticle) HipReticle.alpha = 1f;
+        }
         RectTransform root;
 
         // قناع المنظار (فتحة دائرية + أشرطة سوداء جانبية)
@@ -310,20 +321,18 @@ namespace WarZone
         // ------------------------------------------------------------ تحديث
         void LateUpdate()
         {
-            if (GameUI.SettingsOpen) { group.alpha = 0f; return; }
+            if (GameUI.SettingsOpen) { SetOpacity(0f); return; }
             Optic want = Optic.Iron;
             float alpha = 0f;
             bool aiming = false;
             string weapon = null;
-            if (ws != null && ws.enabled && ws.Aiming && ws.Current != null && rig != null && rig.cam != null)
+            if (ws != null && ws.isActiveAndEnabled && ws.Current != null && rig && rig.isActiveAndEnabled && rig.cam &&
+                (ws.Aiming || (shownWeapon == ws.Current.s.id && shown == ws.Current.s.optic && rig.AdsProgress > .01f)))
             {
                 aiming = true;
                 want = ws.Current.s.optic;
                 weapon = ws.Current.s.id;
-                float t = rig.AdsProgress;
-                alpha = (want == Optic.Acog || want == Optic.Scope8)
-                    ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - .45f) / .5f))
-                    : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / .6f));
+                alpha = rig.ReticleOpacity(want == Optic.Acog || want == Optic.Scope8);
             }
 
             bool custom = selectedReticleStyle >= 0;
@@ -333,7 +342,7 @@ namespace WarZone
             if (weapon != shownWeapon || want != shown || masked != shownMasked) { shownWeapon = weapon; shown = want; shownMasked = masked; ApplyReticleVisibility(); lastFrac = -1f; }
             if (aiming && weapon != null && weapon == ws.HoloFrameId)
                 alpha = rig.BezelOpacity;
-            group.alpha = aiming ? alpha : 0f;
+            SetOpacity(aiming ? alpha : 0f);
             if (aiming && !custom && !scopedOptic)
             {
                 float scale = Mathf.Max(.1f,root.rect.height/1080f);

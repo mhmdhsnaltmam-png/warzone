@@ -35,7 +35,7 @@ namespace WarZone
             if (!activePointers.Add(eventData.pointerId)) return;
             if (onDrag != null) eventData.useDragThreshold = false;
             if (Time.timeScale > 0f)
-                look?.Begin(eventData.pointerId, eventData.position.x, eventData.position.y, slop);
+                look?.Begin(eventData.pointerId, eventData.position.x, eventData.position.y, slop, Screen.width, Screen.height);
             if (activePointers.Count == 1)
             {
                 if (look == null || slop > 0f) transform.localScale = Vector3.one * .92f;

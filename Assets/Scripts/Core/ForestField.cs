@@ -141,6 +141,10 @@ namespace WarZone
             return true;
         }
 
+        static readonly Unity.Profiling.ProfilerMarker BuildMarker = new Unity.Profiling.ProfilerMarker("WarZone.ForestField.Build");
+        static readonly Unity.Profiling.ProfilerMarker ScatterMarker = new Unity.Profiling.ProfilerMarker("WarZone.ForestField.Scatter");
+        static readonly Unity.Profiling.ProfilerMarker UpdateCollidersMarker = new Unity.Profiling.ProfilerMarker("WarZone.ForestField.UpdateColliders");
+
         void Update()
         {
             if (!player) return;
@@ -152,14 +156,15 @@ namespace WarZone
             // Spread building over frames to avoid hitches.
             AdvanceBlends();
             double deadline = Time.realtimeSinceStartupAsDouble + (Time.unscaledDeltaTime>.021f ? .00065 : .00125);
+            Vector2Int? lastBuilt = null;
             while (pending.Count > 0 && Time.realtimeSinceStartupAsDouble < deadline)
             {
                 var key = pending[pending.Count - 1];
                 pending.RemoveAt(pending.Count - 1);
-                if (wanted.ContainsKey(key)) Build(key);
+                if (wanted.ContainsKey(key)) { Build(key); lastBuilt = key; }
             }
 
-            UpdateColliders(p);
+            UpdateColliders(p,lastBuilt);
         }
 
         // Both tree representations use the same transition interval, including under load.
@@ -300,6 +305,7 @@ namespace WarZone
 
         void Scatter(Vector2Int key)
         {
+            using var markerScope = ScatterMarker.Auto();
             trees.Clear();
             var rnd = scatterSequence;
             rnd.Reset(unchecked(key.x * 73856093 ^ key.y * 19349663 ^ 4099));
@@ -338,6 +344,7 @@ namespace WarZone
         // ---------- Mesh building ----------
         void Build(Vector2Int key)
         {
+            using var markerScope = BuildMarker.Auto();
             int lod = wanted[key];
             Scatter(key);
             if (cells.TryGetValue(key, out var old) && (old.lod < 0 || !old.renderer || trees.Count == 0))
@@ -541,8 +548,9 @@ namespace WarZone
         }
 
         // ---------- Solid trunks near the player ----------
-        void UpdateColliders(Vector3 p)
+        void UpdateColliders(Vector3 p, Vector2Int? lastBuilt)
         {
+            using var markerScope = UpdateCollidersMarker.Auto();
             // Death alone should not tear down and rebuild the entire nearby ring.
             // Always prioritise contact distance. Stagger outer groups on approach.
             bool builtOuter=false;
@@ -559,7 +567,10 @@ namespace WarZone
                         if (builtOuter) continue;
                         builtOuter=true;
                     }
-                    Scatter(kv.Key);
+                    // Build leaves exactly its own tree list in scratch. Reuse only
+                    // for the first matching collider request in this same Update.
+                    if (!lastBuilt.HasValue || lastBuilt.Value != kv.Key) Scatter(kv.Key);
+                    lastBuilt = null;
                     var group = trunks.Count>0 ? trunks.Pop() : new Trunks();
                     cell.col = group;
                     group.root.SetActive(false);

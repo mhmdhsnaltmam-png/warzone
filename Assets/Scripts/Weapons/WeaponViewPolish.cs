@@ -13,7 +13,6 @@ namespace WarZone
         const float HipScaleMax = .9f;
 
         WeaponSystem ws;
-        float aimK;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -44,21 +43,20 @@ namespace WarZone
         {
             var rig = CameraRig.I;
             if (rig == null || rig.player == null) return;
-            if (!rig.firstPerson) { aimK = 0f; return; }
+            if (!rig.firstPerson) return;
             if (ws == null || ws.gameObject != rig.player.gameObject)
                 ws = rig.player.GetComponent<WeaponSystem>();
-            ApplyFirstPersonScale(rig, Holder(), Time.deltaTime);
+            ApplyFirstPersonScale(rig, Holder());
         }
 
-        void ApplyFirstPersonScale(CameraRig rig, Transform holder, float dt)
+        void ApplyFirstPersonScale(CameraRig rig, Transform holder)
         {
             if (holder == null || ws == null || ws.Current == null || ws.Current.s == null) return;
             WeaponStats s = ws.Current.s;
             float length = Mathf.Max(.2f, s.stockLen + s.bodyLen + s.barrelLen);
             float hip = Mathf.Clamp(HipScaleRef / length, HipScaleMin, HipScaleMax);
-            aimK = Mathf.MoveTowards(aimK, rig.aiming ? 1f : 0f, dt * 7f);
-            float k = aimK * aimK * (3f - 2f * aimK);
-            holder.localScale = Vector3.one * Mathf.Lerp(hip, 1f, k);
+            // Use the same capped transition clock as the lens, even after a stall.
+            holder.localScale = Vector3.one * Mathf.Lerp(hip, 1f, rig.AimWeight);
         }
 
     }

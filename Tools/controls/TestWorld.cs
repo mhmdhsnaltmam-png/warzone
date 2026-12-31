@@ -114,7 +114,7 @@ namespace UnityEngine
         public static Touch GetTouch(int i)=>samples[i];
     }
     public static class Time { public static float deltaTime=1/60f, timeScale=1, time; }
-    public static class Screen { public const int height=1000,width=2200; }
+    public static class Screen { public static int height=1000,width=2200; }
     public static class PlayerPrefs
     {
         public static float GetFloat(string s,float v)=>v;

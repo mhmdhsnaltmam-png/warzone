@@ -25,7 +25,7 @@ def source(path, before):
 def replay(before):
     with tempfile.TemporaryDirectory() as d:
         path = Path(d)
-        cs = PROJECT.replace('../../Assets/Scripts/', '').replace('Replay.cs;', 'Comparison.cs;')
+        cs = PROJECT.replace('Precision.cs;', '').replace('../../Assets/Scripts/', '').replace('Replay.cs;', 'Comparison.cs;')
         for key in UNITS:
             if before and not (ROADMAP and key=="Core/FrameBudget.cs") and key in ("Core/FrameBudget.cs","Player/TrainSpring.cs","Net/RemotePresentation.cs"):
                 cs = cs.replace(";" + key, "")

@@ -9,21 +9,27 @@ namespace WarZone
         const int None = int.MinValue;
         int owner = None;
         float lastX, lastY, threshold;
+        int startWidth, startHeight;
+        // Same fraction of the viewport produces the same angle. Preserve the
+        // old 200 degrees per height at the 2200 x 1000 reference viewport.
+        internal const float ReferenceWidth = 2200f, ReferenceHeight = 1000f;
 
-        internal void Begin(int id, float x, float y, float slop)
+        internal void Begin(int id, float x, float y, float slop, int width, int height)
         {
             if (owner != None && !(threshold > 0f && slop == 0f)) return;
             owner = id;
             lastX = x;
             lastY = y;
             threshold = slop;
+            startWidth = width;
+            startHeight = height;
         }
 
         internal bool Move(int id, float x, float y, int width, int height, out float dx, out float dy)
         {
             dx = dy = 0f;
             if (owner != id || id == None) return false;
-            if (!(x >= 0f && y >= 0f && x < width && y < height))
+            if (width != startWidth || height != startHeight || !(x >= 0f && y >= 0f && x < width && y < height))
             {
                 Cancel();
                 return false;
@@ -32,7 +38,8 @@ namespace WarZone
             if (threshold > 0f)
             {
                 // Accumulate displacement from press, never subtract a threshold per event.
-                float length = (float)Math.Sqrt(a * a + b * b);
+                float u = a * ReferenceWidth / width, v = b * ReferenceHeight / height;
+                float length = (float)Math.Sqrt(u * u + v * v);
                 if (length <= threshold) return false;
                 float gain = 1f - threshold / length;
                 a *= gain;
@@ -48,6 +55,18 @@ namespace WarZone
 
         internal void End(int id) { if (owner == id) Cancel(); }
         internal void Cancel() { owner = None; threshold = 0f; }
+    }
+
+    internal static class GaitBlend
+    {
+        // Fade the locomotion tree promptly when travel actually stops.
+        // Apply the same continuous decay on both local and network actors.
+        internal static float Release(float previous,float target,float dt)
+        {
+            float rate = target == 0f ? 38f : 23f;
+            float residual = (previous-target)*(float)Math.Exp(-rate*dt);
+            return target == 0f && residual < .01f ? 0f : target + residual;
+        }
     }
 
     // Only the obstruction limit is damped. Lens, shoulder and posture transitions

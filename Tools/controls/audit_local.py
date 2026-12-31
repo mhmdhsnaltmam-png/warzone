@@ -8,6 +8,10 @@ assert git('rev-parse',base).strip()==base
 protected = ['Assets/Resources','Assets/WarZoneOutfits','Assets/WarZoneWorld',
              'Assets/Scripts/Core/GameBootstrap.cs','Assets/Scripts/Weapons/WeaponCrates.cs',
              'Assets/Scripts/Weapons/Arsenal.cs','.github','Packages','ProjectSettings']
+# Validation workflows changed before the controls branch. Retain the older
+# asset/configuration fence and also compare every protected path to its tip.
+assert not git('diff','--name-only',base,'--',*[p for p in protected if p!='.github'])
+base = '8e41c344a4a50f7c9b19b2e42470a9a890c3c7eb'
 assert not git('diff','--name-only',base,'--',*protected)
 files = {p:p.read_text(encoding='utf-8-sig') for p in sorted(Path('Assets/Scripts').rglob('*.cs'))}
 names = ('CameraRig CameraClearance TraversalFrame PlayerController GameUI TouchButton TouchJoystick '

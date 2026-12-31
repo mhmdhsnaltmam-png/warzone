@@ -608,7 +608,7 @@ namespace WarZone
 
         void LateUpdate()
         {
-            if (finished || cameraRig == null || cameraRig.cam == null)
+            if (finished || cameraRig == null || cameraRig.cam == null || cameraRig.enabled)
                 return;
 
             Transform cam = cameraRig.cam.transform;

@@ -767,6 +767,7 @@ namespace WarZone
         Vector3 restPos; Quaternion restRot = Quaternion.identity;   // وضع السلاح بدون ارتداد
         GameObject sightCacheFor;
         Transform mountedHolo;
+        Vector3 mountedRear, mountedSpan;
         readonly System.Collections.Generic.List<MeshFilter> sightScratch = new System.Collections.Generic.List<MeshFilter>(8);
         public bool HasMountedHolo
         {
@@ -782,6 +783,18 @@ namespace WarZone
                     foreach (var filter in sightScratch)
                         if (filter.sharedMesh != null && IsUnderSight(filter.transform))
                         {
+                            // Cache the rigid optic in model space, never subtract two
+                            // kilometre-scale positions or invert last frame's recoil.
+                            Transform node = filter.transform;
+                            var local = Matrix4x4.identity;
+                            while (node && node != modelRoot)
+                            {
+                                local = Matrix4x4.TRS(node.localPosition,node.localRotation,node.localScale) * local;
+                                node = node.parent;
+                            }
+                            if (!node) continue;
+                            mountedRear = local.MultiplyPoint3x4(new Vector3(0f,.0475f,-.0473f));
+                            mountedSpan = local.MultiplyVector(Vector3.up * .0675f);
                             mountedHolo = filter.transform;
                             break;
                         }
@@ -794,13 +807,11 @@ namespace WarZone
         // Relative to the holder, in metres, with the same framing in both views.
         Vector3 HoloEyeOffset()
         {
-            Vector3 rear = mountedHolo.TransformPoint(new Vector3(0f, .0475f, -.0473f));
-            float height = mountedHolo.TransformVector(Vector3.up * .0675f).magnitude;
+            Vector3 scale = Vector3.Scale(holder.localScale, modelRoot.localScale);
+            Vector3 rearLocal = Vector3.Scale(mountedRear, scale);
+            float height = Vector3.Scale(mountedSpan, scale).magnitude;
             float halfFov = Mathf.Clamp(rig.cam.fieldOfView, 10f, 120f) * .5f * Mathf.Deg2Rad;
             float distance = height / (2f * .56f * Mathf.Tan(halfFov));
-            Vector3 rearLocal = Quaternion.Inverse(holder.rotation) * (rear - holder.position);
-            // Remove the previous frame's switch/reload/kick; feedback is applied once below.
-            rearLocal = Quaternion.Inverse(modelRoot.localRotation) * (rearLocal - modelRoot.localPosition);
             return rearLocal - Vector3.forward * distance;
         }
 

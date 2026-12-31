@@ -726,8 +726,7 @@ namespace WarZone
                 realAnimator.SetFloat(MoveSpeedHash, gait, .065f, dt);
             else
             {
-                float blend = Mathf.Lerp(previous, gait, 1f-Mathf.Exp(-23f*dt));
-                realAnimator.SetFloat(MoveSpeedHash, gait == 0f && blend < .01f ? 0f : blend);
+                realAnimator.SetFloat(MoveSpeedHash, GaitBlend.Release(previous,gait,dt));
             }
             // سرعة الأنيميشن تتبع السرعة الفعلية لتقليل انزلاق القدمين.
             // Beyond the last blend key the pose no longer changes. Track boost
@@ -761,7 +760,10 @@ namespace WarZone
                 pc.stance == Stance.Crouch ? pc.crouchSpeed :
                 pc.sprinting ? pc.sprintSpeed : pc.walkSpeed;
             float maxAnimationSpeed = Mathf.Max(.01f, stanceSpeed * pc.speedMultiplier);
-            float targetMove = Mathf.Clamp01(pc.HorizontalSpeed / maxAnimationSpeed);
+            // Sample the resolved controller velocity once for heading, cycle and blend.
+            Vector2 mi = pc.TravelDirection;
+            float measuredSpeed = mi.magnitude;
+            float targetMove = Mathf.Clamp01(measuredSpeed / maxAnimationSpeed);
 
             movementBlend = Mathf.MoveTowards(
                 movementBlend, targetMove, dt * (targetMove > movementBlend ? 5f : 7f)
@@ -769,7 +771,6 @@ namespace WarZone
 
             // طول الخطوة الكاملة (م) حسب الوضعية: يطابق سرعة الرجلين مع سرعة الحركة الفعلية فلا تنزلق القدمان.
             // اتجاه الحركة بالنسبة للجذع: أمام/جانب/خلف. الخلف يُشغَّل الأنيميشن عكسياً (مشي للخلف).
-            Vector2 mi = pc.TravelDirection;
             if (!pc.Dropping && movementBlend > .1f && mi.sqrMagnitude > .04f && pc.stance != Stance.Prone)
             {
                 float ang = Mathf.Atan2(mi.x, mi.y) * Mathf.Rad2Deg;
@@ -783,7 +784,7 @@ namespace WarZone
             float cycleLen = pc.stance == Stance.Prone ? 1.0f :
                 pc.stance == Stance.Crouch ? 1.5f :
                 pc.sprinting ? 3.0f : 2.3f;
-            float cycleSpeed = pc.HorizontalSpeed * (Mathf.PI * 2f / cycleLen);
+            float cycleSpeed = measuredSpeed * (Mathf.PI * 2f / cycleLen);
 
             phase = Mathf.Repeat(phase + dt * cycleSpeed, 2f * Mathf.PI);
 
@@ -792,7 +793,7 @@ namespace WarZone
                 if (pc.isActiveAndEnabled && !pc.OnTransport && !playerDeathAnimationPlayed)
                     gait.Sample(pc.transform, realAnimator, pc.GroundedNow && !pc.Dropping, pc.ChuteOpen, dt);
                 else gait = default;
-                DriveGait(realAnimator, pc, pc.Dropping ? 0f : pc.HorizontalSpeed, pc.stance == Stance.Prone, reverseAnim, hasAnimSpeed, dt);
+                DriveGait(realAnimator, pc, pc.Dropping ? 0f : measuredSpeed, pc.stance == Stance.Prone, reverseAnim, hasAnimSpeed, dt);
             }
 
             crouchBlend = Mathf.MoveTowards(

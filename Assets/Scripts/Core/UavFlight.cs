@@ -497,7 +497,7 @@ namespace WarZone
 
         void LateUpdate()
         {
-            if (!Flying || rig == null || rig.cam == null) return;
+            if (!Flying || rig == null || rig.cam == null || rig.enabled) return;
             var cam = rig.cam.transform;
             if (camFpv)
             {

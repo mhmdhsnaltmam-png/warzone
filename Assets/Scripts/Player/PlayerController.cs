@@ -48,7 +48,15 @@ namespace WarZone
         }
         public bool IsMoving => MoveInput.sqrMagnitude > .01f;
         public bool Grounded => cc != null && cc.isGrounded;
-        public float HorizontalSpeed => cc != null ? new Vector2(cc.velocity.x, cc.velocity.z).magnitude : 0f;
+        public float HorizontalSpeed
+        {
+            get
+            {
+                if (!cc || !cc.enabled) return 0f;
+                Vector3 velocity = cc.velocity;
+                return new Vector2(velocity.x,velocity.z).magnitude;
+            }
+        }
         public float EyeHeight { get; private set; } = 1.65f;
 
         CharacterController cc;
@@ -405,6 +413,7 @@ namespace WarZone
                     transport.Hide();
                 else transport.Place(cabinPosition);
             }
+            if (joystick) joystick.CheckViewport();
             Vector2 inp = joystick != null
                 ? joystick.Value : Vector2.zero;
 

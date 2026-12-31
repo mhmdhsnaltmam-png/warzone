@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using WarZone;
 
-class Replay
+partial class Replay
 {
     static int assertions;
     static void Check(bool pass, string name)
@@ -254,7 +254,7 @@ class Replay
         Near(w.Distance,0,"cannot cast through initial overlap");
         Physics.inside=false;
         var frame=new TraversalFrame();
-        for(int i=0;i<hz*4;i++) frame.Tick(1f/hz,false,true,8,22-5.5f*i/hz);
+        for(int i=0;i<hz*4;i++) frame.Tick(1f/hz,false,true,22-5.5f*i/hz);
         Check(frame.Flight<.06f,"anticipatory landing");
         Console.WriteLine($"camera {hz} Hz, flight weight at touchdown {frame.Flight:F5}, rest {rest:F4} m");
     }
@@ -411,8 +411,11 @@ class Replay
         Check(w.Distance < 3.3f,"short arm by landing");
     }
 
-    static void Main()
+    static void Main(string[] args)
     {
+        bool measure = args.Length>0 && args[0]=="--measure";
+        Precision(!measure);
+        if (measure) return;
         Touch();
         foreach(int hz in new[]{30,60,90,120})
         {

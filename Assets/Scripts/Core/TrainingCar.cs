@@ -162,7 +162,7 @@ namespace WarZone
 
         void LateUpdate()
         {
-            if (!driver || !view || !view.cam || Time.deltaTime <= 0f) return;
+            if (!driver || !view || !view.cam || Time.deltaTime <= 0f || view.enabled) return;
             float dt = Time.deltaTime;
             float pace = Mathf.Clamp01(Mathf.Abs(speed) / (Boat ? 12f : 16f));
             chaseRotation = Quaternion.Slerp(chaseRotation, Quaternion.LookRotation(Forward, Vector3.up),

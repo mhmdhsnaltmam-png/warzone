@@ -12,7 +12,6 @@ namespace WarZone
         internal float Orbit => orbit;
         internal float Elevation => elevation;
         internal float Flight { get; private set; }
-        internal float Pace { get; private set; }
         internal float Focus { get; private set; }
         internal bool Viewing => mode != Mode.Follow || Focus > .001f;
 
@@ -32,7 +31,7 @@ namespace WarZone
             return true;
         }
 
-        internal void Tick(float dt, bool grounded, bool parachute, float speed, float altitude)
+        internal void Tick(float dt, bool grounded, bool parachute, float altitude)
         {
             bool free = mode != Mode.Follow;
             float blend = 1f - Mathf.Exp(-dt * (free ? 8f : 11f));
@@ -45,13 +44,10 @@ namespace WarZone
                 orbit = elevation = targetOrbit = targetElevation = Focus = Wide = 0f;
             airTime = grounded ? 0f : airTime + dt;
             // Retain shoulder framing for steps and normal jumps. Reveal the horizon on long falls.
-            float hop = Mathf.SmoothStep(0f, .09f, Mathf.InverseLerp(.12f, .5f, airTime));
-            float fall = Mathf.SmoothStep(0f, .91f, Mathf.InverseLerp(.64f, 1.75f, airTime));
+            float fall = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.64f, 1.75f, airTime));
             float approach = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1f, 15f, altitude));
-            float flight = parachute ? approach : hop + fall;
+            float flight = parachute ? approach : fall;
             Flight = Mathf.Lerp(Flight, flight, 1f - Mathf.Exp(-(grounded ? 6f : 4f) * dt));
-            if (grounded || parachute || airTime > .45f)
-                Pace = Mathf.Lerp(Pace, grounded ? Mathf.InverseLerp(.8f, 6.6f, speed) : 0f, 1f - Mathf.Exp(-7f * dt));
         }
     }
 }
