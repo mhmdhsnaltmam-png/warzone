@@ -379,6 +379,9 @@ namespace WarZone
             {
                 if (!RespawnReady(transform.position)) return;
                 RespawnReady = null;
+#if UNITY_EDITOR || WZ_REVIEW
+                IslandReview.EndRespawn();
+#endif
             }
 
             if (OnTransport)

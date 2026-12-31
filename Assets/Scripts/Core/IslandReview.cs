@@ -18,6 +18,28 @@ namespace WarZone
         long peak;
         bool running;
         string startPose;
+        bool restart;
+        struct Trace
+        {
+            internal int frame, cap, effective, requested, collections, respawns;
+            internal float cpu, gpu, distance, respawnMs;
+            internal bool waiting, visible;
+        }
+        readonly Trace[] trace = new Trace[Capacity];
+        readonly FrameTiming[] timings = new FrameTiming[1];
+        static int respawns;
+        static double spawnStart;
+        static float spawnMs;
+        internal static void BeginRespawn()
+        {
+            respawns++;
+            spawnStart = Time.realtimeSinceStartupAsDouble;
+            spawnMs = -1;
+        }
+        internal static void EndRespawn()
+        {
+            spawnMs = (float)((Time.realtimeSinceStartupAsDouble-spawnStart)*1000);
+        }
 
 #if UNITY_EDITOR
         // Move the real controller in solo play. All captures still go through the gameplay camera.
@@ -31,6 +53,10 @@ namespace WarZone
         static void Port() => Visit(1598,-880,85);
         [UnityEditor.MenuItem("War Zone/Review/Visit/Airfield")]
         static void Airfield() => Visit(-1140,1025,270);
+        [UnityEditor.MenuItem("War Zone/Review/Visit/Yellow house approach")]
+        static void House() => Visit(-52,-116,270);
+        [UnityEditor.MenuItem("War Zone/Review/Visit/Parked jet approach")]
+        static void Jet() => Visit(6,-48,270);
         [UnityEditor.MenuItem("War Zone/Review/Visit/Training vehicles")]
         static void Vehicles() => Visit(-30,-70,180);
         [UnityEditor.MenuItem("War Zone/Review/Visit/East village")]
@@ -101,7 +127,7 @@ namespace WarZone
         {
             while (!CameraRig.I || !CameraRig.I.player || !CameraRig.I.player.isActiveAndEnabled)
                 yield return null;
-            yield return new WaitForSeconds(15);
+            yield return null; // Include early respawns in the review build.
             Begin();
         }
 #endif
@@ -131,15 +157,40 @@ namespace WarZone
 
         void Update()
         {
+            bool ready = Application.isFocused && !GameUI.SettingsOpen && Time.timeScale > 0 &&
+                CameraRig.I && CameraRig.I.cam && CameraRig.I.player;
+            if (restart && ready) { restart=false; Begin(); return; }
             if (!running) return;
-            if (!Application.isFocused || Time.timeScale <= 0 || !CameraRig.I || !CameraRig.I.cam || !CameraRig.I.player)
+            if (!ready)
             {
                 running = false;
-                Debug.LogWarning("Island review interrupted. Discarding window.");
+                restart = true;
+                if (count>0) Finish(true);
                 return;
             }
             float dt = Time.unscaledDeltaTime;
             if (dt <= 0) return;
+            var rig=CameraRig.I;
+            var sample=new Trace
+            {
+                frame=Time.frameCount, cap=AdaptiveGraphics.TargetFps,
+                requested=AdaptiveGraphics.RequestedQuality, effective=AdaptiveGraphics.ActiveQuality,
+                collections=GC.CollectionCount(0)-initialGC, respawns=respawns, respawnMs=spawnMs,
+                waiting=rig.player.RespawnReady!=null, visible=rig.body && rig.body.BodyVisible,
+                distance=Vector3.Distance(rig.cam.transform.position,rig.player.transform.position+Vector3.up*rig.player.EyeHeight),
+                cpu=-1, gpu=-1
+            };
+            // FrameTimingManager returns delayed samples. Missing timings are not zero-ms frames.
+            if (FrameTimingManager.IsFeatureEnabled())
+            {
+                FrameTimingManager.CaptureFrameTimings();
+                if (FrameTimingManager.GetLatestTimings(1,timings)>0)
+                {
+                    if (timings[0].cpuFrameTime>0) sample.cpu=(float)timings[0].cpuFrameTime;
+                    if (timings[0].gpuFrameTime>0) sample.gpu=(float)timings[0].gpuFrameTime;
+                }
+            }
+            trace[count]=sample;
             ms[count++] = 1000f*dt;
             elapsed += dt;
             if (dt > 1f/60f)
@@ -159,8 +210,22 @@ namespace WarZone
 #endif
             if (elapsed < duration && count < Capacity) return;
             running = false;
+            Finish(false);
+        }
+
+        void Finish(bool interrupted)
+        {
             int collections = GC.CollectionCount(0)-initialGC;
-            string stem = Output();
+            string stem = Output() + (interrupted ? "-partial" : "");
+            using (var writer = new StreamWriter(stem+"-trace.csv"))
+            {
+                writer.WriteLine("sample,unity_frame,latest_cpu_ms,latest_gpu_ms,gc0,cap,requested,effective,respawns,waiting,spawn_ready_ms,body_visible,eye_distance_m");
+                for (int i=0; i<count; i++)
+                {
+                    var t=trace[i];
+                    writer.WriteLine(FormattableString.Invariant($"{i},{t.frame},{t.cpu:F3},{t.gpu:F3},{t.collections},{t.cap},{t.requested},{t.effective},{t.respawns},{t.waiting},{t.respawnMs:F3},{t.visible},{t.distance:F3}"));
+                }
+            }
             // Preserve the unsorted sequence for hitch correlation. No file I/O during measurement.
             using (var writer = new StreamWriter(stem+".csv"))
             {
@@ -174,6 +239,7 @@ namespace WarZone
             for (int i=count-tail;i<count;i++) worst += ms[i];
             float Percentile(float p) => ms[Mathf.CeilToInt(count*p)-1];
             string report = $"{SystemInfo.deviceModel} {SystemInfo.graphicsDeviceName} {Application.unityVersion}\n" +
+                $"partial={interrupted} ceiling={AdaptiveGraphics.HardwareCeiling} hz={AdaptiveGraphics.RefreshHz}\n"+
                 startPose+"\n"+Pose()+"\n"+
                 $"frames={count} seconds={elapsed:F3} fps={count/elapsed:F2} low1={1000*tail/worst:F2} " +
                 $"p50ms={Percentile(.5f):F2} p95ms={Percentile(.95f):F2} p99ms={Percentile(.99f):F2} " +

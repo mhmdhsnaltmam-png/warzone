@@ -182,7 +182,7 @@ namespace WarZone
                 if (c.angle == -105f) moving.RemoveAt(j);
             }
             // the last scan may be a quarter of a second old: check the state again
-            if (!GameUI.SettingsOpen && near >= 0 && states[near] < Taken && Pressed() && pc.isActiveAndEnabled &&
+            if (near >= 0 && states[near] < Taken && Pressed() && pc.isActiveAndEnabled &&
                 Time.timeScale > 0f && (hp == null || !hp.IsDead) && Reachable(near, pc.transform.position, pc.transform))
                 Net.NetLobby.UseCrate(near, (byte)(states[near] + 1));
         }
@@ -281,7 +281,7 @@ namespace WarZone
 
         void OnGUI()
         {
-            if (GameUI.SettingsOpen || near < 0 || near >= crates.Count || states[near] == Taken) return;
+            if (near < 0 || near >= crates.Count || states[near] == Taken) return;
             float s = Screen.height / 1080f;
             button = new Rect(Screen.width * .5f - 230f * s, Screen.height * .66f, 460f * s, 100f * s);
             if (style == null) style = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };

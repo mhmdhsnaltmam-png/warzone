@@ -75,7 +75,7 @@ namespace WarZone
         }
 
         // Changing input contexts must not turn a cancelled map tap into a click.
-        internal void CancelForMenu() => ReleaseAllPointers(false);
+        internal void CancelForMenu() { if (activePointers.Count > 0) ReleaseAllPointers(false); }
 
         void ReleaseAllPointers(bool deliverUp = true)
         {

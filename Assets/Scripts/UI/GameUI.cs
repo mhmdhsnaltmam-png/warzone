@@ -35,6 +35,7 @@ namespace WarZone
         internal static bool SettingsOpen => Instance && Instance.pausePanel && Instance.pausePanel.activeSelf;
         CanvasGroup gameplay;
         GameObject jetPrompt;
+        WeaponCrates suspendedCratePrompt;
         readonly System.Collections.Generic.List<TouchButton> heldButtons = new System.Collections.Generic.List<TouchButton>(64);
         ErrorOverlay diagnostics;
         SkyDome daylight;
@@ -1289,6 +1290,18 @@ namespace WarZone
         void SetPause(bool on)
         {
             if (on) { CancelGameplayInput(); ReleaseGyro(); }
+            // The crate prompt uses raw input and IMGUI outside the HUD canvas.
+            // Static network state still applies while the local prompt is paused.
+            if (on && !suspendedCratePrompt && pc && pc.transform.parent)
+            {
+                var crates = pc.transform.parent.GetComponentInChildren<WeaponCrates>();
+                if (crates && crates.enabled) { suspendedCratePrompt = crates; crates.enabled = false; }
+            }
+            if (!on && suspendedCratePrompt)
+            {
+                suspendedCratePrompt.enabled = true;
+                suspendedCratePrompt = null;
+            }
             gameplay.alpha = on ? 0f : 1f;
             gameplay.blocksRaycasts = gameplay.interactable = !on;
             if (pausePanel.activeSelf!=on) Sfx.Play2D(on ? "open" : "close",.31f);
@@ -1373,6 +1386,9 @@ namespace WarZone
 
         public void RespawnNow()
         {
+#if UNITY_EDITOR || WZ_REVIEW
+            IslandReview.BeginRespawn();
+#endif
             if (SettingsOpen) SetPause(false);
             CancelGameplayInput();
             doses=1;
@@ -1788,6 +1804,7 @@ namespace WarZone
 
         void OnDestroy()
         {
+            if (suspendedCratePrompt) suspendedCratePrompt.enabled = true;
             if (edgeMask) { Destroy(edgeMask.texture); Destroy(edgeMask); }
             foreach (var icon in danceIcons) if (icon) Destroy(icon);
             if(mapDisk) { Destroy(mapDisk.texture); Destroy(mapDisk); }
