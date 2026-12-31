@@ -50,8 +50,8 @@ namespace WarZone
             // One-time migration: honour the newly approved high-quality adaptive default.
             if (PlayerPrefs.GetInt("adaptive_graphics_v1", 0) == 0)
             {
-                PlayerPrefs.SetInt("q", 3);
-                PlayerPrefs.SetInt("fps", 0);
+                if (!PlayerPrefs.HasKey("q")) PlayerPrefs.SetInt("q", 3);
+                if (!PlayerPrefs.HasKey("fps")) PlayerPrefs.SetInt("fps", 0);
                 PlayerPrefs.SetInt("adaptive_graphics_v1", 1);
                 PlayerPrefs.Save();
             }
@@ -95,13 +95,6 @@ namespace WarZone
                 gpu.IndexOf("Adreno", System.StringComparison.OrdinalIgnoreCase) >= 0 && gpu.Contains("740");
         }
 
-        static int RecommendedFps(int ceiling)
-        {
-            if (ceiling >= 3) return 60;
-            if (ceiling == 2) return 45;
-            return 30;
-        }
-
         internal static int RefreshHz => Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value);
 
         internal static bool Supports(int hz, int fps)
@@ -109,16 +102,8 @@ namespace WarZone
             return fps > 0 && (hz <= 0 || hz % fps == 0);
         }
 
-        static int ResolveTarget(int selection, int ceiling)
-        {
-            int hz = RefreshHz;
-            if ((selection == 30 || selection == 60) && Supports(hz, selection)) return selection;
-            // Android rounds unsupported rates down. Use the same budget for adaptive quality.
-            int limit = RecommendedFps(ceiling);
-            if (hz <= 0) return limit == 45 ? 30 : limit;
-            int divisor = Mathf.Max(1, Mathf.CeilToInt(hz / (float)limit));
-            return Mathf.Max(1, hz / divisor);
-        }
+        static int ResolveTarget(int selection, int ceiling) =>
+            FrameBudget.Resolve(RefreshHz, selection, ceiling);
 
         public static void SetUserQuality(int quality)
         {
@@ -212,7 +197,7 @@ namespace WarZone
             float dt = Time.unscaledDeltaTime;
             // Ignore pause/resume and loading hitches; they are not representative gameplay samples.
             if (dt <= .0001f) return;
-            if (dt > .5f || Time.timeScale <= 0f || !Application.isFocused)
+            if (dt > .5f || GameUI.SettingsOpen || Time.timeScale <= 0f || !Application.isFocused)
             {
                 // Require consecutive gameplay windows on both sides of a pause.
                 sampleClock = recoveryClock = 0f;
@@ -236,12 +221,12 @@ namespace WarZone
             fpsAverage = frames / sampleClock;
             // A late callback followed by a compensating short frame is different from
             // sustained lost throughput. Avoid collapsing the world LOD on jitter alone.
-            bool uneven = lateFrames * 8 >= frames && fpsAverage < targetFps * .95f;
-            bool paced = lateFrames * 25 <= frames;
+            bool slow = FrameBudget.Slow(fpsAverage,targetFps,lateFrames,frames);
+            recoveryClock = FrameBudget.Recovery(recoveryClock,sampleClock,fpsAverage,targetFps,lateFrames,frames);
             frames = lateFrames = 0;
             sampleClock = 0f;
 
-            if (fpsAverage < targetFps - 8f || uneven)
+            if (slow)
             {
                 if (!constrained && activeQuality == 3 && ShoreView.Sampling)
                 {
@@ -263,19 +248,14 @@ namespace WarZone
             else
             {
                 slowSamples = 0;
-                if (paced && fpsAverage > targetFps - 3f)
+                if (recoveryClock >= 16f + 8f * downgrades)
                 {
-                    recoveryClock += 4f;
-                    if (recoveryClock >= 16f + 8f * downgrades)
-                    {
-                        if (activeQuality < Mathf.Min(requestedQuality, hardwareCeiling))
-                            ApplyProfile(++activeQuality);
-                        else constrained = false;
-                        downgrades = Mathf.Max(0, downgrades - 1);
-                        recoveryClock = 0f;
-                    }
+                    if (activeQuality < Mathf.Min(requestedQuality, hardwareCeiling))
+                        ApplyProfile(++activeQuality);
+                    else constrained = false;
+                    downgrades = Mathf.Max(0, downgrades - 1);
+                    recoveryClock = 0f;
                 }
-                else recoveryClock = 0f;
             }
         }
 

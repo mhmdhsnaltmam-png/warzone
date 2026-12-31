@@ -1208,7 +1208,7 @@ namespace WarZone
                 int k=i;
                 qImgs[i]=Choice(names[i],528+160*i,371,146,()=>SetQuality(k));
             }
-            Txt(Rt("FPS",p,MapCenter,MapCenter,MenuPos(768,438),new Vector2(460,36)),"معدل الإطارات",24,Color.white);
+            fpsTitle = Txt(Rt("FPS",p,MapCenter,MapCenter,MenuPos(768,438),new Vector2(460,36)),"معدل الإطارات",24,Color.white);
             fpsImgAuto=Choice("تلقائي",608,486,132,()=>SetFps(0));
             fpsImg30=Choice("30",768,486,132,()=>SetFps(30));
             fpsImg60=Choice("60",928,486,132,()=>SetFps(60));
@@ -1303,11 +1303,20 @@ namespace WarZone
 
         void ApplySettings() { SetQuality(PlayerPrefs.GetInt("q", 3), true); SetFps(PlayerPrefs.GetInt("fps", 0), true); }
 
-        Text qualityTitle;
+        Text qualityTitle, fpsTitle;
+        int shownCap = -1, shownHz = -1;
         static readonly string[] QualityLabels={"منخفضة","متوسطة","عالية","فائقة"};
         int displayedQuality=-1;
         void RefreshQualityTitle()
         {
+            int cap = AdaptiveGraphics.TargetFps;
+            if (shownCap != cap || shownHz != AdaptiveGraphics.RefreshHz)
+            {
+                shownCap = cap;
+                shownHz = AdaptiveGraphics.RefreshHz;
+                SetFps(PlayerPrefs.GetInt("fps",0),false);
+                SetT(fpsTitle,"حد الإطارات الفعلي • " + cap);
+            }
             int level=Mathf.Clamp(AdaptiveGraphics.ActiveQuality,0,3);
             int requested = AdaptiveGraphics.RequestedQuality;
             int key = requested*4 + level;
@@ -1315,7 +1324,9 @@ namespace WarZone
             displayedQuality=key;
             if (requested != level)
             {
-                SetT(qualityTitle,"المطلوبة • "+QualityLabels[requested]+"     الفعلية • "+QualityLabels[level]);
+                string reason = level < Mathf.Min(requested, AdaptiveGraphics.HardwareCeiling)
+                    ? "تكيّف الأداء" : "حد الجهاز";
+                SetT(qualityTitle,"المطلوبة • "+QualityLabels[requested]+"    الفعلية • "+QualityLabels[level]+"    "+reason);
                 return;
             }
             SetT(qualityTitle,"جودة الرسومات الحالية • "+QualityLabels[level]);
@@ -1324,7 +1335,7 @@ namespace WarZone
         void SetQuality(int i, bool apply = true)
         {
             i = Mathf.Clamp(i, 0, 3);
-            PlayerPrefs.SetInt("q", i);
+            if (apply) PlayerPrefs.SetInt("q", i);
             for (int k = 0; k < 4; k++) if (qImgs != null && qImgs[k] != null) MarkChoice(qImgs[k], k == i);
             if (!apply) return;
             AdaptiveGraphics.SetUserQuality(i);
@@ -1339,7 +1350,9 @@ namespace WarZone
             if (fpsImg60) fpsImg60.gameObject.SetActive(allow60);
             if (v != 30 && v != 60) v = 0;
             if (apply) PlayerPrefs.SetInt("fps", v);
-            if ((v == 30 && !allow30) || (v == 60 && !allow60)) v = 0;
+            // An unavailable manual choice stays saved. Show its effective cap above.
+            if (fpsImg30 && v == 30) fpsImg30.gameObject.SetActive(true);
+            if (fpsImg60 && v == 60) fpsImg60.gameObject.SetActive(true);
             if (fpsImgAuto != null) MarkChoice(fpsImgAuto, v == 0);
             if (fpsImg30 != null) MarkChoice(fpsImg30, v == 30);
             if (fpsImg60 != null) MarkChoice(fpsImg60, v == 60);

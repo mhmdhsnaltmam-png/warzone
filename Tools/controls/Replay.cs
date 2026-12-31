@@ -396,6 +396,13 @@ class Replay
     static void Main()
     {
         Touch();
+        Check(FrameBudget.Resolve(120,0,3)==60 && FrameBudget.Resolve(60,0,1)==30,"auto rate");
+        Check(FrameBudget.Resolve(120,30,3)==30 && FrameBudget.Resolve(90,60,3)==45,"manual rate");
+        Check(FrameBudget.Slow(23,30,21,92) && !FrameBudget.Slow(59,60,40,236),"throughput vs jitter");
+        float credit=0;
+        for(int j=0;j<16;j++) credit=FrameBudget.Recovery(credit,4,59,60,j%4==3?15:0,236);
+        Check(credit>=40,"intermittent jitter no longer locks low");
+        Near(FrameBudget.Recovery(credit,4,40,60,40,160),0,"cancel recovery on overload");
         foreach(int hz in new[]{30,60,90,120})
         {
             foreach(int events in new[]{30,60,90,120,240})
