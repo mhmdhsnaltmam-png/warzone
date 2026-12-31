@@ -74,13 +74,16 @@ namespace WarZone
                     out float x, out float y)) onDrag(new Vector2(x, y));
         }
 
-        void ReleaseAllPointers()
+        // Changing input contexts must not turn a cancelled map tap into a click.
+        internal void CancelForMenu() => ReleaseAllPointers(false);
+
+        void ReleaseAllPointers(bool deliverUp = true)
         {
             bool wasPressed = activePointers.Count > 0;
             if (look != null) foreach (int id in activePointers) look.End(id);
             activePointers.Clear();
             transform.localScale = Vector3.one;
-            if (wasPressed) onUp?.Invoke();
+            if (wasPressed && deliverUp) onUp?.Invoke();
         }
 
         public void OnCancel(BaseEventData data) => ReleaseAllPointers();

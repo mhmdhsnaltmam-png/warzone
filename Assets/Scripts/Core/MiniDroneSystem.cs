@@ -200,6 +200,7 @@ namespace WarZone
 
         void OnGUI()
         {
+            if (GameUI.SettingsOpen) return;
             if (Time.unscaledTime > statusUntil || string.IsNullOrEmpty(status))
                 return;
 

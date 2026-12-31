@@ -87,8 +87,8 @@ namespace WarZone
         AudioClip engineClip; AudioSource engineA, engineB; float clipLen, nextRestart;
 
         // أزرار اللمس (نقرأ اللمسات مباشرة لأن IMGUI لا يدعم إصبعين مع عصا الحركة)
-        Rect rideRect, upRect, downRect, exitRect, gaugeRect;
-        bool ridePressed, exitPressed, upHeld, downHeld, rideWas, exitWas, exitHeld, rideHeld;
+        Rect upRect, downRect, exitRect, gaugeRect;
+        bool exitPressed, upHeld, downHeld, exitWas, exitHeld;
         GUIStyle text;
 
         static readonly Color Glass = new Color(.04f, .07f, .10f, .86f);
@@ -211,6 +211,8 @@ namespace WarZone
             return true;
         }
 
+        internal bool CanOfferSeat => isActiveAndEnabled && !Piloted && pc && PlayerNear && (!hp || !hp.IsDead);
+
         bool PlayerNear => !taken && pc.enabled && !pc.Dropping && pc.GroundedNow &&
             Vector3.Distance(pc.transform.position, transform.position) < 11f;
 
@@ -320,7 +322,6 @@ namespace WarZone
         void Layout()
         {
             float W = Screen.width, H = Screen.height, s = H / 1080f;
-            rideRect = new Rect(W * .5f - 235f * s, H * .60f, 470f * s, 118f * s);
             float bx = W - 196f * s, bw = 160f * s;
             upRect = new Rect(bx, H * .20f, bw, 120f * s);
             gaugeRect = new Rect(bx + bw * .5f - 34f * s, upRect.yMax + 12f * s, 68f * s, 330f * s);
@@ -331,23 +332,22 @@ namespace WarZone
         void ReadButtons()
         {
             Layout();
-            bool ride = false, exit = false;
-            upHeld = downHeld = false;
+            bool exit = false;
+            upHeld = downHeld = exitPressed = false;
+            if (GameUI.SettingsOpen) { exitWas = exitHeld = false; return; }
             for (int i = 0; i < Input.touchCount; i++)
             {
                 var t = Input.GetTouch(i);
                 if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled) continue;
-                Press(t.position, ref ride, ref exit);
+                Press(t.position, ref exit);
             }
-            if (Input.touchCount == 0 && Input.GetMouseButton(0)) Press(Input.mousePosition, ref ride, ref exit);
-            ridePressed = ride && !rideWas; rideWas = ride; rideHeld = ride;
+            if (Input.touchCount == 0 && Input.GetMouseButton(0)) Press(Input.mousePosition, ref exit);
             exitPressed = exit && !exitWas; exitWas = exit; exitHeld = exit;
         }
 
-        void Press(Vector2 screen, ref bool ride, ref bool exit)
+        void Press(Vector2 screen, ref bool exit)
         {
             var p = new Vector2(screen.x, Screen.height - screen.y);
-            if (rideRect.Contains(p)) ride = true;
             if (exitRect.Contains(p)) exit = true;
             if (upRect.Contains(p)) upHeld = true;
             if (downRect.Contains(p)) downHeld = true;
@@ -357,17 +357,8 @@ namespace WarZone
         void Update()
         {
             if (!FindRefs() || Time.timeScale <= 0f) return;
+            if (!Piloted) return; // Boarding is an owned uGUI click, never a drag through a screen rectangle.
             ReadButtons();
-
-            if (!Piloted)
-            {
-                if (ridePressed && PlayerNear && (hp == null || !hp.IsDead))
-                {
-                    if (Net.NetLobby.InRoom) Net.NetWorldSync.RequestSeat();
-                    else Board();
-                }
-                return;
-            }
 
             UpdateEngine(Time.deltaTime);
 
@@ -639,21 +630,12 @@ namespace WarZone
 
         void OnGUI()
         {
-            if (pc == null || rig == null || Time.timeScale <= 0f) return;
+            if (GameUI.SettingsOpen || pc == null || rig == null || Time.timeScale <= 0f) return;
             if (text == null) MakeStyle();
             Layout();
             float W = Screen.width, H = Screen.height, s = H / 1080f;
 
-            if (!Piloted)
-            {
-                if (PlayerNear)
-                {
-                    Button(rideRect, "اركب الطائرة", rideHeld, Accent, Mathf.RoundToInt(46f * s));
-                    Label(new Rect(rideRect.x, rideRect.yMax + 6f * s, rideRect.width, 36f * s),
-                        "YF-23  BLACK WIDOW II", Mathf.RoundToInt(24f * s), new Color(1f, 1f, 1f, .75f));
-                }
-            }
-            else
+            if (Piloted)
             {
                 // لوحة العدادات العلوية: السرعة | الارتفاع | الاتجاه
                 var panel = new Rect(W * .5f - 390f * s, 24f * s, 780f * s, 112f * s);

@@ -310,6 +310,7 @@ namespace WarZone
         // ------------------------------------------------------------ تحديث
         void LateUpdate()
         {
+            if (GameUI.SettingsOpen) { group.alpha = 0f; return; }
             Optic want = Optic.Iron;
             float alpha = 0f;
             bool aiming = false;

@@ -32,6 +32,10 @@ namespace WarZone
         static readonly Vector2 TopRightAnchor = new Vector2(1f, 1f);
 
         public static GameUI Instance;
+        internal static bool SettingsOpen => Instance && Instance.pausePanel && Instance.pausePanel.activeSelf;
+        CanvasGroup gameplay;
+        GameObject jetPrompt;
+        readonly System.Collections.Generic.List<TouchButton> heldButtons = new System.Collections.Generic.List<TouchButton>(64);
         ErrorOverlay diagnostics;
         SkyDome daylight;
         public void Init(PlayerController p, CameraRig r, WeaponSystem w, Health h, SkyDome sky = null)
@@ -58,7 +62,13 @@ namespace WarZone
             cs.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; cs.referenceResolution = new Vector2(1920, 1080); cs.matchWidthOrHeight = .5f;
             go.AddComponent<GraphicRaycaster>(); cv = go.transform;
 
-            BuildControls(); BuildHud(); BuildCompanions(); BuildIslandMap(); BuildBag(); BuildPause(); BuildDead(); BuildPowers();
+            // One visibility and raycast scope, including the optical overlay.
+            // Keep menus and the layout editor outside it. Online play does not pause time.
+            cv = Stretch("Gameplay", cv);
+            gameplay = cv.gameObject.AddComponent<CanvasGroup>();
+            BuildControls(); BuildHud(); BuildCompanions(); BuildIslandMap(); BuildBag(); BuildPowers();
+            cv = go.transform;
+            BuildPause(); BuildDead();
             ws.AmmoSpent += RefreshSpentAmmo; ws.Changed += RefreshWeapon; ws.HitMarker += OnHit; hp.Changed += OnHealth; hp.Died += OnDied;
             ApplySettings(); RefreshWeapon(); OnHealth(hp);
             PanelReveal.Attach(go,true);
@@ -616,6 +626,9 @@ namespace WarZone
             RBtn("m_drone", TopRightAnchor, TRp(1781, 456), 144, 54, out tmp).onDown = () => { if (!pc.Dropping) miniDrones.TryLaunch(); };
             RBtn("m_car", TopRightAnchor, TRp(1781, 510), 144, 54, out tmp).onDown = EnterCar;
             RBtn("m_chute", TopRightAnchor, TRp(1781, 564), 144, 52, out tmp).onDown = pc.OpenChute;
+            jetPrompt = PBtnAt(safe, "اركب الطائرة  YF-23", new Vector2(.64f,.78f),
+                Vector2.zero, new Vector2(280,78), BoardStealthJet, out _).gameObject;
+            jetPrompt.SetActive(false);
             carExit = PBtnAt(safe, "نزول", new Vector2(1, 0), new Vector2(-160, 120), new Vector2(210, 80), ExitCar, out _).gameObject;
             carExit.SetActive(false);
             jumpFromPlane=PBtnAt(safe,"النزول بالمظلة",new Vector2(1f,.5f),new Vector2(-205f,-65f),
@@ -1261,14 +1274,23 @@ namespace WarZone
             deadPanel.SetActive(false);
         }
 
+        void CancelGameplayInput()
+        {
+            lookGesture.Cancel();
+            gameplay.GetComponentsInChildren<TouchButton>(true, heldButtons);
+            foreach (var button in heldButtons) button.CancelForMenu();
+            heldButtons.Clear();
+            if (pc && pc.joystick) pc.joystick.ResetInput();
+            if (rig) rig.CancelLook();
+            leftFireHeld = rightFireHeld = false;
+            if (ws) ws.PressFire(false);
+        }
+
         void SetPause(bool on)
         {
-            if (on)
-            {
-                lookGesture.Cancel();
-                if (pc && pc.joystick) pc.joystick.ResetInput();
-                if (rig) rig.CancelLook();
-            }
+            if (on) { CancelGameplayInput(); ReleaseGyro(); }
+            gameplay.alpha = on ? 0f : 1f;
+            gameplay.blocksRaycasts = gameplay.interactable = !on;
             if (pausePanel.activeSelf!=on) Sfx.Play2D(on ? "open" : "close",.31f);
             if (layoutPanel != null) Destroy(layoutPanel.gameObject);
             leftFireHeld = rightFireHeld = false;
@@ -1333,6 +1355,8 @@ namespace WarZone
 
         public void RespawnNow()
         {
+            if (SettingsOpen) SetPause(false);
+            CancelGameplayInput();
             doses=1;
             if(medicineCount) SetT(medicineCount,doses.ToString());
             if (grenade != null) grenade.ResetRound();
@@ -1588,7 +1612,8 @@ namespace WarZone
         void OnDied(Health h, GameObject src)
         {
             if (TrainingCar.Instance != null) TrainingCar.Instance.Leave(true);
-            leftFireHeld = rightFireHeld = false;
+            if (SettingsOpen) SetPause(false);
+            CancelGameplayInput();
             if (bag != null) bag.SetActive(false);
             if (animalPanel) animalPanel.SetActive(false);
             Sfx.Play2D("end",.38f);
@@ -1623,7 +1648,10 @@ namespace WarZone
         void Update()
         {
             ApplySafeArea();
-            if (pausePanel && pausePanel.activeSelf) RefreshQualityTitle();
+            if (SettingsOpen) RefreshQualityTitle();
+            var parkedJet = JetFlight.Instance;
+            bool offerJet = parkedJet && parkedJet.CanOfferSeat && !ws.Aiming && CanUseGroundButton();
+            if (jetPrompt.activeSelf != offerJet) jetPrompt.SetActive(offerJet);
             if (flight && flightActor) wake.Sample(flightActor.position,wakeMode);
             if (collectionPanel && collectionPanel.gameObject.activeSelf && !CanPickWeapon()) CloseCollection();
             if (dancePanel && dancePanel.gameObject.activeSelf && (hp.IsDead || pc.Dropping || Time.timeScale == 0f)) dancePanel.gameObject.SetActive(false);
@@ -1647,7 +1675,7 @@ namespace WarZone
                 cross[0].anchoredPosition = new Vector2(0, g + 9); cross[1].anchoredPosition = new Vector2(0, -g - 9);
                 cross[2].anchoredPosition = new Vector2(-g - 9, 0); cross[3].anchoredPosition = new Vector2(g + 9, 0);
             }
-            crossRoot.SetActive(!flight && !rig.Viewing && !(ws.Aiming && ws.Current != null && scopeOverlay != null));
+            crossRoot.SetActive(!SettingsOpen && !flight && !rig.Viewing && !(ws.Aiming && ws.Current != null && scopeOverlay != null));
             // النصوص تُبنى فقط عند تغيّر القيمة: تجنّب تخصيص ذاكرة (GC) كل إطار.
             int countdown = Net.NetLobby.ZoneSeconds;
             bool zone = countdown >= 0;

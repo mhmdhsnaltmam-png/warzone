@@ -139,6 +139,21 @@ class Replay
         w.Step();
         Near(w.rig.yaw,115.76f,"canceled position ignored");
         Input.samples=Array.Empty<Touch>();
+        pad.OnPointerDown(Point(91,150));
+        pad.CancelForMenu();
+        pad.OnDrag(Point(91,600));
+        pad.OnPointerUp(Point(91,600));
+        w.Step();
+        Near(w.rig.yaw,115.76f,"menu cancels held pointer");
+        fire.OnPointerDown(Point(27,150));
+        int released=release;
+        fire.CancelForMenu();
+        fire.OnPointerUp(Point(27,150));
+        Check(released==release,"menu cancellation is not a map click");
+        pad.OnPointerDown(Point(91,150));
+        pad.OnDrag(Point(91,160));
+        w.Step();
+        Near(w.rig.yaw,117.76f,"new press after resume");
     }
 
     static void Camera(int hz)

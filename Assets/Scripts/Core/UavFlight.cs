@@ -604,6 +604,7 @@ namespace WarZone
 
         void OnGUI()
         {
+            if (GameUI.SettingsOpen) return;
             FindRefs();
             if (pc == null || (Flying && flightUI != null && flightUI.IslandMapOpen)) return;
             MakeStyles();
@@ -612,7 +613,7 @@ namespace WarZone
 
             if (!Flying)
             {
-                if (!pc.enabled || pc.Dropping) return;   // اللاعب داخل مركبة أخرى
+                if (!pc.enabled || pc.Dropping || (ws && ws.Aiming)) return;   // اللاعب داخل مركبة أخرى
                 if ((pc.transform.position - transform.position).sqrMagnitude < 14f * 14f)
                 {
                     // زر الركوب على الحافة اليمنى السفلية؛ يترك مركز الرؤية خالياً.
