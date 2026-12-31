@@ -33,8 +33,13 @@ public class WeaponHdImporter : AssetPostprocessor
                 a.maxTextureSize = 256;
                 a.format = TextureImporterFormat.ASTC_4x4;
             }
+            else if (normal)
+                a.format = TextureImporterFormat.ASTC_4x4;
             else if (assetPath.EndsWith("_base.jpg"))
+            {
+                t.mipmapFilter = TextureImporterMipFilter.KaiserFilter;
                 a.format = TextureImporterFormat.ASTC_5x5;
+            }
         }
         t.SetPlatformTextureSettings(a);
     }

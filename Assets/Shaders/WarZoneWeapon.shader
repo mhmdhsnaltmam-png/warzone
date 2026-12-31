@@ -102,8 +102,16 @@ Shader "WarZone/Weapon"
                 float2 dx = ddx(uvDetail) * 256.0;
                 float2 dy = ddy(uvDetail) * 256.0;
                 half fabric = (1.0h - saturate(mask.r)) * (1.0h - smoothstep(.4h,.8h,mask.a));
-                half amount = fabric * (1.0 - smoothstep(4.0,16.0,max(dot(dx,dx),dot(dy,dy))));
+                float footprint = max(dot(dx,dx),dot(dy,dy));
+                half amount = fabric * (1.0 - smoothstep(4.0,16.0,footprint));
                 half3 yarn = SAMPLE_TEXTURE2D(_BagWeave,sampler_BagWeave,uvDetail).rgb - .5h;
+                // Preserve the original gloss hierarchy, including very smooth ice.
+                // Fade the added polish as the artwork becomes subpixel.
+                half nearWeight = 1.0 - smoothstep(16.0, 144.0, footprint);
+                half trim = smoothstep(.12h, .50h, max(mask.r, mask.a));
+                half polish = lerp(.20h, .66h, trim) * nearWeight;
+                mask.a += min(max(0.0h, .85h - mask.a), (1.0h - mask.a) * polish);
+                nts.xy *= 1.0h + .12h * nearWeight;
                 nts.xy += yarn.rg * (.55h * amount);
                 albedo *= 1.0h + yarn.b * (.20h * amount);
                 mask.a = saturate(mask.a - yarn.b * (.16h * amount));
