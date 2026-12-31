@@ -426,6 +426,9 @@ class Replay
             spring.Step(.25f,8);
             Near(spring.speed,0,"reset hitch");
         }
+        Check(!FrameBudget.Pressure(-1,0) && !FrameBudget.Pressure(2,0),"unknown and moderate heat");
+        Check(FrameBudget.Pressure(3,0) && FrameBudget.Pressure(-1,1),"severe heat or memory warning");
+        Check(FrameBudget.Resolve(60,0,2)==30 && FrameBudget.Resolve(90,0,2)==45,"balanced display divisor");
         Check(FrameBudget.Resolve(120,0,3)==60 && FrameBudget.Resolve(60,0,1)==30,"auto rate");
         Check(FrameBudget.Resolve(120,30,3)==30 && FrameBudget.Resolve(90,60,3)==45,"manual rate");
         Check(FrameBudget.Slow(23,30,21,92) && !FrameBudget.Slow(59,60,40,236),"throughput vs jitter");

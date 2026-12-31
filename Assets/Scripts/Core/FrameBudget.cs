@@ -6,6 +6,9 @@ namespace WarZone
     // at the lowest tier. Lost throughput still cancels a recovery immediately.
     internal static class FrameBudget
     {
+        internal static bool Pressure(int thermal,float memorySeconds) =>
+            thermal >= 3 || memorySeconds > 0f;
+
         internal static bool Slow(float rate, int target, int late, int total) =>
             rate < target - 8f || (late * 8 >= total && rate < target * .95f);
 

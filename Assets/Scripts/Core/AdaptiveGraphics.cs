@@ -23,6 +23,30 @@ namespace WarZone
         int refreshHz;
         float refreshClock;
         bool constrained;
+        float memorySeconds, thermalClock;
+        static int thermal = -1;
+        internal static int Thermal => thermal;
+        internal static bool MemoryPressure => instance && instance.memorySeconds > 0;
+        bool thermalUnavailable;
+
+        void LowMemory() => memorySeconds = 12f;
+
+        void PollThermal()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (thermalUnavailable) return;
+            try
+            {
+                using var version = new AndroidJavaClass("android.os.Build$VERSION");
+                if (version.GetStatic<int>("SDK_INT")<29) { thermalUnavailable=true; return; }
+                using var unity = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                using var activity = unity.GetStatic<AndroidJavaObject>("currentActivity");
+                using var power = activity.Call<AndroidJavaObject>("getSystemService","power");
+                thermal = power.Call<int>("getCurrentThermalStatus");
+            }
+            catch (AndroidJavaException) { thermal=-1; thermalUnavailable=true; }
+#endif
+        }
         // Shed the expensive shore copies before changing resolution, shadows and forest together.
         internal static bool ShoreBudget => instance != null && !instance.constrained;
 
@@ -45,6 +69,8 @@ namespace WarZone
             }
 
             instance = this;
+            thermal = -1;
+            Application.lowMemory += LowMemory;
             profileCount = QualitySettings.names?.Length ?? 0;
 
             // One-time migration: honour the newly approved high-quality adaptive default.
@@ -212,6 +238,9 @@ namespace WarZone
                 refreshClock = 0f;
                 if (RefreshHz != refreshHz) SetTargetFps(PlayerPrefs.GetInt("fps", 0));
             }
+            memorySeconds = Mathf.Max(0,memorySeconds-dt);
+            thermalClock -= dt;
+            if (thermalClock <= 0) { thermalClock=10; PollThermal(); }
             frames++;
             // Tolerate timer jitter. A missed refresh on a 60/120 Hz screen exceeds this margin.
             if (dt * targetFps > 1.25f) lateFrames++;
@@ -226,7 +255,9 @@ namespace WarZone
             frames = lateFrames = 0;
             sampleClock = 0f;
 
-            if (slow)
+            // Use the existing two-window gate. One memory warning cannot cascade
+            // through all tiers. Require cool samples before granting recovery.
+            if (slow || FrameBudget.Pressure(thermal,memorySeconds))
             {
                 if (!constrained && activeQuality == 3 && ShoreView.Sampling)
                 {
@@ -267,6 +298,7 @@ namespace WarZone
         void OnDestroy()
         {
             if (instance != this) return;
+            Application.lowMemory -= LowMemory;
             Shader.SetGlobalFloat(DetailId, 0f);
             instance = null;
         }
