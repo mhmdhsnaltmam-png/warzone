@@ -1,7 +1,7 @@
 name: WAR ZONE Validation and IslandReview APK d5cd764
 on:
   push:
-    branches: [test/review-57c0e12]
+    branches: [test/package-d5cd764]
 permissions:
   contents: read
 jobs:
