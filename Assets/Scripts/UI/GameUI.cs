@@ -1358,6 +1358,7 @@ namespace WarZone
 
         void CancelGameplayInput()
         {
+            CancelThrow();
             lookGesture.Cancel();
             gameplay.GetComponentsInChildren<TouchButton>(true, heldButtons);
             foreach (var button in heldButtons) button.CancelForMenu();
@@ -1776,6 +1777,7 @@ namespace WarZone
         void Update()
         {
             ApplySafeArea();
+            if(throwPanel && throwPanel.activeSelf && (!CanUseGroundButton() || !grenade || !grenade.Previewing || ws.TriggerActive)) CancelThrow();
             if(grenadeMenu && grenadeMenu.activeSelf && !CanUseGroundButton()) grenadeMenu.SetActive(false);
             if(aircraftMenu && aircraftMenu.activeSelf && !CanUseGroundButton()) aircraftMenu.SetActive(false);
             UpdateFleet();
@@ -1891,10 +1893,10 @@ namespace WarZone
             ownsGyro = false;
         }
 
-        void OnDisable() { EndStrikeView(); lookGesture.Cancel(); ReleaseGyro(); }
+        void OnDisable() { CancelThrow(); EndStrikeView(); lookGesture.Cancel(); ReleaseGyro(); }
         void OnApplicationFocus(bool focused)
         {
-            if (!focused) { lookGesture.Cancel(); ReleaseGyro(); }
+            if (!focused) { CancelThrow(); lookGesture.Cancel(); ReleaseGyro(); }
         }
 
         void OnDestroy()
@@ -1939,7 +1941,7 @@ namespace WarZone
         void OnApplicationPause(bool paused)
         {
             gyroPaused = paused;
-            if (paused) { lookGesture.Cancel(); LockPowers(); ReleaseGyro(); PlayerPrefs.Save(); }
+            if (paused) { CancelThrow(); lookGesture.Cancel(); LockPowers(); ReleaseGyro(); PlayerPrefs.Save(); }
         }
 
         void OnApplicationQuit()

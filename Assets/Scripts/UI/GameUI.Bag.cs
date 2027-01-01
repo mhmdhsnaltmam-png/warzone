@@ -151,13 +151,42 @@ namespace WarZone
             if(!CanUseGroundButton()) return;
             grenade.Select(index);
             SetT(grenadeChoice,"قنبلة • " + grenade.Label);
-            ThrowGrenade();
+            if(!grenade.BeginPreview(rig))
+            {
+                Net.NetLobby.Toast(grenade.Count==0?"نفدت القنابل":"لا يمكن الرمي الآن",1.5f);
+                return;
+            }
+            if(!throwPanel)
+            {
+                var bottom=new Vector2(.5f,0f);
+                var panel=Rt("ThrowControls",gameplay.transform,bottom,bottom,new Vector2(0,225),new Vector2(680,84));
+                throwPanel=panel.gameObject;
+                PBtn(panel,"إلغاء",new Vector2(-225,0),new Vector2(190,78),CancelThrow,out _);
+                rangeLabel=PBtn(panel,"المدى",Vector2.zero,new Vector2(235,78),()=>{
+                    grenade.Nearby=!grenade.Nearby;
+                    RefreshRange();
+                },out _).GetComponentInChildren<Text>(true);
+                PBtn(panel,"رمي",new Vector2(225,0),new Vector2(190,78),ThrowGrenade,out _);
+            }
+            RefreshRange();
+            throwPanel.SetActive(true);
+        }
+
+        GameObject throwPanel;
+        Text rangeLabel;
+        void RefreshRange() => SetT(rangeLabel,grenade.Nearby?"المدى: قريب":"المدى: بعيد");
+
+        void CancelThrow()
+        {
+            if(throwPanel) throwPanel.SetActive(false);
+            if(grenade) grenade.CancelPreview();
         }
 
         void ThrowGrenade()
         {
-            if (grenade == null || flight || hp.IsDead) return;
+            if(!grenade || !grenade.Previewing || !CanUseGroundButton()) { CancelThrow(); return; }
             bool ok = grenade.TryThrow(rig);
+            if(ok) CancelThrow();
             Net.NetLobby.Toast(ok ? "القنابل المتبقية " + grenade.Count :
                 grenade.Count == 0 ? "نفدت القنابل" : "لا يمكن الرمي الآن", 1.5f);
         }

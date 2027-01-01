@@ -3,6 +3,7 @@ using UnityEngine;
 namespace WarZone
 {
     // One reusable projectile per actor. Its fuse survives switching weapons.
+    [DefaultExecutionOrder(40)] // Refresh the preview after CameraRig.LateUpdate.
     public sealed class ThrowableGrenade : MonoBehaviour
     {
         WeaponSystem weapons;
@@ -73,29 +74,128 @@ namespace WarZone
 
         public void ResetRound()
         {
+            CancelPreview();
             Count = 2;
             thrown = false;
             if (projectile != null) projectile.gameObject.SetActive(false);
         }
 
+        const float Fuse = 2.5f;
+        const int Segments = 25, RingSteps = 24;
+        LineRenderer arc, ring;
+        CameraRig preview;
+        internal bool Nearby { get; set; }
+        internal bool Previewing => isActiveAndEnabled && Ready(preview);
+
+        bool Ready(CameraRig view) => !thrown && Count>0 && projectile && weapons &&
+            weapons.isActiveAndEnabled && !weapons.Reloading && !weapons.Striking &&
+            Time.timeScale>0f && view && view.cam && view.player && view.isActiveAndEnabled;
+
+        LineRenderer Guide(string name, float width)
+        {
+            var go=new GameObject(name);
+            go.transform.SetParent(transform,false);
+            var line=go.AddComponent<LineRenderer>();
+            line.enabled=false;
+            line.useWorldSpace=true;
+            line.sharedMaterial=Fx.Mat;
+            line.startWidth=line.endWidth=width;
+            line.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            line.receiveShadows=false;
+            return line;
+        }
+
+        internal bool BeginPreview(CameraRig view)
+        {
+            if(!Ready(view) || !Fx.Mat) return false;
+            if(!arc)
+            {
+                arc=Guide("GrenadeArc",.025f);
+                arc.endWidth=.055f;
+                ring=Guide("GrenadeContact",.045f);
+                ring.loop=true;
+                ring.positionCount=RingSteps;
+            }
+            preview=view;
+            return true;
+        }
+
+        internal void CancelPreview()
+        {
+            preview=null;
+            if(arc) arc.enabled=false;
+            if(ring) ring.enabled=false;
+        }
+
+        void OnDisable() => CancelPreview();
+
+        bool LaunchPose(CameraRig view,out Vector3 start,out Vector3 velocity)
+        {
+            var dir=view.CombatView().direction;
+            var origin=view.player.transform.position+Vector3.up*view.player.EyeHeight;
+            start=origin+dir*.5f;
+            velocity=dir*(Nearby?6f:12f)+Vector3.up*3f;
+            return !Physics.CheckSphere(origin,.09f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                && !Physics.SphereCast(origin,.09f,dir,out _,.52f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+        }
+
+        void LateUpdate()
+        {
+            if(!preview) { if(arc && arc.enabled) CancelPreview(); return; }
+            if(!Previewing) { CancelPreview(); return; }
+            if(!LaunchPose(preview,out var start,out var velocity))
+            {
+                arc.enabled=ring.enabled=false;
+                return;
+            }
+            arc.enabled=ring.enabled=true;
+            arc.positionCount=Segments+1;
+            arc.SetPosition(0,start);
+            var end=start;
+            var normal=Vector3.up;
+            bool contact=false;
+            var gravity=Physics.gravity;
+            for(int i=1;i<=Segments;i++)
+            {
+                float t=i*Fuse/Segments;
+                // Match the Rigidbody's semi-implicit gravity steps until first contact.
+                var next=start+velocity*t+gravity*(.5f*t*(t+Time.fixedDeltaTime));
+                var step=next-end;
+                float length=step.magnitude;
+                if(length>.0001f && Physics.SphereCast(end,.08f,step/length,out var hit,length,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                {
+                    normal=hit.normal;
+                    end=hit.point+normal*.035f;
+                    arc.SetPosition(i,end);
+                    arc.positionCount=i+1;
+                    contact=true;
+                    break;
+                }
+                end=next;
+                arc.SetPosition(i,end);
+            }
+            var color=contact ? new Color(.12f,1f,.3f) : new Color(1f,.65f,.1f);
+            arc.startColor=arc.endColor=ring.startColor=ring.endColor=color;
+            var plane=Quaternion.FromToRotation(Vector3.up,normal);
+            for(int i=0;i<RingSteps;i++)
+            {
+                float angle=i*(2f*Mathf.PI/RingSteps);
+                ring.SetPosition(i,end+plane*new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*.28f);
+            }
+        }
+
         public bool TryThrow(CameraRig view)
         {
-            if (thrown || Count <= 0 || projectile == null || weapons == null ||
-                !weapons.isActiveAndEnabled || weapons.Reloading || weapons.Striking || Time.timeScale <= 0f ||
-                view == null || view.cam == null || view.player == null || !view.isActiveAndEnabled)
-                return false;
-            var dir = view.CombatView().direction;
-            var origin = view.player.transform.position + Vector3.up * view.player.EyeHeight;
-            if (Physics.CheckSphere(origin, .09f, ~(1 << 2), QueryTriggerInteraction.Ignore) ||
-                Physics.SphereCast(origin, .09f, dir, out _, .52f, ~(1 << 2),
-                    QueryTriggerInteraction.Ignore)) return false;
+            if(!Ready(view) || !LaunchPose(view,out var start,out var velocity)) return false;
+            CancelPreview();
             InFlightKind = selected;
             Dress(projectile.transform,InFlightKind);
-            projectile.transform.position = origin + dir * .5f;
+            projectile.transform.position = start;
             projectile.gameObject.SetActive(true);
-            projectile.velocity = dir * 12f + Vector3.up * 3f;
+            projectile.velocity = velocity;
             projectile.angularVelocity = Vector3.right * 7f;
-            detonates = Time.time + 2.5f;
+            detonates = Time.time + Fuse;
             Count--;
             thrown = true;
             return true;
