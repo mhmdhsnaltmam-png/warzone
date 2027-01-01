@@ -446,6 +446,7 @@ namespace WarZone
             foreach (var texture in c.images.Values)
                 if (texture && texture.isReadable) texture.Apply(false,true);
             BuildingLight.Apply(name,data.Length,meshes);
+            BuildingEntrances.Apply(name,data.Length,meshes);
             DistanceMeshes.Attach(holder, data.Length, meshes);
             return holder;
         }
@@ -548,6 +549,7 @@ namespace WarZone
                     var m = mf.sharedMesh; var mr = mf.GetComponent<Renderer>();
                     if (m == null || (mr != null && !mr.enabled)) continue;
                     long idx = 0; for (int k = 0; k < m.subMeshCount; k++) idx += m.GetIndexCount(k);
+                    if (idx == 0) continue;
                     if (idx / 3 <= (name.StartsWith("Nb_Hangar") ? 40000 : 25000)) mf.gameObject.AddComponent<MeshCollider>().sharedMesh = m;   // جدران وأرضية قابلة للدخول
                     else { var bc2 = mf.gameObject.AddComponent<BoxCollider>(); bc2.center = m.bounds.center; bc2.size = m.bounds.size; }   // مجسم ثقيل: صندوق (حماية الأداء)
                 }
@@ -557,6 +559,7 @@ namespace WarZone
                 var bc = root.AddComponent<BoxCollider>();
                 bc.size = b.size * s; bc.center = new Vector3(0, b.size.y * s * .5f, 0);
             }
+            BuildingEntrances.Attach(name, root.transform, s, collider && meshCol);
             root.transform.position = pos;
             root.transform.rotation = Quaternion.Euler(0, yaw, 0);
             return root;

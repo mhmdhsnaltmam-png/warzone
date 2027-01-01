@@ -16,6 +16,7 @@ Shader "WarZone/Lit"
         [HDR] _EmissionColor("Emission", Color)=(0,0,0,0)
         _EmissionMap("Emission map",2D)="white" {}
         [HideInInspector] _WZFlow("Motion",Vector)=(0,0,0,0)
+        [HideInInspector] _WZInterior("Room finish", Color)=(0,0,0,0)
         [HideInInspector] _WZBuilding("Vertex visibility",Float)=0
         [HideInInspector] _WZExterior("Distant fraction",Float)=0
         [HideInInspector] _WZTip("Fabric tip motion",Vector)=(0,0,0,0)
@@ -43,6 +44,7 @@ Shader "WarZone/Lit"
             half _Metallic, _Smoothness, _BumpScale, _RawGLTF;
             half _Portrait, _PackedARM, _OcclusionStrength, _Cutoff, _ZWrite;
             float _WZExterior;
+            half4 _WZInterior;
             half _WZBuilding;
             half4 _EmissionColor, _WZFlow, _WZTrim, _WZTip;
             float4 _BaseMap_ST;
@@ -102,7 +104,7 @@ Shader "WarZone/Lit"
                 float3 positionWS : TEXCOORD2;
                 half fogFactor : TEXCOORD3;
                 half trim : TEXCOORD5;
-                half3 access : TEXCOORD6;
+                half4 access : TEXCOORD6;
                 #if defined(_NORMALMAP)
                 half4 tangentWS : TEXCOORD4;
                 #endif
@@ -118,7 +120,7 @@ Shader "WarZone/Lit"
                 VertexPositionInputs p = GetVertexPositionInputs(i.positionOS.xyz);
                 o.positionWS = FabricPosition(p.positionWS,i.mask);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
-                o.access = half3(i.access.rg * _WZBuilding,WZSunlight(o.positionWS));
+                o.access = half4(i.access.rg * _WZBuilding,WZSunlight(o.positionWS),i.access.b * _WZInterior.a);
                 o.trim = saturate(i.mask.x*_WZTrim.w)*_WZFlow.w;
                 o.normalWS = TransformObjectToWorldNormal(i.normalOS);
                 o.uv = TRANSFORM_TEX(i.uv, _BaseMap);
@@ -163,6 +165,11 @@ Shader "WarZone/Lit"
                 half alpha = tex.a * _BaseColor.a;
                 if (_Cutoff > 0) clip(alpha - _Cutoff);
                 half3 albedo = tex.rgb * _BaseColor.rgb;
+                if (i.access.w > 0.0h)
+                {
+                    half grain = dot(albedo,half3(.2126h,.7152h,.0722h));
+                    albedo = lerp(albedo,_WZInterior.rgb * (.45h + .65h * grain),.72h * i.access.w);
+                }
                 half3 n = normalize(i.normalWS);
                 #if defined(_NORMALMAP)
                 half4 data=SAMPLE_TEXTURE2D(_BumpMap,sampler_BumpMap,i.uv);

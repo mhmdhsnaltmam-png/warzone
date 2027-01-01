@@ -53,9 +53,8 @@ namespace WarZone
             go.transform.SetParent(prop.transform,false);
             go.transform.localRotation = Quaternion.Euler(0,prop.yaw,0);
             if (ProximityProp.FloorDrop.TryGetValue(prop.res, out float drop))
-                go.transform.localPosition = Vector3.down * drop;
-            float width = prop.res == "Bld_Tower" ? prop.size : prop.size * 1.08f;
-            go.transform.localScale = new Vector3(width,prop.size,width);
+                go.transform.localPosition = Vector3.down * (drop * BuildingEntrances.Rise);
+            go.transform.localScale = BuildingEntrances.ModelScale(prop.res) * prop.size;
             go.AddComponent<MeshFilter>().sharedMesh = shape;
             var view = go.AddComponent<MeshRenderer>();
             view.sharedMaterial = surface;

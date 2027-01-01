@@ -34,7 +34,12 @@ sites=entries((c/'GameBootstrap.cs').read_text())
 old=entries(original(c/'GameBootstrap.cs').decode())
 assert [(s[0],s[1],s[4]) for s in sites]==[(s[0],s[1],s[4]) for s in old] and len(sites)==108
 crates=Path('Assets/Scripts/Weapons/WeaponCrates.cs')
-assert crates.read_bytes()==original(crates)
+# Only the position transform changes. Require every original item, slot, and interaction.
+before=original(crates).decode()
+expected=before.replace('var turn = Quaternion.Euler(0f, b.yaw, 0f);',
+                        'var turn = Quaternion.Euler(0f, b.yaw, 0f);\n                var stretch = BuildingEntrances.LayoutScale(b.res);')
+expected=expected.replace('turn * new Vector3(s.x, s.y, s.z)', 'turn * Vector3.Scale(new Vector3(s.x, s.y, s.z), stretch)')
+assert crates.read_text()==expected
 spots={key:line.count('new Vector4(') for key,line in re.findall(r'\{ "(\w+)", (.*)',crates.read_text())}
 for key in set(s[0] for s in sites):
     path=root/'Real'/(key+'.bytes')
@@ -85,7 +90,8 @@ roads=np.vstack(roads)
 for key,size,x,z,yaw in sites:
     x,z=float(x),float(z)
     dist.append(cdist([[x,z]],roads).min())
-    grid=np.linspace(-.54,.54,21)*float(size)
+    half=(.5 if key=="Bld_Tower" else .54)*(1.10 if key.startswith("Nb_Hangar") else 1.16)
+    grid=np.linspace(-half,half,21)*float(size)
     u,v=np.meshgrid(grid,grid)
     k=math.radians(float(yaw))
     px=x+u*math.cos(k)+v*math.sin(k)

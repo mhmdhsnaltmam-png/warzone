@@ -89,6 +89,7 @@ namespace WarZone
                 if (!Spots.TryGetValue(b.res, out spots)) continue;
                 var origin = new Vector3(b.x, IslandTerrainStreamer.SampleHeight(b.x, b.z) + .05f, b.z);
                 var turn = Quaternion.Euler(0f, b.yaw, 0f);
+                var stretch = BuildingEntrances.LayoutScale(b.res);
                 foreach (var s in spots)
                 {
                     var w = all[(crates.Count * 3 + 1) % WeaponStats.StandardCount];
@@ -101,7 +102,7 @@ namespace WarZone
                     }
                     crates.Add(new Crate
                     {
-                        pos = origin + turn * new Vector3(s.x, s.y, s.z),
+                        pos = origin + turn * Vector3.Scale(new Vector3(s.x, s.y, s.z), stretch),
                         yaw = b.yaw + s.w + 180f,          // back against the nearest wall
                         weapon = w.id,
                         model = model

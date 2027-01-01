@@ -15,6 +15,7 @@ namespace WarZone
             Vector3 site = new Vector3(-18, IslandTerrainStreamer.MeshHeight(-18,7), 7);
             var tower = GlbLoader.Spawn("Bld_Tower", 42, parent, site, 0, true, true, true, true);
             if (!tower) return;
+            tower.transform.localScale = BuildingEntrances.ModelScale("Bld_Tower");
             Gfx.Prim(PrimitiveType.Cylinder, tower.transform, Vector3.up*48,
                 new Vector3(.24f,6.2f,.24f),Color.gray,false);
             var flag = new GameObject("Yemen");

@@ -106,7 +106,7 @@ namespace WarZone
         {
             foreach (var building in GameBootstrap.Layout)
             {
-                float span = Mathf.Clamp(building.size * scale, 4f, 13f);
+                float span = Mathf.Clamp(building.size * BuildingEntrances.ModelScale(building.res).x * scale, 4f, 13f);
                 var mark = Rt("Building",parent,MapCenter,MapCenter,new Vector2(building.x,building.z)*scale,new Vector2(span,span*.8f));
                 mark.localRotation = Quaternion.Euler(0,0,-building.yaw);
                 Img(mark,building.res == "Bld_Tower" ? new Color32(134,220,240,255) : new Color32(115,72,49,255));
