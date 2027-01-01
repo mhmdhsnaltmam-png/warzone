@@ -14,6 +14,10 @@ namespace WarZone
         byte selected;
         internal byte InFlightKind { get; private set; }
         internal string Label => Labels[selected];
+        internal static int Types => Models.Length;
+        internal static string NameOf(int index) => Labels[index];
+        internal static string Icon(int index) => "Grenade_" + Models[index].Substring("grenade_".Length);
+        internal void Select(int index) { if(index>=0 && index<Models.Length) selected=(byte)index; }
         internal void Cycle() => selected = (byte)((selected+1)%Models.Length);
 
         static void Dress(Transform shell, byte kind)

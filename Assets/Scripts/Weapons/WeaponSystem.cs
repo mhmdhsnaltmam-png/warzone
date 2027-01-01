@@ -709,22 +709,22 @@ namespace WarZone
         {
             bool hit = false, killed = false;
             var stats = kind==1 ? Mosaic : kind==2 ? Flame : kind==3 ? Pulse : ThrowableStats;
-            Explode(pos, stats, ref hit, ref killed);
+            Explode(pos, stats, ref hit, ref killed, kind);
             if (kind==3)
-            {
                 foreach (var bot in EnemyAI.All)
                     if (bot && bot.isActiveAndEnabled && !bot.IsDead && (bot.transform.position-pos).sqrMagnitude<=25f)
                         bot.JamFire(3f);
-                Fx.Burst(pos,Vector3.up,Color.cyan,Color.blue,22,5f,.2f,.6f,0,90,true,true);
-            }
-            if (kind==2)
-                Fx.Burst(pos,Vector3.up,Color.yellow,Color.red,32,2f,.65f,1.6f,-.1f,80,true);
             if (hit) HitMarker?.Invoke(killed);
         }
 
-        void Explode(Vector3 pos, WeaponStats s, ref bool anyHit, ref bool kill)
+        void Explode(Vector3 pos, WeaponStats s, ref bool anyHit, ref bool kill, int grenadeKind=-1)
         {
-            if (ReferenceEquals(s,Naval))
+            if (grenadeKind>=0)
+            {
+                Fx.GrenadeBurst(pos,grenadeKind);
+                Net.NetWorldSync.GrenadeBurst(pos,(byte)grenadeKind);
+            }
+            else if (ReferenceEquals(s,Naval))
             {
                 Fx.FleetBlast(pos,false);
                 Net.NetWorldSync.FleetImpact(pos,false);
@@ -754,8 +754,12 @@ namespace WarZone
             var h = col.GetComponentInParent<Health>();
             if (h == null || h.IsDead || !explosionSeen.Add(h)) return;
             float d = Vector3.Distance(pos, col.bounds.ClosestPoint(pos));
-            float damage = s.damage * (1f - Mathf.Clamp01(d / s.blast));
-            var remote = s.series >= 0 && s.blast > 0 ? col.GetComponentInParent<Net.RemotePlayer>() : null;
+            bool fragments = ReferenceEquals(s,ThrowableStats) || ReferenceEquals(s,Mosaic);
+            bool isGrenade = fragments || ReferenceEquals(s,Flame) || ReferenceEquals(s,Pulse);
+            bool halfHealth = fragments && (h.GetComponent<PlayerController>() || h.GetComponent<EnemyAI>() || h.GetComponent<Net.RemotePlayer>());
+            float peak = halfHealth ? h.maxHealth * .5f : s.damage;
+            float damage = peak * (1f - Mathf.Clamp01(d / s.blast));
+            var remote = (s.series >= 0 || isGrenade) && s.blast > 0 ? col.GetComponentInParent<Net.RemotePlayer>() : null;
             if (remote != null)
             {
                 if (remote.Alive && damage > 0f) { NetHit?.Invoke(remote.ClientId, damage); anyHit = true; }

@@ -522,6 +522,53 @@ namespace WarZone
                     3.15f,.043f,.35f,1.5f,54,false,false,Style.Chip);
         }
 
+        // Visual feedback on nearby actors only. The network replay never applies damage.
+        static readonly Collider[] grenadeContacts = new Collider[32];
+        static readonly System.Collections.Generic.HashSet<Health> grenadeActors =
+            new System.Collections.Generic.HashSet<Health>();
+
+        static void GrenadeContacts(Vector3 pos,bool electric,int limit)
+        {
+            int count=Physics.OverlapSphereNonAlloc(pos,electric?5f:4f,grenadeContacts,
+                Physics.AllLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++)
+            {
+                var col=grenadeContacts[i];
+                grenadeContacts[i]=null;
+                if(!col || grenadeActors.Count>=limit) continue;
+                var actor=col.GetComponentInParent<Health>();
+                if(!actor || actor.IsDead || actor.invulnerable ||
+                    !(actor.GetComponent<PlayerController>() || actor.GetComponent<EnemyAI>() ||
+                      actor.GetComponent<Net.RemotePlayer>()) || !grenadeActors.Add(actor)) continue;
+                var point=col.bounds.center;
+                if(electric)
+                    Emit(point,Vector3.up,Color.white,Color.cyan,16,2f,.09f,.42f,0,90,false,true,Style.Spark);
+                else
+                    Emit(point,Vector3.up,Color.yellow,Color.red,9,.9f,.44f,.85f,-.1f,38,true,false,Style.Fire);
+            }
+            grenadeActors.Clear();
+        }
+
+        internal static void GrenadeBurst(Vector3 pos,int kind)
+        {
+            var center=pos+Vector3.up*.35f;
+            bool detail=MobileDetail(pos)>0;
+            if(kind==2 || kind==3) GrenadeContacts(pos,kind==3,detail?6:3);
+            if(kind==3)
+            {
+                Emit(center,Vector3.up,Color.cyan,Color.blue,detail?36:16,8f,.11f,.48f,0,90,false,true,Style.Spark);
+                Burst(center,Vector3.up,Color.white,Color.cyan,8,3f,.34f,.32f,0,90,false,true);
+                if(detail) FlashLighting.Pulse(center,Color.cyan,5f,1.7f,.25f);
+                return;
+            }
+            Explosion(pos,kind==1?6f:kind==2?4f:5f);
+            if(kind==2)
+                Emit(center,Vector3.up,Color.yellow,Color.red,detail?30:14,1.8f,.75f,1.65f,-.1f,65,true,false,Style.Fire);
+            else
+                Emit(center,Vector3.up,new Color(.95f,.74f,.3f),Color.gray,detail?28:12,
+                    9f,.12f,.65f,1.6f,86,false,false,Style.Chip);
+        }
+
         public static void Explosion(Vector3 pos, float radius)
         {
             int tier = MobileDetail(pos);

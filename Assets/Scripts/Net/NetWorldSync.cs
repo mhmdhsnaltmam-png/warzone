@@ -11,6 +11,9 @@ namespace WarZone.Net
     {
         const string MsgToServer = "wz_ev_c";
         const string MsgToClients = "wz_ev_s";
+        // Presentation only. Damage continues through NetHit, never through this event.
+        const byte GrenadeFx=21;
+        internal static void GrenadeBurst(Vector3 pos,byte kind) => Send(GrenadeFx,pos,kind);
         const byte Blast = 0, Barrel = 1, JetPark = 2, Hello = 3;
 
         const byte TrainingDrop = 8;
@@ -288,6 +291,7 @@ namespace WarZone.Net
             r.ReadValueSafe(out byte kind); r.ReadValueSafe(out Vector3 pos); r.ReadValueSafe(out float value);
             var nm = NetworkManager.Singleton;
             if (nm == null || !NetLobby.InRoom) return;
+            if(kind==GrenadeFx && (!(pos.sqrMagnitude<25000000f) || !(value>=0 && value<4 && value==(int)value))) return;
             if (kind == TrainingDrop)
             {
                 var target = Target.At(pos);
@@ -307,7 +311,7 @@ namespace WarZone.Net
                 pilot = null;
                 confirmBy = 0f;
             }
-            else if (kind != MissileLaunch && kind != MissileImpact && kind != Blast && kind != Barrel && kind != Hello) return;
+            else if (kind != GrenadeFx && kind != MissileLaunch && kind != MissileImpact && kind != Blast && kind != Barrel && kind != Hello) return;
             if (kind == Hello)
             {
                 foreach (var target in Target.Active)
@@ -335,6 +339,7 @@ namespace WarZone.Net
         {
             if (sender != NetworkManager.ServerClientId || !NetLobby.InRoom) return;
             r.ReadValueSafe(out byte kind); r.ReadValueSafe(out Vector3 pos); r.ReadValueSafe(out float value);
+            if(kind==GrenadeFx && (!(pos.sqrMagnitude<25000000f) || !(value>=0 && value<4 && value==(int)value))) return;
             if (kind == TrainingDrop)
             {
                 var target = Target.At(pos);
@@ -376,7 +381,12 @@ namespace WarZone.Net
 
         void Apply(byte kind, Vector3 pos, float value, bool loud)
         {
-            if (kind == NavalBlast || kind == AirBlast)
+            if(kind==GrenadeFx)
+            {
+                Fx.GrenadeBurst(pos,(int)value);
+                Sfx.Play("explosion",pos,1f,1f,.9f);
+            }
+            else if (kind == NavalBlast || kind == AirBlast)
             {
                 Fx.FleetBlast(pos,kind==AirBlast);
                 if(kind==NavalBlast) Sfx.BuildingBlast(pos);

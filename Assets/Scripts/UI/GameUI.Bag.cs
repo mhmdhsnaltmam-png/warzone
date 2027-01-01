@@ -106,6 +106,54 @@ namespace WarZone
             }
         }
 
+        GameObject grenadeMenu;
+        Text grenadeTitle;
+        void OpenGrenades()
+        {
+            if(!grenade || !CanUseGroundButton()) return;
+            if(!grenadeMenu)
+            {
+                var panel=Stretch("GrenadePicker",gameplay.transform);
+                grenadeMenu=panel.gameObject;
+                Img(panel,new Color(.01f,.035f,.07f,.8f),null,true);
+                var center=new Vector2(.5f,.5f);
+                grenadeTitle=Txt(Rt("Title",panel,center,center,new Vector2(0,197),
+                    new Vector2(980,70)),"",36,accent);
+                for(int i=0;i<ThrowableGrenade.Types;i++)
+                {
+                    int index=i;
+                    var tile=PBtn(panel,ThrowableGrenade.NameOf(i),new Vector2((1.5f-i)*245,0),
+                        new Vector2(230,280),()=>ChooseGrenade(index),out _);
+                    var label=tile.GetComponentInChildren<Text>(true);
+                    label.rectTransform.anchorMax=new Vector2(1,.28f);
+                    label.resizeTextForBestFit=true;
+                    label.resizeTextMaxSize=29;
+                    var icon=Rt("Model",tile.transform,center,center,new Vector2(0,30),
+                        new Vector2(174,174)).gameObject.AddComponent<RawImage>();
+                    icon.texture=Resources.Load<Texture2D>(ThrowableGrenade.Icon(i));
+                    icon.raycastTarget=false;
+                    icon.enabled=icon.texture!=null;
+                }
+                PBtn(panel,"إغلاق",new Vector2(0,-210),new Vector2(275,78),
+                    ()=>grenadeMenu.SetActive(false),out _);
+            }
+            CancelGameplayInput();
+            if(moreRoot) moreRoot.SetActive(false);
+            SetT(grenadeTitle,"اختر قنبلة للرمي  •  المتبقي " + grenade.Count);
+            grenadeMenu.transform.SetAsLastSibling();
+            grenadeMenu.SetActive(true);
+        }
+
+        void ChooseGrenade(int index)
+        {
+            if(!grenadeMenu.activeSelf) return;
+            grenadeMenu.SetActive(false);
+            if(!CanUseGroundButton()) return;
+            grenade.Select(index);
+            SetT(grenadeChoice,"قنبلة • " + grenade.Label);
+            ThrowGrenade();
+        }
+
         void ThrowGrenade()
         {
             if (grenade == null || flight || hp.IsDead) return;

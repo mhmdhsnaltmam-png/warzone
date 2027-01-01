@@ -672,7 +672,7 @@ namespace WarZone
             var drone = RBtn("drone", BR, BRp(1518, 452), 138, 138, out tmp);
             drone.onDown = () => { if (!pc.Dropping) miniDrones.TryLaunch(); };
             droneCount = Label(drone.transform, c, new Vector2(52 * K, 46 * K), 40, 26, 24, Color.white);
-            RBtn("grenade", BR, BRp(1456, 620), 116, 116, out tmp).onDown = ThrowGrenade;
+            RBtn("grenade", BR, BRp(1456, 620), 116, 116, out tmp).onDown = OpenGrenades;
             RBtn("prone", BR, BRp(1692, 788), 92, 92, out proneImg).onDown = () => pc.ToggleProne();
             RBtn("jump", BR, BRp(1800, 763), 104, 104, out tmp).onDown = () => pc.Jump();
             RBtn("sprint", BL, BLp(357, 404), 122, 122, out sprintImg).onDown = () => pc.ToggleSprint();
@@ -837,7 +837,7 @@ namespace WarZone
             Hit("ReloadHit", BC, BCp(795, 778), 100, 46, () => ws.Reload());
             Hit("NextWeaponHit", BC, BCp(915, 748), 140, 90, CycleWeapon);
             Hit("PistolHit", BC, BCp(1072, 755), 140, 94, SelectPistol);
-            Hit("GrenadeHit", BC, BCp(676, 756), 100, 90, ThrowGrenade);
+            Hit("GrenadeHit", BC, BCp(676, 756), 100, 90, OpenGrenades);
             Hit("KnifeHit", BC, BCp(1208, 756), 100, 90, ws.Melee);
             hpBarFill = RefBar(BC, BCp(942, 821), 640, 11, new Color(.15f, .75f, 1f));
             flightHide.Add(hpBarFill.parent.gameObject);
@@ -1776,6 +1776,7 @@ namespace WarZone
         void Update()
         {
             ApplySafeArea();
+            if(grenadeMenu && grenadeMenu.activeSelf && !CanUseGroundButton()) grenadeMenu.SetActive(false);
             if(aircraftMenu && aircraftMenu.activeSelf && !CanUseGroundButton()) aircraftMenu.SetActive(false);
             UpdateFleet();
             if (SettingsOpen) RefreshQualityTitle();
