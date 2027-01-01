@@ -671,7 +671,7 @@ namespace WarZone
                 return;
             }
 
-            if(camFpv) CameraArtOverlay.Draw(false);
+            bool hasFrame = camFpv && !GameUI.SettingsOpen && CameraArtOverlay.Draw(false);
 
             // لوحة جهاز التحكم (أعلى الوسط)
             if (Time.time >= nextHudEnemyCount)
@@ -724,14 +724,17 @@ namespace WarZone
                 float cy = H * .5f;
 
                 // GUN: شعيرة الرشاش في مركز الشاشة
-                GUI.color = new Color(1f, 1f, 1f, .95f);
-                GUI.DrawTexture(new Rect(cx - 17, cy - 1, 11, 2), Texture2D.whiteTexture);
-                GUI.DrawTexture(new Rect(cx + 6, cy - 1, 11, 2), Texture2D.whiteTexture);
-                GUI.DrawTexture(new Rect(cx - 1, cy - 17, 2, 11), Texture2D.whiteTexture);
-                GUI.DrawTexture(new Rect(cx - 1, cy + 6, 2, 11), Texture2D.whiteTexture);
-                GUI.DrawTexture(new Rect(cx - 2, cy - 2, 4, 4), Texture2D.whiteTexture);
-                sTag.normal.textColor = Color.white;
-                GUI.Label(new Rect(cx + 20, cy + 10, 90, 22), "GUN", sTag);
+                if (!hasFrame)
+                {
+                    GUI.color = new Color(1f, 1f, 1f, .95f);
+                    GUI.DrawTexture(new Rect(cx - 17, cy - 1, 11, 2), Texture2D.whiteTexture);
+                    GUI.DrawTexture(new Rect(cx + 6, cy - 1, 11, 2), Texture2D.whiteTexture);
+                    GUI.DrawTexture(new Rect(cx - 1, cy - 17, 2, 11), Texture2D.whiteTexture);
+                    GUI.DrawTexture(new Rect(cx - 1, cy + 6, 2, 11), Texture2D.whiteTexture);
+                    GUI.DrawTexture(new Rect(cx - 2, cy - 2, 4, 4), Texture2D.whiteTexture);
+                    sTag.normal.textColor = Color.white;
+                    GUI.Label(new Rect(cx + 20, cy + 10, 90, 22), "GUN", sTag);
+                }
 
                 // MSL و BMB: علامات مستقلة حول الهدف المقفول
                 if (lockedTarget != null && !lockedTarget.IsDead &&

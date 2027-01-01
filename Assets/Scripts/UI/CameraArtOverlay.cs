@@ -9,9 +9,9 @@ namespace WarZone
     {
         static Texture2D green, cyan;
         static bool triedGreen, triedCyan;
-        internal static void Draw(bool mini)
+        internal static bool Draw(bool mini)
         {
-            if(Event.current.type!=EventType.Repaint) return;
+            if(Event.current.type!=EventType.Repaint) return false;
             if(mini)
             {
                 if(!triedCyan) { triedCyan=true; cyan=Resources.Load<Texture2D>("CameraArt/MiniDroneCyan"); }
@@ -21,12 +21,13 @@ namespace WarZone
                 if(!triedGreen) { triedGreen=true; green=Resources.Load<Texture2D>("CameraArt/WhiteDroneGreen"); }
             }
             Texture2D art=mini ? cyan : green;
-            if(!art) return;
+            if(!art) return false;
             Color before=GUI.color;
             GUI.color=Color.white;
             CameraArtLayout.Size(Screen.width, Screen.height, (float)art.width/art.height, out float w, out float h);
             GUI.DrawTexture(new Rect((Screen.width-w)*.5f,(Screen.height-h)*.5f,w,h),art,ScaleMode.ScaleToFit,true);
             GUI.color=before;
+            return true;
         }
     }
 }

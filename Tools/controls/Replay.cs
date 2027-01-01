@@ -533,7 +533,7 @@ partial class Replay
         foreach(float aspect in new[]{16f/9f, 9f/16f, 1f})
         {
             CameraArtLayout.Size(size.Item1,size.Item2,aspect,out float w,out float h);
-            Check(w<=size.Item1*.5f+.001f && h<=size.Item2*.5f+.001f,"art stays in center half");
+            Check(w<=size.Item1*.84f+.001f && h<=size.Item2*.84f+.001f,"camera art respects HUD margins");
             Near(w/h,aspect,"art aspect",.0001f);
             Check(w>0 && h>0,"art visible");
         }

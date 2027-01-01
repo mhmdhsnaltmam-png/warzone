@@ -121,7 +121,7 @@ namespace WarZone
     // Centered decorative texture box, independent of touch input and gameplay.
     internal static class CameraArtLayout
     {
-        internal const float Fraction = .50f;
+        internal const float Fraction = .84f;
         internal static void Size(float width, float height, float aspect, out float w, out float h)
         {
             if (width <= 0f || height <= 0f || aspect <= 0f)
