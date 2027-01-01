@@ -257,6 +257,14 @@ namespace WarZone
             return true;
         }
 
+        internal bool Summon(Vector3 point,float heading)
+        {
+            if(Piloted || taken || !FindRefs() || !pc.isActiveAndEnabled || !pc.GroundedNow) return false;
+            Park(point,heading);
+            Board();
+            return Piloted;
+        }
+
         internal bool AcceptSeat()
         {
             if (Piloted) return true;

@@ -346,6 +346,7 @@ namespace WarZone.Net
             if (mode >= 4 + drivers.Length || !(p.sqrMagnitude < 16000000f) || !(Mathf.Abs(yaw) < 1000000f)) return;
             if (!dropping || !alive || mode!=0 || !PlayerController.AtCabin(p)) aircraft = 0;
             if (mode == 3 && !NetWorldSync.AcceptFlight(sender)) return;
+            if (mode == 2 && !NetWorldSync.ConfirmDrone(sender)) return;
             if (!AcceptDrive(mode, sender, p, yaw)) return;
             if (mode >= 4 && !alive) { Release((byte)(mode - 4)); return; }
             if (mode == 0 && shell.HasValue && (shell.Value - p).sqrMagnitude > 10000f) shell = null;

@@ -50,6 +50,8 @@ namespace WarZone.Net
             if (instance)
             {
                 instance.pilot = null;
+                instance.pendingCall=0;
+                System.Array.Clear(instance.operators,0,DroneLimit);
                 instance.confirmBy = 0f;
                 instance.reserved = false;
             }
@@ -71,6 +73,123 @@ namespace WarZone.Net
             SendToOthers(nm,nm.LocalClientId,JetPark,jet.ParkedPosition,jet.ParkedYaw);
         }
 
+        const byte CallJet=14, CallDrone=15, GrantJet=16, GrantDrone=17, FreeDrone=18, DroneFull=19, StopDrone=20;
+        const int DroneLimit=2;
+        readonly ulong?[] operators=new ulong?[DroneLimit];
+        readonly float[] expires=new float[DroneLimit];
+        byte pendingCall;
+        float pendingUntil;
+
+        internal static void RequestAircraft(bool drone,Vector3 origin)
+        {
+            if(!NetLobby.InRoom)
+            {
+                if(GameUI.Instance) GameUI.Instance.StartAircraft(drone);
+                return;
+            }
+            var nm=NetworkManager.Singleton;
+            var sync=instance;
+            if(!sync || !nm || !nm.IsListening || sync.registeredCmm==null) return;
+            if(sync.pendingCall!=0 && Time.unscaledTime<sync.pendingUntil) return;
+            sync.pendingCall=drone?CallDrone:CallJet;
+            sync.pendingUntil=Time.unscaledTime+5f;
+            if(nm.IsServer) sync.GrantCall(nm,nm.LocalClientId,sync.pendingCall,origin);
+            else Send(sync.pendingCall,origin,0);
+        }
+
+        void GrantCall(NetworkManager nm,ulong id,byte request,Vector3 origin)
+        {
+            bool local=id==nm.LocalClientId;
+            bool drone=request==CallDrone;
+            int free=-1;
+            bool occupied=pilot==id;
+            for(int i=0;i<DroneLimit;i++)
+            {
+                if(operators[i]==id) occupied=true;
+                if(!operators[i].HasValue) free=i;
+            }
+            byte answer=SeatDenied;
+            if(!occupied && NetLobby.CanBoardJet(id,origin))
+            {
+                if(drone && free>=0)
+                {
+                    operators[free]=id;
+                    expires[free]=Time.unscaledTime+8f;
+                    answer=GrantDrone;
+                }
+                else if(drone) answer=DroneFull;
+                else if(!pilot.HasValue && JetFlight.Instance && !JetFlight.Instance.Piloted)
+                {
+                    answer=GrantJet;
+                    if(!local) PublishSeat(nm,id);
+                }
+            }
+            if(!local) SendTo(nm,MsgToClients,id,answer,Vector3.zero,0);
+            else if(HandleCall(answer) && answer==GrantJet) PublishSeat(nm,id);
+        }
+
+        bool HandleCall(byte answer)
+        {
+            byte expected=pendingCall;
+            pendingCall=0;
+            if(answer==DroneFull || answer==SeatDenied)
+            {
+                NetLobby.Toast(answer==DroneFull?"المسيّرتان قيد الاستخدام":"الطائرة غير متاحة");
+                return false;
+            }
+            bool drone=answer==GrantDrone;
+            if(!drone && JetFlight.Instance)
+            {
+                reserved=false;
+                JetFlight.Instance.SetTaken(false);
+            }
+            if(expected==(drone?CallDrone:CallJet) && Time.unscaledTime<=pendingUntil &&
+                GameUI.Instance && GameUI.Instance.StartAircraft(drone)) return true;
+            if(drone) ReleaseDrone();
+            else if(!NetworkManager.Singleton.IsServer) Send(SeatCancel,Vector3.zero,0);
+            return false;
+        }
+
+        internal static bool ConfirmDrone(ulong id)
+        {
+            if(instance)
+                for(int i=0;i<DroneLimit;i++)
+                    if(instance.operators[i]==id)
+                    {
+                        instance.expires[i]=Time.unscaledTime+12f;
+                        return true;
+                    }
+            return false;
+        }
+
+        void FreeOperator(ulong id)
+        {
+            for(int i=0;i<DroneLimit;i++) if(operators[i]==id) operators[i]=null;
+        }
+
+        internal static void ReleaseDrone()
+        {
+            var nm=NetworkManager.Singleton;
+            if(!instance || !NetLobby.InRoom || !nm || !nm.IsListening) return;
+            if(nm.IsServer) instance.FreeOperator(nm.LocalClientId);
+            else Send(FreeDrone,Vector3.zero,0);
+        }
+
+        void RefreshOperators(NetworkManager nm)
+        {
+            for(int i=0;i<DroneLimit;i++)
+            {
+                if(!operators[i].HasValue) continue;
+                ulong id=operators[i].Value;
+                if(!nm.ConnectedClients.ContainsKey(id)) operators[i]=null;
+                else if(id!=nm.LocalClientId && Time.unscaledTime>expires[i])
+                {
+                    operators[i]=null;
+                    SendTo(nm,MsgToClients,id,StopDrone,Vector3.zero,0);
+                }
+            }
+        }
+
         float nextSeatRequest;
 
         internal static bool HasSeat(ulong id) => instance != null && instance.pilot == id;
@@ -88,7 +207,7 @@ namespace WarZone.Net
         void GrantSeat(NetworkManager nm, ulong id)
         {
             var jet = JetFlight.Instance;
-            bool free = !pilot.HasValue && jet != null && !jet.Piloted &&
+            bool free = System.Array.IndexOf(operators,(ulong?)id)<0 && !pilot.HasValue && jet != null && !jet.Piloted &&
                 NetLobby.CanBoardJet(id, jet.ParkedPosition);
             if (id == nm.LocalClientId)
             {
@@ -177,6 +296,8 @@ namespace WarZone.Net
                 SendToOthers(nm, sender, TrainingDrop, target.transform.position, 4.4f);
                 return;
             }
+            if(kind==CallJet || kind==CallDrone) { GrantCall(nm,sender,kind,pos); return; }
+            if(kind==FreeDrone) { FreeOperator(sender); return; }
             if (kind == SeatRequest) { GrantSeat(nm, sender); return; }
             if (kind == SeatCancel || kind == JetPark)
             {
@@ -220,6 +341,14 @@ namespace WarZone.Net
                 if (target != null) target.DropFromRoom(value);
                 return;
             }
+            if(kind==StopDrone)
+            {
+                var uav=FindFirstObjectByType<UavFlight>();
+                if(uav) uav.StopControl();
+                return;
+            }
+            if(kind==GrantDrone || kind==GrantJet || kind==DroneFull || (kind==SeatDenied && pendingCall!=0))
+            { HandleCall(kind); return; }
             if (kind == JetBusy)
             {
                 reserved = true;
@@ -293,6 +422,8 @@ namespace WarZone.Net
             var jet = JetFlight.Instance;
             if (nm == null || !nm.IsListening || !NetLobby.InRoom)
             {
+                if (pilot.HasValue || pendingCall!=0 || operators[0].HasValue || operators[1].HasValue)
+                { pendingCall=0; System.Array.Clear(operators,0,DroneLimit); }
                 pilot = null; reserved = false; confirmBy = 0f; registeredCmm = null; synced = false; nextHello = 0f;
                 if (jet != null) jet.SetTaken(false);
                 return;
@@ -314,14 +445,15 @@ namespace WarZone.Net
             }
 
             // hide our copy of the jet while somebody else is flying it
-            if (jet != null && Time.unscaledTime >= nextScan)
+            if (Time.unscaledTime >= nextScan)
             {
                 nextScan = Time.unscaledTime + .3f;
+                if(nm.IsServer) RefreshOperators(nm);
                 if (nm.IsServer && pilot.HasValue && pilot.Value != nm.LocalClientId &&
                     (!nm.ConnectedClients.ContainsKey(pilot.Value) || (confirmBy > 0f && Time.unscaledTime > confirmBy)))
                     ReturnSeat(nm);
                 bool taken = nm.IsServer ? pilot.HasValue && pilot.Value != nm.LocalClientId : reserved;
-                jet.SetTaken(taken);
+                if(jet) jet.SetTaken(taken);
             }
         }
     }

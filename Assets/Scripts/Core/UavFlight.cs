@@ -101,12 +101,22 @@ namespace WarZone
             if (playerHealth == null && pc != null) playerHealth = pc.GetComponent<Health>();
         }
 
+        internal bool Summon(Vector3 point,float heading)
+        {
+            FindRefs();
+            if(Flying || !pc || !pc.isActiveAndEnabled || !pc.GroundedNow || !rig) return false;
+            transform.SetPositionAndRotation(point,Quaternion.Euler(0,heading,0));
+            Enter();
+            return Flying;
+        }
+
         void Enter()
         {
             FindRefs();
             if (pc == null || rig == null) return;
             ResetRepeatTouch();
             Flying = true;
+            if(visual) visual.gameObject.SetActive(true);
             camFpv=true;
             if(rig.cam) cameraZoom=cameraFov=rig.cam.fieldOfView;
             StartEngineAudio();
@@ -129,12 +139,13 @@ namespace WarZone
         {
             ResetRepeatTouch();
             Flying = false;
+            Net.NetWorldSync.ReleaseDrone();
             StopEngineAudio();
             Vector3 p = transform.position;
             float gy = 0f;
             if (Physics.Raycast(p + Vector3.up * 2f, Vector3.down, out var hit, 400f, ~(1 << 2))) gy = hit.point.y;
             Vector3 land = new Vector3(p.x, gy, p.z);
-            if (crashed) land = home;
+            if (crashed || Net.NetLobby.InRoom) land = home;
             transform.position = land; transform.rotation = Quaternion.Euler(0, yaw, 0);
             if (cols != null) foreach (var c in cols) c.enabled = true;
             bool alive = !playerHealth || !playerHealth.IsDead;
@@ -153,7 +164,13 @@ namespace WarZone
 
         void Update()
         {
-            if (!Flying) return;
+            if (!Flying)
+            {
+                bool parked=!Net.NetLobby.InRoom;
+                if(visual && visual.gameObject.activeSelf!=parked) visual.gameObject.SetActive(parked);
+                if(cols!=null) foreach(var col in cols) if(col && col.enabled!=parked) col.enabled=parked;
+                return;
+            }
             Vector2 j = joy != null ? joy.Value : Vector2.zero;
             float dt = Time.deltaTime;
             // تحكم ناعم: العصا تُنعَّم ولا تدور بحدّة
@@ -676,7 +693,7 @@ namespace WarZone
 
             if (!Flying)
             {
-                if (!pc.enabled || !pc.GroundedNow || pc.Dropping || (ws && ws.Aiming)) return;   // اللاعب داخل مركبة أخرى
+                if (Net.NetLobby.InRoom || !pc.enabled || !pc.GroundedNow || pc.Dropping || (ws && ws.Aiming)) return;   // اللاعب داخل مركبة أخرى
                 if ((pc.transform.position - transform.position).sqrMagnitude < 14f * 14f)
                 {
                     // زر التحكم على الحافة اليمنى السفلية؛ يترك مركز الرؤية خالياً.

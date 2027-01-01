@@ -529,6 +529,75 @@ namespace WarZone
             !flight && hp && !hp.IsDead && Time.timeScale>0 && !IslandMapOpen &&
             !(pausePanel && pausePanel.activeSelf) && !(bag && bag.activeSelf);
 
+        GameObject aircraftMenu;
+
+        void AircraftMenu()
+        {
+            if (!CanUseGroundButton() || !pc.GroundedNow) return;
+            if (!aircraftMenu)
+            {
+                var panel=Stretch("AircraftMenu",gameplay.transform);
+                aircraftMenu=panel.gameObject;
+                Img(panel,new Color(0,.03f,.07f,.7f),null,true);
+                PBtn(panel,"استدعاء الشبحية",new Vector2(0,110),new Vector2(480,88),()=>CallAircraft(false),out _);
+                PBtn(panel,"استدعاء المسيّرة",Vector2.zero,new Vector2(480,88),()=>CallAircraft(true),out _);
+                PBtn(panel,"إغلاق",new Vector2(0,-110),new Vector2(300,74),()=>aircraftMenu.SetActive(false),out _);
+            }
+            CancelGameplayInput();
+            if (moreRoot) moreRoot.SetActive(false);
+            aircraftMenu.SetActive(true);
+        }
+
+        void CallAircraft(bool drone)
+        {
+            aircraftMenu.SetActive(false);
+            if(CanUseGroundButton() && pc.GroundedNow)
+                Net.NetWorldSync.RequestAircraft(drone,pc.transform.position);
+        }
+
+        internal bool StartAircraft(bool drone)
+        {
+            if(!CanUseGroundButton() || !pc.GroundedNow) return false;
+            Vector3 start=pc.transform.position;
+            float yaw=pc.transform.eulerAngles.y;
+            var turn=Quaternion.Euler(0,yaw,0);
+            var forward=turn*Vector3.forward;
+            for(int i=0;i<4;i++)
+            {
+                var point=start+forward*((drone?7f:14f)+4*i);
+                if(Mathf.Abs(point.x)>1980 || Mathf.Abs(point.z)>1980) continue;
+                if(!Physics.Raycast(point+Vector3.up*3,Vector3.down,out var floor,6f,~(1<<2),QueryTriggerInteraction.Ignore)
+                    || floor.normal.y<.97f || floor.point.y<-.2f) continue;
+                point=floor.point+Vector3.up*.08f;
+                var half=drone ? new Vector3(4,3,5) : new Vector3(7,3,9);
+                if(Physics.CheckBox(point+Vector3.up*3.35f,half,turn,~(1<<2),QueryTriggerInteraction.Ignore)) continue;
+                if(!drone)
+                {
+                    // Both ends and wing tips must have support on the same level.
+                    bool supported=true;
+                    for(int n=0;n<4;n++)
+                    {
+                        Vector3 axis=n<2 ? forward*7 : turn*Vector3.right*5;
+                        Vector3 probe=point+(n%2==0 ? axis : -axis);
+                        if(!Physics.Raycast(probe+Vector3.up,Vector3.down,out var ground,2,~(1<<2),QueryTriggerInteraction.Ignore)
+                            || Mathf.Abs(ground.point.y-floor.point.y)>.35f)
+                        { supported=false; break; }
+                    }
+                    if(!supported) continue;
+                }
+                if(Physics.Linecast(start+Vector3.up*1.6f+forward,point+Vector3.up*1.6f,~(1<<2),QueryTriggerInteraction.Ignore)) continue;
+                if(drone)
+                {
+                    var uav=FindFirstObjectByType<UavFlight>();
+                    return uav && uav.Summon(point,yaw);
+                }
+                var jet=JetFlight.Instance;
+                return jet && jet.Summon(point,yaw);
+            }
+            Net.NetLobby.Toast("اتجه إلى مساحة مفتوحة أمامك");
+            return false;
+        }
+
         void BoardStealthJet()
         {
             if(!CanUseGroundButton()) return;
@@ -612,7 +681,7 @@ namespace WarZone
             BuildReticleButton();
             BuildDanceButton();
             BuildCollectionButton();
-            RBtn("jet",BL,BLp(107,504),138,138,out tmp).onDown=BoardStealthJet;
+            RBtn("jet",BL,BLp(107,504),138,138,out tmp).onDown=AircraftMenu;
             var med=RBtn("medicine",BR,BRp(1456,755),114,114,out tmp);
             med.onDown=TakeMedicine;
             medicineCount=Label(med.transform,c,new Vector2(48,50),32,28,22,Color.white);
@@ -626,7 +695,7 @@ namespace WarZone
             RBtn("m_bag", TopRightAnchor, TRp(1781, 294), 144, 54, out tmp).onDown = OpenBag;
             islandButton = RBtn("m_map", TopRightAnchor, TRp(1781, 348), 144, 52, out tmp);
             islandButton.onDown = () => SetIslandMap(true);
-            RBtn("m_jet",TopRightAnchor,TRp(1781,402),152,51,out tmp).onDown=BoardStealthJet;
+            RBtn("m_jet",TopRightAnchor,TRp(1781,402),152,51,out tmp).onDown=AircraftMenu;
             RBtn("m_drone", TopRightAnchor, TRp(1781, 456), 144, 54, out tmp).onDown = () => { if (!pc.Dropping) miniDrones.TryLaunch(); };
             RBtn("m_car", TopRightAnchor, TRp(1781, 510), 144, 54, out tmp).onDown = EnterCar;
             RBtn("m_chute", TopRightAnchor, TRp(1781, 564), 144, 52, out tmp).onDown = pc.OpenChute;
@@ -1706,6 +1775,7 @@ namespace WarZone
         void Update()
         {
             ApplySafeArea();
+            if(aircraftMenu && aircraftMenu.activeSelf && !CanUseGroundButton()) aircraftMenu.SetActive(false);
             UpdateFleet();
             if (SettingsOpen) RefreshQualityTitle();
             var parkedJet = JetFlight.Instance;
