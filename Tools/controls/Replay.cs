@@ -570,13 +570,15 @@ partial class Replay
             actor.Step();
             actor.rig.AddLook(new Vector2(0,-10000));
             actor.Step();
-            Near(actor.rig.pitch,50,"cabin pitch stops");
+            Near(actor.rig.pitch,47,"shared exterior pitch stops");
             actor.rig.AddLook(new Vector2(0,10));
             actor.Step();
-            Check(actor.rig.pitch<50,"cabin reverse immediately");
+            Check(actor.rig.pitch<47,"cabin reverse immediately");
             actor.player.BailOut();
             actor.Step();
-            Check(actor.Distance<15,"cabin exit no exterior 69m pullback");
+            Check(actor.Distance>55 && actor.Distance<73,"shared exterior jump continuity");
+            for(int step=0;step<2*hz;step++) actor.Step();
+            Check(actor.Distance<15,"shared jump settles at parachute distance");
         }
     }
     static void HudContact()
