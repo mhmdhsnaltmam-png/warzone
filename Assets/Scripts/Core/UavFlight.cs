@@ -318,9 +318,10 @@ namespace WarZone
             nextMissile = Time.time + 1.8f;
             var fwd = CurFwd();
             Missile.Spawn(Nose(fwd), fwd, 110f, 9f, 170f,
-                pc != null ? pc.gameObject : null, playerHealth, lockedTarget);
+                pc != null ? pc.gameObject : null, playerHealth, lockedTarget, missileAudio: true);
             missileAmmo--;
-            Sfx.Play("shot_shotgun", transform.position, .9f, .6f, .8f);
+            Sfx.Play("uav_launch", transform.position, .9f, 1f, .8f);
+            Net.NetWorldSync.UavLaunch(transform.position);
         }
 
         void DropBomb()
@@ -373,6 +374,7 @@ namespace WarZone
                 new System.Collections.Generic.HashSet<Health>();
             Vector3 dir; float speed, radius, damage, life = 7f; GameObject src; Health ignoreHp;
             EnemyAI target; float turnRate = 130f;
+            bool missileAudio;
             TrailRenderer trail;
 
             static Missile CreatePooled()
@@ -399,7 +401,7 @@ namespace WarZone
 
             public static void Spawn(Vector3 pos, Vector3 direction, float speed, float radius,
                 float damage, GameObject src, Health ignoreHp, EnemyAI target = null,
-                float turnRate = 130f)
+                float turnRate = 130f, bool missileAudio = false)
             {
                 Missile m = null;
                 while (pool.Count > 0 && m == null) m = pool.Pop();
@@ -418,6 +420,7 @@ namespace WarZone
                 m.ignoreHp = ignoreHp;
                 m.target = target;
                 m.turnRate = turnRate;
+                m.missileAudio = missileAudio;
                 m.damagedHealth.Clear();
                 m.gameObject.SetActive(true);
             }
@@ -463,8 +466,9 @@ namespace WarZone
             {
                 endPoint = end;
                 Fx.Explosion(end, radius);
-                Net.NetWorldSync.Explosion(end, radius);
-                Sfx.Play("explosion", end, 1f, 1f, .9f);
+                if (missileAudio) Net.NetWorldSync.UavImpact(end, radius);
+                else Net.NetWorldSync.Explosion(end, radius);
+                Sfx.Play(missileAudio ? "uav_impact" : "explosion", end, 1f, 1f, .9f);
                 damagedHealth.Clear();
                 int count = Physics.OverlapSphereNonAlloc(
                     end, radius, overlapBuffer, ~0,

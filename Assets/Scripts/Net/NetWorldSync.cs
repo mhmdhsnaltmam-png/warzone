@@ -18,6 +18,9 @@ namespace WarZone.Net
 
         const byte SeatRequest = 4, SeatGrant = 5, SeatDenied = 6, SeatCancel = 7;
         const byte JetBusy = 9;
+        const byte MissileLaunch = 10, MissileImpact = 11;
+        internal static void UavLaunch(Vector3 pos) => Send(MissileLaunch, pos, 0f);
+        internal static void UavImpact(Vector3 pos, float radius) => Send(MissileImpact, pos, radius);
         ulong? pilot;
         bool reserved;
         internal static bool RemoteFlight => instance != null && instance.reserved;
@@ -166,7 +169,7 @@ namespace WarZone.Net
                 pilot = null;
                 confirmBy = 0f;
             }
-            else if (kind != Blast && kind != Barrel && kind != Hello) return;
+            else if (kind != MissileLaunch && kind != MissileImpact && kind != Blast && kind != Barrel && kind != Hello) return;
             if (kind == Hello)
             {
                 foreach (var target in Target.Active)
@@ -227,11 +230,13 @@ namespace WarZone.Net
 
         void Apply(byte kind, Vector3 pos, float value, bool loud)
         {
-            if (kind == Blast)
+            if (kind == MissileLaunch)
+                Sfx.Play("uav_launch", pos, .9f, 1f, .8f);
+            else if (kind == Blast || kind == MissileImpact)
             {
                 float radius = Mathf.Clamp(value, 1f, 20f);
                 Fx.Explosion(pos, radius);
-                Sfx.Play("explosion", pos, 1f, 1f, .9f);
+                Sfx.Play(kind == MissileImpact ? "uav_impact" : "explosion", pos, 1f, 1f, .9f);
             }
             else if (kind == Barrel)
             {

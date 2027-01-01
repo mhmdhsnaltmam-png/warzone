@@ -653,6 +653,7 @@ namespace WarZone
         internal static void PrepareDetails()
         {
             Get("shot_rifle"); Get("shot_smg"); Get("shot_pistol"); Get("shot_sniper"); Get("shot_shotgun");
+            Get("uav_launch"); Get("uav_impact");
             Get("aks_out"); Get("aks_in"); Get("aks_rack"); Get("aks_fast"); Get("passby");
             Get("field_far0"); Get("field_far1"); Get("field_far2");
             foreach (var id in WalkSteps) Get(id);
@@ -686,6 +687,7 @@ namespace WarZone
                 case "win": case "end": case "spark": case "latch":
                     return Resources.Load<AudioClip>("Audio/Details/"+id);
                 case "aks_out": case "aks_in": case "aks_rack": case "aks_fast":
+                case "uav_launch": case "uav_impact":
                 case "shot_green": case "green_out": case "green_in": case "green_rack":
                     return Resources.Load<AudioClip>("Audio/" + id);
                 case "shot_camo4": return Resources.Load<AudioClip>("Audio/shot_camo4") ?? Gun(id, .52f, 13f, 96f, .78f, .44f);
@@ -828,7 +830,7 @@ namespace WarZone
             if (spatial > 0f)
             {
                 float distance = Mathf.Sqrt(Fx.DistanceSquared(pos));
-                bool blast = id == "explosion";
+                bool blast = id == "explosion" || id == "uav_impact";
                 bool detail = id=="aks_out" || id=="aks_in" || id=="aks_rack" || id=="aks_fast" ||
                     System.Array.IndexOf(WalkSteps,id)>=0 || System.Array.IndexOf(RunSteps,id)>=0 || id=="water" || id=="tyre" ||
                     id=="release" || id=="seat" || id=="slide" || id=="mag_in" || id=="mag_out" || id=="rack" || id=="spark" || id=="fabric" || id=="latch";
