@@ -403,16 +403,16 @@ namespace WarZone
             EnemyAI target; float turnRate = 130f;
             bool missileAudio;
             TrailRenderer trail;
+            GameObject guidedVisual, bombVisual;
 
             static Missile CreatePooled()
             {
-                var g = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                var col = g.GetComponent<Collider>();
-                if (col != null) col.enabled = false;
-                g.name = "UavMissile";
-                g.transform.localScale = new Vector3(.22f, .55f, .22f);
-                g.GetComponent<Renderer>().sharedMaterial =
-                    Gfx.Mat(new Color(.25f, .27f, .22f), .5f, .6f);
+                var g = new GameObject("UavMissile");
+                var bomb = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                bomb.transform.SetParent(g.transform,false);
+                bomb.GetComponent<Collider>().enabled=false;
+                bomb.transform.localScale=new Vector3(.22f,.55f,.22f);
+                bomb.GetComponent<Renderer>().sharedMaterial=Gfx.Mat(new Color(.25f,.27f,.22f),.5f,.6f);
                 var tr = g.AddComponent<TrailRenderer>();
                 tr.time = .35f;
                 tr.startWidth = .25f;
@@ -421,6 +421,8 @@ namespace WarZone
                 tr.startColor = Color.white;
                 tr.endColor = new Color(1f, 1f, 1f, 0f);
                 var missile = g.AddComponent<Missile>();
+                missile.bombVisual=bomb;
+                missile.guidedVisual=Fleet.AttachMissile(g.transform,false,1.1f);
                 missile.trail = tr;
                 g.SetActive(false);
                 return missile;
@@ -451,9 +453,8 @@ namespace WarZone
                 m.trail.enabled = !missileAudio;
                 if(missileAudio) Fx.Ignite(pos,false);
                 // Bombs and guided missiles reuse the same pool.
-                m.GetComponent<MeshRenderer>().sharedMaterial = missileAudio
-                    ? Gfx.Mat(new Color(.035f,.038f,.045f),.5f,.6f)
-                    : Gfx.Mat(new Color(.25f,.27f,.22f),.5f,.6f);
+                m.guidedVisual.SetActive(missileAudio);
+                m.bombVisual.SetActive(!missileAudio);
                 m.damagedHealth.Clear();
                 m.gameObject.SetActive(true);
             }

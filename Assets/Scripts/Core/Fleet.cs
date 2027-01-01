@@ -101,19 +101,34 @@ namespace WarZone
             return peak;
         }
 
+        // Both GLBs point along +Y. Centre their length on the existing flight pivot.
+        internal static GameObject AttachMissile(Transform pivot,bool blue,float length)
+        {
+            var visual=GlbLoader.Spawn(blue?"missile_blue":"missile_black",length,
+                null,Vector3.zero,0f,false,true);
+            if(!visual)
+            {
+                Debug.LogError("Missing missile model, using fallback");
+                visual=GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                visual.GetComponent<Collider>().enabled=false;
+                visual.transform.localScale=new Vector3(.4f,length*.5f,.4f);
+                visual.GetComponent<Renderer>().sharedMaterial=Gfx.Mat(blue?Color.blue:Color.black);
+            }
+            else visual.transform.localPosition=Vector3.down*(length*.5f);
+            visual.transform.SetParent(pivot,false);
+            return visual;
+        }
+
         internal IEnumerator Fly(int slot,int target,ulong pilot,WeaponSystem weapons,bool authority,bool follow)
         {
             int epoch=generation;
             byte shot=rounds[slot];
             Vector3 start=Points[slot]+Vector3.up*5;
             Vector3 end=slot==0?Building(target):start;
-            var rocket=GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            rocket.name=slot==0?"CarrierBlue":"DefenceBlack";
-            rocket.GetComponent<Collider>().enabled=false;
-            rocket.transform.localScale=new Vector3(.4f,1.6f,.4f);
+            var rocket=new GameObject(slot==0?"CarrierBlue":"DefenceBlack");
             rocket.transform.position=start;
             rocket.transform.SetParent(transform,true);
-            rocket.GetComponent<Renderer>().sharedMaterial=Gfx.Mat(slot==0?new Color(.02f,.22f,1):new Color(.03f,.03f,.04f),.55f,.4f);
+            AttachMissile(rocket.transform,slot==0,3.2f);
             var viewer=follow ? GameUI.Instance : null;
             int view=viewer ? (slot==0 ? viewer.BeginStrikeView(end) : viewer.FollowDefence(slot,shot)) : 0;
             if(slot==0 && view!=0) viewer.TrackStrike(view,start,start,0);
