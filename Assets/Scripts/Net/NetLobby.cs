@@ -45,7 +45,8 @@ namespace WarZone.Net
         Coroutine roundTask;
         const byte CrateSync = 255;
         const float SendInterval = .1f;
-        const float PuppetTimeout = 12f;
+        const float StaleStateSeconds = 1.5f;
+        float nextStateWarning;
 
         class Puppet { public GroundContactFx contacts; public AirWake wake; public Transform t, shell; public byte shellKind; public Vector3 shellPos; public Vector3 pos, lastGround, dronePos; public float droneYaw; public bool remoteControl; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd, strideSpeed; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
                              public Vector3 segmentStart;
@@ -237,7 +238,7 @@ namespace WarZone.Net
             if (!on && remoteRockets == null) remoteRockets = new RpgProjectiles(NetConfig.MaxPlayers - 1, null);
             if (Fleet.Live) Fleet.Live.ResetAmmo();
             remoteRockets?.Clear();
-            if (JetFlight.Instance != null) JetFlight.Instance.FinishRound();
+            NetWorldSync.ResetJet(!on);
             if (roomWeapons != null) roomWeapons.SetLootMode(false);
             if (pc != null) grenadeSource = pc.GetComponent<ThrowableGrenade>();
             if (grenadeSource != null) grenadeSource.ResetRound();
@@ -371,7 +372,7 @@ namespace WarZone.Net
             var operatorPose=ReadOperator(r,mode);
             dropping &= mode == 0;
             if (mode == 3 && !NetWorldSync.RemoteFlight) return;
-            if (id == nm.LocalClientId || mode >= 4 + drivers.Length || (mode >= 4 && drivers[mode - 4] != id)) return;
+            if (id == nm.LocalClientId || confirmedDepartures.Contains(id) || mode >= 4 + drivers.Length || (mode >= 4 && drivers[mode - 4] != id)) return;
             ApplyState(id, p, yaw, alive, mode, shell, pose, dropping, aircraft, shellKind, operatorPose);
         }
 
@@ -746,6 +747,19 @@ namespace WarZone.Net
         }
 
         // مجسم طائرة YF-23 للاعب الآخر: يميل حسب حركته ويُسمع محركه.
+        internal static bool JetMarker(out Vector3 point)
+        {
+            point = default;
+            var plane = JetFlight.Instance;
+            if (!plane) return false;
+            if (!plane.Taken || plane.Piloted) { point=plane.transform.position; return true; }
+            if (inst)
+                foreach (var p in inst.puppets.Values)
+                    if (p.airMode==3 && p.air && p.air.activeInHierarchy && p.t)
+                    { point=p.t.position; return true; }
+            return false;
+        }
+
         internal static void HideFlightReplica()
         {
             if (inst == null) return;
@@ -834,7 +848,7 @@ namespace WarZone.Net
             WeaponCrates.ResetAll();
             if (GameUI.Instance == null || pc == null) return;
             AllowRespawn = true;
-            if (JetFlight.Instance != null) JetFlight.Instance.FinishRound();
+            NetWorldSync.ResetJet(true);
             GameUI.Instance.RespawnNow();
             AllowRespawn = false;
             ResetCabinClock(false);
@@ -1016,7 +1030,19 @@ namespace WarZone.Net
                     AskServer(CrateSync, 0);
                 }
                 sendTimer += Time.unscaledDeltaTime;
-                if (sendTimer >= SendInterval) { sendTimer %= SendInterval; try { SendMyState(); } catch (Exception) { } }
+                if (sendTimer >= SendInterval)
+                {
+                    sendTimer %= SendInterval;
+                    try { SendMyState(); }
+                    catch (Exception error)
+                    {
+                        if (Time.unscaledTime >= nextStateWarning)
+                        {
+                            nextStateWarning = Time.unscaledTime + 5f;
+                            Debug.LogWarning("[Net] State send failed " + error);
+                        }
+                    }
+                }
             }
             expired.Clear();
             var dead = expired;
@@ -1024,8 +1050,15 @@ namespace WarZone.Net
             {
                 var pp = kv.Value;
                 if (pp.t == null) { dead.Add(kv.Key); continue; }
-                if ((nm && nm.IsServer && !nm.ConnectedClients.ContainsKey(kv.Key)) || Time.unscaledTime - pp.last > PuppetTimeout) { Toast("[تشخيص] توقفت رسائل موقع اللاعب الآخر", 4f); Destroy(pp.t.gameObject); dead.Add(kv.Key); continue; }
-                if(pp.cap && Time.unscaledTime-pp.last>1.5f) pp.cap.enabled=false;
+                // Clients remove departed peers via the reliable cabin roster.
+                // Keep a stale actor visible but never allow hits on a frozen collider.
+                if (nm && nm.IsListening && nm.IsServer && !nm.ConnectedClients.ContainsKey(kv.Key))
+                {
+                    Destroy(pp.t.gameObject);
+                    dead.Add(kv.Key);
+                    continue;
+                }
+                if (pp.cap && Time.unscaledTime-pp.last > StaleStateSeconds) pp.cap.enabled=false;
                 float k = 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime);
                 Vector3 target = pp.pos + Vector3.up * pp.yOff;
                 if(pp.rp && pp.rp.Boarded)

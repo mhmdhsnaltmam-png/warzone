@@ -35,12 +35,10 @@ namespace WarZone
             sunset = !sunset;
         }
 
-        // Reuse the synchronized round clock, including late joins. No messages per light change.
+        // Match daylight stays fixed. The training toggle is independent of the zone clock.
         internal void SampleLight()
         {
-            float elapsed = Net.NetLobby.RouteElapsed;
-            float target = Net.NetLobby.InRoom ? Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(45f,270f,elapsed)) :
-                sunset ? 1f : 0f;
+            float target = !Net.NetLobby.InRoom && sunset ? 1f : 0f;
             float next = Net.NetLobby.InRoom ? target : Mathf.MoveTowards(dusk, target, Time.deltaTime * .32f);
             if (Mathf.Abs(next - dusk) > .0002f || (next != dusk && (next == 0f || next == 1f)))
                 ApplyLight(next);

@@ -12,7 +12,8 @@ namespace WarZone.Net
         readonly List<ulong> departedSlots=new List<ulong>(NetConfig.MaxPlayers);
         double trainingRouteStart=double.NaN;
         bool trainingRouteKnown, awaitingZoneEntry;
-        float nextCabinRosterCheck;
+        float nextCabinRosterCheck, nextRosterRefresh;
+        readonly HashSet<ulong> confirmedDepartures = new HashSet<ulong>();
 
         internal static int LocalCabinSlot => inst && inst.nm && inst.cabinSlots.TryGetValue(inst.nm.LocalClientId,out byte slot) ? slot : 0;
         internal static bool CabinWaitingForPeers => inst && InRoom && !inst.zoneLive && inst.trainingRouteKnown && double.IsNaN(inst.trainingRouteStart);
@@ -31,7 +32,7 @@ namespace WarZone.Net
             trainingRouteStart=double.NaN;
             awaitingZoneEntry=false;
             trainingRouteKnown=nm && nm.IsServer;
-            if(resetSeats) cabinSlots.Clear();
+            if(resetSeats) { cabinSlots.Clear(); confirmedDepartures.Clear(); }
         }
 
         // The server assigns each connected player one stable seat. A departed
@@ -85,10 +86,21 @@ namespace WarZone.Net
                 next[id]=slot; used|=1<<slot;
             }
             if(!next.ContainsKey(nm.LocalClientId)) return;
-            // Remove only peers that this client previously knew and the host now reports absent.
-            foreach(var pair in cabinSlots)
-                if(!next.ContainsKey(pair.Key) && puppets.TryGetValue(pair.Key,out var gone))
-                { if(gone.t) Destroy(gone.t.gameObject); puppets.Remove(pair.Key); }
+            // A delayed movement packet must not resurrect a disconnected peer.
+            foreach (var id in cabinSlots.Keys)
+                if (!next.ContainsKey(id)) confirmedDepartures.Add(id);
+            foreach (var id in next.Keys) confirmedDepartures.Remove(id);
+            departedSlots.Clear();
+            foreach (var entry in puppets)
+                if (!next.ContainsKey(entry.Key) && Time.unscaledTime-entry.Value.last>StaleStateSeconds)
+                    departedSlots.Add(entry.Key);
+            foreach (var id in departedSlots) confirmedDepartures.Add(id);
+            foreach (var id in confirmedDepartures)
+                if (puppets.TryGetValue(id,out var gone))
+                {
+                    if (gone.t) Destroy(gone.t.gameObject);
+                    puppets.Remove(id);
+                }
             cabinSlots.Clear();
             foreach(var pair in next) cabinSlots.Add(pair.Key,pair.Value);
             trainingRouteKnown=true;
@@ -107,7 +119,11 @@ namespace WarZone.Net
             bool changed=cabinSlots.Count!=nm.ConnectedClientsIds.Count;
             if(!changed) foreach(ulong id in nm.ConnectedClientsIds)
                 if(!cabinSlots.ContainsKey(id)) { changed=true; break; }
-            if(changed) PublishCabinSnapshot(false);
+            if(changed || Time.unscaledTime>=nextRosterRefresh)
+            {
+                nextRosterRefresh=Time.unscaledTime+8f;
+                PublishCabinSnapshot(false);
+            }
         }
 
         // Share a single exterior aircraft while any passengers remain aboard.

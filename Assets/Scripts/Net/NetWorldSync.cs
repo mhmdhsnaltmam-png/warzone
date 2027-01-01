@@ -31,7 +31,8 @@ namespace WarZone.Net
         internal static bool AcceptFlight(ulong sender)
         {
             if (!HasSeat(sender)) return false;
-            instance.confirmBy = 0f;
+            // Renew only when a valid pilot state arrives; an abandoned seat must expire.
+            instance.confirmBy = Time.unscaledTime + 12f;
             return true;
         }
 
@@ -43,6 +44,19 @@ namespace WarZone.Net
             SendToOthers(nm, owner, JetBusy, Vector3.zero, 0f);
         }
 
+        internal static void ResetJet(bool online)
+        {
+            var plane = JetFlight.Instance;
+            if (instance)
+            {
+                instance.pilot = null;
+                instance.confirmBy = 0f;
+                instance.reserved = false;
+            }
+            NetLobby.HideFlightReplica();
+            if (plane) plane.ResetParking(online);
+        }
+
         void ReturnSeat(NetworkManager nm)
         {
             NetLobby.HideFlightReplica();
@@ -51,7 +65,7 @@ namespace WarZone.Net
             confirmBy = 0f;
             var jet = JetFlight.Instance;
             if (jet == null) return;
-            jet.SetTaken(false);
+            jet.ResetParking(true);
             if (nm.ConnectedClients.ContainsKey(previous))
                 SendTo(nm,MsgToClients,previous,SeatCancel,Vector3.zero,0f);
             SendToOthers(nm,nm.LocalClientId,JetPark,jet.ParkedPosition,jet.ParkedYaw);

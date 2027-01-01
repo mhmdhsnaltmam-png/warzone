@@ -35,6 +35,7 @@ namespace WarZone
         internal static bool SettingsOpen => Instance && Instance.pausePanel && Instance.pausePanel.activeSelf;
         CanvasGroup gameplay;
         GameObject jetPrompt;
+        RectTransform jetMarker;
         WeaponCrates suspendedCratePrompt;
         readonly System.Collections.Generic.List<TouchButton> heldButtons = new System.Collections.Generic.List<TouchButton>(64);
         ErrorOverlay diagnostics;
@@ -984,6 +985,9 @@ namespace WarZone
             Img(zoneRing, Color.white, zoneLine, false);
             for (int i = 0; i < vehicleDots.Length; i++)
                 vehicleDots[i] = CreateMapDot("Vehicle" + i, TrainingCar.IsBoatSlot(i) ? Color.cyan : Color.yellow, 10f);
+            jetMarker=CreateMapDot("YF23",new Color(.94f,.58f,1f),13f);
+            Txt(Rt("JetLabel",jetMarker,MapCenter,MapCenter,new Vector2(0,17),new Vector2(72,21)),
+                "YF-23",15,Color.white).raycastTarget=false;
             islandMapPlayer = CreateMapDot("MapPlayerMarker", new Color(.2f, 1f, .72f, 1f), 18f);
             islandMapPlayer.GetComponent<Image>().sprite = mapArrow;
             for (int i = 0; i < islandMapEnemyDots.Length; i++)
@@ -1043,6 +1047,9 @@ namespace WarZone
             if (radius > 0f) zoneRing.sizeDelta = Vector2.one * (2f * radius * mapScaleForRoad());
             for (int i = 0; i < vehicleDots.Length; i++)
                 PositionVehicle(vehicleDots[i], i, mapScaleForRoad());
+            bool showJet=Net.NetLobby.JetMarker(out Vector3 jetPoint);
+            jetMarker.gameObject.SetActive(showJet);
+            if (showJet) jetMarker.anchoredPosition=WorldToMap(jetPoint.x,jetPoint.z);
             islandMapPlayer.anchoredPosition = WorldToMap(player.x, player.z);
             islandMapPlayer.localRotation = Quaternion.Euler(0f, 0f, -pc.transform.eulerAngles.y);
 

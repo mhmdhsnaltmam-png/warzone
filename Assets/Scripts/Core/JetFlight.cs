@@ -26,11 +26,24 @@ namespace WarZone
         public static JetFlight Instance { get; private set; }
         public Vector3 ParkedPosition { get; private set; }
         public float ParkedYaw { get; private set; }
+        internal static readonly Vector3 Airport = new Vector3(-1420f,20.05f,1025f);
+        internal bool Taken => taken;
+        Vector3 trainingPosition;
+        float trainingYaw;
+        internal void ResetParking(bool online)
+        {
+            FinishRound();
+            Park(online ? Airport : trainingPosition, online ? 90f : trainingYaw);
+            SetTaken(false);
+        }
+
         bool taken;   // another player in the room is flying it
 
         void Awake()
         {
             Instance = this;
+            trainingPosition = transform.position;
+            trainingYaw = transform.eulerAngles.y;
             ParkedPosition = transform.position; ParkedYaw = transform.eulerAngles.y;
         }
 
@@ -284,10 +297,10 @@ namespace WarZone
             if (!Piloted || pc == null) return;
             transform.SetPositionAndRotation(ParkedPosition, Quaternion.Euler(0f, ParkedYaw, 0f));
             yaw = ParkedYaw;
-            Leave(ParkedPosition + transform.right * 9f + Vector3.up);
+            Leave(ParkedPosition + transform.right * 9f + Vector3.up, false);
         }
 
-        void Leave(Vector3 playerPos)
+        void Leave(Vector3 playerPos, bool publish = true)
         {
             Piloted = false;
             airborne = false;
@@ -295,7 +308,7 @@ namespace WarZone
             transform.rotation = Quaternion.Euler(0f,yaw,0f);
             StopEngine();
             ParkedPosition = transform.position; ParkedYaw = yaw;
-            Net.NetWorldSync.JetParked(ParkedPosition, ParkedYaw);
+            if (publish) Net.NetWorldSync.JetParked(ParkedPosition, ParkedYaw);
             body.enabled = true;
 
             if (rig.body != null) rig.body.gameObject.SetActive(true);
