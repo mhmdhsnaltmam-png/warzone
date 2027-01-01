@@ -526,7 +526,7 @@ namespace WarZone
         bool leftFireHeld, rightFireHeld;
 
         bool CanUseGroundButton() => pc && pc.isActiveAndEnabled && !pc.Dropping && !pc.OnTransport &&
-            !flight && hp && !hp.IsDead && Time.timeScale>0 && !IslandMapOpen &&
+            !flight && hp && !hp.IsDead && !hp.IsDowned && Time.timeScale>0 && !IslandMapOpen &&
             !(pausePanel && pausePanel.activeSelf) && !(bag && bag.activeSelf);
 
         GameObject aircraftMenu;
@@ -610,6 +610,25 @@ namespace WarZone
             if(jet.TryBoardNearby(float.PositiveInfinity)) return;
             int meters=Mathf.CeilToInt(Vector3.Distance(pc.transform.position,jet.transform.position));
             Net.NetLobby.Toast(meters>=11 ? "اقترب من الطائرة الشبحية • " + meters + " م" : "تأكد من الهبوط وتوفر المقعد");
+        }
+
+        // The crate's authoritative Taken transition grants a dose to its local recipient.
+        internal bool AddMedicineFromCrate(Health recipient)
+        {
+            if (hp == null || hp != recipient || hp.IsDead) return false;
+            doses++;
+            if (medicineCount) SetT(medicineCount, doses.ToString());
+            RefreshBag();
+            return true;
+        }
+
+        internal void SetRescueHud(bool downed)
+        {
+            if(downed)
+            {
+                CancelGameplayInput();
+                if(bag)bag.SetActive(false);
+            }
         }
 
         void TakeMedicine()
@@ -993,10 +1012,14 @@ namespace WarZone
             for (int i = 0; i < enemies.Count && shown < miniMapEnemyDots.Length; i++)
             {
                 EnemyAI enemy = enemies[i];
-                if (enemy == null || enemy.IsDead || !enemy.IsRevealedToPlayer) continue;
+                if (enemy == null || enemy.IsDead) continue;
+                bool teammate = Net.NetLobby.InRoom && enemy.TryGetComponent<Net.RemotePlayer>(out var peer) &&
+                    Net.NetLobby.IsTeammate(peer.ClientId);
+                if (!teammate && !enemy.IsRevealedToPlayer) continue;
                 Vector3 rel = Quaternion.Euler(0, -heading, 0) * (enemy.transform.position - origin);
                 if (rel.x * rel.x + rel.z * rel.z > 225f * 225f) continue;
                 miniMapEnemyDots[shown].anchoredPosition = new Vector2(rel.x, rel.z) * MiniScale;
+                miniMapEnemyDots[shown].GetComponent<Image>().color = teammate ? new Color(.2f,1f,.62f) : new Color(1f,.22f,.16f);
                 miniMapEnemyDots[shown].gameObject.SetActive(true); shown++;
             }
             for (int i = shown; i < miniMapEnemyDots.Length; i++) miniMapEnemyDots[i].gameObject.SetActive(false);
@@ -1064,7 +1087,7 @@ namespace WarZone
 
             Txt(Rt("MapLegend", panel, new Vector2(.5f, 0f), new Vector2(.5f, 0f),
                 new Vector2(0, 48), new Vector2(680, 38)),
-                "الأصفر سيارات   •   السماوي قوارب   •   الأحمر عدو مكشوف", 19, Color.white);
+                "الأصفر سيارات   •   السماوي قوارب   •   الأحمر عدو   •   الأخضر زميل", 19, Color.white);
             islandMapPanel.SetActive(false);
         }
 
@@ -1127,9 +1150,12 @@ namespace WarZone
             for (int i = 0; i < enemies.Count && shown < islandMapEnemyDots.Length; i++)
             {
                 EnemyAI enemy = enemies[i];
-                if (enemy == null || enemy.IsDead || !enemy.IsRevealedToPlayer) continue;
+                if (enemy == null || enemy.IsDead) continue;
+                bool teammate = Net.NetLobby.InRoom && enemy.TryGetComponent<Net.RemotePlayer>(out var peer) &&
+                    Net.NetLobby.IsTeammate(peer.ClientId);
+                if (!teammate && !enemy.IsRevealedToPlayer) continue;
                 Vector3 pos = enemy.transform.position;
-                if ((pos - player).sqrMagnitude > RadarRange * RadarRange &&
+                if (!teammate && (pos - player).sqrMagnitude > RadarRange * RadarRange &&
                     (scanSource == null || !scanSource.HasContact(enemy))) continue;
                 islandMapEnemyDots[shown].anchoredPosition = WorldToMap(pos.x, pos.z);
                 islandMapEnemyDots[shown].gameObject.SetActive(true);
@@ -1152,7 +1178,10 @@ namespace WarZone
             for (int i = 0; i < enemies.Count && shown < radarEnemyDots.Length; i++)
             {
                 EnemyAI enemy = enemies[i];
-                if (enemy == null || enemy.IsDead || !enemy.IsRevealedToPlayer) continue;
+                if (enemy == null || enemy.IsDead) continue;
+                bool teammate = Net.NetLobby.InRoom && enemy.TryGetComponent<Net.RemotePlayer>(out var peer) &&
+                    Net.NetLobby.IsTeammate(peer.ClientId);
+                if (!teammate && !enemy.IsRevealedToPlayer) continue;
 
                 Vector3 relative = enemy.transform.position - origin;
                 relative = mapRotation * relative;
@@ -1160,6 +1189,7 @@ namespace WarZone
                 if (point.sqrMagnitude > 68f * 68f) continue;
 
                 radarEnemyDots[shown].anchoredPosition = point;
+                radarEnemyDots[shown].GetComponent<Image>().color = teammate ? new Color(.2f,1f,.62f) : new Color(1f,.2f,.16f,.95f);
                 radarEnemyDots[shown].gameObject.SetActive(true);
                 shown++;
             }
@@ -1468,6 +1498,7 @@ namespace WarZone
 
         internal void StopRemoteControl()
         {
+            Net.NetLobby.StopPassengerView();
             EndStrikeView();
             if (miniDrones) miniDrones.StopControl();
             if (scanSource) scanSource.StopControl();

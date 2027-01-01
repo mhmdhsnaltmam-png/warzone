@@ -354,7 +354,7 @@ namespace WarZone.Net
 
                 Look look;
                 bool known = looks.TryGetValue(rp.ClientId, out look);
-                if (rp.Canopy != null) rp.Canopy.Show(known && rp.Alive && rp.Dropping && !rp.Boarded && rp.AirMode == 0 && (look.stance & 64) != 0);
+                if (rp.Canopy != null) rp.Canopy.Show(known && rp.Alive && rp.Dropping && !rp.Boarded && !rp.Riding && rp.AirMode == 0 && (look.stance & 64) != 0);
                 int outfit = SoldierModel.NormalizeOutfit(((look.stance >> 2) & 7) | ((look.weapon & 128) >> 4));
                 if (known && rp.Outfit != outfit && NetLobby.ChangeOutfit(rp, outfit))
                 {
@@ -363,7 +363,7 @@ namespace WarZone.Net
                     bodies.Remove(rp.ClientId);
                     if (h != null) { h.hand = null; h.handSearched = false; }
                 }
-                if(rp.Boarded)
+                if(rp.Boarded || rp.Riding)
                 {
                     if(rp.CabinVisual && rp.CabinVisual.gameObject.activeSelf) rp.CabinVisual.gameObject.SetActive(false);
                     if(h!=null)
@@ -377,11 +377,11 @@ namespace WarZone.Net
                     continue;
                 }
                 int poseIndex = look.stance & 3;
-                var stance = known && poseIndex <= (int)Stance.Prone ? (Stance)poseIndex : Stance.Stand;
+                var stance = rp.Downed ? Stance.Prone : known && poseIndex <= (int)Stance.Prone ? (Stance)poseIndex : Stance.Stand;
                 rp.Crouched = stance == Stance.Crouch;
                 rp.Prone = stance == Stance.Prone;
                 var body = Pose(rp, stance, known, look.weapon, ((look.carried >> 4)-7)*10f, (look.stance & 64) != 0);
-                bool visible = known && rp.Alive && body != null && body.visual.gameObject.activeSelf;
+                bool visible = known && rp.Alive && !rp.Downed && body != null && body.visual.gameObject.activeSelf;
                 if ((look.companion & 3) != 0 && known)
                 {
                     if (h == null) { h = new Held(); held[rp.ClientId] = h; }

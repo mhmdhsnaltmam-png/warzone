@@ -43,6 +43,18 @@ namespace WarZone
             return null;
         }
 
+        // Visual seat anchors use the vehicle's own orientation, not world axes.
+        internal bool PassengerStopped => Mathf.Abs(speed)<1.5f;
+        internal Quaternion PassengerHeading => Quaternion.LookRotation(Forward, transform.up);
+        internal Vector3 SeatAnchor(bool passenger)
+        {
+            Vector3 right = PassengerHeading * Vector3.right;
+            float width = hull ? (lateral ? hull.size.z : hull.size.x) : 1.5f;
+            float side = Mathf.Clamp(width * .22f, .32f, .65f);
+            float seatHeight = hull ? Mathf.Clamp(hull.center.y + hull.size.y * .08f, .35f, 1.05f) : .55f;
+            return transform.position + transform.up * (seatHeight - .66f) + right * (passenger ? side : -side);
+        }
+
         internal void ResetCar()
         {
             if (driver != null) Leave(true, false);

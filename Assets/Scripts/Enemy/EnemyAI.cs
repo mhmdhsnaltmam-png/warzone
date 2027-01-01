@@ -1,6 +1,8 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 namespace WarZone
 {
@@ -53,6 +55,55 @@ namespace WarZone
         }
 
         Health health, playerHp;
+        bool remoteCoopTarget;
+        float coopEyeHeight;
+        bool coopTargetMoving;
+        Stance coopTargetStance;
+        Action<float> coopDamage;
+        internal float BotHealth => health ? health.health : 0f;
+        internal float BotMaxHealth => health ? health.maxHealth : 1f;
+        internal float BotMotion => currentMoveSpeed;
+        internal Health BotHealthComponent => health;
+
+        internal void SetCoopTarget(Transform targetPlayer, Health targetHealth, float eyeHeight, Stance stance,
+            bool movingTarget, bool remote, Action<float> damageReceiver)
+        {
+            if (targetPlayer == null || targetHealth == null) return;
+            if (pt != targetPlayer)
+            {
+                canSee = false; seenSince = -1f; nextSee = 0f;
+            }
+            pt = targetPlayer; playerHp = targetHealth; remoteCoopTarget = remote;
+            coopEyeHeight = eyeHeight; coopTargetStance = stance; coopTargetMoving = movingTarget;
+            coopDamage = damageReceiver;
+        }
+
+        internal void ApplyBotReplica(float hp, float maxHp, EnemyState pose, float motion, float dt)
+        {
+            if (health == null) return;
+            if (health.health > hp && hp > 0f) PlayEnemyTrigger("Hit", hasHitTrigger);
+            health.maxHealth = maxHp;
+            health.health = hp;
+            if (pose == EnemyState.Dead && state != EnemyState.Dead)
+            {
+                state = pose;
+                if (enemyController) enemyController.enabled = false;
+                if (hasDeadTrigger) PlayEnemyTrigger("Dead", true);
+                else if (body) body.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                Gfx.SetLayer(gameObject, 2);
+            }
+            else if (pose != EnemyState.Dead) state = pose;
+            if (state != EnemyState.Dead)
+            {
+                currentMoveSpeed = motion;
+                moving = motion > .05f;
+                Animate(dt);
+            }
+        }
+
+        float TargetEyeHeight => remoteCoopTarget ? coopEyeHeight : pc.EyeHeight;
+        Stance TargetStance => remoteCoopTarget ? coopTargetStance : pc.stance;
+        bool TargetMoving => remoteCoopTarget ? coopTargetMoving : pc.IsMoving;
         PlayerController pc;
         Transform pt, body, legL, legR, muzzle;
         Transform realEnemyRoot;
@@ -314,10 +365,10 @@ namespace WarZone
             if (!playerHp.IsDead)
             {
                 Vector3 eye = transform.position + Vector3.up * 1.6f;
-                Vector3 chest = pt.position + Vector3.up * (pc.EyeHeight * .6f);
+                Vector3 chest = pt.position + Vector3.up * (TargetEyeHeight * .6f);
                 Vector3 to = chest - eye;
                 float distanceSq = to.sqrMagnitude;
-                float stealth = pc.stance == Stance.Prone ? .5f : pc.stance == Stance.Crouch ? .7f : 1f;
+                float stealth = TargetStance == Stance.Prone ? .5f : TargetStance == Stance.Crouch ? .7f : 1f;
                 float maxSight = sight * stealth;
 
                 // Reject out-of-range targets before calculating a square root or doing FOV work.
@@ -555,9 +606,9 @@ namespace WarZone
             PlayEnemyTrigger("Fire", hasFireTrigger);
             mag--; nextFire = Time.time + interval * Random.Range(.9f, 1.5f);
             Vector3 o = muzzle.position;
-            Vector3 tgt = pt.position + Vector3.up * (pc.EyeHeight * .6f);
+            Vector3 tgt = pt.position + Vector3.up * (TargetEyeHeight * .6f);
             Vector3 dir = (tgt - o).normalized;
-            float s = spread * (1f + d / 50f) * (pc.IsMoving ? 1.3f : 1f);
+            float s = spread * (1f + d / 50f) * (TargetMoving ? 1.3f : 1f);
             dir = Quaternion.Euler(Random.Range(-s, s), Random.Range(-s, s), 0) * dir;
             Vector3 end = o + dir * 120f;
             if (Physics.Raycast(o, dir, out RaycastHit hit, 120f, SightMask, QueryTriggerInteraction.Ignore))
@@ -566,8 +617,9 @@ namespace WarZone
                 var h = hit.collider.GetComponentInParent<Health>();
                 if (h != null && h == playerHp)
                 {
-                    h.Damage(damage * Mathf.Lerp(1f, .6f, Mathf.Clamp01(hit.distance / 100f)), gameObject);
-                    CameraRig.Shake(.2f);
+                    float amount = damage * Mathf.Lerp(1f, .6f, Mathf.Clamp01(hit.distance / 100f));
+                    if (remoteCoopTarget) coopDamage?.Invoke(amount);
+                    else { h.Damage(amount, gameObject); CameraRig.Shake(.2f); }
                 }
                 else Fx.Impact(hit.point, hit.normal, false);
             }
@@ -583,7 +635,7 @@ namespace WarZone
             if (h.health < observedHealth)
                 PlayEnemyTrigger("Hit", hasHitTrigger);
             observedHealth = h.health;
-            if (h.IsDead || state == EnemyState.Dead) return;
+            if (h.IsDead || state == EnemyState.Dead || pt == null) return;
             float now = Time.time;
             if (state == EnemyState.Patrol || state == EnemyState.Investigate || state == EnemyState.Search)
             {
@@ -675,6 +727,72 @@ namespace WarZone
         readonly List<Vector3> wavePositions = new List<Vector3>(40);
         int pending;
         int baseCount, wave = 1; float emptyAt = -1f;
+        const int CoopWaveSize=10;
+        const float CoopDuration=1800f;
+        bool onlineCoop, coopFinal, coopVictory;
+        float coopStarted=-1f, nextCoopSpawn;
+        int coopKilled, coopWaveEpoch;
+        readonly List<EnemyAI> coopWaveBots=new List<EnemyAI>(CoopWaveSize);
+        readonly HashSet<EnemyAI> coopKilledBots=new HashSet<EnemyAI>();
+        internal bool CoopVictory => onlineCoop && coopVictory;
+        internal byte CoopPhase => !onlineCoop || coopStarted<0f ? (byte)0 : coopVictory ? (byte)3 : coopFinal ? (byte)2 : (byte)1;
+        internal int CoopWave => wave;
+        internal int CoopKilled => coopKilled;
+        internal int CoopSeconds => coopStarted<0f ? (int)CoopDuration :
+            Mathf.Max(0,Mathf.CeilToInt(CoopDuration-(Time.unscaledTime-coopStarted)));
+
+        internal void SetOnlineWave(bool active, bool online)
+        {
+            onlineCoop=online; enabled=active;
+            pending=0; emptyAt=-1f; wave=Wave=1;
+            coopStarted=-1f; nextCoopSpawn=0f;
+            coopFinal=coopVictory=false; coopKilled=0; coopWaveEpoch++;
+            coopWaveBots.Clear(); coopKilledBots.Clear(); wavePositions.Clear();
+            if(active && !online) SpawnWave(ConfiguredCount);
+        }
+
+        void StartCoopWave(bool final)
+        {
+            coopFinal=final; coopKilled=0; coopWaveEpoch++;
+            coopWaveBots.Clear(); coopKilledBots.Clear(); emptyAt=-1f;
+            nextCoopSpawn=Time.unscaledTime;
+            SpawnWave(CoopWaveSize);
+        }
+
+        void TickCoop()
+        {
+            if(coopVictory)return;
+            if(coopStarted<0f)
+            {
+                if(!Net.NetLobby.CoopPlayersLanded)return;
+                coopStarted=Time.unscaledTime;
+                StartCoopWave(false);
+            }
+            // Replace a missing, uncredited spawn rather than counting it as a kill.
+            for(int i=coopWaveBots.Count-1;i>=0;i--)
+            {
+                EnemyAI bot=coopWaveBots[i];
+                if(bot)continue;
+                if(!coopKilledBots.Contains(bot))pending++;
+                coopWaveBots.RemoveAt(i);
+            }
+            if(pending>0)
+            {
+                if(Time.unscaledTime>=nextCoopSpawn && Net.NetLobby.CoopSpawnCenter(out Vector3 centre))
+                {
+                    nextCoopSpawn=Time.unscaledTime+.25f;
+                    SpawnNext(centre);
+                }
+                return;
+            }
+            if(coopKilled<CoopWaveSize)return;
+            if(coopFinal){coopVictory=true;enabled=false;return;}
+            if(emptyAt<0f)emptyAt=Time.unscaledTime;
+            if(Time.unscaledTime-emptyAt<6f)return;
+            wave++;Wave=wave;
+            // Finish the current live wave; the first new wave after 30 minutes is the final ten.
+            StartCoopWave(CoopSeconds<=0);
+        }
 
         public static int ConfiguredCount => Mathf.Clamp(PlayerPrefs.GetInt("enemies", 10), 1, 40);
         public static int Wave = 1;
@@ -689,10 +807,11 @@ namespace WarZone
 
         void Update()
         {
+            if(onlineCoop){TickCoop();return;}
             if (pc == null || pc.Dropping || Time.timeScale <= 0f) return;
             if (pending > 0)
             {
-                if (pc.GroundedNow) SpawnNext();
+                if (pc.GroundedNow) SpawnNext(pc.transform.position);
                 return;
             }
             if (EnemyAI.AliveCount == 0)
@@ -701,7 +820,7 @@ namespace WarZone
                 else if (Time.time - emptyAt > 6f)
                 {
                     wave++; Wave = wave; emptyAt = -1f;
-                    SpawnWave(Mathf.Min(40, ConfiguredCount + (wave - 1) * 2));
+                    SpawnWave(Mathf.Min(onlineCoop ? 10 : 40, ConfiguredCount + (wave - 1) * 2));
                 }
             }
             else emptyAt = -1f;
@@ -718,7 +837,7 @@ namespace WarZone
             for (int attempt = 0; attempt < 80; attempt++)
             {
                 float angle = Random.Range(0f, 360f);
-                float distance = Random.Range(minDistance, maxDistance);
+                float distance = Random.Range(minDistance, onlineCoop ? 65f : maxDistance);
                 Vector3 candidate = center + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * distance;
                 candidate.x = Mathf.Clamp(candidate.x, -1970f, 1970f);
                 candidate.z = Mathf.Clamp(candidate.z, -1970f, 1970f);
@@ -733,7 +852,7 @@ namespace WarZone
 
             // Second pass: deterministic alternatives. Never force-spawn inside a wall
             // just because random sampling failed (for example, in a dense building block).
-            for (int ring = 0; ring < 3; ring++)
+            for (int ring = 0; ring < (onlineCoop ? 10 : 3); ring++)
             {
                 float distance = minDistance + ring * 8f;
                 for (int slice = 0; slice < 16; slice++)
@@ -782,14 +901,15 @@ namespace WarZone
             pending=n;
         }
 
-        void SpawnNext()
+        void SpawnNext(Vector3 centre)
         {
-            pending--;
-            if (!FindEncounterPoint(pc.transform.position, wavePositions, out Vector3 p))
+            if(!onlineCoop)pending--;
+            if (!FindEncounterPoint(centre, wavePositions, out Vector3 p))
             {
-                Debug.LogWarning("[EnemyDirector] No clear spawn point found; skipped enemy");
+                if(!onlineCoop)Debug.LogWarning("[EnemyDirector] No clear spawn point found; skipped enemy");
                 return;
             }
+            if(onlineCoop)pending--;
             wavePositions.Add(p);
             float r = Random.value;
             var skill = r < .5f ? EnemySkill.Rookie : r < .85f ? EnemySkill.Regular : EnemySkill.Veteran;
@@ -797,7 +917,16 @@ namespace WarZone
             go.transform.SetParent(root);
             go.transform.position = p;
             go.transform.rotation = Quaternion.Euler(0, Random.value * 360f, 0);
-            go.AddComponent<EnemyAI>().Setup(skill, pc, playerHp);
+            EnemyAI spawned=go.AddComponent<EnemyAI>();
+            spawned.Setup(skill,pc,playerHp);
+            if(onlineCoop)
+            {
+                int epoch=coopWaveEpoch;
+                coopWaveBots.Add(spawned);
+                spawned.BotHealthComponent.Died+=(h,source)=>{
+                    if(onlineCoop && epoch==coopWaveEpoch && coopKilledBots.Add(spawned))coopKilled++;
+                };
+            }
         }
     }
 }

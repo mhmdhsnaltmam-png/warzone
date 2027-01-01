@@ -31,6 +31,12 @@ namespace WarZone
         public float coyoteTime = .14f;
 
         public Stance stance = Stance.Stand;
+        internal bool RescueDowned { get; private set; }
+        internal void SetRescueDowned(bool active)
+        {
+            RescueDowned=active;
+            if(active){stance=Stance.Prone;sprinting=false;jumpBuffer=0f;previousGesture=false;}
+        }
         public int JumpPresses;
         public event System.Action Jumped;
         public bool GroundedNow;
@@ -248,6 +254,7 @@ namespace WarZone
 
         public void Jump()
         {
+            if(RescueDowned)return;
             JumpPresses++;
             if (dropping) { OpenChute(); return; }
 
@@ -266,7 +273,7 @@ namespace WarZone
 
         public void ToggleCrouch()
         {
-            if (dropping) return;
+            if (RescueDowned || dropping) return;
             Stance next = stance == Stance.Crouch
                 ? Stance.Stand : Stance.Crouch;
 
@@ -279,7 +286,7 @@ namespace WarZone
 
         public void ToggleProne()
         {
-            if (dropping) return;
+            if (RescueDowned || dropping) return;
             Stance next = stance == Stance.Prone
                 ? Stance.Stand : Stance.Prone;
 
@@ -292,6 +299,7 @@ namespace WarZone
 
         public void ToggleSprint()
         {
+            if (RescueDowned)return;
             if (stance == Stance.Stand)
                 sprinting = !sprinting;
         }
@@ -314,6 +322,7 @@ namespace WarZone
             jumpBuffer = 0f;
             coyote = 0f;
             stance = Stance.Stand;
+            RescueDowned=false;
             sprinting = false;
             height = StandHeight;
             cc.height = height;
@@ -463,6 +472,7 @@ namespace WarZone
                     transport.Hide();
                 else transport.Place(cabinPosition);
             }
+            if (RescueDowned){stance=Stance.Prone;sprinting=false;jumpBuffer=0f;}
             if (joystick) joystick.CheckViewport();
             Vector2 inp = joystick != null
                 ? joystick.Value : Vector2.zero;
@@ -498,7 +508,9 @@ namespace WarZone
 
             float speed;
 
-            if (stance == Stance.Crouch)
+            if (RescueDowned)
+                speed = Mathf.Min(proneSpeed,1.2f);
+            else if (stance == Stance.Crouch)
                 speed = crouchSpeed;
             else if (stance == Stance.Prone)
                 speed = proneSpeed;

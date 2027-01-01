@@ -23,6 +23,7 @@ namespace WarZone
         const int Mask = ~(1 << 2);
 
         public bool Piloted { get; private set; }
+        internal bool PassengerStopped => Piloted && !airborne && speed <= 5f;
         public static JetFlight Instance { get; private set; }
         public Vector3 ParkedPosition { get; private set; }
         public float ParkedYaw { get; private set; }

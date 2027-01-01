@@ -88,7 +88,7 @@ namespace WarZone.Net
                 : puppets.TryGetValue(id, out var peer) && peer.rp != null && peer.rp.Alive &&
                     peer.airMode == 0 && !peer.rp.Dropping && Time.unscaledTime - peer.last < .65f &&
                     (peer.pos - positions[i]).sqrMagnitude <= (range + 1f) * (range + 1f);
-            if (roundEnding || car == null || !near || drivers[i] != EmptySeat ||
+            if (roundEnding || car == null || !near || IsRidePassenger(id) || IsRescueDowned(id) || drivers[i] != EmptySeat ||
                 System.Array.IndexOf(drivers, id) >= 0 || NetWorldSync.HasSeat(id))
             {
                 if (id == nm.LocalClientId) Toast("المركبة غير متاحة");

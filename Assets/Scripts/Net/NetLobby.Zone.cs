@@ -74,6 +74,19 @@ namespace WarZone.Net
 
         void BeginZone()
         {
+            if(InRoom && nm && nm.IsListening && nm.IsServer && handlersRegistered && roundEnding && coopMatchFinished &&
+                nm.ConnectedClientsIds.Count>=2)
+            {
+                roundId++;roundEnding=false;
+                BroadcastRound(1);DoRoundStart();
+                if(panel)panel.SetActive(false);
+                return;
+            }
+            if(InRoom && coopMode && !roundEnding)
+            {
+                SetStatus("طور البقاء يبدأ تلقائيا بعد هبوط الفريق ويتاح التجول في الجزيرة");
+                return;
+            }
             if (!InRoom || nm == null || !nm.IsListening || !nm.IsServer || roundEnding ||
                 puppets.Count == 0 || !handlersRegistered)
             {
@@ -81,6 +94,9 @@ namespace WarZone.Net
                 return;
             }
             if (zoneLive) { SetStatus("المنطقة نشطة"); return; }
+            ReconcileTeams();
+            if (!TeamsCanStart) { SetStatus("تحتاج لاعبا واحدا على الأقل في كل فريق"); return; }
+
             if (pc == null || !pc.isActiveAndEnabled || playerHp == null || playerHp.IsDead || pc.Dropping)
             { SetStatus("عد إلى الأرض قبل البدء"); return; }
             foreach (var peer in puppets.Values)

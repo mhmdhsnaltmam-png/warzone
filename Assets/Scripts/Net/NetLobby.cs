@@ -19,7 +19,7 @@ namespace WarZone.Net
         public bool Alive = true;
         public int AirMode;
         internal float ReloadBlend;
-        internal bool Crouched, Prone, Reverse, SupportsReverse, Dropping, Boarded;
+        internal bool Crouched, Prone, Reverse, SupportsReverse, Dropping, Boarded, Riding, Downed;
         internal float LegAngle;
         internal int Outfit;
         internal float NextOutfit;
@@ -94,7 +94,7 @@ namespace WarZone.Net
             playerHp = pc != null ? pc.GetComponent<Health>() : null;
             inst = this;
             powers=gameObject.AddComponent<PowerField>();
-            if (playerHp != null) playerHp.Died += OnLocalDeath;
+            if (playerHp != null) { playerHp.Died += OnLocalDeath; playerHp.BeforeLethal = TryLocalKnock; }
             WeaponSystem.NetShot = OnLocalShot;
             WeaponSystem.NetHit = OnLocalHit;
             BuildUi();
@@ -109,8 +109,9 @@ namespace WarZone.Net
         void OnDestroy()
         {
             remoteRockets?.Release();
+            ClearBotReplicas();
             UnhookPowers();
-            if (playerHp != null) playerHp.Died -= OnLocalDeath;
+            if (playerHp != null) { playerHp.Died -= OnLocalDeath; playerHp.BeforeLethal = null; }
             if (inst != this) return;
             WeaponSystem.NetShot -= OnLocalShot;
             WeaponSystem.NetHit -= OnLocalHit;
@@ -149,7 +150,7 @@ namespace WarZone.Net
                 nm = go.AddComponent<NetworkManager>();
                 nm.NetworkConfig = new NetworkConfig();
                 // Old peers would resolve the same crate IDs at different locations.
-                nm.NetworkConfig.ProtocolVersion = 402; // Shared cabin roster and clock.
+                nm.NetworkConfig.ProtocolVersion = 407; // Host-owned rescue timer and roster.
                 nm.NetworkConfig.NetworkTransport = utp;
                 nm.NetworkConfig.EnableSceneManagement = false;
                 go.SetActive(true);
@@ -194,7 +195,7 @@ namespace WarZone.Net
                 code = c;
                 codeText.text = c;
                 SetAi(false);
-                SetStatus("تم الدخول. القتال بين اللاعبين فقط");
+                SetStatus("تم الدخول. جاري مزامنة نمط الغرفة");
                 panel.SetActive(false);
             }
             catch (Exception e) { Fail(e); }
@@ -207,6 +208,12 @@ namespace WarZone.Net
             {
                 nm.CustomMessagingManager.UnregisterNamedMessageHandler(PowerMessage);
                 nm.CustomMessagingManager.UnregisterNamedMessageHandler(FleetMessage);
+                nm.CustomMessagingManager.UnregisterNamedMessageHandler(nm.IsServer ? TeamChoiceMessage : TeamSnapshotMessage);
+                nm.CustomMessagingManager.UnregisterNamedMessageHandler(nm.IsServer ? BotDamageMessage : BotStateMessage);
+                if(nm.IsServer)nm.CustomMessagingManager.UnregisterNamedMessageHandler(PassengerRequest);
+                else{nm.CustomMessagingManager.UnregisterNamedMessageHandler(PassengerRoster);nm.CustomMessagingManager.UnregisterNamedMessageHandler(PassengerExit);}
+                if(nm.IsServer)nm.CustomMessagingManager.UnregisterNamedMessageHandler(RescueCommand);
+                else{nm.CustomMessagingManager.UnregisterNamedMessageHandler(RescueRoster);nm.CustomMessagingManager.UnregisterNamedMessageHandler(RescueResult);}
             }
         }
 
@@ -245,6 +252,10 @@ namespace WarZone.Net
             ResetCars();
             entryPending = false;
             InRoom = !on; AllowRespawn = on;
+            ResetTeams(on);
+            ResetCoopBots(on);
+            ResetPassengers();
+            ResetRescue();
             graceUntil = Time.unscaledTime + 4f; roundEnding = false;
             zoneLive = wasOutside = false;
             roundId = 0;
@@ -285,12 +296,16 @@ namespace WarZone.Net
             cmm.RegisterNamedMessageHandler(FleetMessage, ReceiveFleet);
             cmm.RegisterNamedMessageHandler(CarMessage, ReceiveCar);
             cmm.RegisterNamedMessageHandler(MsgHit, OnHitMessage);
+            RegisterTeams();
+            RegisterCoopBots();
+            RegisterPassengers();
+            RegisterRescue();
             handlersRegistered = true;
         }
 
         internal static bool CanBoardJet(ulong sender, Vector3 parked)
         {
-            if (inst == null || inst.roundEnding || !InRoom || Array.IndexOf(inst.drivers, sender) >= 0) return false;
+            if (inst == null || inst.roundEnding || !InRoom || IsRidePassenger(sender) || IsRescueDowned(sender) || Array.IndexOf(inst.drivers, sender) >= 0) return false;
             if (sender == NetworkManager.ServerClientId)
                 return inst.pc != null && inst.pc.isActiveAndEnabled && !inst.pc.Dropping && inst.pc.GroundedNow &&
                     (inst.playerHp == null || !inst.playerHp.IsDead) &&
@@ -347,6 +362,11 @@ namespace WarZone.Net
             if (!dropping || !alive || mode!=0 || !PlayerController.AtCabin(p)) aircraft = 0;
             if (mode == 3 && !NetWorldSync.AcceptFlight(sender)) return;
             if (mode == 2 && !NetWorldSync.ConfirmDrone(sender)) return;
+            if (rideLinks.TryGetValue(sender,out var ride))
+            {
+                if(mode!=0 || !GetRideFrame(ride.driver,ride.kind,true,out p,out Quaternion seatRot,out _)) return;
+                yaw=seatRot.eulerAngles.y; dropping=false; aircraft=0; shell=null; operatorPose=null;
+            }
             if (!AcceptDrive(mode, sender, p, yaw)) return;
             if (mode >= 4 && !alive) { Release((byte)(mode - 4)); return; }
             if (mode == 0 && shell.HasValue && (shell.Value - p).sqrMagnitude > 10000f) shell = null;
@@ -523,7 +543,9 @@ namespace WarZone.Net
         void OnLocalHit(ulong victim, float dmg)
         {
             if (nm == null || !nm.IsListening || session == null) return;
-            if (victim == nm.LocalClientId) return;
+            if (nm.IsServer) ReconcileTeams();
+            if (playerHp && playerHp.IsDowned) return;
+            if (victim == nm.LocalClientId || !teamsReady || SameTeam(nm.LocalClientId, victim)) return;
             SendHit(victim, dmg);
         }
 
@@ -546,8 +568,13 @@ namespace WarZone.Net
             r.ReadValueSafe(out ulong victim); r.ReadValueSafe(out float dmg);
             if (roundEnding || !InRoom || !(dmg > 0f && dmg <= 200f)) return;
             if (!nm.IsServer && sender != NetworkManager.ServerClientId) return;
-            if (nm.IsServer && (sender == victim || !puppets.TryGetValue(sender, out var attacker) ||
+            if (nm.IsServer && (sender == victim || IsRescueDowned(sender) || !puppets.TryGetValue(sender, out var attacker) ||
                 attacker.rp == null || !attacker.rp.Alive || !nm.ConnectedClients.ContainsKey(victim))) return;
+            if (nm.IsServer)
+            {
+                ReconcileTeams();
+                if (SameTeam(sender, victim)) return;
+            }
             if (victim == nm.LocalClientId)
             {
                 if (playerHp != null && !playerHp.IsDead) playerHp.Damage(dmg, null);
@@ -689,6 +716,8 @@ namespace WarZone.Net
             pp.segmentSeconds=resetPose ? 0f : Mathf.Clamp(interval,.075f,.22f);
             if (pp.rp.Alive && !alive) Toast("[تشخيص] اللاعب الآخر مات", 4f);
             pp.rp.Dropping = dropping;
+            pp.rp.Riding = IsRidePassenger(id);
+            pp.rp.Downed = IsRescueDowned(id);
             pp.rp.Boarded = boarded;
             pp.aircraft=boarded ? aircraft : (byte)0;
             pp.flightPose = pose;
@@ -696,10 +725,10 @@ namespace WarZone.Net
             if (pp.rp != null) { pp.rp.Alive = alive; pp.rp.AirMode = mode; }
             if (pp.enemy != null) pp.enemy.state = alive ? EnemyState.Patrol : EnemyState.Dead;
             bool ground = (mode==0 || pp.remoteControl) && !boarded;
-            bool showBody=RemotePresentation.Body(alive,pp.remoteControl?0:mode,boarded);
+            bool showBody=!pp.rp.Riding && RemotePresentation.Body(alive,pp.remoteControl?0:mode,boarded);
             if(!boarded) pp.cabin?.Hide();
             if (pp.vis != null && pp.vis.activeSelf != showBody) pp.vis.SetActive(showBody);
-            if (pp.cap != null) pp.cap.enabled = alive && ground;
+            if (pp.cap != null) pp.cap.enabled = alive && ground && !pp.rp.Riding;
             if (pp.airMode != mode || switched) SetAir(pp, mode);
             if (pp.remoteControl && pp.air && resetPose)
                 pp.air.transform.SetPositionAndRotation(pp.dronePos,Quaternion.Euler(0,pp.droneYaw,0));
@@ -806,6 +835,12 @@ namespace WarZone.Net
 
         void CheckRound()
         {
+            if (teamMode)
+            {
+                ReconcileTeams();
+                if (EndTeamRound()) { roundEnding = true; roundTask = StartCoroutine(RoundEndRoutine()); }
+                return;
+            }
             int total = 1 + puppets.Count;
             if (total < 2 && !zoneLive) return;
             int alive = (playerHp == null || !playerHp.IsDead) ? 1 : 0;
@@ -819,6 +854,12 @@ namespace WarZone.Net
             yield return new WaitForSecondsRealtime(4f);
             roundTask = null;
             if (!InRoom || session == null || nm == null || !nm.IsListening || !nm.IsServer) yield break;
+            if(coopMatchFinished)
+            {
+                if(panel)panel.SetActive(true);
+                SetStatus("فاز الفريق! ابدأ جولة جديدة عندما تكون جاهزا");
+                yield break;
+            }
             roundId++;
             BroadcastRound(1); DoRoundStart();
             roundEnding = false;
@@ -829,13 +870,25 @@ namespace WarZone.Net
         {
             if (Time.unscaledTime-lastEndCue<1f) return;
             lastEndCue=Time.unscaledTime;
-            bool a = playerHp == null || !playerHp.IsDead;
+            bool a = teamMode ? winningTeam != NoTeam && winningTeam == TeamOf(nm.LocalClientId) :
+                playerHp == null || !playerHp.IsDead;
             Sfx.Play2D(a ? "win" : "end",.6f);
-            Toast(a ? "فزت بالجولة! جولة جديدة بعد قليل" : "انتهت الجولة. جولة جديدة بعد قليل", 4f);
+            if(coopMatchFinished)
+            {
+                Toast("فاز الفريق! انتهت جولة البقاء",6f);
+                return;
+            }
+            Toast(a ? (teamMode ? "فاز فريقك! جولة جديدة بعد قليل" : "فزت بالجولة! جولة جديدة بعد قليل") :
+                "انتهت الجولة. جولة جديدة بعد قليل", 4f);
         }
 
         void DoRoundStart()
         {
+            coopMatchFinished=false;
+            ResetPassengers();
+            ResetRescue();
+            winningTeam = NoTeam;
+            nextTeamSnapshot = 0f;
             if (Fleet.Live) Fleet.Live.ResetAmmo();
             remoteRockets?.Clear();
             ResetPowers();
@@ -867,7 +920,7 @@ namespace WarZone.Net
                 if (cid == NetworkManager.ServerClientId) continue;
                 using (var w = new FastBufferWriter(8, Allocator.Temp))
                 {
-                    w.WriteValueSafe(phase); w.WriteValueSafe(roundId);
+                    w.WriteValueSafe(phase); w.WriteValueSafe(roundId); w.WriteValueSafe(winningTeam);
                     nm.CustomMessagingManager.SendNamedMessage(MsgRound, cid, w, NetworkDelivery.ReliableSequenced);
                 }
             }
@@ -878,10 +931,29 @@ namespace WarZone.Net
             if (!InRoom || sender != NetworkManager.ServerClientId) return;
             r.ReadValueSafe(out byte phase);
             r.ReadValueSafe(out uint epoch);
-            if (epoch < roundId) return;
+            if (!r.TryBeginRead(1)) return;
+            r.ReadValueSafe(out byte winner);
+            if (epoch < roundId || winner > TeamB) return;
             roundId = epoch;
+            winningTeam = winner;
             roundEnding = phase == 0;
-            if (roundEnding) ToastRoundEnd(); else DoRoundStart();
+            if(roundEnding)
+            {
+                coopMatchFinished=coopMode && winner==TeamA;
+                ToastRoundEnd();
+                if(coopMatchFinished) StartCoroutine(ShowCoopVictoryPanel(epoch));
+            }
+            else DoRoundStart();
+        }
+
+        System.Collections.IEnumerator ShowCoopVictoryPanel(uint epoch)
+        {
+            yield return new WaitForSecondsRealtime(4f);
+            if(InRoom && roundEnding && coopMatchFinished && epoch==roundId)
+            {
+                if(panel)panel.SetActive(true);
+                SetStatus("فاز الفريق! انتظر المضيف لبدء جولة جديدة");
+            }
         }
 
         // ---------------- صناديق الأسلحة ----------------
@@ -912,7 +984,7 @@ namespace WarZone.Net
 
         void ServerCrate(ulong by, byte index, byte to)
         {
-            if (!InRoom || roundEnding || !WeaponCrates.CanAdvance(index, to)) return;
+            if (!InRoom || roundEnding || IsRidePassenger(by) || IsRescueDowned(by) || !WeaponCrates.CanAdvance(index, to)) return;
             if (by == nm.LocalClientId)
             {
                 if (pc == null || !pc.isActiveAndEnabled || (playerHp != null && playerHp.IsDead) ||
@@ -1150,6 +1222,10 @@ namespace WarZone.Net
                     if (pp.props[pi] != null) pp.props[pi].Rotate(0f, 2400f * Time.unscaledDeltaTime, 0f, Space.Self);
             }
             foreach (var id in dead) puppets.Remove(id);
+            TickTeams();
+            TickCoopBots();
+            TickPassengers();
+            TickRescue();
         }
 
         // ---------------- الواجهة ----------------
@@ -1202,6 +1278,9 @@ namespace WarZone.Net
             leave.onClick.AddListener(LeaveRoom);
             var close = MakeButton(panel.transform, "إغلاق", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(150, -450), new Vector2(240, 60), new Color(.3f, .3f, .35f, 1), 28);
             close.onClick.AddListener(() => panel.SetActive(false));
+            BuildTeamUi(cgo.transform);
+            BuildPassengerUi(cgo.transform);
+            BuildRescueUi(cgo.transform);
             panel.SetActive(false);
             PanelReveal.Attach(panel);
             var notice = new GameObject("Round notice",typeof(RectTransform)).GetComponent<RectTransform>();

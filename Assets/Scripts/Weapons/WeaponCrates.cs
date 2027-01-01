@@ -13,7 +13,7 @@ namespace WarZone
         class Crate
         {
             public Vector3 pos; public float yaw; public string weapon; public int model;
-            public GameObject root, gun; public Transform lid; public float angle;
+            public GameObject root, gun, medicine; public Transform lid; public float angle;
         }
 
         // Free floor spots inside each building, in the building's own space:
@@ -81,7 +81,7 @@ namespace WarZone
         {
             inst = this; pc = player; hp = health; weapons = ws;
             openLabel = ArabicText.Fix("افتح الصندوق");
-            takeLabel = ArabicText.Fix("خذ السلاح");
+            takeLabel = ArabicText.Fix("خذ السلاح + الدواء");
             var all = WeaponStats.CreateAll();
             foreach (var b in GameBootstrap.Layout)
             {
@@ -146,26 +146,40 @@ namespace WarZone
                 }
                 if (crate.lid != null && !inst.moving.Contains(i)) inst.moving.Add(i);
             }
-            if (mine && state == Taken && inst.weapons != null)
+            if (mine && !snapshot && state == Taken)
             {
+                // Award inventory medicine once, even when the recipient is already healthy.
+                bool medicine = GameUI.Instance && GameUI.Instance.AddMedicineFromCrate(inst.hp);
+                if (inst.weapons == null)
+                {
+                    if (medicine) Net.NetLobby.Toast("أضفت دواء إلى الحقيبة", 2.5f);
+                    return;
+                }
                 string name = inst.weapons.TakeFromCrate(inst.crates[i].weapon);
-                if (name == null) return;
-                // every crate also holds ammunition for all carried guns and a medical kit
+                if (name == null)
+                {
+                    if (medicine) Net.NetLobby.Toast("أضفت دواء إلى الحقيبة", 2.5f);
+                    return;
+                }
+                // Preserve the existing supply and immediate healing behavior.
                 inst.weapons.RefillAmmo();
                 bool heal = inst.hp != null && !inst.hp.IsDead && inst.hp.health < inst.hp.maxHealth;
                 if (heal) inst.hp.Heal(50f);
-                Net.NetLobby.Toast("أخذت " + name + " + ذخيرة" + (heal ? " + دواء" : ""), 2.5f);
+                Net.NetLobby.Toast("أخذت " + name + " + ذخيرة" +
+                    (medicine ? " + دواء للحقيبة" : "") + (heal ? " + علاج" : ""), 2.5f);
             }
         }
 
         static void Show(Crate c, byte state)
         {
             if (c.gun != null) c.gun.SetActive(state == Open);
+            if (c.medicine != null) c.medicine.SetActive(state == Open);
         }
 
         void Refresh(Crate c, byte state)
         {
             if (state == Open && c.gun == null) c.gun = BuildGun(c);
+            if (state == Open && c.medicine == null) c.medicine = BuildMedicine(c);
             Show(c, state);
         }
 
@@ -286,6 +300,35 @@ namespace WarZone
             holder.SetParent(c.root.transform, false);
             holder.localPosition = new Vector3(0f, c.lid && c.lid.parent.name == "SupplyMesh" ? .31f : .24f, 0f);
             return holder.gameObject;
+        }
+
+        // A lightweight first-aid case, with a green cross and no physics or extra network state.
+        GameObject BuildMedicine(Crate c)
+        {
+            var holder = new GameObject("MedicineCase").transform;
+            holder.SetParent(c.root.transform, false);
+            float surface = c.lid && c.lid.parent.name == "SupplyMesh" ? .31f : .24f;
+            holder.localPosition = new Vector3(Wide(c.model) ? .46f : .32f, surface + .025f, .15f);
+            Material caseMaterial = Gfx.Mat(new Color(.92f, .94f, .96f), .35f);
+            Material crossMaterial = Gfx.Mat(new Color(.04f, .53f, .22f), .3f);
+            MedicinePart(holder, "Case", Vector3.zero, new Vector3(.17f, .065f, .13f), caseMaterial);
+            MedicinePart(holder, "CrossLong", new Vector3(0f, .034f, 0f),
+                new Vector3(.022f, .003f, .076f), crossMaterial);
+            MedicinePart(holder, "CrossWide", new Vector3(0f, .036f, 0f),
+                new Vector3(.076f, .003f, .022f), crossMaterial);
+            return holder.gameObject;
+        }
+
+        static void MedicinePart(Transform parent, string name, Vector3 position, Vector3 scale, Material material)
+        {
+            var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            part.name = name;
+            part.transform.SetParent(parent, false);
+            part.transform.localPosition = position;
+            part.transform.localScale = scale;
+            var collider = part.GetComponent<Collider>();
+            if (collider) { collider.enabled = false; Destroy(collider); }
+            part.GetComponent<Renderer>().sharedMaterial = material;
         }
 
         void OnGUI()

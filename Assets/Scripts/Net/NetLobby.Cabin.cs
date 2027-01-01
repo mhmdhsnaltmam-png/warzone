@@ -147,6 +147,7 @@ namespace WarZone.Net
                 }
                 else pp.cabin?.Hide();
             }
+            RenderPassengerSeats();
         }
     }
 }
