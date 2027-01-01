@@ -110,8 +110,7 @@ namespace WarZone.Net
             if(changed) PublishCabinSnapshot(false);
         }
 
-        // Run after PlayerController.Update so avatars and the cabin use the
-        // exact same frame's origin instead of interpolating a moving aircraft.
+        // Share a single exterior aircraft while any passengers remain aboard.
         void LateUpdate()
         {
             if(!InRoom || !pc) return;
@@ -124,17 +123,8 @@ namespace WarZone.Net
                 var pp=kv.Value;
                 if(!pp.rp || !pp.t) continue;
                 if(!pp.rp.Boarded || !pp.rp.Alive) { pp.cabin?.Hide(); continue; }
-                bool inside=pc.InsideSharedCabin;
-                bool assigned=cabinSlots.TryGetValue(kv.Key,out byte seat);
-                bool together=inside && assigned && seat!=LocalCabinSlot;
-                if(together)
-                {
-                    pp.t.SetPositionAndRotation(pc.CabinPosition+CabinPresentation.Seat(seat),
-                        Quaternion.Euler(0f,CabinPresentation.SeatYaw(seat),0f));
-                }
-                bool show=RemotePresentation.Body(pp.rp.Alive,pp.airMode,true,false,together);
-                if(pp.vis && pp.vis.activeSelf!=show) pp.vis.SetActive(show);
-                if(!inside && !pc.TransportVisible && kv.Key==exteriorOwner && pp.aircraft!=0)
+                if(pp.vis && pp.vis.activeSelf) pp.vis.SetActive(false);
+                if(!pc.OnTransport && !pc.TransportVisible && kv.Key==exteriorOwner && pp.aircraft!=0)
                 {
                     if(pp.cabin==null) pp.cabin=new DropAircraft();
                     if(pp.cabin.Select((byte)(pp.aircraft-1),pp.t)) pp.cabin.Place(pp.pos);

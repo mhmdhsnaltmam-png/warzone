@@ -361,11 +361,7 @@ namespace WarZone.Net
                 }
                 if(rp.Boarded)
                 {
-                    if(rp.CabinVisual && rp.CabinVisual.gameObject.activeInHierarchy)
-                    {
-                        if(rp.CabinSnap) { rp.CabinSnap.suspended=true; rp.CabinSnap.airborne=true; }
-                        CabinPresentation.PoseSeated(rp.CabinAnimator,rp.CabinVisual,rp.transform);
-                    }
+                    if(rp.CabinVisual && rp.CabinVisual.gameObject.activeSelf) rp.CabinVisual.gameObject.SetActive(false);
                     if(h!=null)
                     {
                         h.dance.Stop();

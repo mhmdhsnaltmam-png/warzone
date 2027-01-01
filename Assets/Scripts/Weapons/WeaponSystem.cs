@@ -840,6 +840,15 @@ namespace WarZone
         {
             if (Current?.s == null || player == null || rig == null || rig.cam == null ||
                 holder == null || modelRoot == null) return;
+            // The held model is outside the soldier hierarchy. Leave vehicle holder ownership intact.
+            if (modelRoot.gameObject.activeSelf == player.OnTransport)
+                modelRoot.gameObject.SetActive(!player.OnTransport);
+            if (player.OnTransport)
+            {
+                if (sling && sling.gameObject.activeSelf) sling.gameObject.SetActive(false);
+                if (soldier) soldier.ShowFirstPersonArms(false);
+                return;
+            }
             modelRoot.localScale=Vector3.one;
             UpdateScopeView();
             UpdateWeaponPose();

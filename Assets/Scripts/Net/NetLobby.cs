@@ -24,8 +24,6 @@ namespace WarZone.Net
         internal int Outfit;
         internal float NextOutfit;
         internal ParachuteView Canopy;
-        internal Animator CabinAnimator;
-        internal CharGroundSnap CabinSnap;
         internal Transform CabinVisual;
         void OnEnable() => Active.Add(this);
         void OnDisable() => Active.Remove(this);
@@ -574,8 +572,7 @@ namespace WarZone.Net
             next.name = "V";
             pp.vis = next;
             pp.anim = animator;
-            rp.CabinAnimator=animator; rp.CabinVisual=next.transform;
-            rp.CabinSnap=model.GetComponentInChildren<CharGroundSnap>(true);
+            rp.CabinVisual=next.transform;
             rp.Outfit = outfit;
             return true;
         }
@@ -608,8 +605,7 @@ namespace WarZone.Net
                 if (real == null) real = Phase1CharacterFactory.Attach("EnemySoldier", pp.vis.transform, Phase1CharacterFactory.StandingHeight, out pp.anim);
                 if (real != null) PrepareRemote(real);
                 else GlbLoader.Spawn("Enemy_Soldier", Phase1CharacterFactory.StandingHeight, pp.vis.transform, pp.vis.transform.position, 0f, false, true);
-                pp.rp.CabinAnimator=pp.anim; pp.rp.CabinVisual=pp.vis.transform;
-                pp.rp.CabinSnap=pp.vis.GetComponentInChildren<CharGroundSnap>(true);
+                pp.rp.CabinVisual=pp.vis.transform;
                 pp.yOff = 0f;
                 // Keep the factory height and collider scale identical on all clients.
                 pp.t = root.transform; pp.pos = p;
@@ -650,10 +646,7 @@ namespace WarZone.Net
             if (pp.rp != null) { pp.rp.Alive = alive; pp.rp.AirMode = mode; }
             if (pp.enemy != null) pp.enemy.state = alive ? EnemyState.Patrol : EnemyState.Dead;
             bool ground = mode==0 && !boarded;
-            // Cabin passengers use a seat transform in LateUpdate, not a second
-            // aircraft or a standing avatar at the exterior model's origin.
-            bool sharedRide=boarded && pc && pc.InsideSharedCabin && cabinSlots.TryGetValue(id,out byte seat) && seat!=LocalCabinSlot;
-            bool showBody=RemotePresentation.Body(alive,mode,boarded,false,sharedRide);
+            bool showBody=RemotePresentation.Body(alive,mode,boarded);
             if(!boarded) pp.cabin?.Hide();
             if (pp.vis != null && pp.vis.activeSelf != showBody) pp.vis.SetActive(showBody);
             if (pp.cap != null) pp.cap.enabled = alive && ground;
@@ -987,7 +980,6 @@ namespace WarZone.Net
                 {
                     // Presentation is committed by the cabin LateUpdate.
                     pp.contacts=default; pp.strideSpeed=0f;
-                    if(pp.anim) SoldierModel.DriveGait(pp.anim,pc,0f,false,false,pp.rp.SupportsReverse,Mathf.Max(.0001f,Time.unscaledDeltaTime));
                     continue;
                 }
                 bool showShell = pp.shell != null && pp.shell.gameObject.activeSelf;

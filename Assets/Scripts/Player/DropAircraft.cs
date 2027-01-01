@@ -10,7 +10,6 @@ namespace WarZone
         static readonly float[] Centers = { 8.76f, 6.20f, 6.69f };
         internal byte Index { get; private set; }
         GameObject model;
-        Renderer[] exterior;
         readonly bool localFlight;
         internal DropAircraft(bool localFlight=false) { this.localFlight=localFlight; }
         internal bool Visible => model && model.activeSelf;
@@ -27,7 +26,6 @@ namespace WarZone
                 mesh.RecalculateTangents();
             Clear();
             model = next;
-            exterior=model.GetComponentsInChildren<Renderer>(true);
             model.SetActive(false);
             // Remote cabin copies share the route. Only one motor per listener.
             if (localFlight)
@@ -59,10 +57,6 @@ namespace WarZone
             if (!model.activeSelf) model.SetActive(true);
         }
 
-        internal void SetInterior(bool inside)
-        {
-            if(exterior!=null) foreach(var r in exterior) if(r) r.forceRenderingOff=inside;
-        }
 
         internal void Hide() { if (Visible) model.SetActive(false); }
         internal void Clear()

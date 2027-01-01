@@ -72,10 +72,9 @@ namespace WarZone
         internal float DropClearance { get; private set; } = float.PositiveInfinity;
 
         readonly DropAircraft transport = new DropAircraft(true);
-        readonly CabinPresentation cabin = new CabinPresentation();
         Vector3 cabinPosition;
         internal byte AircraftIndex => transport.Index;
-        internal bool InsideSharedCabin => OnTransport && sharedRoute;
+        internal bool OnSharedFlight => OnTransport && sharedRoute;
         internal Vector3 CabinPosition => cabinPosition;
         internal bool TransportVisible => transport.Visible;
         internal int CabinSlot => Net.NetLobby.LocalCabinSlot;
@@ -93,11 +92,10 @@ namespace WarZone
             bool visible = transport.Visible;
             if (!transport.Select(index, transform.parent)) return false;
             if (visible) transport.Place(cabinPosition);
-            transport.SetInterior(InsideSharedCabin);
             return true;
         }
 
-        void OnDestroy() { cabin.Clear(); transport.Clear(); }
+        void OnDestroy() { transport.Clear(); }
         float routeTime, displayRouteTime;
         bool sharedRoute;
         internal const float RouteSeconds = 52f;
@@ -114,8 +112,6 @@ namespace WarZone
             cabinPosition = transform.position;
             transport.Place(cabinPosition);
             OnTransport=dropping=true;
-            transport.SetInterior(InsideSharedCabin);
-            if(InsideSharedCabin) cabin.Show(transform.parent,cabinPosition);
             GroundedNow=false;
             var weapon=GetComponent<WeaponSystem>();
             if (weapon) { weapon.SetAim(false); weapon.PressFire(false); }
@@ -129,20 +125,16 @@ namespace WarZone
         void LeaveTransport()
         {
             OnTransport=false;
-            cabin.Hide();
-            transport.SetInterior(false);
             transport.Hide();
         }
 
         internal void BailOut()
         {
             if (!OnTransport) return;
-            if(InsideSharedCabin && Net.NetLobby.CabinWaitingForPeers)
+            if(OnSharedFlight && Net.NetLobby.CabinWaitingForPeers)
             { Net.NetLobby.Toast("انتظر دخول لاعب آخر للطائرة المشتركة"); return; }
-            if(InsideSharedCabin) cc.Move(CabinPresentation.Seat(CabinSlot)*1.4f);
+            if(OnSharedFlight) cc.Move(CabinLayout.Seat(CabinSlot)*1.4f);
             OnTransport=false;
-            cabin.Hide();
-            transport.SetInterior(false);
             vy=-6f;
             OpenChute();
         }
@@ -437,7 +429,6 @@ namespace WarZone
                 cc.Move(next-transform.position);
                 cabinPosition = next;
                 transport.Place(next);
-                if(InsideSharedCabin) cabin.Show(transform.parent,next);
                 if (routeTime>=RouteSeconds) BailOut();
                 return;
             }

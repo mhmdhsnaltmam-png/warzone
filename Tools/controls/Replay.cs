@@ -500,10 +500,16 @@ partial class Replay
             WarZone.Net.NetLobby.RouteElapsed=2f;
             WarZone.Net.NetLobby.LocalCabinSlot=1;
             w.player.BoardTransport(true);
-            Check(w.player.InsideSharedCabin,"interior view");
+            Check(w.player.OnSharedFlight && w.player.TransportVisible,"shared aircraft visible");
             w.Step();
-            var offset=CabinLayout.Seat(1); offset.x*=.83f;
-            Near((w.rig.cam.transform.position-w.player.CabinPosition-offset-Vector3.up*1.42f).magnitude,0f,"seat camera",.0001f);
+            Near((w.rig.cam.transform.position-w.player.CabinPosition).magnitude,69f,"exterior flight camera",.001f);
+            WarZone.Net.NetLobby.RouteHost=true;
+            w.player.SwitchAircraft();
+            w.Step();
+            Check(w.player.TransportVisible && w.player.AircraftIndex==1,"host changes visible aircraft");
+            WarZone.Net.NetLobby.RouteHost=false;
+            w.player.SwitchAircraft();
+            Check(w.player.AircraftIndex==1,"passenger cannot switch aircraft");
             WarZone.Net.NetLobby.CabinWaitingForPeers=true;
             w.player.BailOut();
             Check(w.player.OnTransport,"wait for common route");
@@ -635,11 +641,11 @@ partial class Replay
         Check(!FrameBudget.Pressure(-1,0) && !FrameBudget.Pressure(2,0),"unknown and moderate heat");
         Check(FrameBudget.Pressure(3,0) && FrameBudget.Pressure(-1,1),"severe heat or memory warning");
         Check(FrameBudget.Resolve(60,0,2)==30 && FrameBudget.Resolve(90,0,2)==45,"balanced display divisor");
-        for(int state=0;state<16;state++)
+        for(int state=0;state<4;state++)
         for(int mode=0;mode<=5;mode++)
         {
-            bool visible=RemotePresentation.Body((state&1)!=0,mode,(state&2)!=0,(state&4)!=0,(state&8)!=0);
-            Check(visible==(mode==0 && (state&1)!=0 && ((state&2)==0 || (state&8)!=0)),"shared cabin visibility matrix");
+            bool visible=RemotePresentation.Body((state&1)!=0,mode,(state&2)!=0);
+            Check(visible==(mode==0 && (state&1)!=0 && (state&2)==0),"shared cabin visibility matrix");
         }
         SharedCabinAndDescent();
         CenteredLayoutAndFlightView();

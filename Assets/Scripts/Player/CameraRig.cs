@@ -33,7 +33,7 @@ namespace WarZone
         }
         Vector2 touchThisFrame;
         bool restoreAim;
-        bool transportView, interiorTransportView;
+        bool transportView;
         float departure, exitAge;
         WeaponSystem combat;
         internal void BindCombat(WeaponSystem weapons) => combat = weapons;
@@ -160,8 +160,7 @@ namespace WarZone
             {
                 // Clamp the stored angle, not only the rendered one. Reversing
                 // from the pitch stop responds immediately instead of crossing a dead zone.
-                float lower=player.InsideSharedCabin ? -50f : -13f;
-                float upper=player.InsideSharedCabin ? 50f : 47f;
+                const float lower=-13f, upper=47f;
                 touchThisFrame.x += delta.x;
                 touchThisFrame.y = Mathf.Clamp(pitch + touchThisFrame.y + delta.y,lower,upper)-pitch;
                 return;
@@ -303,14 +302,11 @@ namespace WarZone
             if (transportView != player.OnTransport)
             {
                 frame = default;
-                // A shared cabin starts at the seat, not the 69m exterior chase arm.
-                departure = !player.OnTransport && !interiorTransportView && player.Dropping && !firstPerson && !aiming ? 1f : 0f;
+                departure = !player.OnTransport && player.Dropping && !firstPerson && !aiming ? 1f : 0f;
                 exitAge = 0f;
                 if (departure > 0) dropTilt = Mathf.Clamp(18f+pitch,5f,65f)-pitch;
                 transportView=player.OnTransport;
-                interiorTransportView=player.InsideSharedCabin;
-                if(interiorTransportView) { yaw=CabinPresentation.SeatYaw(player.CabinSlot); pitch=0f; }
-                else if(transportView) pitch=Mathf.Clamp(pitch,-13f,47f);
+                if(transportView) pitch=Mathf.Clamp(pitch,-13f,47f);
                 centreWeight = shoulderHold = 0f;
                 nearBody = cameraReady = false;
                 obstruction = default;
@@ -318,15 +314,7 @@ namespace WarZone
             }
             if (transportView)
             {
-                if(player.InsideSharedCabin)
-                {
-                    var seat=CabinPresentation.Seat(player.CabinSlot);
-                    seat.x*=.83f;
-                    var look=Quaternion.Euler(Mathf.Clamp(pitch,-50f,50f),yaw,0f);
-                    cam.transform.SetPositionAndRotation(player.CabinPosition+seat+Vector3.up*1.42f,look);
-                    cam.fieldOfView=Mathf.Lerp(cam.fieldOfView,baseFov,1f-Mathf.Exp(-10f*dt));
-                    return;
-                }
+                RefreshBody();
                 var orbit=Quaternion.Euler(Mathf.Clamp(18f+pitch,5f,65f),yaw,0f);
                 cam.transform.SetPositionAndRotation(player.CabinPosition+orbit*Vector3.back*69f,orbit);
                 cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, baseFov, 1f - Mathf.Exp(-10f * dt));
