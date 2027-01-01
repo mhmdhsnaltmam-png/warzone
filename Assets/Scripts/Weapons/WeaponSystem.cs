@@ -359,7 +359,8 @@ namespace WarZone
             if (Aiming && Arsenal.Blade(slots[i].s.series)) SetAim(false);
             index = i; slots[i].model.SetActive(true); switchAnim = 1f; pendingUntil = 0;
             if (rig != null) rig.SetAim(Aiming, Current.s.adsFov, Current.s.optic);
-            Sfx.Play2D(Current.s.GreenSight ? "green_rack" : "bolt", .5f);
+            if (!Arsenal.Blade(Current.s.series))
+                Sfx.Play2D(Current.s.GreenSight ? "green_rack" : "aks_fast", .5f);
             Changed?.Invoke();
         }
 
@@ -420,17 +421,26 @@ namespace WarZone
         IEnumerator ReloadRoutine(Slot c)
         {
             Reloading = true; reloadT = 0; Changed?.Invoke();
-            Sfx.Play2D(c.s.GreenSight ? "green_out" : "release", .6f);
+            Sfx.Play2D(c.s.GreenSight ? "green_out" : "aks_out", .6f);
             bool inPlayed = false;
             bool rackPending = c.s.GreenSight || c.mag == 0 && c.s.blast <= 0f;
             for (float t = 0; t < c.s.reloadTime; t += Time.deltaTime)
             {
                 reloadT = t / c.s.reloadTime;
-                if (!inPlayed && reloadT > .6f) { Sfx.Play2D(c.s.GreenSight ? "green_in" : "seat", .7f); inPlayed = true; }
+                if (!inPlayed && reloadT > .6f) { Sfx.Play2D(c.s.GreenSight ? "green_in" : "aks_in", .7f); inPlayed = true; }
                 if (rackPending && reloadT >= .82f)
                 {
                     rackPending = false;
-                    Sfx.Play2D(c.s.GreenSight ? "green_rack" : "slide", .64f, c.s.cls == WeaponClass.Pistol ? 1.15f : 1f);
+                    // Choose the recording that fits the remaining animation, including upgrades.
+                    if (c.s.GreenSight) Sfx.Play2D("green_rack", .64f);
+                    else
+                    {
+                        float remaining = c.s.reloadTime - t;
+                        bool fast = remaining < .52f;
+                        float duration = fast ? .19125f : .52f;
+                        Sfx.Play2D(fast ? "aks_fast" : "aks_rack", .64f,
+                            Mathf.Clamp(duration / remaining, 1f, 1.25f));
+                    }
                 }
                 yield return null;
             }

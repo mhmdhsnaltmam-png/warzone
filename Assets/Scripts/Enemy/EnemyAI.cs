@@ -362,7 +362,7 @@ namespace WarZone
                 nextSee = now + perceptionInterval;
                 Perceive(now);
             }
-            if (reloading && now >= reloadEnd) { reloading = false; mag = 30; Sfx.Play("mag_in", transform.position, .45f, 1f, 1f); }
+            if (reloading && now >= reloadEnd) { reloading = false; mag = 30; Sfx.Play("aks_in", transform.position, .45f, 1f, 1f); }
 
             switch (state)
             {
@@ -508,7 +508,7 @@ namespace WarZone
                 realEnemyAnimator.SetTrigger(trigger);
         }
 
-        void StartReload(float now) { reloading = true; reloadEnd = now + 2.2f; Sfx.Play("mag_out", transform.position, .5f); }
+        void StartReload(float now) { reloading = true; reloadEnd = now + 2.2f; Sfx.Play("aks_out", transform.position, .5f); }
 
         bool FindCover()
         {

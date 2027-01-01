@@ -648,7 +648,7 @@ namespace WarZone
         internal static void PrepareDetails()
         {
             Get("shot_rifle"); Get("shot_smg"); Get("shot_pistol"); Get("shot_sniper"); Get("shot_shotgun");
-            Get("mag_in"); Get("mag_out"); Get("rack"); Get("passby"); Get("seat"); Get("release"); Get("slide");
+            Get("aks_out"); Get("aks_in"); Get("aks_rack"); Get("aks_fast"); Get("passby");
             Get("field_far0"); Get("field_far1"); Get("field_far2");
             Get("earth"); Get("stone"); Get("water"); Get("tyre"); Get("fabric");
             Get("open"); Get("close"); Get("latch"); Get("heal"); Get("shield");
@@ -676,6 +676,7 @@ namespace WarZone
                 case "open": case "close": case "heal": case "shield": case "alert":
                 case "win": case "end": case "spark": case "latch":
                     return Resources.Load<AudioClip>("Audio/Details/"+id);
+                case "aks_out": case "aks_in": case "aks_rack": case "aks_fast":
                 case "shot_green": case "green_out": case "green_in": case "green_rack":
                     return Resources.Load<AudioClip>("Audio/" + id);
                 case "shot_camo4": return Resources.Load<AudioClip>("Audio/shot_camo4") ?? Gun(id, .52f, 13f, 96f, .78f, .44f);
@@ -819,7 +820,8 @@ namespace WarZone
             {
                 float distance = Mathf.Sqrt(Fx.DistanceSquared(pos));
                 bool blast = id == "explosion";
-                bool detail = id=="earth" || id=="stone" || id=="water" || id=="tyre" ||
+                bool detail = id=="aks_out" || id=="aks_in" || id=="aks_rack" || id=="aks_fast" ||
+                    id=="earth" || id=="stone" || id=="water" || id=="tyre" ||
                     id=="release" || id=="seat" || id=="slide" || id=="mag_in" || id=="mag_out" || id=="rack" || id=="spark" || id=="fabric" || id=="latch";
                 reach = id == "shot_w16" ? 55f : blast ? 330f : detail ? 46f : 150f;
                 if (distance >= reach) return;

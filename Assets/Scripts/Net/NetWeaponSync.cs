@@ -483,12 +483,12 @@ namespace WarZone.Net
                 {
                     h.insertAt = Time.time + .6f * s.reloadTime;
                     if (s.GreenSight) h.rackAt = Time.time + .82f * s.reloadTime;
-                    Sfx.Play(s.GreenSight ? "green_out" : "release", pos, .43f, 1f, 1f);
+                    Sfx.Play(s.GreenSight ? "green_out" : "aks_out", pos, .43f, 1f, 1f);
                 }
                 else if (Time.time >= h.insertAt)
                 {
                     h.insertAt = float.PositiveInfinity;
-                    Sfx.Play(s.GreenSight ? "green_in" : "seat", pos, .51f, 1f, 1f);
+                    Sfx.Play(s.GreenSight ? "green_in" : "aks_in", pos, .51f, 1f, 1f);
                 }
                 if (h.rackAt >= 0f && Time.time >= h.rackAt)
                 {
