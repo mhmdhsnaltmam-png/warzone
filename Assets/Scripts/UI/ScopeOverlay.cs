@@ -169,7 +169,7 @@ namespace WarZone
         // عدسة M4: الوجه الخلفي للسكوب (أزرار + نافذة شفافة) يملأ الشاشة، وشبكة الحلقة بلون السكوب.
         Sprite iceFrame, lavaFrame, greenFrame, greenGrid;
         RectTransform greenRoot;
-        Image greenMarks;
+        Image greenMarks, customHousing;
         void PrepareGreenSight()
         {
             if (greenRoot) return;
@@ -180,8 +180,14 @@ namespace WarZone
             greenRoot = Rt("GreenSight",root,C,C,Vector2.zero,new Vector2(768,960));
             greenRoot.pivot = new Vector2(.5f,.675f);
             greenRoot.anchoredPosition = Vector2.zero;
-            Img(greenRoot,Color.white,greenFrame);
-            greenMarks = Img(Rt("Grid",greenRoot,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero),Color.white,greenGrid);
+            customHousing = Img(greenRoot,Color.white,greenFrame);
+            // The transparent reference includes both housing and marks. Anchor the dot,
+            // not the centre of the square texture, on the same axis as the camera.
+            var optic = Rt("ReferenceOptic",greenRoot,greenRoot.pivot,greenRoot.pivot,
+                Vector2.zero,new Vector2(1254f,1254f));
+            optic.pivot = new Vector2(626.5f/1254f,1f-551.5f/1254f);
+            optic.anchoredPosition = Vector2.zero;
+            greenMarks = Img(optic,Color.white,greenGrid);
             greenRoot.SetSiblingIndex(customRoot.GetSiblingIndex());
             greenRoot.gameObject.SetActive(false);
         }
@@ -447,6 +453,7 @@ namespace WarZone
             if (greenRoot)
             {
                 greenRoot.gameObject.SetActive(green);
+                customHousing.enabled = custom;
                 greenMarks.enabled = !custom;
             }
             maskSet.SetActive(shownMasked && !green);

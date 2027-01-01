@@ -43,9 +43,16 @@ for name in ("green_out","green_in","green_rack","shot_green"):
         assert 5000<max(map(abs,samples))<32767
         print(name,n/24000,"seconds")
 frame,grid=[Image.open(root/f"Reticles/green_{name}.png") for name in ("frame","grid")]
-assert frame.size==grid.size==(768,960)
+assert frame.size==(768,960) and grid.size==(1254,1254)
 centre=(384,312)
-assert frame.getpixel(centre)[3]<20 and grid.getpixel(centre)[1]>240
+assert frame.getpixel(centre)[3]<20 and grid.getpixel((626,551))[1]>240
+assert grid.getpixel((626,551))[3]>230
+for pos in [(0,0),(500,456),(760,650),(490,645),(771,458)]:
+    assert grid.getpixel(pos)[3]<20, pos
+code=Path("Assets/Scripts/UI/ScopeOverlay.cs").read_text()
+assert "626.5f/1254f,1f-551.5f/1254f" in code
+assert "customHousing.enabled = custom;" in code and "greenMarks.enabled = !custom;" in code
 for height in (720,1080,1440,2160):
+    assert abs((551.5-1254*(1-(1-551.5/1254)))*height/940)<.001
     assert abs((312-960*(1-.675))*height/940)<.001
 print("Reticle axis and transparent window OK")
