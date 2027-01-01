@@ -7,7 +7,28 @@ namespace WarZone.Net
     public partial class NetLobby
     {
         const string FleetMessage="wz_fleet_1";
-        const byte RequestShot=0, ShowShot=1, DownDrone=2, Stock=3, NoDrone=4;
+        const byte RequestShot=0, ShowShot=1, DownDrone=2, Stock=3, NoDrone=4, OwnShot=5, AirHit=6, AirMiss=7;
+
+        internal static bool NearestDrone(Vector3 from,out Vector3 target)
+        {
+            target=default;
+            if(!InRoom || !inst || !inst.nm) return false;
+            float best=float.PositiveInfinity;
+            foreach(var pair in inst.puppets)
+            {
+                if(pair.Key==inst.nm.LocalClientId || !DronePosition(pair.Key,out var pos)) continue;
+                float d=(pos-from).sqrMagnitude;
+                if(d<best) { best=d; target=pos; }
+            }
+            return !float.IsPositiveInfinity(best);
+        }
+
+        bool AtLauncher(ulong user,byte slot)
+        {
+            if(slot>0 && user==nm.LocalClientId)
+                return GameUI.Instance && GameUI.Instance.AtDefence(slot);
+            return CanBoardJet(user,Fleet.Points[slot]);
+        }
 
         internal static bool DronePosition(ulong id,out Vector3 pos)
         {
@@ -19,7 +40,7 @@ namespace WarZone.Net
                 pos=inst.uavRef.transform.position;
                 return true;
             }
-            if(!inst.puppets.TryGetValue(id,out var p) || p.airMode!=2 || !p.rp ||
+            if(!inst.puppets.TryGetValue(id,out var p) || p.airMode!=2 || p.intercepted || !p.rp ||
                 !p.rp.Alive || Time.unscaledTime-p.last>1f) return false;
             pos=p.remoteControl ? p.dronePos : p.pos;
             return true;
@@ -45,7 +66,7 @@ namespace WarZone.Net
         void AuthorizeShot(ulong user,byte slot,byte building)
         {
             var f=Fleet.Live;
-            if(!f || !f.built[slot] || !CanBoardJet(user,Fleet.Points[slot]) ||
+            if(!f || !f.built[slot] || !AtLauncher(user,slot) ||
                 f.rounds[slot]==0 || Time.time<f.ready[slot]) return;
             // The existing ID field carries the firing player for carrier shots only.
             ulong pilot=slot==0 ? user : 0UL;
@@ -66,18 +87,30 @@ namespace WarZone.Net
                 }
             }
             f.rounds[slot]--;
-            f.ready[slot]=Time.time+2;
+            f.ready[slot]=Time.time+(slot==0?2:4);
             foreach(ulong id in nm.ConnectedClientsIds)
-                if(id!=nm.LocalClientId) SendFleet(id,ShowShot,slot,building,pilot);
-            f.StartCoroutine(f.Fly(slot,building,pilot,roomWeapons,true,slot==0 && user==nm.LocalClientId));
+                if(id!=nm.LocalClientId) SendFleet(id,slot!=0 && user==id ? OwnShot : ShowShot,slot,building,pilot);
+            f.StartCoroutine(f.Fly(slot,building,pilot,roomWeapons,true,user==nm.LocalClientId));
         }
 
-        internal static void ConfirmIntercept(ulong id)
+        void HideIntercepted(ulong pilot)
         {
-            if(!DronePosition(id,out var p) || !inst.nm.IsServer) return;
-            Fx.FleetBlast(p,true);
-            Sfx.Play("uav_impact",p,1f,1f,.9f);
-            NetWorldSync.FleetImpact(p,true);
+            if(!puppets.TryGetValue(pilot,out var puppet) || puppet.airMode!=2) return;
+            puppet.intercepted=true;
+            if(puppet.air) puppet.air.SetActive(false);
+        }
+
+        internal static void ResolveIntercept(ulong id,byte slot,byte shot,bool reached)
+        {
+            if(!inst || !inst.nm || !inst.nm.IsServer || !InRoom || inst.roundEnding) return;
+            Vector3 point=default;
+            bool hit=reached && DronePosition(id,out point);
+            foreach(ulong peer in inst.nm.ConnectedClientsIds)
+                if(peer!=inst.nm.LocalClientId)
+                    inst.SendFleet(peer,hit?AirHit:AirMiss,slot,shot,id,point);
+            if(hit) inst.HideIntercepted(id);
+            Fleet.Live.FinishIntercept(slot,shot,point,hit);
+            if(!hit) return;
             if(id==inst.nm.LocalClientId) inst.uavRef.Intercept();
             else inst.SendFleet(id,DownDrone,0,0,id);
         }
@@ -88,9 +121,9 @@ namespace WarZone.Net
                 for(byte i=0;i<Fleet.Points.Length;i++) SendFleet(id,Stock,i,0,0);
         }
 
-        void SendFleet(ulong to,byte action,byte slot,byte building,ulong pilot)
+        void SendFleet(ulong to,byte action,byte slot,byte building,ulong pilot,Vector3 point=default)
         {
-            using(var w=new FastBufferWriter(16,Allocator.Temp))
+            using(var w=new FastBufferWriter(32,Allocator.Temp))
             {
                 w.WriteValueSafe(roundId);
                 w.WriteValueSafe(action);
@@ -98,6 +131,7 @@ namespace WarZone.Net
                 w.WriteValueSafe(building);
                 w.WriteValueSafe(Fleet.Live.rounds[slot]);
                 w.WriteValueSafe(pilot);
+                if(action==AirHit) w.WriteValueSafe(point);
                 nm.CustomMessagingManager.SendNamedMessage(FleetMessage,to,w,NetworkDelivery.ReliableSequenced);
             }
         }
@@ -118,12 +152,24 @@ namespace WarZone.Net
                 return;
             }
             if(sender!=NetworkManager.ServerClientId) return;
-            if(action==Stock || action==ShowShot) Fleet.Live.rounds[slot]=remaining;
+            if(action==Stock || action==ShowShot || action==OwnShot) Fleet.Live.rounds[slot]=remaining;
             if(roundEnding) return;
-            if(action==ShowShot)
+            if((action==AirHit || action==AirMiss) && slot>0 && building<10)
             {
-                Fleet.Live.ready[slot]=Time.time+2;
-                Fleet.Live.StartCoroutine(Fleet.Live.Fly(slot,building,pilot,null,false,slot==0 && pilot==nm.LocalClientId));
+                Vector3 point=default;
+                if(action==AirHit)
+                {
+                    if(!r.TryBeginRead(12)) return;
+                    r.ReadValueSafe(out point);
+                    HideIntercepted(pilot);
+                }
+                Fleet.Live.FinishIntercept(slot,building,point,action==AirHit);
+                return;
+            }
+            if(action==ShowShot || action==OwnShot)
+            {
+                Fleet.Live.ready[slot]=Time.time+(slot==0?2:4);
+                Fleet.Live.StartCoroutine(Fleet.Live.Fly(slot,building,pilot,null,false,slot==0 ? pilot==nm.LocalClientId : action==OwnShot));
             }
             if(action==DownDrone && pilot==nm.LocalClientId && uavRef) uavRef.Intercept();
             if(action==NoDrone) Toast("لا توجد مسيّرة معادية في الجو");

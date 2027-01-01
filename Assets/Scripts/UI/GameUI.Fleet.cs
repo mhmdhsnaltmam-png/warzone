@@ -11,6 +11,100 @@ namespace WarZone
         int nearSlot=-1, displayedSlot=-1, displayedCount=-1, selectedBuilding=-1;
         bool navalMap;
 
+        Button defenceFire;
+        Text defenceStatus;
+        int mountedSlot, shotNumber=-1;
+        float requestUntil;
+        internal bool AtDefence(int slot) => slot>0 && watchingStrike && mountedSlot==slot &&
+            hp && !hp.IsDead && (pc.transform.position-Fleet.Points[slot]).sqrMagnitude<100;
+
+        void MountDefence(int slot)
+        {
+            if(BeginStrikeView(Fleet.Points[slot],slot)==0) return;
+            mountedSlot=slot;
+            shotNumber=-1;
+            requestUntil=0;
+            var eye=Fleet.Points[slot]+Vector3.up*5;
+            rig.cam.transform.SetPositionAndRotation(eye,Quaternion.Euler(-8,pc.transform.eulerAngles.y,0));
+            rig.cam.fieldOfView=62;
+            defenceFire.gameObject.SetActive(true);
+            defenceStatus.gameObject.SetActive(true);
+            SetT(skipFlight.GetComponentInChildren<Text>(true),"نزول");
+            RefreshDefence();
+        }
+
+        void RefreshDefence()
+        {
+            if(mountedSlot==0 || shotNumber>=0) return;
+            var f=Fleet.Live;
+            if(!f || !AtDefence(mountedSlot)) { EndStrikeView(); return; }
+            int left=f.rounds[mountedSlot];
+            bool locked=Net.NetLobby.NearestDrone(Fleet.Points[mountedSlot],out var target);
+            if(locked)
+            {
+                var view=rig.cam.transform;
+                Vector3 dir=target-view.position;
+                if(dir.sqrMagnitude>.01f)
+                    view.rotation=Quaternion.Slerp(view.rotation,Quaternion.LookRotation(dir),1-Mathf.Exp(-10*Time.deltaTime));
+            }
+            defenceFire.interactable=locked && left>0 && Time.time>=f.ready[mountedSlot] && Time.unscaledTime>=requestUntil;
+            int state=left+(locked?100:0);
+            if(displayedCount==state) return;
+            displayedCount=state;
+            SetT(defenceStatus,(locked?"قفل حراري على المسيّرة":"بانتظار مسيّرة معادية")+"  •  "+left+"/10");
+        }
+
+        void LaunchDefence()
+        {
+            if(!AtDefence(mountedSlot) || !defenceFire.interactable || shotNumber>=0) return;
+            requestUntil=Time.unscaledTime+2;
+            defenceFire.interactable=false;
+            Net.NetLobby.FireStation((byte)mountedSlot,0,ws);
+        }
+
+        internal int FollowDefence(int slot,int shot)
+        {
+            if(!AtDefence(slot) || shotNumber>=0) return 0;
+            shotNumber=shot;
+            defenceFire.gameObject.SetActive(false);
+            SetT(defenceStatus,"تتبّع حراري");
+            SetT(skipFlight.GetComponentInChildren<Text>(true),"تخطي");
+            return viewSerial;
+        }
+
+        internal void FollowBlack(int id,Vector3 start,Vector3 missile,Vector3 target,float t)
+        {
+            if(!Following(id)) return;
+            Vector3 flat=Vector3.ProjectOnPlane(target-start,Vector3.up);
+            Vector3 dir=flat.sqrMagnitude>.01f ? flat.normalized : Vector3.forward;
+            var side=Vector3.Cross(Vector3.up,dir);
+            float arrival=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.65f,1,t));
+            var eye=missile-dir*(9+arrival*8)+side*Mathf.Lerp(6,2,t)+Vector3.up*(3+arrival*4);
+            eye.y=Mathf.Max(eye.y,IslandTerrainStreamer.MeshHeight(eye.x,eye.z)+5);
+            Vector3 look=Vector3.MoveTowards(missile,target,4);
+            rig.cam.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(look-eye));
+            rig.cam.fieldOfView=Mathf.Lerp(58,43,arrival);
+        }
+
+        internal bool DefenceResult(int slot,int shot,Vector3 point,bool hit)
+        {
+            if(!watchingStrike || mountedSlot!=slot || shotNumber!=shot) return false;
+            SetT(defenceStatus,hit?"تم اعتراض المسيّرة":"فُقد الهدف");
+            if(hit)
+            {
+                FollowBlack(viewSerial,Fleet.Points[slot],point,point,1);
+                Sfx.Play2D("uav_impact",1);
+            }
+            StartCoroutine(ReturnAfterImpact(viewSerial,hit?2.4f:.8f));
+            return true;
+        }
+
+        System.Collections.IEnumerator ReturnAfterImpact(int id,float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if(Following(id)) EndStrikeView();
+        }
+
         Button skipFlight;
         bool watchingStrike;
         int viewSerial;
@@ -18,10 +112,10 @@ namespace WarZone
         Quaternion originalRotation;
         float originalFov;
 
-        internal int BeginStrikeView(Vector3 end)
+        internal int BeginStrikeView(Vector3 end,int slot=0)
         {
             if(watchingStrike || !rig || !rig.enabled || !rig.cam || !ws || !ws.enabled ||
-                StationHere()!=0 || Time.timeScale<=0 || ws.Aiming) return 0;
+                StationHere()!=slot || Time.timeScale<=0 || ws.Aiming) return 0;
             CancelGameplayInput();
             if(IslandMapOpen) SetIslandMap(false);
             var lens=rig.cam;
@@ -41,7 +135,7 @@ namespace WarZone
         }
 
         internal void SetStrikeContact(Vector3 point) => strikeContact=point;
-        internal bool WatchingImpact(Vector3 point) => watchingStrike && (point-strikePoint).sqrMagnitude<.25f;
+        internal bool WatchingImpact(Vector3 point) => watchingStrike && mountedSlot==0 && (point-strikePoint).sqrMagnitude<.25f;
         internal Vector3 StrikeSurface(Vector3 point) => WatchingImpact(point) ? strikeContact : point;
 
         internal bool Following(int id) => watchingStrike && id==viewSerial;
@@ -66,6 +160,12 @@ namespace WarZone
         {
             if(!watchingStrike) return;
             watchingStrike=false;
+            mountedSlot=0;
+            shotNumber=-1;
+            displayedSlot=displayedCount=-1;
+            defenceFire.gameObject.SetActive(false);
+            defenceStatus.gameObject.SetActive(false);
+            SetT(skipFlight.GetComponentInChildren<Text>(true),"تخطي");
             skipFlight.gameObject.SetActive(false);
             gameplay.alpha=SettingsOpen?0:1;
             gameplay.blocksRaycasts=gameplay.interactable=!SettingsOpen;
@@ -89,6 +189,13 @@ namespace WarZone
             skipFlight=PBtnAt(gameplay.transform.parent,"تخطي",new Vector2(1,0),
                 new Vector2(-185,100),new Vector2(220,72),EndStrikeView,out _);
             skipFlight.gameObject.SetActive(false);
+            defenceFire=PBtnAt(gameplay.transform.parent,"إطلاق الصاروخ",new Vector2(1,0),
+                new Vector2(-240,214),new Vector2(360,88),LaunchDefence,out _);
+            defenceStatus=Txt(Rt("ThermalLock",gameplay.transform.parent,new Vector2(.5f,1),new Vector2(.5f,1),
+                new Vector2(0,-100),new Vector2(840,75)),"",36,new Color(1,.68f,.23f));
+            defenceStatus.raycastTarget=false;
+            defenceFire.gameObject.SetActive(false);
+            defenceStatus.gameObject.SetActive(false);
             fleetUse=PBtn(cv,"ركوب الحاملة",new Vector2(0,-250),new Vector2(480,68),UseStation,out _);
             fleetLabel=fleetUse.GetComponentInChildren<Text>();
             fleetReturn=PBtn(cv,"العودة للشاطئ",new Vector2(0,-332),new Vector2(330,65),LeaveShip,out _);
@@ -126,6 +233,7 @@ namespace WarZone
         void UpdateFleet()
         {
             if(!fleetUse) return;
+            if(mountedSlot>0) { RefreshDefence(); return; }
             if(navalMap && StationHere()!=0) SetIslandMap(false);
             nearSlot=CanUseGroundButton() && !ws.Aiming ? StationHere():-1;
             fleetUse.gameObject.SetActive(nearSlot!=-1);
@@ -137,7 +245,7 @@ namespace WarZone
             displayedSlot=nearSlot;
             displayedCount=left;
             SetT(fleetLabel,nearSlot<0?"ركوب حاملة الطائرات":nearSlot==0?
-                "خريطة الأقمار • "+left:"دفاع "+nearSlot+" • اعتراض • "+left);
+                "خريطة الأقمار • "+left:"ركوب المنظومة "+nearSlot+" • "+left);
         }
 
         void LeaveShip()
@@ -155,7 +263,7 @@ namespace WarZone
                 Net.NetLobby.Toast("افتح خريطة الحاملة واختر مبنى ثم اضغط إطلاق");
                 return;
             }
-            if(nearSlot>0) { Net.NetLobby.FireStation((byte)nearSlot,0,ws); return; }
+            if(nearSlot>0) { displayedCount=-1; MountDefence(nearSlot); return; }
             navalMap=true;
             SetIslandMap(true);
             mapZoom.BuildingTap=PickBuilding;

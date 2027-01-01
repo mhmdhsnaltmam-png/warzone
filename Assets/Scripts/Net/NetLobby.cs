@@ -48,7 +48,7 @@ namespace WarZone.Net
         const float StaleStateSeconds = 1.5f;
         float nextStateWarning;
 
-        class Puppet { public GroundContactFx contacts; public AirWake wake; public Transform t, shell; public byte shellKind; public Vector3 shellPos; public Vector3 pos, lastGround, dronePos; public float droneYaw; public bool remoteControl; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd, strideSpeed; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
+        class Puppet { public GroundContactFx contacts; public AirWake wake; public Transform t, shell; public byte shellKind; public Vector3 shellPos; public Vector3 pos, lastGround, dronePos; public float droneYaw; public bool remoteControl; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd, strideSpeed; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public bool intercepted; public List<Transform> props = new List<Transform>();
                              public Vector3 segmentStart;
                              public float startYaw, segmentSeconds;
                              public DropAircraft cabin; public byte aircraft;
@@ -703,7 +703,9 @@ namespace WarZone.Net
             if (pp.airMode != mode || switched) SetAir(pp, mode);
             if (pp.remoteControl && pp.air && resetPose)
                 pp.air.transform.SetPositionAndRotation(pp.dronePos,Quaternion.Euler(0,pp.droneYaw,0));
-            if (pp.air != null && pp.air.activeSelf != alive) pp.air.SetActive(alive);
+            if (mode!=2) pp.intercepted=false;
+            bool showAir=alive && !pp.intercepted;
+            if (pp.air != null && pp.air.activeSelf != showAir) pp.air.SetActive(showAir);
         }
 
         void SetAir(Puppet pp, int mode)

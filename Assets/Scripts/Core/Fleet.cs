@@ -21,6 +21,17 @@ namespace WarZone
         internal readonly float[] ready = new float[Points.Length];
         internal readonly bool[] built = new bool[Points.Length];
         internal int generation;
+        readonly int[] resolved=new int[Points.Length];
+
+        internal void FinishIntercept(int slot,int shot,Vector3 point,bool hit)
+        {
+            if(resolved[slot]==shot+1) return;
+            resolved[slot]=shot+1;
+            bool watching=GameUI.Instance && GameUI.Instance.DefenceResult(slot,shot,point,hit);
+            if(!hit) return;
+            Fx.FleetBlast(point,true);
+            if(!watching) Sfx.Play("uav_impact",point,1f,1f,.9f);
+        }
         internal static bool ClearOfTrees(float x,float z)
         {
             if(Mathf.Abs(x-Shore.x)<5 && Mathf.Abs(z-Shore.z)<5) return true;
@@ -32,6 +43,7 @@ namespace WarZone
         {
             if(GameUI.Instance) GameUI.Instance.EndStrikeView();
             generation++;
+            System.Array.Clear(resolved,0,resolved.Length);
             for (int i=0;i<rounds.Length;i++) { rounds[i]=(byte)(i==0?20:10); ready[i]=0; }
         }
         void Awake()
@@ -92,6 +104,7 @@ namespace WarZone
         internal IEnumerator Fly(int slot,int target,ulong pilot,WeaponSystem weapons,bool authority,bool follow)
         {
             int epoch=generation;
+            byte shot=rounds[slot];
             Vector3 start=Points[slot]+Vector3.up*5;
             Vector3 end=slot==0?Building(target):start;
             var rocket=GameObject.CreatePrimitive(PrimitiveType.Capsule);
@@ -102,22 +115,32 @@ namespace WarZone
             rocket.transform.SetParent(transform,true);
             rocket.GetComponent<Renderer>().sharedMaterial=Gfx.Mat(slot==0?new Color(.02f,.22f,1):new Color(.03f,.03f,.04f),.55f,.4f);
             var viewer=follow ? GameUI.Instance : null;
-            int view=viewer ? viewer.BeginStrikeView(end) : 0;
-            if(view!=0) viewer.TrackStrike(view,start,start,0);
+            int view=viewer ? (slot==0 ? viewer.BeginStrikeView(end) : viewer.FollowDefence(slot,shot)) : 0;
+            if(slot==0 && view!=0) viewer.TrackStrike(view,start,start,0);
             Fx.Ignite(start-Vector3.up*1.6f,true);
             if(view!=0) Sfx.Play2D("uav_launch",.9f);
             else Sfx.Play("uav_launch",start,.9f,1f,.8f);
-            float duration=slot==0?5f:2f;
+            float duration=slot==0?5f:3.4f;
             float peak=slot==0 ? ArcHeight(start,end) : 25f;
             Vector3 contact=end;
             bool checkedRoof=false;
             for(float elapsed=0;elapsed<duration;elapsed+=Time.deltaTime)
             {
-                if(epoch!=generation || (slot!=0 && !Net.NetLobby.DronePosition(pilot,out end)))
+                if(epoch!=generation || (slot!=0 && resolved[slot]==shot+1))
                 { Destroy(rocket); yield break; }
+                if(slot!=0)
+                {
+                    if(Net.NetLobby.DronePosition(pilot,out var current)) end=current;
+                    else if(authority)
+                    {
+                        Destroy(rocket);
+                        Net.NetLobby.ResolveIntercept(pilot,(byte)slot,shot,false);
+                        yield break;
+                    }
+                }
                 float t=elapsed/duration;
                 // Ease into launch and approach while preserving the five-second impact time.
-                float u=slot==0 ? Mathf.SmoothStep(0,1,t) : t;
+                float u=Mathf.SmoothStep(0,1,t);
                 if(slot==0 && !checkedRoof && t>=.90f)
                 {
                     checkedRoof=true;
@@ -133,6 +156,11 @@ namespace WarZone
                     p+=(contact-end)*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.90f,1,t));
                     if(viewer && view!=0) viewer.TrackStrike(view,start,p,t);
                 }
+                else
+                {
+                    p.y=Mathf.Max(p.y,IslandTerrainStreamer.MeshHeight(p.x,p.z)+3*(1-t));
+                    if(viewer && view!=0) viewer.FollowBlack(view,start,p,end,t);
+                }
                 Vector3 delta=p-rocket.transform.position;
                 if(delta.sqrMagnitude>.00001f) rocket.transform.up=delta;
                 Fx.Motor(rocket.transform.position,p,1.6f);
@@ -141,12 +169,19 @@ namespace WarZone
             }
             Destroy(rocket);
             if(epoch!=generation) yield break;
-            if(viewer && view!=0) viewer.TrackStrike(view,start,contact,1);
-            if(authority)
+            if(slot!=0)
             {
-                if(slot==0) { if(weapons) weapons.NavalImpact(end); }
-                else Net.NetLobby.ConfirmIntercept(pilot);
+                if(resolved[slot]==shot+1) yield break;
+                if(authority) Net.NetLobby.ResolveIntercept(pilot,(byte)slot,shot,true);
+                if(viewer && viewer.Following(view) && resolved[slot]!=shot+1)
+                {
+                    yield return new WaitForSeconds(4);
+                    if(viewer && viewer.Following(view) && resolved[slot]!=shot+1) viewer.EndStrikeView();
+                }
+                yield break;
             }
+            if(viewer && view!=0) viewer.TrackStrike(view,start,contact,1);
+            if(authority && weapons) weapons.NavalImpact(end);
             if(viewer && viewer.Following(view))
             {
                 yield return new WaitForSeconds(2.6f);
