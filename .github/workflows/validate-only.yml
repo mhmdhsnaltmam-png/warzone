@@ -1,12 +1,12 @@
-name: WAR ZONE Rig validation only
+name: WAR ZONE Validation and IslandReview APK d5cd764
 on:
   push:
-    branches: [test/rig-908de1b]
+    branches: [test/review-57c0e12]
 permissions:
   contents: read
 jobs:
   validate:
-    if: contains(github.event.head_commit.message, '[rig-validation]')
+    if: contains(github.event.head_commit.message, '[package-d5cd764]')
     runs-on: ubuntu-22.04
     timeout-minutes: 250
     steps:
@@ -19,14 +19,14 @@ jobs:
           df -h /
       - uses: actions/checkout@v4
         with:
-          ref: 696e440efe210eca044a6390228dae5420f1a4d3
+          ref: d5cd764112397351bbfd95852d31e613ad1a9e8b
           persist-credentials: false
-      - name: Verify exact source and 74 approved files
+      - name: Verify exact source and 177 approved files
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 696e440efe210eca044a6390228dae5420f1a4d3
+          test "$(git rev-parse HEAD)" = d5cd764112397351bbfd95852d31e613ad1a9e8b
           git log -1 --format='%H %T' | tee source.txt
-          test "$(git rev-parse HEAD^{tree})" = 40123fe05c4b0074541d9e2ee7316262ad729091
+          test "$(git rev-parse HEAD^{tree})" = 074e960f1379d858a599e3a2228c6becbd04db0f
           git diff --exit-code
           test -f Packages/manifest.json
           test -d Assets/Scripts
@@ -36,68 +36,171 @@ jobs:
           f5dc9bbd1ff8da18887fd417dfcfb8fb78d7ba099653aa8f7bdf0f4a72ed75f1  Assets/Editor/LocalRoadmapReview.cs
           4534d9e2cec1047e887cb013c20ab20f909c39861f2e5fa38cbacdb3bd492311  Assets/Editor/LocalRoadmapReview.cs.meta
           1b1fa64767a002de268b0cd087712fc35e66db4e16a5120d886189388d08ce6c  Assets/Editor/Phase1AssetImporter.cs
+          da415b8e50c7c8d82383678e5ef025d9932be5ca836a39e1734c5840957974aa  Assets/Editor/WeaponHdImporter.cs
+          3bdeaa61d6295c1e0161ecdc48b7f37140bc0c39e69e171b94b29d958e685ea9  Assets/Resources/Audio/Details/run0.wav
+          097693887e768d72b062d324b2560983456d58de7d193a97c459cb697b65dddf  Assets/Resources/Audio/Details/run1.wav
+          51638fb580a45422890ba01452df8d64f0f66877c393c9b5bc35c7a565eea726  Assets/Resources/Audio/Details/run2.wav
+          e21b797fffec1af084198307ea00e76d5daa4b27f3450bdc4a6f172b17dfcbf2  Assets/Resources/Audio/Details/run3.wav
+          18434f49cc418cc431b9ee68104999f237b2c2c8ffa5f775bfde6a989e4d87f7  Assets/Resources/Audio/Details/walk0.wav
+          c74f773702c236dac347bfd5e3e7c9665030c8ace71af4b33f7d002413806dd7  Assets/Resources/Audio/Details/walk1.wav
+          e360fcad691d86ca7bb2f76f109e26e0c9e01e621f9f82b5069508d4303ce8ed  Assets/Resources/Audio/Details/walk2.wav
+          e1f01717456910d8b4034b8aa3d807d343353f9332a27f510b4c388e4322e74e  Assets/Resources/Audio/Details/walk3.wav
+          e3ba5daeac1a0678f24a822c29eb6e8d7dff86a6cf28257d414d170e0b072584  Assets/Resources/Audio/aks_fast.wav
+          c7e285df6a32a3e9a048852f2565ee054ebcce3a4c41ff040b9966bb354024cd  Assets/Resources/Audio/aks_fast.wav.meta
+          b5e0fa3e929aed492bc040ff5dc4e02ccfcdd73ea4f2df54591d65d73fa50013  Assets/Resources/Audio/aks_in.wav
+          3de9c7237be87fa13901a17bab4020edc1f76cacdf06c8c01df228fc07be4aee  Assets/Resources/Audio/aks_in.wav.meta
+          ffe6828b4cbe5e39ac5c9e0baeac8c72c8e1fb8fc4ef167cce9445e36d5331be  Assets/Resources/Audio/aks_out.wav
+          0ddf5860cef1efccaadf8a5c31af130e820128d22e4e5d3a7e0081375edefdbe  Assets/Resources/Audio/aks_out.wav.meta
+          e535dda3b4ed68882d42981eb131cebf5205bcc5402b2773dd7795cf498d4ff9  Assets/Resources/Audio/aks_rack.wav
+          2ef23a9c6ac5b551b0967832ee0aab234760baf51438153831132d66f73f2eed  Assets/Resources/Audio/aks_rack.wav.meta
+          d469a338b89a593f058e85eae5fc513d463751e70d7dd5572e3df5bbb7c5b339  Assets/Resources/Audio/green_in.wav
+          763d48b438e758aad091402ee0af781b70d462332c891075856ccc8faad1c630  Assets/Resources/Audio/green_in.wav.meta
+          114576fb27c176032ae53bfaf9f98819851442ebbee896d60eaeb224aee803fc  Assets/Resources/Audio/green_out.wav
+          b650f40c4425de0e501a3572f2bf065a9e34506bd76541c31b0a18fdbfd1011d  Assets/Resources/Audio/green_out.wav.meta
+          6dd57557839670ca90a9ba444b287b4ffae61e5ec87e970ee96d26e854332160  Assets/Resources/Audio/green_rack.wav
+          5b7064ce8c6970660000d83929d3a8b2d133c36814e07dc29e0c05a417a4ac34  Assets/Resources/Audio/green_rack.wav.meta
+          cbb5d05969cfd285c9cdcc937d4f87aef3f546c4f20cf7d0a8f4d80bb4568936  Assets/Resources/Audio/shot_green.wav
+          702a0f99402f5fe88e3f3e6bfb9f1beba54c47ea85e7041770bb8aa4781de37f  Assets/Resources/Audio/shot_green.wav.meta
+          1dae64e3d6ef1827eea49d083272cd6fe4d4e772737823bc203fbaed8ceb0d9d  Assets/Resources/Audio/shot_green_fast.wav
+          9ea8d3da75fa33a9680b2cef2881bbd2a92d5759366b5821cbca227497f0d0d2  Assets/Resources/Audio/shot_green_fast.wav.meta
+          252b47b74f20e347e676ec7276251a814b09e6183cc3dc62cda110b976381e90  Assets/Resources/Audio/uav_impact.ogg
+          73572ad800f927fc098200a353124fe327e13cdd22985b81c01d120afb5842d9  Assets/Resources/Audio/uav_impact.ogg.meta
+          395d0b245b0616d61fe534dfb708deddc08ca1d609df9f7c03f7ed65b7752c3a  Assets/Resources/Audio/uav_launch.ogg
+          5153d1d00489f2cfb87112f4371d1dd2110f53949976e9253f323fbb0e3ccbc1  Assets/Resources/Audio/uav_launch.ogg.meta
           86c37f3c978b02e457ccecc76601e87e82be9b9c7edaa6596cad6807d1b55dcb  Assets/Resources/CameraArt.meta
-          4e8ed687b472055b8a2cd4d4a9dca1a123eae1b645016131357a67b0e568b885  Assets/Resources/CameraArt/MiniDroneCyan.png
+          0da5d996fc9a9b47ec552a14c9ac6102523c8fc2fd6f2bafac9182572fd21558  Assets/Resources/CameraArt/MiniDroneCyan.png
           7fbdc83359af580a841548547e8f8688899c302c3ecd477b4c214e8b29a23dac  Assets/Resources/CameraArt/MiniDroneCyan.png.meta
-          d00c4ef14e453a77f00cd4535c910d82e3eaa93a314da658cf86c35d2589b43d  Assets/Resources/CameraArt/WhiteDroneGreen.png
+          ad37bb09cab0e3f65645708ebcb14e503f8a8037963a952a377ba38e66ed3ccd  Assets/Resources/CameraArt/WhiteDroneGreen.png
           a53b87861795035ccf2e1dbbbf56b305d515fa9ee6539e184f9cfd50848be3fd  Assets/Resources/CameraArt/WhiteDroneGreen.png.meta
+          bfab4a39afc15917e2ab763e8b8ff172e01345a2012b57b75be49bf7f5281f7e  Assets/Resources/Headlands/Cover.bytes
+          beefac44a880c740169a0e76067755ab94a4f0d8fc8397fcca1467a88738a85f  Assets/Resources/Headlands/Entrances.bytes
+          f59f824ec3fd0934e46ebf69ee4d3a95023fbc8f10dc91b155e3074b56c13054  Assets/Resources/Headlands/Entrances.bytes.meta
+          4e3dc7c43d0f14663aa8e1f91f7b2523b5d61e24d1373ec7c5707b0e3b15fa67  Assets/Resources/Real/aircraft_carrier.bytes
+          4b7edb051c37e1fb67cd8961262c86265b1616341d0fb1122c2900a2b3f8a20f  Assets/Resources/Real/aircraft_carrier.bytes.meta
+          2f414796a42dd2e64591d8b5601d6c29d21f8b1df639f5a67105dacf51138d5f  Assets/Resources/Real/airdrop_crate.bytes
+          10a5ccd09e7659f417b35381e212c3100e88f76436af384d128403fe95cbbf12  Assets/Resources/Real/airdrop_crate.bytes.meta
+          7217c07e59bce2c55c80163ef51c72b3411d156f17f18e45b8ac75c3f7bb1bdd  Assets/Resources/Real/grenade_emp.bytes
+          1d0e12ef57e0076d010da85dac7229cd579b6a1f332e71fc67bd301f95861403  Assets/Resources/Real/grenade_emp.bytes.meta
+          4de25f74799185ef1b1fb7d896c9edecdef33c51f3fae018089e2303f9e68d94  Assets/Resources/Real/grenade_fire.bytes
+          be51ceca24328a051bbbf9e6beb8dd3fed27df9a3eac31ad35e388465083a7eb  Assets/Resources/Real/grenade_fire.bytes.meta
+          c57fd392b7cd80b55184527647555f55416e29bae45f6ef29a1c2eab54a23f84  Assets/Resources/Real/grenade_gold.bytes
+          b01fd9db5f371de2ed5daa992dbc8f3aaa4970f9299ae8cb9c8afd5755869f46  Assets/Resources/Real/grenade_gold.bytes.meta
+          218651c9c211d158a0e3ee3f778f9deb6bf7f0c435d91ec5630cf97f71d40639  Assets/Resources/Real/grenade_mosaic.bytes
+          2499831e7fe30ee743bb06ce415873e0f290581611e19ed1c23426e5e4142015  Assets/Resources/Real/grenade_mosaic.bytes.meta
+          089bad322c6d0ce1f1e0dddc8fc49d049ed3619f8c616ae254e02aa2d732855c  Assets/Resources/Real/ground_launcher.bytes
+          2b22a1e5464932526ff6d2ea3f64039834adecc82ef1735bce34edeb1763d4e3  Assets/Resources/Real/ground_launcher.bytes.meta
+          7ffdd979ef37608800371013812ac5b16638aff4094ca7eddd22b2064e8d676d  Assets/Resources/Real/truck_camo_8x8.bytes
+          f24349c40a63d1764fd80c8a5eb4ea4e53330859baf8ef909ef0fa654c278ffa  Assets/Resources/Real/truck_camo_8x8.bytes.meta
+          cb6741077cafe38e836bfc0f0b5c1e09f7cbb430673f932d274321ee54b4490a  Assets/Resources/Real/truck_crane_8x8.bytes
+          ffd19a8b4aac018044dee726f305ccb3b80f9adf582e576885026c12a9c1dae4  Assets/Resources/Real/truck_crane_8x8.bytes.meta
+          f1d277fd8e22b1cdb065314e611c99e5bbc94c6291c5a2cc59c648892e0e2a36  Assets/Resources/Real/truck_desert_8x8.bytes
+          7e3485d163af3ceb32a87a42293d67b386fbb5b362ebb1332c2e057fdf4791a5  Assets/Resources/Real/truck_desert_8x8.bytes.meta
+          20fce564fe5b58b9b65aa02d7d8d0110dd790040727dff97b732c834b4ad5bfc  Assets/Resources/Real/wz_green.bytes
+          b3b09d8c830d359f6f1ddeed099c253f93587345e2b8e3a34bac9acfb86314c4  Assets/Resources/Real/wz_green.bytes.meta
+          781db53f34e39910ea90adcc6320c43451c9e0f02aada0a0f12b52c2b014618a  Assets/Resources/Reticles/green_frame.png
+          9a0a2760a043d67a8a70199bf6afad0894cbd446a7f599704c0169d8de4744ae  Assets/Resources/Reticles/green_frame.png.meta
+          03b75a97e59711635f368a9fb24b127bfc46e3d5c4d2f81b80cdf7784f515f42  Assets/Resources/Reticles/green_grid.png
+          d13cdf4484915836558ff0a22c94983c94811c262adbc7d765216df9e61ef969  Assets/Resources/Reticles/green_grid.png.meta
+          b962617c303090018dc594c43a0e2411f8b7bb625e1bb89f82baf87d3008adda  Assets/Resources/WeaponHD/bag_weave.tga
           acb67d7020dd2f88c513fb8a2752c6069f2da993e40711522314fc3e8c712195  Assets/Scripts/Core/AdaptiveGraphics.cs
-          d818e2ffc8bcd3335bb4f204db0b9fc09be2593166a8339aa81f6810f4691a09  Assets/Scripts/Core/ForestField.cs
+          bae5542a588738ced6428dfbdbc46de92c71f76bd0c79619291eb72bf2a9125a  Assets/Scripts/Core/BuildingEntrances.cs
+          602cf18e9cacc82370f6813862faa917b750c0dca32ba1eb324bea9124a84ded  Assets/Scripts/Core/BuildingEntrances.cs.meta
+          bdff699a4089edf12d09b031d2bec195f431780188c8ff918e6cad8e1e59592d  Assets/Scripts/Core/Fleet.cs
+          bbd6096c84f412d74b4cb5addc09b890cba80a613be3b7e23fa1f745c86f0b44  Assets/Scripts/Core/Fleet.cs.meta
+          afc11fb80b54e2b1c23f838c410cdbfc9e6427558554e0d427ff25ee52039ff9  Assets/Scripts/Core/ForestField.cs
           3c7b40d09f9d0b475c3640e682c4d0a62d2e9eb12d7f2a8e8131e093220a6c08  Assets/Scripts/Core/FrameBudget.cs
+          8245c6d7e4d6a1ca3ec0a3d65d3217afff3fa1cff97aa19ddd376cc74f5b990b  Assets/Scripts/Core/GameBootstrap.cs
+          d91d5b99103e089801857984a6fa0f7b6769dbf5ce8ff1cbab4c848acfc6031e  Assets/Scripts/Core/GlbLoader.cs
+          6f07977cfef28e9a2118348cdb0683ecd89697315ecb9c1f8bc4811e7120a12e  Assets/Scripts/Core/GrassField.cs
+          96ee96dc4b32053fbb38ddda518fb44b6b39007d2dba7c780961eb716caba1b9  Assets/Scripts/Core/IslandDistrictBuilder.cs
           b2e81b27305a1a7795f0e63b5c4504a4b028a0e435a7954b51024c9a56b2468c  Assets/Scripts/Core/IslandReview.cs
-          f9fca231542333b74b58d510676364cc1d2e9198f6dea2d1bd1e2f11e6f68421  Assets/Scripts/Core/IslandTerrainStreamer.cs
+          eacd0430c1ad4640a2bbeb7b82f2ff592f6d9ae083ce50caae55f5b927df5d53  Assets/Scripts/Core/IslandSkyline.cs
+          3b51784158c7bc277a3c2c4125c33ad72c864444410536ba1815f4014b626fa5  Assets/Scripts/Core/IslandTerrainStreamer.cs
           27edbf723c6bcb53bb6508167dcec36bd25e7ea30468fb32d05255b4ff85f5ec  Assets/Scripts/Core/JetFlight.cs
-          09d0b9eae9b536da3654a7b710c90114302d2cb1c41c60dcd46190a16e49b6c9  Assets/Scripts/Core/MiniDroneProjectile.cs
+          ceb87a358bb25dffc382853b9f5bfc200ccba11f961fb6ca759155f87cc4ea6a  Assets/Scripts/Core/MiniDroneProjectile.cs
+          1696559f41e0a7a7b71ca21ebcff258a0bd85978a15f191c00d635e1a4f65a1c  Assets/Scripts/Core/MiniDroneSystem.cs
           7ec3a55821ed9a15ac79b1ac0e12dadc28e7eae9ffe947751991c42796e6fb89  Assets/Scripts/Core/Phase1CharacterFactory.cs
-          2fd626d0d018fe64dda199355326411c2531f513bf2f711369d8abfcdd52b07f  Assets/Scripts/Core/ShowcaseProps.cs
+          df46c7b8c5ba3b7fa81048fb1d0a26b8b26863ed6263a78290939c21fa768852  Assets/Scripts/Core/ShowcaseProps.cs
           2d52f113f8d4ba9eafd40f4333c4ae7c73ccb6a173808eb46845c4b74568d06f  Assets/Scripts/Core/TrainingCar.cs
-          79f3f7968a785dfb1fbd0f2a9e52b57f571a573cc08e1aa67b3cc19692d96dd5  Assets/Scripts/Core/UavFlight.cs
-          60aedf81b847d8751af88e63ff7e42f2bdb6a1860d9b52a0f00cfe139e25dca0  Assets/Scripts/Net/NetLobby.Cabin.cs
+          6bc77eec01454c8a290ac2c7aa96c6607114cdba86662013993029fcb691a634  Assets/Scripts/Core/UavFlight.cs
+          b14ff582b18b9fd4b9f518fc1c4f59511f53e3e4c10267f358a955b59c612983  Assets/Scripts/Core/YemenBeacon.cs
+          b9f47a29a6f2cd1f1b6f9758dadf3e81c17f4d4205d82ee61124580535227211  Assets/Scripts/Enemy/EnemyAI.cs
+          515b86b8c5f2ce0be49f28bfbfceb37c56aa76f2cb5ffe5a8fa8581c74fac207  Assets/Scripts/FX/Fx.Rockets.cs
+          68ad683334740953aa53b2272d8183fffa6e16003d003533aa04c2af55f2d18b  Assets/Scripts/FX/Fx.Rockets.cs.meta
+          b83534b5bd7ac6b5153c84fbba9b962cdf1df0da36d0fb2b5d0d4300e26c3601  Assets/Scripts/FX/Fx.cs
+          c652c57434adf69a5f21bd7f4152a0309bed6de589cbe3ba20184b32891671a7  Assets/Scripts/FX/GroundContactFx.cs
+          086fe698ff318582a7e78776dbebc757626adf0e0f327e696f0131e19e20ef59  Assets/Scripts/Net/NetLobby.Cabin.cs
           ec10ab0bad1173b8f7be7e57be60aecdcba06fc270f3ac3ede540df50c1241f1  Assets/Scripts/Net/NetLobby.Cabin.cs.meta
+          2fa3c0132f23a834142cc84a70e19d067c2d52a2b7c7b693aec68bf1a6083f10  Assets/Scripts/Net/NetLobby.Fleet.cs
+          0202e1c29cfd7057939a02fe3ae8b3a9a7fd6ccf11c75445d1546a990e820a42  Assets/Scripts/Net/NetLobby.Fleet.cs.meta
           474327865902d8002a73a83b3a2d30cef38ccd0eb453cc6a237e257708410ae1  Assets/Scripts/Net/NetLobby.Zone.cs
-          4c4e4120a6d6c68783486afd7725094bf75603856560d38343531e42f89eef89  Assets/Scripts/Net/NetLobby.cs
-          dd90d4887418b7364c517773c7eb40818918ab73443b183e861739ca6fa4f14f  Assets/Scripts/Net/NetWeaponSync.cs
-          8e3ddb0fb6e8fe37ff9ce37faeaa6afc68aab7f92251ab2eb86d2e5234d7f76e  Assets/Scripts/Net/RemotePresentation.cs
+          bb6d61b47135372f2e2077484df021528ea31f843680102ac316973249426993  Assets/Scripts/Net/NetLobby.cs
+          86bce29d65506a4d8ccd659d1a60c91dda67ab36af565f0f7260c799adff629a  Assets/Scripts/Net/NetWeaponSync.cs
+          c29a5b9b9a18c434c111088c7ace602cc924332d08b1990743f81072af169575  Assets/Scripts/Net/NetWorldSync.cs
+          883dd378db101098346b0061e2a32341988ff32742838796c226c4a4d92ac47d  Assets/Scripts/Net/RemotePresentation.cs
           5f89da79be7b032b58bbfc949dbb9291cb944e1c86256f3f9016cf1c9ab33228  Assets/Scripts/Net/RemotePresentation.cs.meta
-          e7fa39e5ef5695f5b404d1e11ec0b98f628df2a7a28c65669d6d17068a012773  Assets/Scripts/Player/BackPack.cs
+          9ea2fb2e6e3ca6bc85ba2fe041809ac8f6691d64c8cd1cc2ca786b324b9f0f4e  Assets/Scripts/Player/BackPack.cs
           56fa5c81724ac6d041982d9fd6aed40affc2c2ef7daa2c153228df9dbea20ca4  Assets/Scripts/Player/CabinLayout.cs
           2fbce98a8c085562cee0e91c88f8b9b266c2f5963ef89a44da6c0122bfc5f562  Assets/Scripts/Player/CabinLayout.cs.meta
           0ba004b53e74b05997b08cb3573fa283991eee912959a3688f228162df67b562  Assets/Scripts/Player/CabinPresentation.cs
           d6c6f9b0d2ba6f6f235ae18b523af588002952b6513146083ed579e9eb130acb  Assets/Scripts/Player/CabinPresentation.cs.meta
-          182a019f98647de3450f7f316383f3cb454fce6e86f01e15701deea4602c7689  Assets/Scripts/Player/CameraRig.cs
-          7d389e0902cbf2f3060bb3d30c63d29d50d0c80a09f955a512001d4aa8947934  Assets/Scripts/Player/CarryFit.cs
+          314682efb7a2765d1ebe27e8691390c84161b122d8448fea2741cc248795fa8d  Assets/Scripts/Player/CameraRig.cs
+          6318c74634db770a1340160e548830b2ffab03884627c1f59c14345e275a3e91  Assets/Scripts/Player/CarryFit.cs
           756eb4a183bcc12c47bc33f2d7e4869c35bad007873b854322edd209401aa8ce  Assets/Scripts/Player/CarryFit.cs.meta
-          a5e7bf801e369e14735b288d2423c1a445476c7b7f7b67c1acf4458bf960b523  Assets/Scripts/Player/CarryFitReview.cs
+          e14bf0fe788f3a3ff735a2e3fce802f721fce3652d20b106743e11cd92695d8a  Assets/Scripts/Player/CarryFitReview.cs
           79bc94e8b0d1d8e83de11cc710c6152641b3584050f30c50eb66d916cf913c7f  Assets/Scripts/Player/CarryFitReview.cs.meta
-          f287182ea833f25acb545e5494063bdd7ed1a8c0bc527b5f036d5e785f836b2c  Assets/Scripts/Player/ControlMotion.cs
-          9e2f980f7ed713007313bdc2b1dd3d206d46a45445664e8052d5a2cd7c35e96d  Assets/Scripts/Player/DropAircraft.cs
+          acaf441381357c5ecc4a037c8857b99ffb7f1f9cbf809110ed7549a8db29b136  Assets/Scripts/Player/ControlMotion.cs
+          41ab2f5ad8420d78499070e3842ebe8d9a7d75b60b09134b733ecb0c86632dbd  Assets/Scripts/Player/DropAircraft.cs
           5a18c7dc1b5826ace79f8529b749ea3f46477edb912a9440ade3964889cd71ea  Assets/Scripts/Player/DropDescent.cs
           328d29d76fd0b066bfbe2be14867126c09866700838332b315a3efa86a7b43e1  Assets/Scripts/Player/DropDescent.cs.meta
           a1efb0a7d33a694a39172864739a8829cd986505437f943d779b51dbf747999b  Assets/Scripts/Player/GaitResponse.cs
           18ce7fcd54857a8a0eefc4327bfd430143d96e3ddec1bb63c59b594bce1dd4f7  Assets/Scripts/Player/HeroTrain.cs
           d7cd7ef8ef0dc496ca3cf3c04081c685dd02a9dd5a0f6ea7b6a902b159fcd407  Assets/Scripts/Player/HeroTrain.cs.meta
-          819f29e354218052085f3227f914f76e38e602531cd7b7fb6f4aaa6a5871ed3a  Assets/Scripts/Player/PlayerController.cs
+          8bb4a07ef0597184d497819bf6cfce7bad2c8515ff6a5ee28c8133f30fef2d22  Assets/Scripts/Player/PlayerController.cs
           8e838b5d73812094aded36b8a6c6862b2edec4a5bffadf2c54ac1d6e5e45a420  Assets/Scripts/Player/PowerHands.cs
-          0c3f50e6fbc27c7fa65bb698b700745c388e35dd8bd0604796b8749af4e82678  Assets/Scripts/Player/SoldierModel.cs
+          d122c115222d3a177ea4f132894f9d5db187c9d63a4b3bf000ee80a24b76756b  Assets/Scripts/Player/SoldierModel.cs
+          5962c9005a155abcd6e5f3dadb8f38364d9f4bc8119f5b51ec32bdd02f4e69a5  Assets/Scripts/Player/StrapFit.cs
+          240e671801f424d0c7310f26fa6d2032e5e5efebd81feaec27ce17dc018779aa  Assets/Scripts/Player/StrapFit.cs.meta
           57ec526adce6f24f5f3c28d4274b6d82a9ac421bdc96066008f9945224572b10  Assets/Scripts/Player/TrainSpring.cs
           95e1b03be2a9e16da3cbc278ef498787f340d100bc991cccdaf46a979a34f991  Assets/Scripts/Player/TrainSpring.cs.meta
           6c8d2a750385a66434135a75f3462dfec34ff6f5aaba82d5f43f2451251d3b16  Assets/Scripts/Player/TraversalFrame.cs
           38070b728a4746206144bbf134c495b7b1710104e3a67f82a30b6cc05d1503e6  Assets/Scripts/Player/VehicleOrbit.cs
-          e5ad1f0467db9f4b0c41b6bed1d5d7e0c2b72a7d2f525ed6eb3362f47a236121  Assets/Scripts/UI/CameraArtOverlay.cs
+          ccd4fe4354f8ba09cff3b9d5bd8ff35a8e381ec671dec72dde6e9d4108271b70  Assets/Scripts/UI/CameraArtOverlay.cs
           88a07ff4f2371c009c858e849c876edb0df458b53d91476515141b33aaef4851  Assets/Scripts/UI/CameraArtOverlay.cs.meta
-          8b7c760d59f75f189f5cecc671488f70272e6076cab0b41b2bb34e50d71b760c  Assets/Scripts/UI/GameUI.cs
-          bc452b683b451dbd1c92031c49fbf5e29d28f003b523133325d02c509a1e50f1  Assets/Scripts/UI/ScopeOverlay.cs
+          9c3383cf5369f845cb94fc062b31324906d45102e8ccd7bc59c4b9bc3232a604  Assets/Scripts/UI/GameUI.Atlas.cs
+          5a07fce6df9df0d378036df0cb4444dead3322ed74e2b27052de93ef47debf8a  Assets/Scripts/UI/GameUI.Bag.cs
+          dcaa36caacf88e08b67365a5582d4b970d5d478682823e15e6eb47cce8cb544e  Assets/Scripts/UI/GameUI.Fleet.cs
+          74e3cd1f06dea696c4bbfef8f4e79e9150bb06cc2b39e2135320319a825b1c9a  Assets/Scripts/UI/GameUI.Fleet.cs.meta
+          012860bb5d1070961c5d3a878cc622f9986c637ee7b0a5dd25654a20659e3f4b  Assets/Scripts/UI/GameUI.Rifles.cs
+          c1549c23c35b871fc5ef97576b13ce9fbfdbbe1a7659c95250ea43f62d35a94b  Assets/Scripts/UI/GameUI.cs
+          c3f6fc1722ca3bb54a8cd570799df332862c7c3a44697f11b6c0be72c5cce40f  Assets/Scripts/UI/MapPanZoom.cs
+          4fe9bdbf3742116e3521c3a270236928a877ad19eaeb528571e8447422bca1a6  Assets/Scripts/UI/ScopeOverlay.cs
           f58b76337434e47ba0625e6872f88af77ffae6ea0d9628d8cc1d171536d57bf0  Assets/Scripts/UI/TouchButton.cs
           c1bf9039d4f3ad3c3615cbbfac6deb481505fb3f811808bf8e54587a522b4b05  Assets/Scripts/UI/TouchJoystick.cs
-          2fa7da4a7ba590a2adae76563b7520fc944e89b81673e1c57f9dfc323eaf4381  Assets/Scripts/Weapons/WeaponSystem.cs
+          2c54672b749460c77dfae5503cf6bc24fa730d593f6f3cdb7d2080291f7a9436  Assets/Scripts/Weapons/Arsenal.cs
+          8e8d83a72788d3a2cc27f0639f0f39e256f714d8b7f59ad9a5e9fa5b26d3ee16  Assets/Scripts/Weapons/GunModels.cs
+          227e0d08e83c1097ba938feaf056c3677e13842c85dfed21d264bc50e756b10b  Assets/Scripts/Weapons/HdWeapon.cs
+          8975e787d1479f184ecc05c733d724466b5b35ea734a72f5f598637aeacf972e  Assets/Scripts/Weapons/ThrowableGrenade.cs
+          f73c0ff258f09ba40298e52157b28765af978f1b9da6a06d89692a38838e0311  Assets/Scripts/Weapons/WeaponCrates.cs
+          d668fe84412a8db9a173e5d6f4383038550afe762450634b92f7993500b2caa0  Assets/Scripts/Weapons/WeaponStats.cs
+          5cc49c4ddbbac0601e247e21a2e44f912697dbaae7e23cf1377a11f6f7808d4a  Assets/Scripts/Weapons/WeaponSystem.cs
           93fbe5e8841362be49403eec2b85b09fd6b20571aa3b16d500fcf27e1606caad  Assets/Scripts/Weapons/WeaponViewPolish.cs
-          cb3fce96e0496eb3c7416fa57451ce46a4da56eadacad4128ff2e7556af82087  Assets/Shaders/WarZoneLit.shader
+          47f3ce0ff2e92c2d937184a08a51c41d522f1e33e7f98bde8118f8c45c922b11  Assets/Shaders/WarZoneLit.shader
+          2068e39f5b3466a01a4c161d1a5cdd38dac4f5cd5010de4a825e91f32862bf90  Assets/Shaders/WarZoneWeapon.shader
           81b8a8470a5cb1725b8c5359cb13717bcebeeae2eff034c12b1f2722284c201b  Docs/LOCAL_PHASE_REPORT_AR.md
+          fb8e731481b9e8fbfded2adf5ea55fdc9e41853f09d2ee5439766e95c69f207d  Tools/art/bake_entrances.py
+          4b325b3c73ada539e381df984ca05117a0fc1981d941af75fdbed77363655341  Tools/art/bake_headlands.py
+          747d7df4854da29567b606bd3a7e4d7438a7f7a883f3241e85988263e66ca951  Tools/art/building_geometry.py
+          e29510524c5318493ec0011a0a2f7aa7b629668197b7a410701e0b859982c471  Tools/art/check_entrances.py
+          337c17dca91a65efd5c5556807fcd7c87c13fa2aa25b9ace3bfd450db55d00c8  Tools/art/check_fleet.py
+          c9db08579bc8e27a816546dbd8553c88a879c941b38a01643cd3b8bce5eb71d7  Tools/art/check_green_sight.py
+          58bdedb6546438fe1ac397e24c42ffe8b6d325cc6c5499a7132c8ea501853137  Tools/art/check_headlands.py
+          cdb830eadeb0da55cea79da6b23f15f30c622e724660e5452ad03621e4c861f0  Tools/art/drone_hud.py
           2f9bcc2a6d550e6399970711102058e6b5c4c6fbbfb981ff4ed1a038c9f31492  Tools/controls/Comparison.cs
           b090fed1d9e7243c14f038f26ef20922085b0214e4d0235ecea117dfda16e6b8  Tools/controls/Precision.cs
-          45c39af8794177931c10d664312e3751ca87d762ebbe079e4a1d5eebd96e1baf  Tools/controls/Replay.cs
+          689cb7d31d355de6e0bb9b7dc6c04e2686e357e28eff7384f4e6adf6ce8277b4  Tools/controls/Replay.cs
           185b72abe5b346dfe1532d1020602fa38878bc50d3b29360a07c8e437c8deea5  Tools/controls/Replay.csproj
-          c77a38e2b5be3252afa8924e48464f5378a3cabbb85891a830abb10192c2b924  Tools/controls/TestWorld.cs
+          2b8437c36834dacf8cfd7695b22c66be82ace9d2b66d1529c4443810dd2c86e0  Tools/controls/TestWorld.cs
           c0dfe943db2cbd800656d32204a3bb7e447ca87ade6af67b9c3808ae0a605c17  Tools/controls/accept_local.py
           f610d8bc4cd2063a02a10cbe5724d3fbecac409ce0d1c73462dd1537136307d6  Tools/controls/audit_local.py
           61e6459981973ea1a7497f135b5ee80906b778ddd4f1b37cfe34e5f18c0c9fec  Tools/controls/check_rigs.py
@@ -107,7 +210,7 @@ jobs:
           ef5d6f7d012e9c675c42c664c546723eaf6c08669c0d354a0d2bf4614de5cc8b  Tools/controls/precision_compare.py
           330735bc0e3f19e879a5b8699cdee9af5e83b21c30b667282b5125c962f6fed6  Tools/controls/review_trace.py
           HASHES
-          test "$(wc -l < approved.sha256)" = 74
+          test "$(wc -l < approved.sha256)" = 177
           sha256sum -c approved.sha256
           git ls-files -z 'Assets/Scripts/*.cs' 'Assets/Editor/*.cs' 'Assets/Shaders/*' 'Assets/WarZoneOutfits/*.fbx' 'Assets/WarZoneOutfits/*.jpg' 'Assets/Resources/*.bytes' | xargs -0 sha256sum > runtime.sha256
       - name: Download and stage Phase 1 character assets
@@ -182,6 +285,7 @@ jobs:
           patch --batch Tools/ci/roadmap_smoke.py /tmp/check.patch
           sed -i 's@Mathf.InverseLerp(walk, pc != null ? pc.sprintSpeed : 6.6f, speed)@Mathf.InverseLerp(walk, pc != null ? pc.sprintSpeed : PlayerController.DefaultSprintSpeed, speed)@' Tools/ci/roadmap_smoke.py
           echo '7e517142e6d24ce7c6b112095a64ac2212bed9721eac2830ab5a7728dd4457cc  Tools/ci/roadmap_smoke.py' | sha256sum --check
+          sed -i 's/if (!cc || !cc.enabled) return 0f;/if (!cc || !cc.enabled || RemoteView) return 0f;/' Tools/ci/roadmap_smoke.py
           python3 Tools/ci/roadmap_smoke.py | tee smoke.log
       - name: Replay touch, movement and sight transitions
         run: |
@@ -282,8 +386,9 @@ jobs:
         run: |
           set -euo pipefail
           "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.CarryFitReview.Check -logFile "$PWD/rig.log"
-          grep -E 'RACK_(PACK|MODEL|ACTOR|OK)' rig.log
-          grep -F 'RACK_OK actors=12 packs=3 weapons=31' rig.log
+          grep -E 'RACK_(PACK|MODEL|ACTOR|STRAPS|OK)' rig.log
+          test "$(grep -c '^RACK_STRAPS ' rig.log)" = 36
+          grep -F 'RACK_OK actors=12 packs=3 weapons=32' rig.log
           grep -F 'Exiting batchmode successfully now!' rig.log
           if grep -inE 'error CS[0-9]+|Compilation failed|Scripts have compiler errors|Fatal Error|Shader error in|Error compiling shader|Exception:|NullReferenceException' rig.log; then exit 1; fi
           sha256sum --check --quiet approved.sha256
@@ -300,7 +405,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rig-696e440
+          name: checks-d5cd764
           path: |
             source.txt
             approved.sha256
@@ -310,3 +415,134 @@ jobs:
             validation.log
             actors.log
             rig.log
+      - name: Build test APK after validation only
+        id: package
+        if: success() && steps.actors.outputs.passed == 'yes'
+        timeout-minutes: 135
+        run: |
+          set -euo pipefail
+          mkdir -p build/Android Assets/StreamingAssets
+          {
+            echo "phase1=d5cd764112397351bbfd95852d31e613ad1a9e8b"
+            echo "review=$GITHUB_SHA"
+            echo "run=$GITHUB_RUN_ID"
+            echo "unity=2022.3.62f1 GLES3 ARM64 IL2CPP WZ_REVIEW"
+            cat approved.sha256
+          } > Assets/StreamingAssets/Phase1-build.txt
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          src = Path("Assets/Editor/BuildScript.cs").read_text()
+          assert src.count("options = BuildOptions.None,") == 1
+          wrapper = src[:src.index("    /// <summary>Guarantees runtime shaders")]
+          wrapper = wrapper.replace("public static class BuildScript", "public static class IslandReviewBuild")
+          wrapper = wrapper.replace('[MenuItem("WAR ZONE/Build Android APK")]', '')
+          wrapper = wrapper.replace("options = BuildOptions.None,", 'options = BuildOptions.None, extraScriptingDefines = new[] { "WZ_REVIEW" },')
+          Path("Assets/Editor/IslandReviewBuild.cs").write_text(wrapper + "}\n#endif\n")
+          PYTHON
+          sha256sum --check --quiet runtime.sha256
+          sha256sum -c approved.sha256
+          echo "Non-development + WZ_REVIEW (prepared assets from passed validation)"
+          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.IslandReviewBuild.BuildAndroid -customBuildPath "$PWD/build/Android" -logFile "$PWD/unity.log" &
+          UPID=$!
+          while kill -0 $UPID 2>/dev/null; do
+            sleep 60
+            echo "=== $(date +%H:%M:%S) alive, log lines: $(wc -l < unity.log) ==="
+            tail -n 3 unity.log | cut -c1-200
+          done
+          CODE=0
+          wait "$UPID" || CODE=$?
+          echo "Unity exit code: $CODE"
+          exit $CODE
+      - name: Check APK and performance recorder
+        run: |
+          set -euo pipefail
+          apk=build/Android/WarZone.apk
+          test -s "$apk"
+          sha256sum "$apk" | tee apk.sha256
+          stat -c 'APK_BYTES=%s' "$apk" | tee size.txt
+          grep -E 'WAR ZONE build result: Succeeded .*errors=0' unity.log
+          sha256sum --check --quiet runtime.sha256
+          sha256sum -c approved.sha256
+          if grep -E 'Shader error in|Error compiling shader|error CS[0-9]+' unity.log; then exit 1; fi
+          python3 - <<'PYTHON'
+          import zipfile, json, pathlib
+          with zipfile.ZipFile("build/Android/WarZone.apk") as apk:
+              assert "lib/arm64-v8a/libil2cpp.so" in apk.namelist()
+              data=apk.read(next(n for n in apk.namelist() if n.endswith("/global-metadata.dat")))
+              for item in [b"IslandReview", b"peakSampledUnityBytes", b"tierFrames", b"overCapBudget", b"thermal_status", b"memory_warning", b"unity_bytes", b"longestOverBudgetSeconds", b"IslandTerrainStreamer", b"HeadlandHorizon", b"WeaponCrates", b"NetLobby"]:
+                  assert item in data, item
+              assert apk.read("assets/Phase1-build.txt")==pathlib.Path("Assets/StreamingAssets/Phase1-build.txt").read_bytes()
+              for item in [b"LookGesture", b"CameraBoom", b"IntegratePlanar", b"FollowStep", b"FrameBudget", b"SupportsSpawn", b"CancelGameplayInput", b"BeginRespawn", b"EndRespawn", b"CameraClearance", b"CabinLayout", b"CabinPresentation", b"DropDescent", b"CameraArtOverlay", b"CameraArtLayout", b"CabinViewClock", b"HudHoldContact", b"BeginRemote", b"EndRemote", b"FireStation", b"FleetBlast"]:
+                  assert item in data, item
+              assert b"AlignCameraToSight" not in data
+              hooks=json.loads(apk.read("assets/bin/Data/RuntimeInitializeOnLoads.json"))["root"]
+              assert len([h for h in hooks if h["className"]=="IslandReview" and h["methodName"]=="Install"])==1
+              print("PHASE1_PROVENANCE_OK ISLAND_REVIEW_IN_APK ARM64 IL2CPP")
+          PYTHON
+          signer=$(find -L "$(dirname "$UNITY_EDITOR_PATH")/Data/PlaybackEngines/AndroidPlayer/SDK/build-tools" -name apksigner | sort -V | tail -1)
+          test -n "$signer"
+          chmod +x "$signer"
+          "$signer" verify --verbose --print-certs "$apk" | tee current-cert.txt
+          if grep -qi 'certificate SHA-256 digest: 59840ce3378502ac1fe52ba8b27414f4e9832162d93fb78411b891271b419974' current-cert.txt; then echo MATCH_PREVIOUS_61624b0; else echo DIFFERENT_CERT_PREVIOUS_61624b0; fi
+          aapt="$(dirname "$signer")/aapt"
+          test -x "$aapt"
+          if test -x "$aapt"; then
+            "$aapt" dump badging "$apk" > package.txt
+            if grep -q "^application-debuggable" package.txt; then exit 1; fi
+            grep -E "^package:|^native-code:|^sdkVersion:|^targetSdkVersion:|^application-debuggable" package.txt || true
+          fi
+      - name: Show log tail
+        if: always()
+        run: |
+          grep -nE "error CS|Build Finished|Build succeeded|BuildFailed|Exception|FAILURE|Gradle|il2cpp" unity.log | tail -40 | cut -c1-240 || true
+          tail -n 60 unity.log | cut -c1-240 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unity-log
+          path: |
+            unity.log
+            apk.sha256
+            size.txt
+            current-cert.txt
+            package.txt
+      - name: Check rig, clip, bag and equipment combinations without rendering
+        run: |
+          set -euo pipefail
+          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.CarryFitReview.Check -logFile "$PWD/rig.log"
+          grep -E 'RACK_(PACK|MODEL|ACTOR|STRAPS|OK)' rig.log
+          test "$(grep -c '^RACK_STRAPS ' rig.log)" = 36
+          grep -F 'RACK_OK actors=12 packs=3 weapons=32' rig.log
+          grep -F 'Exiting batchmode successfully now!' rig.log
+          if grep -inE 'error CS[0-9]+|Compilation failed|Scripts have compiler errors|Fatal Error|Shader error in|Error compiling shader|Exception:|NullReferenceException' rig.log; then exit 1; fi
+          sha256sum --check --quiet approved.sha256
+          sha256sum --check --quiet runtime.sha256
+      - uses: actions/upload-artifact@v4
+        if: success() && steps.package.outcome == 'success' && steps.actors.outputs.passed == 'yes'
+        with:
+          name: WarZone-d5cd764-APK
+          compression-level: 0
+          path: build/Android/*.apk
+          if-no-files-found: error
+      - name: Prepare smaller transfers for a large test APK
+        id: parts
+        if: success()
+        run: |
+          if [ "$(stat -c '%s' build/Android/WarZone.apk)" -gt 524288000 ]; then
+            split -n 2 -d build/Android/WarZone.apk "$RUNNER_TEMP/WarZone.part"
+            echo "split=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.parts.outputs.split == 'yes'
+        with:
+          name: phase1-d5cd764-part00
+          path: ${{ runner.temp }}/WarZone.part00
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: steps.parts.outputs.split == 'yes'
+        with:
+          name: phase1-d5cd764-part01
+          path: ${{ runner.temp }}/WarZone.part01
+          compression-level: 0
+          retention-days: 1
