@@ -67,7 +67,7 @@ namespace WarZone
             // Keep menus and the layout editor outside it. Online play does not pause time.
             cv = Stretch("Gameplay", cv);
             gameplay = cv.gameObject.AddComponent<CanvasGroup>();
-            BuildControls(); BuildHud(); BuildCompanions(); BuildIslandMap(); BuildBag(); BuildPowers();
+            BuildControls(); BuildHud(); BuildCompanions(); BuildIslandMap(); BuildFleet(); BuildBag(); BuildPowers();
             cv = go.transform;
             BuildPause(); BuildDead();
             ws.AmmoSpent += RefreshSpentAmmo; ws.Changed += RefreshWeapon; ws.HitMarker += OnHit; hp.Changed += OnHealth; hp.Died += OnDied;
@@ -1027,6 +1027,7 @@ namespace WarZone
         void SetIslandMap(bool open)
         {
             if (islandMapPanel == null) return;
+            if (!open) CloseFleetMap();
             islandMapPanel.SetActive(open);
             if (open) { mapZoom.ResetView(); UpdateIslandMap(); }
         }
@@ -1688,6 +1689,7 @@ namespace WarZone
         void Update()
         {
             ApplySafeArea();
+            UpdateFleet();
             if (SettingsOpen) RefreshQualityTitle();
             var parkedJet = JetFlight.Instance;
             bool offerJet = parkedJet && parkedJet.CanOfferSeat && !ws.Aiming && CanUseGroundButton();

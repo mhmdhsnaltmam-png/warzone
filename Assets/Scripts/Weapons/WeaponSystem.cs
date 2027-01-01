@@ -697,6 +697,13 @@ namespace WarZone
             Sfx.Play2D("hit", .5f);
         }
 
+        static readonly WeaponStats Naval = new WeaponStats { series=0, damage=120f, blast=15f };
+        internal void NavalImpact(Vector3 point)
+        {
+            bool hit=false, killed=false;
+            Explode(point, Naval, ref hit, ref killed);
+        }
+
         static readonly WeaponStats Mosaic = new WeaponStats { damage=75f, blast=6f };
         static readonly WeaponStats Flame = new WeaponStats { damage=120f, blast=4f };
         static readonly WeaponStats Pulse = new WeaponStats { damage=25f, blast=5f };

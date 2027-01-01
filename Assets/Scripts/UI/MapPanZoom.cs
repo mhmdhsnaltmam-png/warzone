@@ -7,8 +7,15 @@ namespace WarZone
     /// Touch pan and pinch zoom for the field map. The map is a single UI surface;
     /// moving/scaling its RectTransform keeps roads, labels and markers aligned.
     /// </summary>
-    public sealed class MapPanZoom : MonoBehaviour, IBeginDragHandler, IDragHandler, IScrollHandler
+    public sealed class MapPanZoom : MonoBehaviour, IBeginDragHandler, IDragHandler, IScrollHandler, IPointerClickHandler
     {
+        internal System.Action<Vector2> BuildingTap;
+        public void OnPointerClick(PointerEventData e)
+        {
+            if (BuildingTap != null && !pinching && !e.dragging && Input.touchCount < 2 &&
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(rect,e.position,e.pressEventCamera,out var point))
+                BuildingTap(point);
+        }
         RectTransform rect;
         Canvas rootCanvas;
         const float minScale = 1f;

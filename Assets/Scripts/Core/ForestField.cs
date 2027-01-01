@@ -321,6 +321,7 @@ namespace WarZone
                     int seed = rnd.Next();
                     if (!Grows(x,z,(seed & 1023)/1024f)) continue;
                     if(powerField && powerField.Cleared(x,z)) continue;
+                    if(Fleet.ClearOfTrees(x,z)) continue;
                     float y = terrain ? terrain.VegetationHeight(x,z) : IslandTerrainStreamer.MeshHeight(x,z);
                     if (y < -.3f || y > 150f) continue;
                     // pines and broadleaf trees grow in patches

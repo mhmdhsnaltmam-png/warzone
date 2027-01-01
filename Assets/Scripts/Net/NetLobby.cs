@@ -203,7 +203,10 @@ namespace WarZone.Net
         void UnhookPowers()
         {
             if (handlersRegistered && nm!=null && nm.CustomMessagingManager!=null)
+            {
                 nm.CustomMessagingManager.UnregisterNamedMessageHandler(PowerMessage);
+                nm.CustomMessagingManager.UnregisterNamedMessageHandler(FleetMessage);
+            }
         }
 
         async void LeaveRoom()
@@ -231,6 +234,7 @@ namespace WarZone.Net
         void SetAi(bool on)
         {
             if (!on && remoteRockets == null) remoteRockets = new RpgProjectiles(NetConfig.MaxPlayers - 1, null);
+            if (Fleet.Live) Fleet.Live.ResetAmmo();
             remoteRockets?.Clear();
             if (JetFlight.Instance != null) JetFlight.Instance.FinishRound();
             if (roomWeapons != null) roomWeapons.SetLootMode(false);
@@ -276,6 +280,7 @@ namespace WarZone.Net
             }
             if (nm.IsServer && challenge==0) ResetPowers();
             cmm.RegisterNamedMessageHandler(PowerMessage, ReceivePower);
+            cmm.RegisterNamedMessageHandler(FleetMessage, ReceiveFleet);
             cmm.RegisterNamedMessageHandler(CarMessage, ReceiveCar);
             cmm.RegisterNamedMessageHandler(MsgHit, OnHitMessage);
             handlersRegistered = true;
@@ -782,6 +787,7 @@ namespace WarZone.Net
 
         void DoRoundStart()
         {
+            if (Fleet.Live) Fleet.Live.ResetAmmo();
             remoteRockets?.Clear();
             ResetPowers();
             if (nm.IsServer)
@@ -902,6 +908,7 @@ namespace WarZone.Net
             PublishCabinSnapshot(true);
             SendZone(sender);
             SyncPowers(sender);
+            SyncFleet(sender);
         }
 
         void OnClientGotCrate(ulong sender, FastBufferReader r)

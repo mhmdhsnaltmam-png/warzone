@@ -122,6 +122,8 @@ namespace WarZone
             if (cols != null) foreach (var c in cols) c.enabled = false;
         }
 
+        internal void Intercept() { if (Flying) { Fx.Explosion(transform.position, 5f); Exit(true); } }
+
         void Exit(bool crashed)
         {
             ResetRepeatTouch();

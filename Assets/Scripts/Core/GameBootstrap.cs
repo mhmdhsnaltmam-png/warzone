@@ -42,6 +42,7 @@ namespace WarZone
                 forest.Play();
             }
             BuildWorld(root);
+            root.gameObject.AddComponent<Fleet>();
             if (graphics) graphics.BindSun(RenderSettings.sun);
             BuildPlayer(root);
         }
