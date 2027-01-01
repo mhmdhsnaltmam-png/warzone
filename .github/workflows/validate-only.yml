@@ -1,7 +1,7 @@
 name: WAR ZONE Validation and IslandReview APK 986ec0a
 on:
   push:
-    branches: [test/package-57c0e12]
+    branches: [test/review-57c0e12]
 permissions:
   contents: read
 jobs:
