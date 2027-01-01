@@ -51,7 +51,7 @@ namespace WarZone
                 at.y>42f || ForestField.HardSurface(at.x,at.z));
             if (wet) at.y=surface;
             float gain=landing ? .81f : crouch ? .14f : run ? .49f : .32f;
-            Sfx.Play(wet ? "water" : hard ? "stone" : "earth",at,gain,
+            Sfx.Play(wet ? "water" : Sfx.Footstep(run || landing,hard,left),at,gain,
                 landing ? .72f : left ? .96f : 1.045f,remote ? 1f : .48f);
             if (hard || Fx.DistanceSquared(at)>28f*28f) return;
             if (!wet && AdaptiveGraphics.ActiveQuality>=2 && distance>.001f)

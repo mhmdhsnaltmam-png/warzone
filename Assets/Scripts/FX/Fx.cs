@@ -645,12 +645,19 @@ namespace WarZone
             return c;
         }
 
+        static readonly string[] WalkSteps = { "walk0", "walk1", "walk2", "walk3" };
+        static readonly string[] RunSteps = { "run0", "run1", "run2", "run3" };
+        internal static string Footstep(bool running, bool hard, bool left) =>
+            (running ? RunSteps : WalkSteps)[(hard ? 2 : 0) + (left ? 0 : 1)];
+
         internal static void PrepareDetails()
         {
             Get("shot_rifle"); Get("shot_smg"); Get("shot_pistol"); Get("shot_sniper"); Get("shot_shotgun");
             Get("aks_out"); Get("aks_in"); Get("aks_rack"); Get("aks_fast"); Get("passby");
             Get("field_far0"); Get("field_far1"); Get("field_far2");
-            Get("earth"); Get("stone"); Get("water"); Get("tyre"); Get("fabric");
+            foreach (var id in WalkSteps) Get(id);
+            foreach (var id in RunSteps) Get(id);
+            Get("water"); Get("tyre"); Get("fabric");
             Get("open"); Get("close"); Get("latch"); Get("heal"); Get("shield");
             Get("alert"); Get("win"); Get("end"); Get("spark");
         }
@@ -672,7 +679,9 @@ namespace WarZone
                 case "field_far0": case "field_far1": case "field_far2":
                 case "release": case "seat": case "slide":
                 case "passby": case "rack":
-                case "earth": case "water": case "stone": case "tyre": case "fabric":
+                case "walk0": case "walk1": case "walk2": case "walk3":
+                case "run0": case "run1": case "run2": case "run3":
+                case "water": case "tyre": case "fabric":
                 case "open": case "close": case "heal": case "shield": case "alert":
                 case "win": case "end": case "spark": case "latch":
                     return Resources.Load<AudioClip>("Audio/Details/"+id);
@@ -821,7 +830,7 @@ namespace WarZone
                 float distance = Mathf.Sqrt(Fx.DistanceSquared(pos));
                 bool blast = id == "explosion";
                 bool detail = id=="aks_out" || id=="aks_in" || id=="aks_rack" || id=="aks_fast" ||
-                    id=="earth" || id=="stone" || id=="water" || id=="tyre" ||
+                    System.Array.IndexOf(WalkSteps,id)>=0 || System.Array.IndexOf(RunSteps,id)>=0 || id=="water" || id=="tyre" ||
                     id=="release" || id=="seat" || id=="slide" || id=="mag_in" || id=="mag_out" || id=="rack" || id=="spark" || id=="fabric" || id=="latch";
                 reach = id == "shot_w16" ? 55f : blast ? 330f : detail ? 46f : 150f;
                 if (distance >= reach) return;
