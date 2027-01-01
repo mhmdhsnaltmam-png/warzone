@@ -1,12 +1,12 @@
-name: WAR ZONE Rig validation only
+name: WAR ZONE Validation and IslandReview APK 005956c
 on:
   push:
-    branches: [test/rig-908de1b]
+    branches: [test/package-005956c]
 permissions:
   contents: read
 jobs:
   validate:
-    if: contains(github.event.head_commit.message, '[rig-validation]')
+    if: contains(github.event.head_commit.message, '[package-005956c]')
     runs-on: ubuntu-22.04
     timeout-minutes: 250
     steps:
@@ -19,14 +19,14 @@ jobs:
           df -h /
       - uses: actions/checkout@v4
         with:
-          ref: 696e440efe210eca044a6390228dae5420f1a4d3
+          ref: 005956c6c9dc1f6fd109f8474549e70789e5bfa8
           persist-credentials: false
-      - name: Verify exact source and 74 approved files
+      - name: Verify exact source and 80 approved files
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 696e440efe210eca044a6390228dae5420f1a4d3
+          test "$(git rev-parse HEAD)" = 005956c6c9dc1f6fd109f8474549e70789e5bfa8
           git log -1 --format='%H %T' | tee source.txt
-          test "$(git rev-parse HEAD^{tree})" = 40123fe05c4b0074541d9e2ee7316262ad729091
+          test "$(git rev-parse HEAD^{tree})" = 70fb634332b29ca04a6499eafbcdab3fd93adcb7
           git diff --exit-code
           test -f Packages/manifest.json
           test -d Assets/Scripts
@@ -36,11 +36,13 @@ jobs:
           f5dc9bbd1ff8da18887fd417dfcfb8fb78d7ba099653aa8f7bdf0f4a72ed75f1  Assets/Editor/LocalRoadmapReview.cs
           4534d9e2cec1047e887cb013c20ab20f909c39861f2e5fa38cbacdb3bd492311  Assets/Editor/LocalRoadmapReview.cs.meta
           1b1fa64767a002de268b0cd087712fc35e66db4e16a5120d886189388d08ce6c  Assets/Editor/Phase1AssetImporter.cs
+          da415b8e50c7c8d82383678e5ef025d9932be5ca836a39e1734c5840957974aa  Assets/Editor/WeaponHdImporter.cs
           86c37f3c978b02e457ccecc76601e87e82be9b9c7edaa6596cad6807d1b55dcb  Assets/Resources/CameraArt.meta
           4e8ed687b472055b8a2cd4d4a9dca1a123eae1b645016131357a67b0e568b885  Assets/Resources/CameraArt/MiniDroneCyan.png
           7fbdc83359af580a841548547e8f8688899c302c3ecd477b4c214e8b29a23dac  Assets/Resources/CameraArt/MiniDroneCyan.png.meta
           d00c4ef14e453a77f00cd4535c910d82e3eaa93a314da658cf86c35d2589b43d  Assets/Resources/CameraArt/WhiteDroneGreen.png
           a53b87861795035ccf2e1dbbbf56b305d515fa9ee6539e184f9cfd50848be3fd  Assets/Resources/CameraArt/WhiteDroneGreen.png.meta
+          b962617c303090018dc594c43a0e2411f8b7bb625e1bb89f82baf87d3008adda  Assets/Resources/WeaponHD/bag_weave.tga
           acb67d7020dd2f88c513fb8a2752c6069f2da993e40711522314fc3e8c712195  Assets/Scripts/Core/AdaptiveGraphics.cs
           d818e2ffc8bcd3335bb4f204db0b9fc09be2593166a8339aa81f6810f4691a09  Assets/Scripts/Core/ForestField.cs
           3c7b40d09f9d0b475c3640e682c4d0a62d2e9eb12d7f2a8e8131e093220a6c08  Assets/Scripts/Core/FrameBudget.cs
@@ -56,18 +58,18 @@ jobs:
           ec10ab0bad1173b8f7be7e57be60aecdcba06fc270f3ac3ede540df50c1241f1  Assets/Scripts/Net/NetLobby.Cabin.cs.meta
           474327865902d8002a73a83b3a2d30cef38ccd0eb453cc6a237e257708410ae1  Assets/Scripts/Net/NetLobby.Zone.cs
           4c4e4120a6d6c68783486afd7725094bf75603856560d38343531e42f89eef89  Assets/Scripts/Net/NetLobby.cs
-          dd90d4887418b7364c517773c7eb40818918ab73443b183e861739ca6fa4f14f  Assets/Scripts/Net/NetWeaponSync.cs
+          7c02759a50c7dd32c84eb08294a6e1e7b742cb14fc9a1287d167b19cbbd3ee94  Assets/Scripts/Net/NetWeaponSync.cs
           8e3ddb0fb6e8fe37ff9ce37faeaa6afc68aab7f92251ab2eb86d2e5234d7f76e  Assets/Scripts/Net/RemotePresentation.cs
           5f89da79be7b032b58bbfc949dbb9291cb944e1c86256f3f9016cf1c9ab33228  Assets/Scripts/Net/RemotePresentation.cs.meta
-          e7fa39e5ef5695f5b404d1e11ec0b98f628df2a7a28c65669d6d17068a012773  Assets/Scripts/Player/BackPack.cs
+          9ea2fb2e6e3ca6bc85ba2fe041809ac8f6691d64c8cd1cc2ca786b324b9f0f4e  Assets/Scripts/Player/BackPack.cs
           56fa5c81724ac6d041982d9fd6aed40affc2c2ef7daa2c153228df9dbea20ca4  Assets/Scripts/Player/CabinLayout.cs
           2fbce98a8c085562cee0e91c88f8b9b266c2f5963ef89a44da6c0122bfc5f562  Assets/Scripts/Player/CabinLayout.cs.meta
           0ba004b53e74b05997b08cb3573fa283991eee912959a3688f228162df67b562  Assets/Scripts/Player/CabinPresentation.cs
           d6c6f9b0d2ba6f6f235ae18b523af588002952b6513146083ed579e9eb130acb  Assets/Scripts/Player/CabinPresentation.cs.meta
-          182a019f98647de3450f7f316383f3cb454fce6e86f01e15701deea4602c7689  Assets/Scripts/Player/CameraRig.cs
-          7d389e0902cbf2f3060bb3d30c63d29d50d0c80a09f955a512001d4aa8947934  Assets/Scripts/Player/CarryFit.cs
+          e1703eba1b6cb122348acfa9e941b9ad25e88d49237f8739ed0a91773f3e8011  Assets/Scripts/Player/CameraRig.cs
+          6318c74634db770a1340160e548830b2ffab03884627c1f59c14345e275a3e91  Assets/Scripts/Player/CarryFit.cs
           756eb4a183bcc12c47bc33f2d7e4869c35bad007873b854322edd209401aa8ce  Assets/Scripts/Player/CarryFit.cs.meta
-          a5e7bf801e369e14735b288d2423c1a445476c7b7f7b67c1acf4458bf960b523  Assets/Scripts/Player/CarryFitReview.cs
+          b07ee79e042ed44da83cf62823fc6ed37df00b8d9f4ceb7c78ee1214590f4c38  Assets/Scripts/Player/CarryFitReview.cs
           79bc94e8b0d1d8e83de11cc710c6152641b3584050f30c50eb66d916cf913c7f  Assets/Scripts/Player/CarryFitReview.cs.meta
           f287182ea833f25acb545e5494063bdd7ed1a8c0bc527b5f036d5e785f836b2c  Assets/Scripts/Player/ControlMotion.cs
           9e2f980f7ed713007313bdc2b1dd3d206d46a45445664e8052d5a2cd7c35e96d  Assets/Scripts/Player/DropAircraft.cs
@@ -76,9 +78,11 @@ jobs:
           a1efb0a7d33a694a39172864739a8829cd986505437f943d779b51dbf747999b  Assets/Scripts/Player/GaitResponse.cs
           18ce7fcd54857a8a0eefc4327bfd430143d96e3ddec1bb63c59b594bce1dd4f7  Assets/Scripts/Player/HeroTrain.cs
           d7cd7ef8ef0dc496ca3cf3c04081c685dd02a9dd5a0f6ea7b6a902b159fcd407  Assets/Scripts/Player/HeroTrain.cs.meta
-          819f29e354218052085f3227f914f76e38e602531cd7b7fb6f4aaa6a5871ed3a  Assets/Scripts/Player/PlayerController.cs
+          e821296a693756276b050ce756c8fc2227302c837dbfcf8beed65177c71d0384  Assets/Scripts/Player/PlayerController.cs
           8e838b5d73812094aded36b8a6c6862b2edec4a5bffadf2c54ac1d6e5e45a420  Assets/Scripts/Player/PowerHands.cs
-          0c3f50e6fbc27c7fa65bb698b700745c388e35dd8bd0604796b8749af4e82678  Assets/Scripts/Player/SoldierModel.cs
+          d122c115222d3a177ea4f132894f9d5db187c9d63a4b3bf000ee80a24b76756b  Assets/Scripts/Player/SoldierModel.cs
+          5962c9005a155abcd6e5f3dadb8f38364d9f4bc8119f5b51ec32bdd02f4e69a5  Assets/Scripts/Player/StrapFit.cs
+          240e671801f424d0c7310f26fa6d2032e5e5efebd81feaec27ce17dc018779aa  Assets/Scripts/Player/StrapFit.cs.meta
           57ec526adce6f24f5f3c28d4274b6d82a9ac421bdc96066008f9945224572b10  Assets/Scripts/Player/TrainSpring.cs
           95e1b03be2a9e16da3cbc278ef498787f340d100bc991cccdaf46a979a34f991  Assets/Scripts/Player/TrainSpring.cs.meta
           6c8d2a750385a66434135a75f3462dfec34ff6f5aaba82d5f43f2451251d3b16  Assets/Scripts/Player/TraversalFrame.cs
@@ -89,13 +93,15 @@ jobs:
           bc452b683b451dbd1c92031c49fbf5e29d28f003b523133325d02c509a1e50f1  Assets/Scripts/UI/ScopeOverlay.cs
           f58b76337434e47ba0625e6872f88af77ffae6ea0d9628d8cc1d171536d57bf0  Assets/Scripts/UI/TouchButton.cs
           c1bf9039d4f3ad3c3615cbbfac6deb481505fb3f811808bf8e54587a522b4b05  Assets/Scripts/UI/TouchJoystick.cs
-          2fa7da4a7ba590a2adae76563b7520fc944e89b81673e1c57f9dfc323eaf4381  Assets/Scripts/Weapons/WeaponSystem.cs
+          227e0d08e83c1097ba938feaf056c3677e13842c85dfed21d264bc50e756b10b  Assets/Scripts/Weapons/HdWeapon.cs
+          bbcf0106bca36e878d3af899e0939594002b4b5eace501a94ffa96d01f5d641a  Assets/Scripts/Weapons/WeaponSystem.cs
           93fbe5e8841362be49403eec2b85b09fd6b20571aa3b16d500fcf27e1606caad  Assets/Scripts/Weapons/WeaponViewPolish.cs
           cb3fce96e0496eb3c7416fa57451ce46a4da56eadacad4128ff2e7556af82087  Assets/Shaders/WarZoneLit.shader
+          2068e39f5b3466a01a4c161d1a5cdd38dac4f5cd5010de4a825e91f32862bf90  Assets/Shaders/WarZoneWeapon.shader
           81b8a8470a5cb1725b8c5359cb13717bcebeeae2eff034c12b1f2722284c201b  Docs/LOCAL_PHASE_REPORT_AR.md
           2f9bcc2a6d550e6399970711102058e6b5c4c6fbbfb981ff4ed1a038c9f31492  Tools/controls/Comparison.cs
           b090fed1d9e7243c14f038f26ef20922085b0214e4d0235ecea117dfda16e6b8  Tools/controls/Precision.cs
-          45c39af8794177931c10d664312e3751ca87d762ebbe079e4a1d5eebd96e1baf  Tools/controls/Replay.cs
+          6d408866d79a2c69709ce992e4c912853b76ddc3e0e2cdd81e104091c9c9b3ce  Tools/controls/Replay.cs
           185b72abe5b346dfe1532d1020602fa38878bc50d3b29360a07c8e437c8deea5  Tools/controls/Replay.csproj
           c77a38e2b5be3252afa8924e48464f5378a3cabbb85891a830abb10192c2b924  Tools/controls/TestWorld.cs
           c0dfe943db2cbd800656d32204a3bb7e447ca87ade6af67b9c3808ae0a605c17  Tools/controls/accept_local.py
@@ -107,7 +113,7 @@ jobs:
           ef5d6f7d012e9c675c42c664c546723eaf6c08669c0d354a0d2bf4614de5cc8b  Tools/controls/precision_compare.py
           330735bc0e3f19e879a5b8699cdee9af5e83b21c30b667282b5125c962f6fed6  Tools/controls/review_trace.py
           HASHES
-          test "$(wc -l < approved.sha256)" = 74
+          test "$(wc -l < approved.sha256)" = 80
           sha256sum -c approved.sha256
           git ls-files -z 'Assets/Scripts/*.cs' 'Assets/Editor/*.cs' 'Assets/Shaders/*' 'Assets/WarZoneOutfits/*.fbx' 'Assets/WarZoneOutfits/*.jpg' 'Assets/Resources/*.bytes' | xargs -0 sha256sum > runtime.sha256
       - name: Download and stage Phase 1 character assets
@@ -282,7 +288,8 @@ jobs:
         run: |
           set -euo pipefail
           "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.CarryFitReview.Check -logFile "$PWD/rig.log"
-          grep -E 'RACK_(PACK|MODEL|ACTOR|OK)' rig.log
+          grep -E 'RACK_(PACK|MODEL|ACTOR|STRAPS|OK)' rig.log
+          test "$(grep -c '^RACK_STRAPS ' rig.log)" = 36
           grep -F 'RACK_OK actors=12 packs=3 weapons=31' rig.log
           grep -F 'Exiting batchmode successfully now!' rig.log
           if grep -inE 'error CS[0-9]+|Compilation failed|Scripts have compiler errors|Fatal Error|Shader error in|Error compiling shader|Exception:|NullReferenceException' rig.log; then exit 1; fi
@@ -300,7 +307,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rig-696e440
+          name: checks-005956c
           path: |
             source.txt
             approved.sha256
@@ -310,3 +317,134 @@ jobs:
             validation.log
             actors.log
             rig.log
+      - name: Build test APK after validation only
+        id: package
+        if: success() && steps.actors.outputs.passed == 'yes'
+        timeout-minutes: 135
+        run: |
+          set -euo pipefail
+          mkdir -p build/Android Assets/StreamingAssets
+          {
+            echo "phase1=005956c6c9dc1f6fd109f8474549e70789e5bfa8"
+            echo "review=$GITHUB_SHA"
+            echo "run=$GITHUB_RUN_ID"
+            echo "unity=2022.3.62f1 GLES3 ARM64 IL2CPP WZ_REVIEW"
+            cat approved.sha256
+          } > Assets/StreamingAssets/Phase1-build.txt
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          src = Path("Assets/Editor/BuildScript.cs").read_text()
+          assert src.count("options = BuildOptions.None,") == 1
+          wrapper = src[:src.index("    /// <summary>Guarantees runtime shaders")]
+          wrapper = wrapper.replace("public static class BuildScript", "public static class IslandReviewBuild")
+          wrapper = wrapper.replace('[MenuItem("WAR ZONE/Build Android APK")]', '')
+          wrapper = wrapper.replace("options = BuildOptions.None,", 'options = BuildOptions.None, extraScriptingDefines = new[] { "WZ_REVIEW" },')
+          Path("Assets/Editor/IslandReviewBuild.cs").write_text(wrapper + "}\n#endif\n")
+          PYTHON
+          sha256sum --check --quiet runtime.sha256
+          sha256sum -c approved.sha256
+          echo "Non-development + WZ_REVIEW (prepared assets from passed validation)"
+          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.IslandReviewBuild.BuildAndroid -customBuildPath "$PWD/build/Android" -logFile "$PWD/unity.log" &
+          UPID=$!
+          while kill -0 $UPID 2>/dev/null; do
+            sleep 60
+            echo "=== $(date +%H:%M:%S) alive, log lines: $(wc -l < unity.log) ==="
+            tail -n 3 unity.log | cut -c1-200
+          done
+          CODE=0
+          wait "$UPID" || CODE=$?
+          echo "Unity exit code: $CODE"
+          exit $CODE
+      - name: Check APK and performance recorder
+        run: |
+          set -euo pipefail
+          apk=build/Android/WarZone.apk
+          test -s "$apk"
+          sha256sum "$apk" | tee apk.sha256
+          stat -c 'APK_BYTES=%s' "$apk" | tee size.txt
+          grep -E 'WAR ZONE build result: Succeeded .*errors=0' unity.log
+          sha256sum --check --quiet runtime.sha256
+          sha256sum -c approved.sha256
+          if grep -E 'Shader error in|Error compiling shader|error CS[0-9]+' unity.log; then exit 1; fi
+          python3 - <<'PYTHON'
+          import zipfile, json, pathlib
+          with zipfile.ZipFile("build/Android/WarZone.apk") as apk:
+              assert "lib/arm64-v8a/libil2cpp.so" in apk.namelist()
+              data=apk.read(next(n for n in apk.namelist() if n.endswith("/global-metadata.dat")))
+              for item in [b"IslandReview", b"peakSampledUnityBytes", b"tierFrames", b"overCapBudget", b"thermal_status", b"memory_warning", b"unity_bytes", b"longestOverBudgetSeconds", b"IslandTerrainStreamer", b"HeadlandHorizon", b"WeaponCrates", b"NetLobby"]:
+                  assert item in data, item
+              assert apk.read("assets/Phase1-build.txt")==pathlib.Path("Assets/StreamingAssets/Phase1-build.txt").read_bytes()
+              for item in [b"LookGesture", b"CameraBoom", b"IntegratePlanar", b"FollowStep", b"FrameBudget", b"SupportsSpawn", b"CancelGameplayInput", b"BeginRespawn", b"EndRespawn", b"CameraClearance", b"CabinLayout", b"CabinPresentation", b"DropDescent", b"CameraArtOverlay", b"CameraArtLayout", b"CabinViewClock", b"HudHoldContact"]:
+                  assert item in data, item
+              assert b"AlignCameraToSight" not in data
+              hooks=json.loads(apk.read("assets/bin/Data/RuntimeInitializeOnLoads.json"))["root"]
+              assert len([h for h in hooks if h["className"]=="IslandReview" and h["methodName"]=="Install"])==1
+              print("PHASE1_PROVENANCE_OK ISLAND_REVIEW_IN_APK ARM64 IL2CPP")
+          PYTHON
+          signer=$(find -L "$(dirname "$UNITY_EDITOR_PATH")/Data/PlaybackEngines/AndroidPlayer/SDK/build-tools" -name apksigner | sort -V | tail -1)
+          test -n "$signer"
+          chmod +x "$signer"
+          "$signer" verify --verbose --print-certs "$apk" | tee current-cert.txt
+          if grep -qi 'certificate SHA-256 digest: 59840ce3378502ac1fe52ba8b27414f4e9832162d93fb78411b891271b419974' current-cert.txt; then echo MATCH_PREVIOUS_61624b0; else echo DIFFERENT_CERT_PREVIOUS_61624b0; fi
+          aapt="$(dirname "$signer")/aapt"
+          test -x "$aapt"
+          if test -x "$aapt"; then
+            "$aapt" dump badging "$apk" > package.txt
+            if grep -q "^application-debuggable" package.txt; then exit 1; fi
+            grep -E "^package:|^native-code:|^sdkVersion:|^targetSdkVersion:|^application-debuggable" package.txt || true
+          fi
+      - name: Show log tail
+        if: always()
+        run: |
+          grep -nE "error CS|Build Finished|Build succeeded|BuildFailed|Exception|FAILURE|Gradle|il2cpp" unity.log | tail -40 | cut -c1-240 || true
+          tail -n 60 unity.log | cut -c1-240 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unity-log
+          path: |
+            unity.log
+            apk.sha256
+            size.txt
+            current-cert.txt
+            package.txt
+      - name: Check rig, clip, bag and equipment combinations without rendering
+        run: |
+          set -euo pipefail
+          "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.CarryFitReview.Check -logFile "$PWD/rig.log"
+          grep -E 'RACK_(PACK|MODEL|ACTOR|STRAPS|OK)' rig.log
+          test "$(grep -c '^RACK_STRAPS ' rig.log)" = 36
+          grep -F 'RACK_OK actors=12 packs=3 weapons=31' rig.log
+          grep -F 'Exiting batchmode successfully now!' rig.log
+          if grep -inE 'error CS[0-9]+|Compilation failed|Scripts have compiler errors|Fatal Error|Shader error in|Error compiling shader|Exception:|NullReferenceException' rig.log; then exit 1; fi
+          sha256sum --check --quiet approved.sha256
+          sha256sum --check --quiet runtime.sha256
+      - uses: actions/upload-artifact@v4
+        if: success() && steps.package.outcome == 'success' && steps.actors.outputs.passed == 'yes'
+        with:
+          name: WarZone-005956c-APK
+          compression-level: 0
+          path: build/Android/*.apk
+          if-no-files-found: error
+      - name: Prepare smaller transfers for a large test APK
+        id: parts
+        if: success()
+        run: |
+          if [ "$(stat -c '%s' build/Android/WarZone.apk)" -gt 524288000 ]; then
+            split -n 2 -d build/Android/WarZone.apk "$RUNNER_TEMP/WarZone.part"
+            echo "split=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.parts.outputs.split == 'yes'
+        with:
+          name: phase1-005956c-part00
+          path: ${{ runner.temp }}/WarZone.part00
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: steps.parts.outputs.split == 'yes'
+        with:
+          name: phase1-005956c-part01
+          path: ${{ runner.temp }}/WarZone.part01
+          compression-level: 0
+          retention-days: 1
