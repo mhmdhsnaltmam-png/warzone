@@ -734,8 +734,7 @@ namespace WarZone
                 Fx.Explosion(pos, s.blast);
                 Net.NetWorldSync.Explosion(pos, s.blast);
             }
-            if(ReferenceEquals(s,Naval) && GameUI.Instance && GameUI.Instance.WatchingImpact(pos))
-                Sfx.Play2D("uav_impact",1f);
+            if(ReferenceEquals(s,Naval)) Sfx.BuildingBlast(pos);
             else Sfx.Play("explosion", pos, 1f, 1f, .9f);
             explosionSeen.Clear();
             int count = Physics.OverlapSphereNonAlloc(pos, s.blast, explosionHits, ~0,

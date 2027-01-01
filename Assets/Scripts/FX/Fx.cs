@@ -654,7 +654,7 @@ namespace WarZone
         internal static void PrepareDetails()
         {
             Get("shot_rifle"); Get("shot_smg"); Get("shot_pistol"); Get("shot_sniper"); Get("shot_shotgun");
-            Get("uav_launch"); Get("uav_impact");
+            Get("uav_launch"); Get("uav_impact"); Get("building_blast");
             Get("aks_out"); Get("aks_in"); Get("aks_rack"); Get("aks_fast"); Get("passby");
             Get("field_far0"); Get("field_far1"); Get("field_far2");
             foreach (var id in WalkSteps) Get(id);
@@ -688,7 +688,7 @@ namespace WarZone
                 case "win": case "end": case "spark": case "latch":
                     return Resources.Load<AudioClip>("Audio/Details/"+id);
                 case "aks_out": case "aks_in": case "aks_rack": case "aks_fast":
-                case "uav_launch": case "uav_impact":
+                case "uav_launch": case "uav_impact": case "building_blast":
                 case "shot_green": case "shot_green_fast": case "green_out": case "green_in": case "green_rack":
                     return Resources.Load<AudioClip>("Audio/" + id);
                 case "shot_camo4": return Resources.Load<AudioClip>("Audio/shot_camo4") ?? Gun(id, .52f, 13f, 96f, .78f, .44f);
@@ -824,6 +824,14 @@ namespace WarZone
             Play(id, position, suppressed ? .42f : .9f, pitch, .9f);
         }
 
+        internal static void BuildingBlast(Vector3 point)
+        {
+            if(GameUI.Instance && GameUI.Instance.WatchingImpact(point))
+                Play2D("building_blast", .9f);
+            else
+                Play("building_blast", point, .9f, 1f, .9f);
+        }
+
         public static void Play(string id, Vector3 pos, float vol = 1f, float pitch = 1f, float spatial = .8f)
         {
             int priority = 32;
@@ -831,7 +839,7 @@ namespace WarZone
             if (spatial > 0f)
             {
                 float distance = Mathf.Sqrt(Fx.DistanceSquared(pos));
-                bool blast = id == "explosion" || id == "uav_impact";
+                bool blast = id == "explosion" || id == "uav_impact" || id == "building_blast";
                 bool detail = id=="aks_out" || id=="aks_in" || id=="aks_rack" || id=="aks_fast" ||
                     System.Array.IndexOf(WalkSteps,id)>=0 || System.Array.IndexOf(RunSteps,id)>=0 || id=="water" || id=="tyre" ||
                     id=="release" || id=="seat" || id=="slide" || id=="mag_in" || id=="mag_out" || id=="rack" || id=="spark" || id=="fabric" || id=="latch";

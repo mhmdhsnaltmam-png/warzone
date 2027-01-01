@@ -379,9 +379,8 @@ namespace WarZone.Net
             if (kind == NavalBlast || kind == AirBlast)
             {
                 Fx.FleetBlast(pos,kind==AirBlast);
-                if(kind==NavalBlast && GameUI.Instance && GameUI.Instance.WatchingImpact(pos))
-                    Sfx.Play2D("uav_impact",1f);
-                else Sfx.Play(kind==AirBlast?"uav_impact":"explosion",pos,1f,1f,.9f);
+                if(kind==NavalBlast) Sfx.BuildingBlast(pos);
+                else Sfx.Play("uav_impact",pos,1f,1f,.9f);
             }
             else if (kind == MissileLaunch)
             {
