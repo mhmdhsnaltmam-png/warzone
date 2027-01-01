@@ -172,9 +172,19 @@ namespace WarZone
             float cruise=Mathf.Lerp(speed*.60f,speed*1.35f,Mathf.SmoothStep(0f,1f,inputMagnitude));
             curSpeed = Mathf.MoveTowards(curSpeed, cruise, 22f * dt);
             UpdateEngineAudio();
-            float step = curSpeed * dt;
+            // Keep horizontal travel and camera pitch independent of sink rate.
+            Vector3 travel = fwd * (curSpeed * dt);
+            if (travel.y < 0f)
+            {
+                Vector3 here = transform.position;
+                float ground = Mathf.Max(0f, IslandTerrainStreamer.MeshHeight(here.x, here.z));
+                float clearance = here.y - ground;
+                travel.y *= Mathf.SmoothStep(.15f, .5f, Mathf.InverseLerp(4f, 24f, clearance));
+            }
+            float step = travel.magnitude;
+            Vector3 sweep = step > .00001f ? travel / step : fwd;
             // فحص حجمي يحمي أجنحة/جسم الطائرة من اختراق الحواف؛ استعلام واحد لكل إطار.
-            if (Physics.SphereCast(transform.position, 1.05f, fwd, out var hit, step + 3f, ~(1 << 2), QueryTriggerInteraction.Ignore)
+            if (Physics.SphereCast(transform.position, 1.05f, sweep, out var hit, step + 3f, ~(1 << 2), QueryTriggerInteraction.Ignore)
                 && !hit.collider.transform.IsChildOf(transform) && hit.collider.transform != transform
                 && hit.collider.GetComponentInParent<PlayerController>() == null)
             {
@@ -194,7 +204,7 @@ namespace WarZone
                 }
                 return;
             }
-            Vector3 np = transform.position + fwd * step;
+            Vector3 np = transform.position + travel;
             np.x = Mathf.Clamp(np.x, -1990f, 1990f); np.z = Mathf.Clamp(np.z, -1990f, 1990f);
             np.y = Mathf.Clamp(np.y, 4f, 300f);
             transform.position = np;
