@@ -15,7 +15,7 @@ namespace WarZone
         public static void Check()
         {
             var catalog=WeaponStats.CreateAll();
-            Require(catalog.Length==31 && BackPack.Models.Length==3,"catalog changed");
+            Require(catalog.Length==32 && catalog[Arsenal.GreenIndex].GreenSight && catalog[Arsenal.GreenIndex].PrivateRifle && BackPack.Models.Length==3,"catalog changed");
             for(int b=0;b<BackPack.Models.Length;b++)
             {
                 var pack=GlbLoader.Clone(BackPack.Models[b],null);
@@ -38,7 +38,7 @@ namespace WarZone
             CheckActor("PlayerSoldier",catalog,guns);
             CheckActor("EnemySoldier",catalog,guns);
             for(int i=5;i<=14;i++) CheckActor("Hero"+i,catalog,guns);
-            Debug.Log("RACK_OK actors=12 packs=3 weapons=31");
+            Debug.Log($"RACK_OK actors=12 packs=3 weapons={catalog.Length}");
         }
 
         // Verify real pack instances, including re-fitting when changing outfits.

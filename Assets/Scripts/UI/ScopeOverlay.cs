@@ -147,6 +147,7 @@ namespace WarZone
         void RefreshFrame()
         {
             var stats = ws.Current?.s;
+            if (stats != null && stats.GreenSight) PrepareGreenSight();
             ApplyTintedFrame(stats);
             if (IsTintedM4(stats)) { frameIndex = -1; return; }
             int next = stats != null && stats.series >= 0 && stats.sight >= 0 &&
@@ -166,7 +167,25 @@ namespace WarZone
         }
 
         // عدسة M4: الوجه الخلفي للسكوب (أزرار + نافذة شفافة) يملأ الشاشة، وشبكة الحلقة بلون السكوب.
-        Sprite iceFrame, lavaFrame;
+        Sprite iceFrame, lavaFrame, greenFrame, greenGrid;
+        RectTransform greenRoot;
+        Image greenMarks;
+        void PrepareGreenSight()
+        {
+            if (greenRoot) return;
+            greenFrame = LoadFrame(Resources.Load<Texture2D>("Reticles/green_frame"));
+            greenGrid = LoadFrame(Resources.Load<Texture2D>("Reticles/green_grid"));
+            if (!greenFrame || !greenGrid) return;
+            // Window centre (384,312) in a 768 x 960 frame, anchored on the camera axis.
+            greenRoot = Rt("GreenSight",root,C,C,Vector2.zero,new Vector2(768,960));
+            greenRoot.pivot = new Vector2(.5f,.675f);
+            greenRoot.anchoredPosition = Vector2.zero;
+            Img(greenRoot,Color.white,greenFrame);
+            greenMarks = Img(Rt("Grid",greenRoot,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero),Color.white,greenGrid);
+            greenRoot.SetSiblingIndex(customRoot.GetSiblingIndex());
+            greenRoot.gameObject.SetActive(false);
+        }
+
         bool lastReal3d;
         string tintedFor;
         // 512 x 640 crop. The optical axis is at (256, 208) from the top.
@@ -222,6 +241,8 @@ namespace WarZone
         void OnDestroy()
         {
             if (ws != null) { ws.Changed -= RefreshFrame; ws.HoloFrameId = null; }
+            if (greenFrame) Destroy(greenFrame);
+            if (greenGrid) Destroy(greenGrid);
             if (iceFrame) Destroy(iceFrame);
             if (lavaFrame) Destroy(lavaFrame);
             foreach (var frame in frames) if (frame) Destroy(frame);
@@ -362,7 +383,13 @@ namespace WarZone
                 }
             }
 
-            if (masked) { if (IsTintedM4(ws.Current != null ? ws.Current.s : null)) FitRectFrame(); else FitMask(want == Optic.Scope8 ? .82f : .72f); }
+            if (masked && weapon == "green" && greenRoot)
+            {
+                float k = root.rect.height / 940f;
+                greenRoot.localScale = new Vector3(k,k,1f);
+                customRoot.localScale = new Vector3(k*.29f,k*.29f,1f);
+            }
+            else if (masked) { if (IsTintedM4(ws.Current != null ? ws.Current.s : null)) FitRectFrame(); else FitMask(want == Optic.Scope8 ? .82f : .72f); }
             else if (custom && aiming && root.rect.height > 1f)
             {
                 float k = root.rect.height / 1080f * .24f;   // بدون عدسة: شبكة صغيرة
@@ -416,14 +443,20 @@ namespace WarZone
         void ApplyReticleVisibility()
         {
             bool custom = selectedReticleStyle >= 0;
-            maskSet.SetActive(shownMasked);
+            bool green = shownWeapon == "green" && greenRoot != null;
+            if (greenRoot)
+            {
+                greenRoot.gameObject.SetActive(green);
+                greenMarks.enabled = !custom;
+            }
+            maskSet.SetActive(shownMasked && !green);
             pistolSight.SetActive(!custom && shownWeapon == "pistol");
             pelletSight.SetActive(!custom && shownWeapon == "shotgun");
             smgSight.SetActive(!custom && shownWeapon == "smg");
             launcherSight.SetActive(!custom && shownWeapon == "launcher");
             dotSet.SetActive(!custom && shown == Optic.RedDot && shownWeapon != "smg" && shownWeapon != "shotgun");
             holoSet.SetActive(!custom && ((shown == Optic.Holo && shownWeapon != "launcher") || (shown == Optic.Acog && IsM4Id(shownWeapon))));
-            acogSet.SetActive(!custom && shown == Optic.Acog && !IsM4Id(shownWeapon));
+            acogSet.SetActive(!green && !custom && shown == Optic.Acog && !IsM4Id(shownWeapon));
             sniperSet.SetActive(!custom && shown == Optic.Scope8);
             customReticleSet.SetActive(custom);
         }

@@ -676,6 +676,8 @@ namespace WarZone
                 case "open": case "close": case "heal": case "shield": case "alert":
                 case "win": case "end": case "spark": case "latch":
                     return Resources.Load<AudioClip>("Audio/Details/"+id);
+                case "shot_green": case "green_out": case "green_in": case "green_rack":
+                    return Resources.Load<AudioClip>("Audio/" + id);
                 case "shot_camo4": return Resources.Load<AudioClip>("Audio/shot_camo4") ?? Gun(id, .52f, 13f, 96f, .78f, .44f);
                 case "shot_gold8": return Resources.Load<AudioClip>("Audio/shot_gold8") ?? Gun(id, 1.05f, 6.8f, 61f, .94f, .26f);
                 case "shot_rifle": return Resources.Load<AudioClip>("Audio/Details/shot_rifle") ?? Gun(id, .45f, 14f, 85f, .8f, .35f);

@@ -29,7 +29,8 @@ namespace WarZone
 
         // Slots 0..7 are also the original deterministic crate pool.
         internal const int StandardCount = 9;
-        internal bool PrivateRifle => id == "camo4" || id == "gold8";
+        internal bool PrivateRifle => id == "camo4" || id == "gold8" || GreenSight;
+        internal bool GreenSight => id == "green";
 
         internal float VisualKick => id == "gold8" ? 1.35f : id == "camo4" ? .78f : 1f;
 

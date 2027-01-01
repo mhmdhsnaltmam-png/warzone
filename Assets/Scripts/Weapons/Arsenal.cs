@@ -40,10 +40,19 @@ namespace WarZone
             new Vector4(-.235f, .261f, -.222f, .422f)
         };
 
+        internal const int GreenIndex = First + Count;
         internal static WeaponStats[] Expand(WeaponStats[] originals)
         {
-            System.Array.Resize(ref originals, First + Count);
+            System.Array.Resize(ref originals, GreenIndex + 1);
             for (int n=0;n<Count;n++) originals[First+n] = Create(n,-1);
+            // Append after every existing slot. Retain the private automatic rifle balance.
+            var green = WeaponStats.CopyPreset(9);
+            green.id = "green"; green.nameAr = "الليزر الأخضر"; green.nameEn = "Green Sight";
+            green.model = "wz_green"; green.sound = "shot_green";
+            green.stockLen = .036f; green.bodyLen = .38f; green.barrelLen = .184f;
+            green.gripR = new Vector3(-.007f,-.15f,.012f);
+            green.gripL = new Vector3(0,-.024f,.36f);
+            originals[GreenIndex] = green;
             return originals;
         }
         internal static WeaponStats Create(int n, int sight)

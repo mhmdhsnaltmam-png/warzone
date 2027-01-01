@@ -23,7 +23,7 @@ namespace WarZone.Net
             public Transform hand, muzzle;
             public float reloadBlend;
             public bool swinging;
-            public float insertAt = -1f;
+            public float insertAt = -1f, rackAt = -1f;
             public AnimalCompanion companion;
             public float lastRifleShot = -1f;
             public bool handSearched;
@@ -48,6 +48,10 @@ namespace WarZone.Net
 
         struct Look { public byte weapon, carried, stance, gesture, companion, bagCode, dance; public uint danceStart; public float started; public ushort castTick, kit, backKit; }
         const byte None = 15;
+        // Previously unused low-nibble value. Existing arsenal kits still use 15.
+        const int GreenCode = 11;
+        static int WireSlot(int index) => index == Arsenal.GreenIndex ? GreenCode :
+            index < 0 || index >= Arsenal.First ? None : index;
 
         // Optional V5 trailer. Each word carries an independent model and sight.
         static ushort Pack(WeaponStats s) => s == null || s.series < 0 ? (ushort)0 :
@@ -56,7 +60,7 @@ namespace WarZone.Net
         static int Decode(int legacy, ushort kit, out int sight)
         {
             sight = -1;
-            if (kit == 0) return legacy < Arsenal.First ? legacy : -1;
+            if (kit == 0) return legacy == GreenCode ? Arsenal.GreenIndex : legacy < Arsenal.First ? legacy : -1;
             int n = (kit >> 4) - 1;
             sight = (kit & 15) - 1;
             return legacy == None && Arsenal.Valid(n, sight) ? Arsenal.First + n : -1;
@@ -203,9 +207,9 @@ namespace WarZone.Net
                     kit = Pack(localWeapons.Current?.s),
                     backKit = carried < 0 ? (ushort)0 : Pack(localWeapons.slots[carried].s),
                     // Low four bits: weapon. Bits 4/5/6: jump, ADS and hit. Bit 7: fourth outfit bit.
-                    weapon = (byte)((localWeapons.index >= Arsenal.First ? None : localWeapons.index) | (localWeapons.JumpParity ? 16 : 0) | (localWeapons.Aiming ? 32 : 0) |
+                    weapon = (byte)(WireSlot(localWeapons.index) | (localWeapons.JumpParity ? 16 : 0) | (localWeapons.Aiming ? 32 : 0) |
                         (localWeapons.HitParity ? 64 : 0) | ((localWeapons.Outfit & 8) << 4)),
-                    carried = (byte)((viewAngle << 4) | (carried < 0 || carried >= Arsenal.First ? None : carried)),
+                    carried = (byte)((viewAngle << 4) | WireSlot(carried)),
                     stance = (byte)((byte)localPlayer.stance | (localWeapons.Reloading ? ReloadBit : 0) |
                         ((localWeapons.Outfit & 7) << 2) | (localWeapons.Striking ? 32 : 0) | (localPlayer.ChuteOpen ? 64 : 0))
                 };
@@ -426,7 +430,7 @@ namespace WarZone.Net
                     h.leftRack=null;
                     h.sight = sight;
                     h.reloadBlend = 0f;
-                    h.insertAt = -1f;
+                    h.insertAt = h.rackAt = -1f;
                     h.lastRifleShot = -1f;
                     h.idx = idx;
                     if (h.root == null) continue;
@@ -474,16 +478,22 @@ namespace WarZone.Net
                     }
                 }
                 // Reuse the existing reload bit. Empty-mag status is local only.
-                if ((look.stance & ReloadBit) == 0) h.insertAt = -1f;
+                if ((look.stance & ReloadBit) == 0) h.insertAt = h.rackAt = -1f;
                 else if (h.insertAt < 0f)
                 {
                     h.insertAt = Time.time + .6f * s.reloadTime;
-                    Sfx.Play("release", pos, .43f, 1f, 1f);
+                    if (s.GreenSight) h.rackAt = Time.time + .82f * s.reloadTime;
+                    Sfx.Play(s.GreenSight ? "green_out" : "release", pos, .43f, 1f, 1f);
                 }
                 else if (Time.time >= h.insertAt)
                 {
                     h.insertAt = float.PositiveInfinity;
-                    Sfx.Play("seat", pos, .51f, 1f, 1f);
+                    Sfx.Play(s.GreenSight ? "green_in" : "seat", pos, .51f, 1f, 1f);
+                }
+                if (h.rackAt >= 0f && Time.time >= h.rackAt)
+                {
+                    h.rackAt = -1f;
+                    Sfx.Play("green_rack",pos,.48f,1f,1f);
                 }
                 h.reloadBlend = Mathf.MoveTowards(h.reloadBlend,
                     (look.stance & ReloadBit) != 0 ? 1f : 0f, Time.unscaledDeltaTime * 6f);

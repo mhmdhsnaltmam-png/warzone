@@ -151,6 +151,19 @@ namespace WarZone
 
             // Both supplied meshes have their bore on Y=0 and muzzle along glTF -X.
             // GlbLoader mirrors X. Use measured metres instead of inferring up from the magazine.
+            if (real && s.GreenSight)
+            {
+                // This GLB already points along +Z. Preserve its Sight and Rail node transforms.
+                inst.transform.localScale = Vector3.one * .6f;
+                inst.transform.localPosition = new Vector3(.002f,-.0904f,.264f);
+                muzzle = new GameObject("Muzzle").transform;
+                muzzle.SetParent(root, false);
+                muzzle.localPosition = Vector3.forward * (s.bodyLen + s.barrelLen + .012f);
+                var flip = root.gameObject.AddComponent<GunFlip>();
+                flip.key = s.model;
+                flip.pivot = pivot;
+                return root.gameObject;
+            }
             if (real && s.PrivateRifle)
             {
                 inst.transform.localRotation = Quaternion.Euler(0f, -90f, 0f);

@@ -56,9 +56,10 @@ namespace WarZone
             for (int i = 0; i < all.Length; i++)
             {
                 WeaponProgression.Apply(all[i]);
-                if (all[i].series < 0) Sfx.Get(all[i].sound);
+
                 var sl = new Slot { s = all[i], mag = all[i].mag, reserve = all[i].reserve };
-                if (all[i].series >= 0) { slots[i] = sl; continue; }
+                if (all[i].series >= 0 || all[i].GreenSight) { slots[i] = sl; continue; }
+                Sfx.Get(all[i].sound);
                 sl.model = BuildModel(all[i], out sl.muzzle);
                 sl.imported = sl.model.GetComponent<GunFlip>() != null;
                 sl.model.transform.SetParent(modelRoot, false);
@@ -119,6 +120,20 @@ namespace WarZone
 
         internal void UnlockRifles()
         {
+            // Keep the additional model out of normal room startup.
+            var green = slots[Arsenal.GreenIndex];
+            if (!green.model)
+            {
+                green.model = GunModels.Build(green.s, out green.muzzle);
+                if (green.model)
+                {
+                    green.model.transform.SetParent(modelRoot,false);
+                    green.model.SetActive(false);
+                    green.imported = true;
+                    Sfx.Get(green.s.sound);
+                    Sfx.Get("green_out"); Sfx.Get("green_in"); Sfx.Get("green_rack");
+                }
+            }
             RiflesUnlocked = true;
             Changed?.Invoke();
         }
@@ -344,7 +359,7 @@ namespace WarZone
             if (Aiming && Arsenal.Blade(slots[i].s.series)) SetAim(false);
             index = i; slots[i].model.SetActive(true); switchAnim = 1f; pendingUntil = 0;
             if (rig != null) rig.SetAim(Aiming, Current.s.adsFov, Current.s.optic);
-            Sfx.Play2D("bolt", .5f);
+            Sfx.Play2D(Current.s.GreenSight ? "green_rack" : "bolt", .5f);
             Changed?.Invoke();
         }
 
@@ -405,17 +420,17 @@ namespace WarZone
         IEnumerator ReloadRoutine(Slot c)
         {
             Reloading = true; reloadT = 0; Changed?.Invoke();
-            Sfx.Play2D("release", .6f);
+            Sfx.Play2D(c.s.GreenSight ? "green_out" : "release", .6f);
             bool inPlayed = false;
-            bool rackPending = c.mag == 0 && c.s.blast <= 0f;
+            bool rackPending = c.s.GreenSight || c.mag == 0 && c.s.blast <= 0f;
             for (float t = 0; t < c.s.reloadTime; t += Time.deltaTime)
             {
                 reloadT = t / c.s.reloadTime;
-                if (!inPlayed && reloadT > .6f) { Sfx.Play2D("seat", .7f); inPlayed = true; }
+                if (!inPlayed && reloadT > .6f) { Sfx.Play2D(c.s.GreenSight ? "green_in" : "seat", .7f); inPlayed = true; }
                 if (rackPending && reloadT >= .82f)
                 {
                     rackPending = false;
-                    Sfx.Play2D("slide", .64f, c.s.cls == WeaponClass.Pistol ? 1.15f : 1f);
+                    Sfx.Play2D(c.s.GreenSight ? "green_rack" : "slide", .64f, c.s.cls == WeaponClass.Pistol ? 1.15f : 1f);
                 }
                 yield return null;
             }
@@ -712,8 +727,41 @@ namespace WarZone
         readonly System.Collections.Generic.List<Renderer> scopeHiddenRenderers =
             new System.Collections.Generic.List<Renderer>();
 
+        LineRenderer greenBeam;
+        void UpdateGreenBeam()
+        {
+            if (!Current.s.GreenSight || !Current.muzzle || !holder.gameObject.activeInHierarchy ||
+                !rig.isActiveAndEnabled || !player.isActiveAndEnabled || player.Dropping ||
+                Aiming || rig.AdsProgress > .01f || scopeHidden || Reloading || Dance.Id != 0 ||
+                switchAnim > .1f || Time.timeScale <= 0f || GameUI.SettingsOpen) return;
+            if (!greenBeam)
+            {
+                if (!Fx.Mat) return;
+                var go = new GameObject("GreenSightBeam");
+                go.transform.SetParent(transform,false);
+                greenBeam = go.AddComponent<LineRenderer>();
+                greenBeam.sharedMaterial = Fx.Mat;
+                greenBeam.useWorldSpace = true;
+                greenBeam.positionCount = 2;
+                greenBeam.startWidth = .003f;
+                greenBeam.endWidth = .009f;
+                greenBeam.startColor = new Color(.12f,1f,.24f,.72f);
+                greenBeam.endColor = new Color(.05f,1f,.15f,.24f);
+                greenBeam.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                greenBeam.receiveShadows = false;
+            }
+            // Cosmetic only. Stop at geometry without modifying the firing ray.
+            var origin = Current.muzzle.position + Current.muzzle.up * .028f;
+            var direction = Current.muzzle.forward;
+            bool blocked = Physics.Raycast(origin,direction,out var hit,24f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            greenBeam.SetPosition(0,origin);
+            greenBeam.SetPosition(1,blocked ? hit.point : origin+direction*24f);
+            greenBeam.enabled = true;
+        }
+
         void OnDisable()
         {
+            if (greenBeam) greenBeam.enabled = false;
             if(modelRoot) modelRoot.localScale=Vector3.one;
             rockets?.Clear();
             Dance.Stop();
@@ -838,6 +886,7 @@ namespace WarZone
         // ---------- عرض السلاح ----------
         void LateUpdate()
         {
+            if (greenBeam) greenBeam.enabled = false;
             if (Current?.s == null || player == null || rig == null || rig.cam == null ||
                 holder == null || modelRoot == null) return;
             // The held model is outside the soldier hierarchy. Leave vehicle holder ownership intact.
@@ -852,6 +901,7 @@ namespace WarZone
             modelRoot.localScale=Vector3.one;
             UpdateScopeView();
             UpdateWeaponPose();
+            UpdateGreenBeam();
             UpdateSling();
         }
 

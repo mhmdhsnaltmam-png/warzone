@@ -37,11 +37,13 @@ namespace WarZone
             PBtn(login, "فتح", new Vector2(0,-50), new Vector2(420,77), CheckRifles, out _);
             var choices = Stretch("Choices", panel);
             rifleChoice = choices.gameObject;
-            PBtn(choices, "المموهة  •  آلي  •  4×", new Vector2(0,56), new Vector2(680,86),
+            PBtn(choices, "المموهة  •  آلي  •  4×", new Vector2(0,93), new Vector2(680,70),
                 () => EquipRifle("camo4"), out _);
-            PBtn(choices, "الذهبية  •  فردي  •  8×", new Vector2(0,-50), new Vector2(680,86),
+            PBtn(choices, "الذهبية  •  فردي  •  8×", new Vector2(0,10), new Vector2(680,70),
                 () => EquipRifle("gold8"), out _);
-            PBtn(panel, "رجوع", new Vector2(0,-160), new Vector2(320,75), CloseRifles, out _);
+            PBtn(choices, "الليزر الأخضر  •  آلي  •  4×", new Vector2(0,-73), new Vector2(680,70),
+                () => EquipRifle("green"), out _);
+            PBtn(panel, "رجوع", new Vector2(0,-166), new Vector2(320,75), CloseRifles, out _);
             CloseRifles();
         }
 
