@@ -7,20 +7,28 @@ namespace WarZone.Net
     public partial class NetLobby
     {
         const string FleetMessage="wz_fleet_1";
-        const byte RequestShot=0, ShowShot=1, DownDrone=2, Stock=3, NoDrone=4, OwnShot=5, AirHit=6, AirMiss=7;
+        const byte RequestShot=0, ShowShot=1, DownDrone=2, Stock=3, NoDrone=4, OwnShot=5, AirHit=6, AirMiss=7, SelectedShot=8;
 
-        internal static bool NearestDrone(Vector3 from,out Vector3 target)
+        // Select by the centre of the operator's view, not by world distance.
+        internal static bool ViewDrone(Camera camera,out ulong id,out Vector3 point)
         {
-            target=default;
-            if(!InRoom || !inst || !inst.nm) return false;
-            float best=float.PositiveInfinity;
+            id=default;
+            point=default;
+            if(!InRoom || !inst || !inst.nm || !camera) return false;
+            var eye=camera.transform;
+            float best=float.NegativeInfinity;
             foreach(var pair in inst.puppets)
             {
                 if(pair.Key==inst.nm.LocalClientId || !DronePosition(pair.Key,out var pos)) continue;
-                float d=(pos-from).sqrMagnitude;
-                if(d<best) { best=d; target=pos; }
+                var delta=pos-eye.position;
+                if(delta.sqrMagnitude<.001f) continue;
+                float score=Vector3.Dot(eye.forward,delta.normalized);
+                if(score<=best) continue;
+                best=score;
+                point=pos;
+                id=pair.Key;
             }
-            return !float.IsPositiveInfinity(best);
+            return !float.IsNegativeInfinity(best);
         }
 
         bool AtLauncher(ulong user,byte slot)
@@ -46,7 +54,7 @@ namespace WarZone.Net
             return true;
         }
 
-        internal static void FireStation(byte slot,byte building,WeaponSystem local)
+        internal static void FireStation(byte slot,byte building,WeaponSystem local,ulong selected=0)
         {
             if(!Fleet.Live || slot>=Fleet.Points.Length || building>=GameBootstrap.Layout.Length) return;
             if(!InRoom)
@@ -59,32 +67,23 @@ namespace WarZone.Net
                 return;
             }
             if(!inst || !inst.nm || !inst.nm.IsListening || inst.roundEnding) return;
-            if(inst.nm.IsServer) inst.AuthorizeShot(inst.nm.LocalClientId,slot,building);
-            else inst.SendFleet(NetworkManager.ServerClientId,RequestShot,slot,building,0);
+            if(inst.nm.IsServer) inst.AuthorizeShot(inst.nm.LocalClientId,slot,building,selected);
+            else inst.SendFleet(NetworkManager.ServerClientId,slot==0?RequestShot:SelectedShot,slot,building,selected);
         }
 
-        void AuthorizeShot(ulong user,byte slot,byte building)
+        void AuthorizeShot(ulong user,byte slot,byte building,ulong selected)
         {
             var f=Fleet.Live;
             if(!f || !f.built[slot] || !AtLauncher(user,slot) ||
                 f.rounds[slot]==0 || Time.time<f.ready[slot]) return;
-            // The existing ID field carries the firing player for carrier shots only.
-            ulong pilot=slot==0 ? user : 0UL;
-            if(slot!=0)
+            // Zero is a valid pilot ID (the host). Never substitute another drone.
+            ulong pilot=slot==0 ? user : selected;
+            if(slot!=0 && (pilot==user || !nm.ConnectedClients.ContainsKey(pilot) ||
+                !DronePosition(pilot,out _)))
             {
-                float best=float.PositiveInfinity;
-                foreach(ulong id in nm.ConnectedClientsIds)
-                {
-                    if(id==user || !DronePosition(id,out var p)) continue;
-                    float d=(p-Fleet.Points[slot]).sqrMagnitude;
-                    if(d<best) { best=d; pilot=id; }
-                }
-                if(float.IsPositiveInfinity(best))
-                {
-                    if(user==nm.LocalClientId) Toast("لا توجد مسيّرة معادية في الجو");
-                    else SendFleet(user,NoDrone,slot,0,0);
-                    return;
-                }
+                if(user==nm.LocalClientId) Toast("فُقد الهدف");
+                else SendFleet(user,NoDrone,slot,0,0);
+                return;
             }
             f.rounds[slot]--;
             f.ready[slot]=Time.time+(slot==0?2:4);
@@ -148,7 +147,8 @@ namespace WarZone.Net
             if(epoch!=roundId || slot>=Fleet.Points.Length || building>=GameBootstrap.Layout.Length) return;
             if(nm.IsServer)
             {
-                if(action==RequestShot && !roundEnding) AuthorizeShot(sender,slot,building);
+                if(!roundEnding && ((action==RequestShot && slot==0) || (action==SelectedShot && slot>0)))
+                    AuthorizeShot(sender,slot,building,pilot);
                 return;
             }
             if(sender!=NetworkManager.ServerClientId) return;

@@ -116,7 +116,7 @@ namespace WarZone
             RotateView(TouchDegrees(px));
         }
 
-        static Vector2 TouchDegrees(Vector2 pixels) => new Vector2(
+        internal static Vector2 TouchDegrees(Vector2 pixels) => new Vector2(
             pixels.x * LookGesture.ReferenceWidth / Screen.width,
             -pixels.y * LookGesture.ReferenceHeight / Screen.height) * (.2f * Sens);
 

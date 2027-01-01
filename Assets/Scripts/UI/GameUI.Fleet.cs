@@ -11,7 +11,49 @@ namespace WarZone
         int nearSlot=-1, displayedSlot=-1, displayedCount=-1, selectedBuilding=-1;
         bool navalMap;
 
-        Button defenceFire;
+        Button defenceFire, defenceLock;
+        Text lockLabel;
+        RectTransform defencePad;
+        Image defenceMarker;
+        float stationYaw, stationPitch;
+        ulong? lockedPilot;
+        bool selecting;
+        void RotateStation(Vector2 drag)
+        {
+            if(mountedSlot==0 || shotNumber>=0 || Screen.width<=0 || Screen.height<=0 ||
+                Time.unscaledTime<requestUntil) return;
+            var degrees=CameraRig.TouchDegrees(drag);
+            stationYaw+=degrees.x;
+            stationPitch=Mathf.Clamp(stationPitch+degrees.y,-89f,65f);
+            lockedPilot=null;
+            rig.cam.transform.rotation=Quaternion.Euler(stationPitch,stationYaw,0);
+        }
+
+        void SelectDrone()
+        {
+            if(mountedSlot==0 || shotNumber>=0 || Time.unscaledTime<requestUntil) return;
+            if(lockedPilot.HasValue) lockedPilot=null;
+            else selecting=true;
+            RefreshDefence();
+            selecting=false;
+        }
+
+        void BuildDefencePad()
+        {
+            defencePad=Stretch("StationView",gameplay.transform.parent);
+            Img(defencePad,Color.clear,null,true);
+            defencePad.gameObject.AddComponent<TouchButton>().BindLook(new LookGesture(),RotateStation,0f);
+            var mid=new Vector2(.5f,.5f);
+            var cross=Txt(Rt("Sight",defencePad,mid,mid,Vector2.zero,new Vector2(80,80)),"+",52,Color.white);
+            cross.gameObject.AddComponent<Outline>().effectColor=Color.black;
+            defenceMarker=Img(Rt("DroneMarker",defencePad,mid,mid,Vector2.zero,new Vector2(18,18)),Color.yellow);
+            defenceMarker.rectTransform.localRotation=Quaternion.Euler(0,0,45);
+            defenceMarker.gameObject.AddComponent<Outline>().effectColor=Color.black;
+            defenceLock=PBtnAt(defencePad,"تحديد الهدف",new Vector2(1,0),new Vector2(-240,325),
+                new Vector2(360,88),SelectDrone,out _);
+            lockLabel=defenceLock.GetComponentInChildren<Text>(true);
+            defencePad.gameObject.SetActive(false);
+        }
         Text defenceStatus;
         int mountedSlot, shotNumber=-1;
         float requestUntil;
@@ -25,7 +67,11 @@ namespace WarZone
             shotNumber=-1;
             requestUntil=0;
             var eye=Fleet.Points[slot]+Vector3.up*5;
-            rig.cam.transform.SetPositionAndRotation(eye,Quaternion.Euler(-8,pc.transform.eulerAngles.y,0));
+            lockedPilot=null;
+            stationYaw=pc.transform.eulerAngles.y;
+            stationPitch=-8;
+            rig.cam.transform.SetPositionAndRotation(eye,Quaternion.Euler(stationPitch,stationYaw,0));
+            defencePad.gameObject.SetActive(true);
             rig.cam.fieldOfView=62;
             defenceFire.gameObject.SetActive(true);
             defenceStatus.gameObject.SetActive(true);
@@ -37,35 +83,65 @@ namespace WarZone
         {
             if(mountedSlot==0 || shotNumber>=0) return;
             var f=Fleet.Live;
-            if(!f || !AtDefence(mountedSlot)) { EndStrikeView(); return; }
+            if(!f || !rig || !rig.cam || !AtDefence(mountedSlot)) { EndStrikeView(); return; }
             int left=f.rounds[mountedSlot];
-            bool locked=Net.NetLobby.NearestDrone(Fleet.Points[mountedSlot],out var target);
-            if(locked)
+            var cam=rig.cam;
+            Vector3 target=default;
+            if(lockedPilot.HasValue && !Net.NetLobby.DronePosition(lockedPilot.Value,out target))
+                lockedPilot=null;
+            ulong candidate=default;
+            bool found=lockedPilot.HasValue || Net.NetLobby.ViewDrone(cam,out candidate,out target);
+            var delta=target-cam.transform.position;
+            bool centered=found && Vector3.Dot(cam.transform.forward,delta.normalized)>.99f;
+            if(selecting && centered) lockedPilot=candidate;
+            bool locked=lockedPilot.HasValue;
+            if(locked && delta.sqrMagnitude>.001f)
             {
-                var view=rig.cam.transform;
-                Vector3 dir=target-view.position;
-                if(dir.sqrMagnitude>.01f)
-                    view.rotation=Quaternion.Slerp(view.rotation,Quaternion.LookRotation(dir),1-Mathf.Exp(-10*Time.deltaTime));
+                var rotation=Quaternion.LookRotation(delta);
+                cam.transform.rotation=rotation;
+                stationYaw=rotation.eulerAngles.y;
+                stationPitch=Mathf.DeltaAngle(0,rotation.eulerAngles.x);
             }
-            defenceFire.interactable=locked && left>0 && Time.time>=f.ready[mountedSlot] && Time.unscaledTime>=requestUntil;
-            int state=left+(locked?100:0);
+            defenceMarker.gameObject.SetActive(found);
+            if(found)
+            {
+                var local=cam.transform.InverseTransformDirection(delta);
+                var xy=new Vector2(local.x,local.y);
+                if(local.z<=0 && xy.sqrMagnitude<.0001f) xy=Vector2.right;
+                float scale=Mathf.Max(.001f,local.z)*Mathf.Tan(cam.fieldOfView*.5f*Mathf.Deg2Rad);
+                var offset=new Vector2(xy.x/cam.aspect,xy.y)/scale;
+                offset/=Mathf.Max(1f,Mathf.Max(Mathf.Abs(offset.x),Mathf.Abs(offset.y))/.9f);
+                var anchor=new Vector2(.5f,.5f)+offset*.5f;
+                defenceMarker.rectTransform.anchorMin=defenceMarker.rectTransform.anchorMax=anchor;
+                // Leave the actual aircraft visible below the marker.
+            defenceMarker.rectTransform.anchoredPosition=Vector2.up*30f;
+                defenceMarker.color=locked?Color.green:Color.yellow;
+            }
+            bool ready=Time.unscaledTime>=requestUntil;
+            defenceLock.interactable=ready && (locked || centered);
+            defenceFire.interactable=ready && locked && left>0 && Time.time>=f.ready[mountedSlot];
+            int state=left+(locked?300:centered?200:found?100:0);
             if(displayedCount==state) return;
             displayedCount=state;
-            SetT(defenceStatus,(locked?"قفل حراري على المسيّرة":"بانتظار مسيّرة معادية")+"  •  "+left+"/10");
+            SetT(lockLabel,locked?"إلغاء التحديد":"تحديد الهدف");
+            string hint=locked?"تم تحديد المسيّرة":centered?"اضغط تحديد الهدف":
+                found?"اسحب لتوسيط العلامة الصفراء":"بانتظار مسيّرة معادية";
+            SetT(defenceStatus,hint+"  •  "+left+"/10");
         }
 
         void LaunchDefence()
         {
-            if(!AtDefence(mountedSlot) || !defenceFire.interactable || shotNumber>=0) return;
+            if(!lockedPilot.HasValue || !AtDefence(mountedSlot) || !defenceFire.interactable || shotNumber>=0) return;
             requestUntil=Time.unscaledTime+2;
             defenceFire.interactable=false;
-            Net.NetLobby.FireStation((byte)mountedSlot,0,ws);
+            Net.NetLobby.FireStation((byte)mountedSlot,0,ws,lockedPilot.Value);
         }
 
         internal int FollowDefence(int slot,int shot)
         {
             if(!AtDefence(slot) || shotNumber>=0) return 0;
             shotNumber=shot;
+            defencePad.gameObject.SetActive(false);
             defenceFire.gameObject.SetActive(false);
             SetT(defenceStatus,"تتبّع حراري");
             SetT(skipFlight.GetComponentInChildren<Text>(true),"تخطي");
@@ -81,7 +157,8 @@ namespace WarZone
             float arrival=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.65f,1,t));
             var eye=missile-dir*(9+arrival*8)+side*Mathf.Lerp(6,2,t)+Vector3.up*(3+arrival*4);
             eye.y=Mathf.Max(eye.y,IslandTerrainStreamer.MeshHeight(eye.x,eye.z)+5);
-            Vector3 look=Vector3.MoveTowards(missile,target,4);
+            // Keep the rocket in view during steep ascents and centre the impact on arrival.
+            var look=Vector3.MoveTowards(missile,target,Mathf.Min(3f,Vector3.Distance(missile,target)*.5f));
             rig.cam.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(look-eye));
             rig.cam.fieldOfView=Mathf.Lerp(58,43,arrival);
         }
@@ -161,6 +238,8 @@ namespace WarZone
             if(!watchingStrike) return;
             watchingStrike=false;
             mountedSlot=0;
+            lockedPilot=null;
+            defencePad.gameObject.SetActive(false);
             shotNumber=-1;
             displayedSlot=displayedCount=-1;
             defenceFire.gameObject.SetActive(false);
@@ -186,6 +265,7 @@ namespace WarZone
 
         void BuildFleet()
         {
+            BuildDefencePad();
             skipFlight=PBtnAt(gameplay.transform.parent,"تخطي",new Vector2(1,0),
                 new Vector2(-185,100),new Vector2(220,72),EndStrikeView,out _);
             skipFlight.gameObject.SetActive(false);
