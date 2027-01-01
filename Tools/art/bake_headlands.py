@@ -235,6 +235,16 @@ for mask,count,scale in [(rock_mask&(abs(littoral)<56),180,7),(rock_mask&(height
 np.asarray(rocks,dtype='<f4').tofile(out/'Talus.bytes')
 print(len(rocks),'rocks')
 density=np.uint8(np.clip((damp-.19)*1.9,.08,1)*127)*free+grass.astype('uint8')*128
+# Exclude vegetation cells intersecting the enlarged, rotated building footprints.
+for i,(name,size,yaw) in enumerate(entries):
+    x,z,_,_=sites[i]
+    half=float(size)*(.5 if name=='Bld_Tower' else .54)*1.25
+    angle=np.deg2rad(float(yaw))
+    c,s=np.cos(angle),np.sin(angle)
+    span=abs(c)+abs(s)
+    dx,dz=X-x,Z-z
+    density[(np.maximum(abs(dx),abs(dz))<=half*span+3.125)&
+            (np.maximum(abs(dx*c-dz*s),abs(dx*s+dz*c))<=half+3.125*span)]=0
 (out/'Cover.bytes').write_bytes(density.tobytes())
 print('Elevation',height.min()/100,height.max()/100,'land km2',np.sum(height>=-320)*6.25**2/1e6,'buildings',len(sites),'segments',streets,'aprons',len(roads)-streets)
 

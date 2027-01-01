@@ -85,7 +85,7 @@ def blockers(T,d,scale,ground,tip,half=.68,head=2.05):
         if not len(a):continue
         check=a.copy()
         check[:,:,1]-=base_y+(a[:,:,2]-start)*(finish-base_y)/(end-start)
-        volume=((-half/scale,half/scale),(.06/1.12,head/1.12),(start,end))
+        volume=((-half/scale,half/scale),(.06/1.20,head/1.20),(start,end))
         for i in np.flatnonzero((check[:,:,1].max(1)>volume[1][0])&(check[:,:,1].min(1)<volume[1][1])):
             if intersects(list(check[i]),volume):
                 result.append(a[i])
@@ -102,8 +102,8 @@ def support(T,x,z):
 def main():
     rows=[];issues=0
     for key,before,after in read():
-        scale=1.10 if key.startswith('Nb_Hangar') else 1.16
-        ground=(.1 if key=='Bld_Tower' else -.05)/1.12
+        scale=1.25
+        ground=(.1 if key=='Bld_Tower' else -.05)/1.20
         tip=courts.get(key,0. if "Hangar" in key else -.075)
         ground=max(ground,tip)
         n=sum(x[0]==key for x in sites)
@@ -118,7 +118,7 @@ def main():
                 for x in (-.23,0,.23):
                     h=support(q,x,i)
                     thick.append(min([abs(ground-y)]+list(abs(h-y))))
-            clearance=max(thick)*1.12
+            clearance=max(thick)*1.20
             if bad or clearance>.16:
                 issues+=1
                 print(key,d[0],len(bad),'mismatch',round(clearance,3),
@@ -126,7 +126,7 @@ def main():
             for x,y,z,a in spots.get(key,[]):
                 # The nearest supporting surface (mesh or ground) must still be present.
                 levels=support(after,x,z)
-                assert min([abs(y+.05/1.12)]+list(abs(levels-y)))*1.12 < .075,(key,x,y,z)
+                assert min([abs(y+.05/1.20)]+list(abs(levels-y)))*1.20 < .075,(key,x,y,z)
                 p=relative(np.array([[[x,y,z]]]),d)[0,0]
                 a=math.radians(a)
                 wide=.75 if key.startswith('Nb_') else .65
@@ -136,7 +136,7 @@ def main():
                 if d[0][-1]=='x':w,depth=depth,w
                 if abs(p[0])*scale<w+.68 and -1.28-depth/scale<p[2]<e+.8+depth/scale:
                     print(key,'crate on approach',p);issues+=1
-            rows.append([key,n,*d[:3],scale,1.12,round(math.degrees(math.atan((f+.018-tip)*1.12/((e-s)*scale))),1),round(clearance,4),len(bad)])
+            rows.append([key,n,*d[:3],scale,1.20,round(math.degrees(math.atan((f+.018-tip)*1.20/((e-s)*scale))),1),round(clearance,4),len(bad)])
     if len(sys.argv)>1:
         with open(sys.argv[1],'w',newline='') as file:
             writer=csv.writer(file)

@@ -90,7 +90,7 @@ roads=np.vstack(roads)
 for key,size,x,z,yaw in sites:
     x,z=float(x),float(z)
     dist.append(cdist([[x,z]],roads).min())
-    half=(.5 if key=="Bld_Tower" else .54)*(1.10 if key.startswith("Nb_Hangar") else 1.16)
+    half=(.5 if key=="Bld_Tower" else .54)*1.25
     grid=np.linspace(-half,half,21)*float(size)
     u,v=np.meshgrid(grid,grid)
     k=math.radians(float(yaw))

@@ -9,17 +9,16 @@ namespace WarZone
     // Site dimensions in Layout and WeaponCrates are the original authored metres.
     internal static class BuildingEntrances
     {
-        internal const float Rise = 1.12f;
-        internal static float Expansion(string key) =>
-            key.StartsWith("Nb_Hangar",StringComparison.Ordinal) ? 1.10f : 1.16f;
+        internal const float Rise = 1.20f;
+        const float Expansion = 1.25f;
         internal static Vector3 LayoutScale(string key)
         {
-            float width = Expansion(key);
+            float width = Expansion;
             return new Vector3(width,Rise,width);
         }
         internal static Vector3 ModelScale(string key)
         {
-            float width = (key == "Bld_Tower" ? 1f : 1.08f) * Expansion(key);
+            float width = (key == "Bld_Tower" ? 1f : 1.08f) * Expansion;
             return new Vector3(width,Rise,width);
         }
 
