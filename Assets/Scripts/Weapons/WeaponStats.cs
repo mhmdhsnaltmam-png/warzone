@@ -32,8 +32,6 @@ namespace WarZone
         internal bool PrivateRifle => id == "camo4" || id == "gold8" || GreenSight;
         internal bool GreenSight => id == "green";
 
-        internal float VisualKick => id == "gold8" ? 1.35f : id == "camo4" ? .78f : 1f;
-
         internal bool IsHandgun => cls == WeaponClass.Pistol && !Arsenal.Blade(series);
 
         internal void GetGrips(bool imported, out Vector3 right, out Vector3 left)

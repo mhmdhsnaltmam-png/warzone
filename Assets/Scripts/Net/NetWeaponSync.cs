@@ -517,13 +517,6 @@ namespace WarZone.Net
                     pos = SoldierModel.HoldOrigin(body.rArm.position, body.lArm.position,
                         body.hands?.LeftReach ?? 0f, aim, s, support, body.prone);
                 }
-                if ((s.PrivateRifle || s.series >= 0) && h.lastRifleShot >= 0f)
-                {
-                    float kick = Mathf.Clamp01(1f - 7f * (Time.time - h.lastRifleShot)) * s.VisualKick;
-                    pos -= aim * Vector3.forward * (.05f * kick);
-                    aim *= Quaternion.Euler(-3f * kick, 0f, 0f);
-                    if (kick <= 0f) h.lastRifleShot = -1f;
-                }
                 h.root.transform.SetPositionAndRotation(pos,aim);
             }
         }

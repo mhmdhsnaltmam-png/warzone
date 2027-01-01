@@ -28,7 +28,6 @@ namespace WarZone
         Animator realAnimator;
         readonly FirstPersonViewFix viewArms = new FirstPersonViewFix();
         bool showViewArms;
-        internal float FireKick { get; private set; }
         bool hasJumpTrigger;
         float impact;
         internal bool JumpParity { get; private set; }
@@ -590,11 +589,6 @@ namespace WarZone
             }
         }
 
-        // The imported Fire clip moves the hips and feet. Drive only the
-        // weapon and its two IK targets while locomotion keeps the lower body.
-        public void PlayFireAnimation() => FireKick = 1f;
-        internal void ResetFireAnimation() => FireKick = 0f;
-
         void PlayRealTrigger(string trigger, bool available)
         {
             if (available && realAnimator != null &&
@@ -606,7 +600,6 @@ namespace WarZone
         {
             gait = default;
             ShowFirstPersonArms(false);
-            ResetFireAnimation();
         }
 
         void OnPlayerJumped()
@@ -728,7 +721,6 @@ namespace WarZone
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
 
-            FireKick = Mathf.MoveTowards(FireKick, 0f, dt * 7f);
             impact = Mathf.MoveTowards(impact, 0f, dt * 5f);
             float stanceSpeed = pc.stance == Stance.Prone ? pc.proneSpeed :
                 pc.stance == Stance.Crouch ? pc.crouchSpeed :

@@ -175,7 +175,6 @@ namespace WarZone
             fireHeld = false;
             lastGreenShot = float.NegativeInfinity;
             strikeUntil = pendingUntil = nextFire = reloadT = bloom = 0f;
-            if (soldier) soldier.ResetFireAnimation();
             SetAim(false);
             Reloading = false; StopAllCoroutines(); Changed?.Invoke();
         }
@@ -647,7 +646,6 @@ namespace WarZone
                 if (p < tracerLimit) Fx.Tracer(mp, end);
             }
 
-            if (soldier != null) soldier.PlayFireAnimation();
             if (showLocalFx && s.series != 24) { Fx.Muzzle(c.muzzle,s); SheetFx.EjectShell(c.muzzle,s); }
             EnemyAI.NotifyGunshot(mp, s.cls == WeaponClass.Pistol ? 45f : 90f);
             // A single sound per confirmed round. Send the choice with the existing shot event.
@@ -660,8 +658,7 @@ namespace WarZone
             }
             Sfx.PlayWeapon(shotSound, mp, Random.Range(.96f, 1.04f));
             NetShot?.Invoke(mp, firstEnd, shotSound, firstContact);
-            float am = Aiming ? .7f : 1f;
-            rig.AddRecoil(s.recoilUp * am * Random.Range(.85f, 1.15f), Random.Range(-s.recoilSide, s.recoilSide) * am);
+            rig.RecordShot();
             bloom = Mathf.Min(bloom + s.spreadHip * .12f, s.spreadHip * .8f);
             if (anyHit) { HitMarker?.Invoke(kill); Sfx.Play2D("hit", .5f); }
             AmmoSpent?.Invoke();
@@ -822,7 +819,6 @@ namespace WarZone
             if (soldier)
             {
                 soldier.ShowFirstPersonArms(false);
-                soldier.ResetFireAnimation();
             }
             if (sling != null) sling.gameObject.SetActive(false);
             fireHeld = false;
@@ -1082,15 +1078,13 @@ namespace WarZone
             }
             float rl = Reloading ? Mathf.Sin(reloadT * Mathf.PI) : 0f;
             float strike = Striking ? Mathf.Sin(Mathf.PI * (strikeUntil - Time.time) / .38f) : 0f;
-            float visualKick = soldier ? soldier.FireKick * Current.s.VisualKick : 0f;
-            visualKick *= rig.ModelKickWeight;
             // Ease the visual endpoints without changing reload or trigger timing.
             float switchEase = Mathf.SmoothStep(0f, 1f, switchAnim);
             float tilt = Mathf.SmoothStep(0f, 1f, rl);
             restPos = new Vector3(-strike * .09f, -tilt * .12f - switchEase * .25f, strike * .23f);
             restRot = Quaternion.Euler(tilt * 40f + switchEase * 50f, -strike * 24f, strike * 16f);
-            modelRoot.localPosition = restPos + new Vector3(0f, 0f, -visualKick * .05f);
-            modelRoot.localRotation = restRot * Quaternion.Euler(-visualKick * 3f, 0f, 0f);
+            modelRoot.localPosition = restPos;
+            modelRoot.localRotation = restRot;
             // Sample this frame's muzzle after the holder has followed the shoulder or camera.
             if (rocket) DispatchShot();
 

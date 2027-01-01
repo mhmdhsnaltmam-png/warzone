@@ -44,7 +44,6 @@ namespace WarZone
         float shake;
         float shakeClock;
 
-        Vector2 recoil;
 
         float eyeY, eyeBlend;
         bool nearBody;
@@ -62,10 +61,6 @@ namespace WarZone
             return weight >= 1f ? sight : Vector3.Lerp(hip, sight, weight);
         }
 
-        // A lens already following the recoiling camera must not receive a
-        // second recoil transform from its animated model.
-        internal float ModelKickWeight => Mathf.Lerp(.65f,.30f,AimWeight) *
-            (1f - (firstPerson ? AimWeight : SightWeight));
         internal bool ShotRecovery => shotHold > 0f;
 
         internal float CarryWeight(float lowered) => lowered * (1f - AimWeight);
@@ -172,11 +167,8 @@ namespace WarZone
             touchThisFrame.y = Mathf.Clamp(touchThisFrame.y + delta.y,-80f-pitch,80f-pitch);
         }
 
-        public void AddRecoil(float up, float side)
-        {
-            shotHold = .18f;
-            recoil += new Vector2(up, side * .45f);
-        }
+        // Keep the firing stance between rounds without applying any look input.
+        internal void RecordShot() => shotHold = .18f;
 
         public static void Shake(float m)
         {
@@ -245,7 +237,7 @@ namespace WarZone
         internal void ResetFraming()
         {
             VehicleView = default;
-            touchThisFrame = recoil = Vector2.zero;
+            touchThisFrame = Vector2.zero;
             shake = 0f;
             frame = default;
             departure = dropTilt = 0f;
@@ -287,10 +279,6 @@ namespace WarZone
             CancelLook();
             if (player.OnTransport) return;
 
-            Vector2 recoilStep = recoil * (1f - Mathf.Exp(-9f * dt));
-            recoil -= recoilStep;
-            pitch = Mathf.Clamp(pitch - recoilStep.x, -80f, 80f);
-            yaw += recoilStep.y;
             player.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
         }
 
@@ -322,7 +310,7 @@ namespace WarZone
             }
 
             // A long render stall must not skip all intermediate sight or release poses.
-            // This clock affects presentation only, never touch, recoil or character travel.
+            // This clock affects presentation only, never touch or character travel.
             float blendDt = Mathf.Min(dt, .05f);
             bool firing = combat && combat.isActiveAndEnabled && combat.TriggerActive;
             bool precise = firstPerson || aiming || restoreAim || !player.isActiveAndEnabled;

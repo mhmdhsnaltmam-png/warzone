@@ -324,28 +324,36 @@ partial class Replay
             w.Forward();
             w.weapon.TriggerActive=true;
             for(int i=0;i<hz;i++) w.Step();
-            if(first || w.weapon.HasMountedHolo)
-                Near(w.rig.ModelKickWeight,0,"no double lens recoil");
             float pitch=w.rig.pitch, yaw=w.rig.yaw;
-            w.rig.AddRecoil(2f,1f);
+            w.rig.RecordShot();
             Check(w.rig.ShotRecovery,"brief firing pose");
             for(int i=0;i<hz;i++)
             {
                 Time.time=(i+1f)/hz;
+                if(i<hz/2) w.rig.RecordShot();
                 w.Step();
+                Near(w.rig.pitch,pitch,"ADS burst pitch stable");
+                Near(w.rig.yaw,yaw,"ADS burst yaw stable");
                 var forward=Quaternion.Euler(w.rig.pitch,w.rig.yaw,0)*Vector3.forward;
                 Check(w.rig.ClearSight,"suppress local effects through burst");
-                Near((forward-w.rig.cam.transform.forward).magnitude,0,"moving recoil centerline",.00001f);
+                Near((forward-w.rig.cam.transform.forward).magnitude,0,"moving firing centerline",.00001f);
             }
-            Near(w.rig.pitch,pitch-2f,"vertical recoil preserved");
-            Near(w.rig.yaw,yaw+.45f,"horizontal recoil preserved");
+            Near(w.rig.pitch,pitch,"ADS pitch stable");
+            Near(w.rig.yaw,yaw,"ADS yaw stable");
             Check(!w.rig.ShotRecovery,"pose recovers");
             w.rig.SetAim(false,45,optic);
             Check(w.rig.ClearSight,"no flash during exit");
             w.weapon.TriggerActive=false;
             for(int i=0;i<hz;i++) w.Step();
             Check(!w.rig.ClearSight,"restore ordinary effects");
-            Near(w.rig.ModelKickWeight,.65f,"hip kick restored");
+            w.weapon.TriggerActive=true;
+            for(int i=0;i<hz;i++)
+            {
+                w.rig.RecordShot();
+                w.Step();
+                Near(w.rig.pitch,pitch,"hip burst pitch stable");
+                Near(w.rig.yaw,yaw,"hip burst yaw stable");
+            }
             Time.time=0;
         }
     }
