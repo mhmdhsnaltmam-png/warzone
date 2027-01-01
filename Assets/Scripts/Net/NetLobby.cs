@@ -47,7 +47,7 @@ namespace WarZone.Net
         const float SendInterval = .1f;
         const float PuppetTimeout = 12f;
 
-        class Puppet { public GroundContactFx contacts; public AirWake wake; public Transform t, shell; public byte shellKind; public Vector3 shellPos; public Vector3 pos, lastGround; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd, strideSpeed; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
+        class Puppet { public GroundContactFx contacts; public AirWake wake; public Transform t, shell; public byte shellKind; public Vector3 shellPos; public Vector3 pos, lastGround, dronePos; public float droneYaw; public bool remoteControl; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd, strideSpeed; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
                              public Vector3 segmentStart;
                              public float startYaw, segmentSeconds;
                              public DropAircraft cabin; public byte aircraft;
@@ -233,6 +233,7 @@ namespace WarZone.Net
         // ---------------- الرسائل ----------------
         void SetAi(bool on)
         {
+            if (GameUI.Instance) GameUI.Instance.StopRemoteControl();
             if (!on && remoteRockets == null) remoteRockets = new RpgProjectiles(NetConfig.MaxPlayers - 1, null);
             if (Fleet.Live) Fleet.Live.ResetAmmo();
             remoteRockets?.Clear();
@@ -315,6 +316,15 @@ namespace WarZone.Net
             return position;
         }
 
+        // Existing air pose stays first for older clients. Only drone packets
+        // append the stationary operator, including on late joins.
+        static Vector4? ReadOperator(FastBufferReader reader, byte mode)
+        {
+            if ((mode!=1 && mode!=2) || !reader.TryBeginRead(16)) return null;
+            reader.ReadValueSafe(out Vector4 v);
+            return v.sqrMagnitude < 17000000f ? v : (Vector4?)null;
+        }
+
         void OnServerGotPos(ulong sender, FastBufferReader r)
         {
             r.ReadValueSafe(out Vector3 p); r.ReadValueSafe(out float yaw); r.ReadValueSafe(out bool alive); r.ReadValueSafe(out byte mode);
@@ -330,6 +340,7 @@ namespace WarZone.Net
                 r.ReadValueSafe(out pose);
             }
             var shell = ReadShell(r, ref mode, out byte shellKind);
+            var operatorPose=ReadOperator(r,mode);
             dropping &= mode == 0;
             if (mode >= 4 + drivers.Length || !(p.sqrMagnitude < 16000000f) || !(Mathf.Abs(yaw) < 1000000f)) return;
             if (!dropping || !alive || mode!=0 || !PlayerController.AtCabin(p)) aircraft = 0;
@@ -337,8 +348,8 @@ namespace WarZone.Net
             if (!AcceptDrive(mode, sender, p, yaw)) return;
             if (mode >= 4 && !alive) { Release((byte)(mode - 4)); return; }
             if (mode == 0 && shell.HasValue && (shell.Value - p).sqrMagnitude > 10000f) shell = null;
-            ApplyState(sender, p, yaw, alive, mode, shell, pose, dropping, aircraft, shellKind);
-            Broadcast(sender, p, yaw, alive, mode, shell, pose, dropping, aircraft, shellKind);
+            ApplyState(sender, p, yaw, alive, mode, shell, pose, dropping, aircraft, shellKind, operatorPose);
+            Broadcast(sender, p, yaw, alive, mode, shell, pose, dropping, aircraft, shellKind, operatorPose);
         }
 
         void OnClientGotState(ulong sender, FastBufferReader r)
@@ -357,13 +368,14 @@ namespace WarZone.Net
                 r.ReadValueSafe(out pose);
             }
             var shell = ReadShell(r, ref mode, out byte shellKind);
+            var operatorPose=ReadOperator(r,mode);
             dropping &= mode == 0;
             if (mode == 3 && !NetWorldSync.RemoteFlight) return;
             if (id == nm.LocalClientId || mode >= 4 + drivers.Length || (mode >= 4 && drivers[mode - 4] != id)) return;
-            ApplyState(id, p, yaw, alive, mode, shell, pose, dropping, aircraft, shellKind);
+            ApplyState(id, p, yaw, alive, mode, shell, pose, dropping, aircraft, shellKind, operatorPose);
         }
 
-        void Broadcast(ulong id, Vector3 p, float yaw, bool alive, byte mode, Vector3? shell, ushort pose, bool dropping, byte aircraft, byte shellKind)
+        void Broadcast(ulong id, Vector3 p, float yaw, bool alive, byte mode, Vector3? shell, ushort pose, bool dropping, byte aircraft, byte shellKind, Vector4? operatorPose)
         {
             if (dropping) mode |= (byte)(64 | (aircraft << 4));
             if (shell.HasValue) mode |= 128;
@@ -375,12 +387,13 @@ namespace WarZone.Net
                     w.WriteValueSafe(id); w.WriteValueSafe(p); w.WriteValueSafe(yaw); w.WriteValueSafe(alive); w.WriteValueSafe(mode);
                     if ((mode & 127) == 3) w.WriteValueSafe(pose);
                     if (shell.HasValue) { w.WriteValueSafe(shell.Value); w.WriteValueSafe(shellKind); }
+                    if (operatorPose.HasValue) w.WriteValueSafe(operatorPose.Value);
                     nm.CustomMessagingManager.SendNamedMessage(MsgToClients, cid, w, NetworkDelivery.UnreliableSequenced);
                 }
             }
         }
 
-        UavFlight uavRef; MiniDroneProjectile miniRef; JetFlight jetRef; float nextAirScan, nextReveal;
+        UavFlight uavRef; MiniDroneProjectile miniRef; JetFlight jetRef; Transform trackedDrone; float nextReveal;
         void GetAirState(out byte mode, out Vector3 pos, out float yaw)
         {
             mode = 0; pos = pc.transform.position; yaw = pc.transform.eulerAngles.y;
@@ -392,17 +405,17 @@ namespace WarZone.Net
                 yaw = car.transform.eulerAngles.y;
                 return;
             }
-            if (Time.unscaledTime > nextAirScan)
+            var aircraftView=PlayerController.RemoteView;
+            if (trackedDrone!=aircraftView)
             {
-                nextAirScan = Time.unscaledTime + .5f;
-                uavRef = FindFirstObjectByType<UavFlight>();
-                miniRef = FindFirstObjectByType<MiniDroneProjectile>();
-
+                trackedDrone=aircraftView;
+                uavRef=aircraftView ? aircraftView.GetComponent<UavFlight>() : null;
+                miniRef=aircraftView ? aircraftView.GetComponent<MiniDroneProjectile>() : null;
             }
             jetRef = JetFlight.Instance;
             if (jetRef != null && jetRef.Piloted) { mode = 3; pos = jetRef.transform.position; yaw = jetRef.Yaw; return; }
             if (uavRef != null && uavRef.Flying) { mode = 2; pos = uavRef.transform.position; yaw = uavRef.transform.eulerAngles.y; return; }
-            if (miniRef != null) { mode = 1; pos = miniRef.transform.position; yaw = miniRef.transform.eulerAngles.y; }
+            if (miniRef != null && PlayerController.RemoteView==miniRef.transform) { mode = 1; pos = miniRef.transform.position; yaw = miniRef.transform.eulerAngles.y; }
         }
 
         void SendMyState()
@@ -410,20 +423,27 @@ namespace WarZone.Net
             if (pc == null) return;
             byte mode; Vector3 p; float yaw;
             GetAirState(out mode, out p, out yaw);
+            Vector4? operatorPose=null;
+            if (mode==1 || mode==2)
+            {
+                Vector3 body=pc.transform.position;
+                operatorPose=new Vector4(body.x,body.y,body.z,pc.transform.eulerAngles.y);
+            }
             bool alive = playerHp == null || !playerHp.IsDead;
             bool dropping = mode == 0 && pc.Dropping;
             byte aircraft = dropping && pc.OnTransport ? (byte)(pc.AircraftIndex + 1) : (byte)0;
             ushort pose = mode == 3 && jetRef != null ? jetRef.FlightPose : (ushort)0;
             byte shellKind = grenadeSource ? grenadeSource.InFlightKind : (byte)0;
             var shell = grenadeSource != null ? grenadeSource.InFlight : null;
-            if (nm.IsServer) { Broadcast(nm.LocalClientId, p, yaw, alive, mode, shell, pose, dropping, aircraft, shellKind); return; }
+            if (nm.IsServer) { Broadcast(nm.LocalClientId, p, yaw, alive, mode, shell, pose, dropping, aircraft, shellKind, operatorPose); return; }
             if (dropping) mode |= (byte)(64 | (aircraft << 4));
             if (shell.HasValue) mode |= 128;
-            using (var w = new FastBufferWriter(40, Allocator.Temp))
+            using (var w = new FastBufferWriter(48, Allocator.Temp))
             {
                 w.WriteValueSafe(p); w.WriteValueSafe(yaw); w.WriteValueSafe(alive); w.WriteValueSafe(mode);
                 if ((mode & 127) == 3) w.WriteValueSafe(pose);
                 if (shell.HasValue) { w.WriteValueSafe(shell.Value); w.WriteValueSafe(shellKind); }
+                if (operatorPose.HasValue) w.WriteValueSafe(operatorPose.Value);
                 nm.CustomMessagingManager.SendNamedMessage(MsgToServer, NetworkManager.ServerClientId, w, NetworkDelivery.UnreliableSequenced);
             }
         }
@@ -589,7 +609,7 @@ namespace WarZone.Net
             return true;
         }
 
-        void ApplyState(ulong id, Vector3 p, float yaw, bool alive, byte mode, Vector3? shell, ushort pose, bool dropping, byte aircraft, byte shellKind)
+        void ApplyState(ulong id, Vector3 p, float yaw, bool alive, byte mode, Vector3? shell, ushort pose, bool dropping, byte aircraft, byte shellKind, Vector4? operatorPose)
         {
             Puppet pp;
             if (!puppets.TryGetValue(id, out pp))
@@ -639,10 +659,20 @@ namespace WarZone.Net
                 if (first) { pp.shell.position = shell.Value; pp.shell.gameObject.SetActive(true); }
             }
             else if (pp.shell != null && pp.shell.gameObject.activeSelf) pp.shell.gameObject.SetActive(false);
-            if (mode == 0 && !dropping) pp.lastGround = p;
+            bool switched=pp.remoteControl!=operatorPose.HasValue;
+            pp.remoteControl=operatorPose.HasValue;
+            if (pp.remoteControl)
+            {
+                pp.dronePos=p;
+                pp.droneYaw=yaw;
+                var body=operatorPose.Value;
+                p=new Vector3(body.x,body.y,body.z);
+                yaw=body.w;
+            }
+            if ((mode == 0 || pp.remoteControl) && !dropping) pp.lastGround = p;
             bool boarded=alive && dropping && mode==0 && aircraft!=0 && PlayerController.AtCabin(p);
             float interval=Time.unscaledTime-pp.last;
-            bool resetPose=pp.last<=0f || pp.airMode!=mode || pp.rp.Boarded!=boarded || interval>1.25f ||
+            bool resetPose=switched || pp.last<=0f || pp.airMode!=mode || pp.rp.Boarded!=boarded || interval>1.25f ||
                 (p-pp.t.position).sqrMagnitude>400f || (!pp.rp.Alive && alive);
             if(resetPose)
             {
@@ -663,12 +693,14 @@ namespace WarZone.Net
             pp.pos = p; pp.yaw = yaw; pp.last = Time.unscaledTime;
             if (pp.rp != null) { pp.rp.Alive = alive; pp.rp.AirMode = mode; }
             if (pp.enemy != null) pp.enemy.state = alive ? EnemyState.Patrol : EnemyState.Dead;
-            bool ground = mode==0 && !boarded;
-            bool showBody=RemotePresentation.Body(alive,mode,boarded);
+            bool ground = (mode==0 || pp.remoteControl) && !boarded;
+            bool showBody=RemotePresentation.Body(alive,pp.remoteControl?0:mode,boarded);
             if(!boarded) pp.cabin?.Hide();
             if (pp.vis != null && pp.vis.activeSelf != showBody) pp.vis.SetActive(showBody);
             if (pp.cap != null) pp.cap.enabled = alive && ground;
-            if (pp.airMode != mode) SetAir(pp, mode);
+            if (pp.airMode != mode || switched) SetAir(pp, mode);
+            if (pp.remoteControl && pp.air && resetPose)
+                pp.air.transform.SetPositionAndRotation(pp.dronePos,Quaternion.Euler(0,pp.droneYaw,0));
             if (pp.air != null && pp.air.activeSelf != alive) pp.air.SetActive(alive);
         }
 
@@ -1014,7 +1046,7 @@ namespace WarZone.Net
                     pp.contacts.Sample(pp.t.position-Vector3.up*pp.yOff,pp.t.right,pp.rp.Dropping,pp.rp.Crouched,true);
                 else pp.contacts=default;
                 if (pp.airMode>=1 && pp.airMode<=3 && pp.rp && pp.rp.Alive)
-                    pp.wake.Sample(pp.t.position,pp.airMode);
+                    pp.wake.Sample(pp.remoteControl ? pp.dronePos : pp.t.position,pp.airMode);
                 else pp.wake=default;
                 if (pp.anim != null)
                 {
@@ -1071,6 +1103,12 @@ namespace WarZone.Net
                 {
                     if (Time.unscaledTime - pp.last > .55f) pp.shell.gameObject.SetActive(false);
                     else pp.shell.position = Vector3.Lerp(oldShell, pp.shellPos, k);
+                }
+                if (pp.remoteControl && pp.air)
+                {
+                    var drone=pp.air.transform;
+                    drone.SetPositionAndRotation(Vector3.Lerp(drone.position,pp.dronePos,k),
+                        Quaternion.Slerp(drone.rotation,Quaternion.Euler(0,pp.droneYaw,0),k));
                 }
                 for (int pi = 0; pi < pp.props.Count; pi++)
                     if (pp.props[pi] != null) pp.props[pi].Rotate(0f, 2400f * Time.unscaledDeltaTime, 0f, Space.Self);

@@ -53,7 +53,7 @@ namespace WarZone
         {
             get
             {
-                if (!cc || !cc.enabled) return 0f;
+                if (!cc || !cc.enabled || RemoteView) return 0f;
                 Vector3 velocity = cc.velocity;
                 return new Vector2(velocity.x,velocity.z).magnitude;
             }
@@ -172,6 +172,28 @@ namespace WarZone
             DropClearance = float.PositiveInfinity;
         }
         GroundContactFx contacts;
+        internal static Transform RemoteView { get; private set; }
+        internal static Vector3 StreamAt(Transform body) => RemoteView ? RemoteView.position : body.position;
+
+        internal void BeginRemote(Transform aircraft)
+        {
+            RemoteView = aircraft;
+            sprinting = false;
+            jumpBuffer = coyote = vy = 0f;
+            hv = previousWish = Vector3.zero;
+            MoveInput = Vector2.zero;
+            previousGesture = false;
+            if (joystick) joystick.ResetInput();
+            enabled = false;
+        }
+
+        internal void EndRemote(bool alive)
+        {
+            RemoteView = null;
+            if (joystick) joystick.ResetInput();
+            enabled = alive;
+        }
+
         void OnDisable() { contacts=default; CloseChute(); }
         float height = Phase1CharacterFactory.StandingHeight;
         float jumpBuffer;

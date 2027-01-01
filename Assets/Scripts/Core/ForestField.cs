@@ -119,7 +119,7 @@ namespace WarZone
 
             // Build only cells within collision reach synchronously. The sorted queue
             // streams the remaining near meshes under Update's time budget.
-            Plan(player ? player.position : new Vector3(0f, 0f, -10f));
+            Plan(player ? PlayerController.StreamAt(player) : new Vector3(0f, 0f, -10f));
             for (int i = pending.Count - 1; i >= 0; i--)
             {
                 if ((Center(pending[i])-planCenter).sqrMagnitude >= SolidReach*SolidReach) break;
@@ -149,7 +149,7 @@ namespace WarZone
         {
             if (!player) return;
 
-            Vector3 p = player.position;
+            Vector3 p = PlayerController.StreamAt(player);
             if (Time.unscaledTime >= nextPlan ||
                 (new Vector2(p.x,p.z)-planCenter).sqrMagnitude > CellSize*CellSize*.25f) { nextPlan = Time.unscaledTime + .3f; Plan(p); }
 

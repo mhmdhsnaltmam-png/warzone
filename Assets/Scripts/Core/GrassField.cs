@@ -120,7 +120,7 @@ namespace WarZone
         void Update()
         {
             if (!player) return;
-            Vector3 p = player.position;
+            Vector3 p = PlayerController.StreamAt(player);
             if (Time.unscaledTime >= nextPlan) { nextPlan = Time.unscaledTime + .25f; Plan(p); }
             double start = Time.realtimeSinceStartupAsDouble;
             double budget = Time.unscaledDeltaTime > .021f ? .00032 : .0007;

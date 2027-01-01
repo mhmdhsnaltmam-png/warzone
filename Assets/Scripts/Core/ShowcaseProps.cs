@@ -90,6 +90,9 @@ namespace WarZone
                 player = pc.transform;
             }
             float d = (player.position - transform.position).sqrMagnitude;
+            // Preserve the operator's floor and stream the remote observation area too.
+            if (PlayerController.RemoteView)
+                d = Mathf.Min(d,(PlayerController.RemoteView.position-transform.position).sqrMagnitude);
             if (d < near * near)
             {
                 if (inst == null)

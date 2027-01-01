@@ -337,9 +337,6 @@ namespace WarZone
                 UpdateTargetIndicator(forward);
             }
 
-            // إبقاء موقع اللاعب متزامناً مع المسيّرة مثل الطائرة الكبيرة.
-            if (player != null)
-                player.transform.position = next;
 
             // دوران المراوح.
             foreach (Transform rotor in rotors)
@@ -462,7 +459,6 @@ namespace WarZone
             if (distance <= 1.7f)
             {
                 transform.position = aimPoint;
-                if (player != null) player.transform.position = transform.position;
                 Detonate();
                 return;
             }
@@ -486,7 +482,6 @@ namespace WarZone
                 {
                     float safeStep = Mathf.Min(step, Mathf.Max(0f, hit.distance - .12f));
                     transform.position += direction * safeStep;
-                    if (player != null) player.transform.position = transform.position;
                     Detonate();
                     return;
                 }
@@ -505,8 +500,6 @@ namespace WarZone
             }
 
             transform.position += direction * step;
-            if (player != null)
-                player.transform.position = transform.position;
 
             foreach (Transform rotor in rotors)
             {
@@ -821,7 +814,7 @@ namespace WarZone
             );
         }
 
-        void ExitFlight()
+        internal void ExitFlight()
         {
             if (finished)
                 return;
@@ -832,7 +825,7 @@ namespace WarZone
                 motorAudio.Stop();
 
             if (owner != null)
-                owner.OnDroneExit(this, yaw);
+                owner.OnDroneExit(this);
 
             Destroy(gameObject);
         }

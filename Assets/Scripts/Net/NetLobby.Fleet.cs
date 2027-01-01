@@ -21,7 +21,7 @@ namespace WarZone.Net
             }
             if(!inst.puppets.TryGetValue(id,out var p) || p.airMode!=2 || !p.rp ||
                 !p.rp.Alive || Time.unscaledTime-p.last>1f) return false;
-            pos=p.pos;
+            pos=p.remoteControl ? p.dronePos : p.pos;
             return true;
         }
 

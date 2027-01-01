@@ -183,6 +183,8 @@ namespace WarZone
 
         internal void SetFlight(bool f, UavFlight uav)
         {
+            if (PlayerController.RemoteView || (flightActor && (wakeMode==1 || wakeMode==2)))
+                CancelGameplayInput();
             if (uav != null) scanSource = uav;
             flightActor=null;
             wake=default;
@@ -1387,8 +1389,15 @@ namespace WarZone
         bool SpawnReady(Vector3 p) =>
             (!spawnTerrain || spawnTerrain.SupportsSpawn(p)) && (!spawnForest || spawnForest.SupportsSpawn(p));
 
+        internal void StopRemoteControl()
+        {
+            if (miniDrones) miniDrones.StopControl();
+            if (scanSource) scanSource.StopControl();
+        }
+
         public void RespawnNow()
         {
+            StopRemoteControl();
 #if UNITY_EDITOR || WZ_REVIEW
             IslandReview.BeginRespawn();
 #endif
@@ -1652,6 +1661,7 @@ namespace WarZone
 
         void OnDied(Health h, GameObject src)
         {
+            StopRemoteControl();
             if (TrainingCar.Instance != null) TrainingCar.Instance.Leave(true);
             if (SettingsOpen) SetPause(false);
             CancelGameplayInput();

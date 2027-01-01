@@ -87,13 +87,13 @@ namespace WarZone
 
             RecoverPlayerIfFallen();
             // Crossing a tile normally has 500 metres of preload. A teleport has none.
-            int cx = WorldToCell(player.position.x), cz = WorldToCell(player.position.z);
+            int cx = WorldToCell(PlayerController.StreamAt(player).x), cz = WorldToCell(PlayerController.StreamAt(player).z);
             bool cold = !loaded.ContainsKey(new Vector2Int(cx,cz));
             if (cx != lastX || cz != lastZ)
             {
                 // Avoid unloading three neighbours on every step across a street on a seam.
-                float dx = Mathf.Abs(player.position.x - ((lastX+.5f)*CellSize-HalfWorld));
-                float dz = Mathf.Abs(player.position.z - ((lastZ+.5f)*CellSize-HalfWorld));
+                float dx = Mathf.Abs(PlayerController.StreamAt(player).x - ((lastX+.5f)*CellSize-HalfWorld));
+                float dz = Mathf.Abs(PlayerController.StreamAt(player).z - ((lastZ+.5f)*CellSize-HalfWorld));
                 if (dx>CellSize*.5f+16f || dz>CellSize*.5f+16f || !loaded.ContainsKey(new Vector2Int(cx,cz)))
                     RefreshChunks(false);
             }
@@ -106,8 +106,8 @@ namespace WarZone
                 if (ground && !loaded.ContainsKey(next))
                 {
                     preparing ??= new IslandGrid(next);
-                    float dx=Mathf.Abs(player.position.x-((next.x+.5f)*CellSize-HalfWorld));
-                    float dz=Mathf.Abs(player.position.z-((next.y+.5f)*CellSize-HalfWorld));
+                    float dx=Mathf.Abs(PlayerController.StreamAt(player).x-((next.x+.5f)*CellSize-HalfWorld));
+                    float dz=Mathf.Abs(PlayerController.StreamAt(player).z-((next.y+.5f)*CellSize-HalfWorld));
                     bool urgent=Mathf.Max(dx,dz)<CellSize*.5f+40f;
                     ready=preparing.Sample(urgent ? int.MaxValue : 1700);
                 }
@@ -120,7 +120,7 @@ namespace WarZone
             }
             if (Time.unscaledTime < refreshAt) return;
             refreshAt = Time.unscaledTime + RefreshInterval;
-            canopy?.Cull(player.position);
+            canopy?.Cull(PlayerController.StreamAt(player));
             if (ground)
             {
                 var mode=AdaptiveGraphics.ActiveQuality>=2 ? ShadowCastingMode.On : ShadowCastingMode.Off;
@@ -224,13 +224,15 @@ namespace WarZone
         void RefreshChunks(bool force)
         {
             if (player == null) return;
-            int cx = WorldToCell(player.position.x);
-            int cz = WorldToCell(player.position.z);
+            int cx = WorldToCell(PlayerController.StreamAt(player).x);
+            int cz = WorldToCell(PlayerController.StreamAt(player).z);
             if (!force && cx == lastX && cz == lastZ) return;
             lastX = cx;
             lastZ = cz;
 
             wanted.Clear();
+            if (PlayerController.RemoteView)
+                wanted.Add(new Vector2Int(WorldToCell(player.position.x),WorldToCell(player.position.z)));
             for (int z = Mathf.Max(0, cz - LoadRadius); z <= Mathf.Min(CellsPerAxis - 1, cz + LoadRadius); z++)
                 for (int x = Mathf.Max(0, cx - LoadRadius); x <= Mathf.Min(CellsPerAxis - 1, cx + LoadRadius); x++)
                     wanted.Add(new Vector2Int(x, z));
@@ -261,7 +263,7 @@ namespace WarZone
             remove.Clear();
             foreach (var cell in wanted)
                 if (!loaded.ContainsKey(cell)) remove.Add(cell);
-            Vector3 p = player.position;
+            Vector3 p = PlayerController.StreamAt(player);
             while (remove.Count > 0)
             {
                 int best=0;

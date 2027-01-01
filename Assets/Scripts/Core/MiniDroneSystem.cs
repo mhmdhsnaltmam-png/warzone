@@ -76,6 +76,8 @@ namespace WarZone
                 return false;
             }
 
+            if (!player.isActiveAndEnabled || player.Dropping || !player.GroundedNow ||
+                (playerHealth && playerHealth.IsDead)) return false;
             Vector3 forward = cameraRig.cam.transform.forward;
             Vector3 start =
                 player.transform.position +
@@ -101,10 +103,7 @@ namespace WarZone
             }
 
             Charges--;
-            if (playerHealth != null) playerHealth.invulnerable = true;
-
-            // نفس آلية دخول الطائرة الكبيرة دون تعديل UavFlight.
-            player.enabled = false;
+            player.BeginRemote(activeDrone.transform);
 
             if (weapons != null)
             {
@@ -119,7 +118,7 @@ namespace WarZone
                 gameUI.SetFlight(true);
 
             if (cameraRig.body != null)
-                { cameraRig.body.SetVisible(false); HideSoldierFully(cameraRig.body); }
+                cameraRig.body.SetVisible(true);
 
             cameraRig.enabled = false;
 
@@ -127,45 +126,18 @@ namespace WarZone
             return true;
         }
 
-        // إخفاء الجندي بالكامل (الجسم والأذرع والظل) أثناء قيادة المسيّرة.
-        static void HideSoldierFully(SoldierModel body)
+        internal void StopControl()
         {
-            foreach (var r in body.GetComponentsInChildren<Renderer>(true))
-                if (r != null) r.enabled = false;
+            if (activeDrone) activeDrone.ExitFlight();
         }
 
-        public void OnDroneExit(MiniDroneProjectile drone, float yaw)
+        public void OnDroneExit(MiniDroneProjectile drone)
         {
-            if (activeDrone != drone)
-                return;
-
-            Vector3 p = drone.transform.position;
-            float groundY = 0f;
-
-            if (Physics.Raycast(
-                p + Vector3.up * 2f,
-                Vector3.down,
-                out var hit,
-                400f,
-                ~(1 << 2),
-                QueryTriggerInteraction.Ignore))
-            {
-                groundY = hit.point.y;
-            }
-
-            Vector3 landing = new Vector3(p.x, groundY, p.z);
-
-            if (playerHealth != null) playerHealth.invulnerable = false;
+            if (activeDrone != drone) return;
             activeDrone = null;
-
-            if (player != null)
-            {
-                player.enabled = true;
-                player.Teleport(landing + new Vector3(3f, 1.2f, 0f));
-            }
-
-            if (weapons != null)
-                weapons.enabled = true;
+            bool alive = !playerHealth || !playerHealth.IsDead;
+            if (player) player.EndRemote(alive);
+            if (weapons) weapons.enabled = alive;
 
             if (weaponHolder != null)
                 weaponHolder.SetActive(true);
@@ -176,8 +148,7 @@ namespace WarZone
             if (cameraRig != null)
             {
                 cameraRig.enabled = true;
-                cameraRig.yaw = yaw;
-                cameraRig.pitch = 0f;
+
 
                 if (cameraRig.body != null)
                     cameraRig.body.SetVisible(!cameraRig.firstPerson);

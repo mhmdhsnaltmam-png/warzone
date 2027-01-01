@@ -21,7 +21,7 @@ namespace WarZone
 
         void LateUpdate()
         {
-            if(controller) nature?.Draw(controller.transform.position);
+            if(controller) nature?.Draw(PlayerController.StreamAt(controller.transform));
         }
 
         void OnDestroy() { nature?.Release(); if(paint) Destroy(paint); }

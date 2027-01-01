@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace WarZone
 {
-    /// طائرة قابلة للقيادة (UAV): اقترب منها واضغط "Ride UAV". عصا الحركة = توجيه، وزر Exit للنزول.
+    /// تحكم عن بعد مع بقاء المشغّل في موقعه.
     public class UavFlight : MonoBehaviour
     {
         public bool Flying;
@@ -110,18 +110,19 @@ namespace WarZone
             camFpv=true;
             if(rig.cam) cameraZoom=cameraFov=rig.cam.fieldOfView;
             StartEngineAudio();
-            pc.enabled = false;
-            if (ws != null) ws.enabled = false;
+            pc.BeginRemote(transform);
+            if (ws != null) { ws.PressFire(false); ws.enabled = false; }
             if (weaponHolder != null) weaponHolder.SetActive(false);
             flightUI = Object.FindFirstObjectByType<GameUI>();
             if (flightUI != null) flightUI.SetFlight(true, this);
-            if (rig.body != null) rig.body.SetVisible(false);
+            if (rig.body != null) rig.body.SetVisible(true);
             rig.enabled = false;
             yaw = transform.eulerAngles.y; pitch = 6f; roll = 0f; yawRate = 0f; hp = 150f; curSpeed = speed;
             transform.position += Vector3.up * 3f;
             if (cols != null) foreach (var c in cols) c.enabled = false;
         }
 
+        internal void StopControl() { if (Flying) Exit(false); }
         internal void Intercept() { if (Flying) { Exit(true); } }
 
         void Exit(bool crashed)
@@ -136,19 +137,16 @@ namespace WarZone
             if (crashed) land = home;
             transform.position = land; transform.rotation = Quaternion.Euler(0, yaw, 0);
             if (cols != null) foreach (var c in cols) c.enabled = true;
-            if (pc != null)
-            {
-                pc.enabled = true;
-                pc.Teleport(land + new Vector3(8f, 1.2f, 0f));
-            }
-            if (ws != null) ws.enabled = true;
+            bool alive = !playerHealth || !playerHealth.IsDead;
+            if (pc) pc.EndRemote(alive);
+            if (ws) ws.enabled = alive;
             if (weaponHolder != null) weaponHolder.SetActive(true);
             if (flightUI != null) flightUI.SetFlight(false);
             flightUI = null;
             if (rig != null)
             {
                 if(rig.cam) rig.cam.fieldOfView=cameraFov;
-                rig.enabled = true; rig.yaw = yaw; rig.pitch = 0f;
+                rig.enabled = true;
                 if (rig.body != null) rig.body.SetVisible(!rig.firstPerson);
             }
         }
@@ -200,7 +198,7 @@ namespace WarZone
             np.x = Mathf.Clamp(np.x, -1990f, 1990f); np.z = Mathf.Clamp(np.z, -1990f, 1990f);
             np.y = Mathf.Clamp(np.y, 4f, 300f);
             transform.position = np;
-            if (pc != null) pc.transform.position = np;
+
             // تحديث قفل الهدف بمعدل ثابت بدلاً من فحص كل عدو وإطلاق Raycast كل إطار.
             if (Time.time >= nextTargetRefresh)
             {
@@ -668,14 +666,14 @@ namespace WarZone
 
             if (!Flying)
             {
-                if (!pc.enabled || pc.Dropping || (ws && ws.Aiming)) return;   // اللاعب داخل مركبة أخرى
+                if (!pc.enabled || !pc.GroundedNow || pc.Dropping || (ws && ws.Aiming)) return;   // اللاعب داخل مركبة أخرى
                 if ((pc.transform.position - transform.position).sqrMagnitude < 14f * 14f)
                 {
-                    // زر الركوب على الحافة اليمنى السفلية؛ يترك مركز الرؤية خالياً.
+                    // زر التحكم على الحافة اليمنى السفلية؛ يترك مركز الرؤية خالياً.
                     float enterW = Mathf.Clamp(W * .18f, 150f, 230f);
                     float enterH = Mathf.Clamp(H * .085f, 48f, 76f);
                     if (GUI.Button(new Rect(W - enterW - 18f, H - enterH - 22f,
-                        enterW, enterH), "RIDE UAV", sBtnBig)) Enter();
+                        enterW, enterH), ArabicText.Fix("تحكم عن بعد"), sBtnBig)) Enter();
                 }
                 return;
             }
