@@ -35,7 +35,7 @@ for mesh in doc["meshes"]:
         assert count%3==0 and vertices<65536
         triangles+=count//3
 print("GLB triangles",triangles,"meshes",len(doc["meshes"]))
-for name in ("green_out","green_in","green_rack","shot_green"):
+for name in ("green_out","green_in","green_rack","shot_green","shot_green_fast"):
     with wave.open(str(root/f"Audio/{name}.wav")) as f:
         n=f.getnframes()
         assert (f.getnchannels(),f.getsampwidth(),f.getframerate())==(1,2,24000)

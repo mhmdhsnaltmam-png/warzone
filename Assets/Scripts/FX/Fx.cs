@@ -688,7 +688,7 @@ namespace WarZone
                     return Resources.Load<AudioClip>("Audio/Details/"+id);
                 case "aks_out": case "aks_in": case "aks_rack": case "aks_fast":
                 case "uav_launch": case "uav_impact":
-                case "shot_green": case "green_out": case "green_in": case "green_rack":
+                case "shot_green": case "shot_green_fast": case "green_out": case "green_in": case "green_rack":
                     return Resources.Load<AudioClip>("Audio/" + id);
                 case "shot_camo4": return Resources.Load<AudioClip>("Audio/shot_camo4") ?? Gun(id, .52f, 13f, 96f, .78f, .44f);
                 case "shot_gold8": return Resources.Load<AudioClip>("Audio/shot_gold8") ?? Gun(id, 1.05f, 6.8f, 61f, .94f, .26f);

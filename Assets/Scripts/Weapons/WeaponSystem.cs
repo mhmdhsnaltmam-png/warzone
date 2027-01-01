@@ -26,6 +26,7 @@ namespace WarZone
         const int IgnoreMask = ~(1 << 2);
         PlayerController player; CameraRig rig; SoldierModel soldier; Transform holder, modelRoot;
         RpgProjectiles rockets;
+        float lastGreenShot = float.NegativeInfinity;
         bool fireHeld; float pendingUntil, nextFire, bloom, reloadT, switchAnim;
         Transform handAnchor;
         bool weaponAnchorDiagnosticLogged;
@@ -131,6 +132,7 @@ namespace WarZone
                     green.model.SetActive(false);
                     green.imported = true;
                     Sfx.Get(green.s.sound);
+                    Sfx.Get("shot_green_fast");
                     Sfx.Get("green_out"); Sfx.Get("green_in"); Sfx.Get("green_rack");
                 }
             }
@@ -171,6 +173,7 @@ namespace WarZone
                 s.mag = s.s.mag; s.reserve = s.s.reserve;
             }
             fireHeld = false;
+            lastGreenShot = float.NegativeInfinity;
             strikeUntil = pendingUntil = nextFire = reloadT = bloom = 0f;
             if (soldier) soldier.ResetFireAnimation();
             SetAim(false);
@@ -357,6 +360,7 @@ namespace WarZone
             if (scopeHidden) RestoreScopeView();
             StowPrevious();
             if (Aiming && Arsenal.Blade(slots[i].s.series)) SetAim(false);
+            lastGreenShot = float.NegativeInfinity;
             index = i; slots[i].model.SetActive(true); switchAnim = 1f; pendingUntil = 0;
             if (rig != null) rig.SetAim(Aiming, Current.s.adsFov, Current.s.optic);
             if (!Arsenal.Blade(Current.s.series))
@@ -646,8 +650,16 @@ namespace WarZone
             if (soldier != null) soldier.PlayFireAnimation();
             if (showLocalFx && s.series != 24) { Fx.Muzzle(c.muzzle,s); SheetFx.EjectShell(c.muzzle,s); }
             EnemyAI.NotifyGunshot(mp, s.cls == WeaponClass.Pistol ? 45f : 90f);
-            Sfx.PlayWeapon(s.sound, mp, Random.Range(.96f, 1.04f));
-            NetShot?.Invoke(mp, firstEnd, s.sound, firstContact);
+            // A single sound per confirmed round. Send the choice with the existing shot event.
+            string shotSound = s.sound;
+            if (s.GreenSight)
+            {
+                if (Time.time - lastGreenShot <= 1.65f / s.fireRate)
+                    shotSound = "shot_green_fast";
+                lastGreenShot = Time.time;
+            }
+            Sfx.PlayWeapon(shotSound, mp, Random.Range(.96f, 1.04f));
+            NetShot?.Invoke(mp, firstEnd, shotSound, firstContact);
             float am = Aiming ? .7f : 1f;
             rig.AddRecoil(s.recoilUp * am * Random.Range(.85f, 1.15f), Random.Range(-s.recoilSide, s.recoilSide) * am);
             bloom = Mathf.Min(bloom + s.spreadHip * .12f, s.spreadHip * .8f);
