@@ -12,6 +12,7 @@ namespace UnityEngine
     public class MonoBehaviour : Object
     {
         public bool isActiveAndEnabled = true;
+        public bool enabled = true;
         public Transform transform = new Transform();
         public MonoBehaviour gameObject => this;
         public T AddComponent<T>() where T:new() => new T();

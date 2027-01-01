@@ -623,6 +623,18 @@ partial class Replay
     static void Main(string[] args)
     {
         bool measure = args.Length>0 && args[0]=="--measure";
+        var operatorTest = new PlayerController();
+        var aircraftTest = new Transform();
+        operatorTest.transform.position = new Vector3(5,2,9);
+        operatorTest.BeginRemote(aircraftTest);
+        aircraftTest.position = new Vector3(130,85,190);
+        Check(!operatorTest.enabled && PlayerController.StreamAt(operatorTest.transform).x==130,"remote view streams aircraft");
+        operatorTest.EndRemote(true);
+        Check(operatorTest.enabled && PlayerController.StreamAt(operatorTest.transform).x==5 &&
+              operatorTest.transform.position.y==2 && operatorTest.transform.position.z==9,"pilot stays at launch");
+        operatorTest.BeginRemote(aircraftTest);
+        operatorTest.EndRemote(false);
+        Check(!operatorTest.enabled && PlayerController.RemoteView==null,"death releases drone without reviving player");
         Precision(!measure);
         if (measure) return;
         Touch();
