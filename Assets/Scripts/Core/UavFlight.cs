@@ -122,7 +122,7 @@ namespace WarZone
             if (cols != null) foreach (var c in cols) c.enabled = false;
         }
 
-        internal void Intercept() { if (Flying) { Fx.Explosion(transform.position, 5f); Exit(true); } }
+        internal void Intercept() { if (Flying) { Exit(true); } }
 
         void Exit(bool crashed)
         {
@@ -423,6 +423,8 @@ namespace WarZone
                 m.target = target;
                 m.turnRate = turnRate;
                 m.missileAudio = missileAudio;
+                m.trail.enabled = !missileAudio;
+                if(missileAudio) Fx.Ignite(pos,false);
                 // Bombs and guided missiles reuse the same pool.
                 m.GetComponent<MeshRenderer>().sharedMaterial = missileAudio
                     ? Gfx.Mat(new Color(.035f,.038f,.045f),.5f,.6f)
@@ -451,6 +453,7 @@ namespace WarZone
                     step + .3f, ~(1 << 2), QueryTriggerInteraction.Ignore)
                     && h.collider.GetComponentInParent<PlayerController>() == null)
                 { Boom(h.point); return; }
+                if(missileAudio) Fx.Motor(transform.position,transform.position+dir*step,.55f);
                 transform.position += dir * step;
                 if (life <= 0f || transform.position.y < -1f) Boom(transform.position);
             }

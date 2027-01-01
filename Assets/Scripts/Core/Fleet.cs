@@ -85,6 +85,7 @@ namespace WarZone
             rocket.transform.position=start;
             rocket.transform.SetParent(transform,true);
             rocket.GetComponent<Renderer>().sharedMaterial=Gfx.Mat(slot==0?new Color(.02f,.22f,1):new Color(.03f,.03f,.04f),.55f,.4f);
+            Fx.Ignite(start-Vector3.up*1.6f,true);
             Sfx.Play("uav_launch",start,.9f,1f,.8f);
             float duration=slot==0?5f:2f;
             for(float elapsed=0;elapsed<duration;elapsed+=Time.deltaTime)
@@ -95,6 +96,7 @@ namespace WarZone
                 Vector3 p=Vector3.Lerp(start,end,t)+Vector3.up*(slot==0?180:25)*4*t*(1-t);
                 Vector3 delta=p-rocket.transform.position;
                 if(delta.sqrMagnitude>.00001f) rocket.transform.up=delta;
+                Fx.Motor(rocket.transform.position,p,1.6f);
                 rocket.transform.position=p;
                 yield return null;
             }

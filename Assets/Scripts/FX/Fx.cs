@@ -135,7 +135,7 @@ namespace WarZone
     }
 
     /// مؤثرات بصرية: وميض الفوهة، دخان، شرر، انفجارات، خطوط الرصاص
-    public static class Fx
+    public static partial class Fx
     {
         // Reuse managed FX configuration objects; Burst is called frequently during automatic fire.
         static readonly ParticleSystem.Burst[] SingleBurst = new ParticleSystem.Burst[1];
@@ -295,6 +295,7 @@ namespace WarZone
         internal static void BindListener(Transform view)
         {
             listener = view;
+            ClearExhaust();
             EnsureTracerPool();
             FlashLighting.Clear();
             for (int i=0; i<bursts.Length; i++)

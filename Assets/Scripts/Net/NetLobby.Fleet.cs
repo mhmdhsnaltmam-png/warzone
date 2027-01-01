@@ -74,7 +74,9 @@ namespace WarZone.Net
         internal static void ConfirmIntercept(ulong id)
         {
             if(!DronePosition(id,out var p) || !inst.nm.IsServer) return;
-            NetWorldSync.Explosion(p,5);
+            Fx.FleetBlast(p,true);
+            Sfx.Play("uav_impact",p,1f,1f,.9f);
+            NetWorldSync.FleetImpact(p,true);
             if(id==inst.nm.LocalClientId) inst.uavRef.Intercept();
             else inst.SendFleet(id,DownDrone,0,0,id);
         }

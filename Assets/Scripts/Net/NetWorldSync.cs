@@ -18,6 +18,9 @@ namespace WarZone.Net
 
         const byte SeatRequest = 4, SeatGrant = 5, SeatDenied = 6, SeatCancel = 7;
         const byte JetBusy = 9;
+        // Host-originated only. Client requests remain excluded by the server allowlist.
+        const byte NavalBlast=12, AirBlast=13;
+        internal static void FleetImpact(Vector3 pos,bool air) => Send(air?AirBlast:NavalBlast,pos,0);
         const byte MissileLaunch = 10, MissileImpact = 11;
         internal static void UavLaunch(Vector3 pos) => Send(MissileLaunch, pos, 0f);
         internal static void UavImpact(Vector3 pos, float radius) => Send(MissileImpact, pos, radius);
@@ -230,8 +233,16 @@ namespace WarZone.Net
 
         void Apply(byte kind, Vector3 pos, float value, bool loud)
         {
-            if (kind == MissileLaunch)
+            if (kind == NavalBlast || kind == AirBlast)
+            {
+                Fx.FleetBlast(pos,kind==AirBlast);
+                Sfx.Play(kind==AirBlast?"uav_impact":"explosion",pos,1f,1f,.9f);
+            }
+            else if (kind == MissileLaunch)
+            {
+                Fx.Ignite(pos,false);
                 Sfx.Play("uav_launch", pos, .9f, 1f, .8f);
+            }
             else if (kind == Blast || kind == MissileImpact)
             {
                 float radius = Mathf.Clamp(value, 1f, 20f);

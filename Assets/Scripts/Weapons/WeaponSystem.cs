@@ -727,8 +727,16 @@ namespace WarZone
 
         void Explode(Vector3 pos, WeaponStats s, ref bool anyHit, ref bool kill)
         {
-            Fx.Explosion(pos, s.blast);
-            Net.NetWorldSync.Explosion(pos, s.blast);
+            if (ReferenceEquals(s,Naval))
+            {
+                Fx.FleetBlast(pos,false);
+                Net.NetWorldSync.FleetImpact(pos,false);
+            }
+            else
+            {
+                Fx.Explosion(pos, s.blast);
+                Net.NetWorldSync.Explosion(pos, s.blast);
+            }
             Sfx.Play("explosion", pos, 1f, 1f, .9f);
             explosionSeen.Clear();
             int count = Physics.OverlapSphereNonAlloc(pos, s.blast, explosionHits, ~0,
