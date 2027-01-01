@@ -84,6 +84,7 @@ namespace WarZone
             if(DistanceSquared(pos)>700*700) return;
             if(!air)
             {
+                if(GameUI.Instance) pos=GameUI.Instance.StrikeSurface(pos);
                 Explosion(pos,15);
                 // Horizontal dust at foundation level and a rising, slower plume.
                 Emit(pos-Vector3.up*.7f,Vector3.up,new Color(.51f,.43f,.34f,.72f),

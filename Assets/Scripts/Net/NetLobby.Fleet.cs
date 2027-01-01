@@ -34,7 +34,7 @@ namespace WarZone.Net
                 if(!Fleet.Live.built[0] || Fleet.Live.rounds[0]==0 || Time.time<Fleet.Live.ready[0]) return;
                 Fleet.Live.rounds[0]--;
                 Fleet.Live.ready[0]=Time.time+2;
-                Fleet.Live.StartCoroutine(Fleet.Live.Fly(0,building,0,local,true));
+                Fleet.Live.StartCoroutine(Fleet.Live.Fly(0,building,0,local,true,true));
                 return;
             }
             if(!inst || !inst.nm || !inst.nm.IsListening || inst.roundEnding) return;
@@ -47,7 +47,8 @@ namespace WarZone.Net
             var f=Fleet.Live;
             if(!f || !f.built[slot] || !CanBoardJet(user,Fleet.Points[slot]) ||
                 f.rounds[slot]==0 || Time.time<f.ready[slot]) return;
-            ulong pilot=0;
+            // The existing ID field carries the firing player for carrier shots only.
+            ulong pilot=slot==0 ? user : 0UL;
             if(slot!=0)
             {
                 float best=float.PositiveInfinity;
@@ -68,7 +69,7 @@ namespace WarZone.Net
             f.ready[slot]=Time.time+2;
             foreach(ulong id in nm.ConnectedClientsIds)
                 if(id!=nm.LocalClientId) SendFleet(id,ShowShot,slot,building,pilot);
-            f.StartCoroutine(f.Fly(slot,building,pilot,roomWeapons,true));
+            f.StartCoroutine(f.Fly(slot,building,pilot,roomWeapons,true,slot==0 && user==nm.LocalClientId));
         }
 
         internal static void ConfirmIntercept(ulong id)
@@ -122,7 +123,7 @@ namespace WarZone.Net
             if(action==ShowShot)
             {
                 Fleet.Live.ready[slot]=Time.time+2;
-                Fleet.Live.StartCoroutine(Fleet.Live.Fly(slot,building,pilot,null,false));
+                Fleet.Live.StartCoroutine(Fleet.Live.Fly(slot,building,pilot,null,false,slot==0 && pilot==nm.LocalClientId));
             }
             if(action==DownDrone && pilot==nm.LocalClientId && uavRef) uavRef.Intercept();
             if(action==NoDrone) Toast("لا توجد مسيّرة معادية في الجو");

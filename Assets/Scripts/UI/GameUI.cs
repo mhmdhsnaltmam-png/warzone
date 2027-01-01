@@ -1370,7 +1370,7 @@ namespace WarZone
 
         void SetPause(bool on)
         {
-            if (on) { CancelGameplayInput(); ReleaseGyro(); }
+            if (on) { EndStrikeView(); CancelGameplayInput(); ReleaseGyro(); }
             // The crate prompt uses raw input and IMGUI outside the HUD canvas.
             // Static network state still applies while the local prompt is paused.
             if (on && !suspendedCratePrompt && pc && pc.transform.parent)
@@ -1467,6 +1467,7 @@ namespace WarZone
 
         internal void StopRemoteControl()
         {
+            EndStrikeView();
             if (miniDrones) miniDrones.StopControl();
             if (scanSource) scanSource.StopControl();
         }
@@ -1889,7 +1890,7 @@ namespace WarZone
             ownsGyro = false;
         }
 
-        void OnDisable() { lookGesture.Cancel(); ReleaseGyro(); }
+        void OnDisable() { EndStrikeView(); lookGesture.Cancel(); ReleaseGyro(); }
         void OnApplicationFocus(bool focused)
         {
             if (!focused) { lookGesture.Cancel(); ReleaseGyro(); }
