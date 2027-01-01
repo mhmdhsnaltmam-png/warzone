@@ -421,6 +421,10 @@ namespace WarZone
                 m.target = target;
                 m.turnRate = turnRate;
                 m.missileAudio = missileAudio;
+                // Bombs and guided missiles reuse the same pool.
+                m.GetComponent<MeshRenderer>().sharedMaterial = missileAudio
+                    ? Gfx.Mat(new Color(.035f,.038f,.045f),.5f,.6f)
+                    : Gfx.Mat(new Color(.25f,.27f,.22f),.5f,.6f);
                 m.damagedHealth.Clear();
                 m.gameObject.SetActive(true);
             }

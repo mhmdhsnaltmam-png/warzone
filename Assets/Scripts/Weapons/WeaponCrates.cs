@@ -234,7 +234,15 @@ namespace WarZone
             var c = crates[i];
             c.root = new GameObject("WeaponCrate" + i);
             c.root.transform.SetParent(transform, false);
-            var mesh = GlbLoader.Clone("Crate_" + c.model, c.root.transform);
+            var mesh = c.model == 5 && i % 3 == 0
+                ? GlbLoader.Clone("airdrop_crate", c.root.transform) : null;
+            // Equal Y/Z scales keep the lid rigid as it rotates about X.
+            if (mesh)
+            {
+                mesh.name = "SupplyMesh";
+                mesh.transform.localScale = new Vector3(1.38f, .45f, .45f);
+            }
+            else mesh = GlbLoader.Clone("Crate_" + c.model, c.root.transform);
             if (mesh != null)
                 foreach (var t in mesh.GetComponentsInChildren<Transform>(true))
                     if (t.name == "Lid") c.lid = t;
@@ -276,7 +284,7 @@ namespace WarZone
                 copy.transform.localPosition = -(bounds.center - holder.position) * scale;
             }
             holder.SetParent(c.root.transform, false);
-            holder.localPosition = new Vector3(0f, .24f, 0f);
+            holder.localPosition = new Vector3(0f, c.lid && c.lid.parent.name == "SupplyMesh" ? .31f : .24f, 0f);
             return holder.gameObject;
         }
 

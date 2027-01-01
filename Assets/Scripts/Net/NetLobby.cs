@@ -47,7 +47,7 @@ namespace WarZone.Net
         const float SendInterval = .1f;
         const float PuppetTimeout = 12f;
 
-        class Puppet { public GroundContactFx contacts; public AirWake wake; public Transform t, shell; public Vector3 shellPos; public Vector3 pos, lastGround; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd, strideSpeed; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
+        class Puppet { public GroundContactFx contacts; public AirWake wake; public Transform t, shell; public byte shellKind; public Vector3 shellPos; public Vector3 pos, lastGround; public float yaw; public float last; public Animator anim; public float yOff = .9f; public float spd, strideSpeed; public GameObject vis; public RemotePlayer rp; public CapsuleCollider cap; public GameObject air; public EnemyAI enemy; public Health hp; public int airMode; public List<Transform> props = new List<Transform>();
                              public Vector3 segmentStart;
                              public float startYaw, segmentSeconds;
                              public DropAircraft cabin; public byte aircraft;
@@ -293,14 +293,20 @@ namespace WarZone.Net
                 (p.pos - parked).sqrMagnitude <= 144f;
         }
 
-        // The high bit indicates a single optional Vector3. Normal movement packets stay the same size.
-        static Vector3? ReadShell(FastBufferReader reader, ref byte mode)
+        // The high bit indicates an optional Vector3 followed by a variant byte on newer clients. Normal movement packets stay the same size.
+        static Vector3? ReadShell(FastBufferReader reader, ref byte mode, out byte kind)
         {
+            kind=0;
             if ((mode & 128) == 0) return null;
             mode &= 127;
             if (!reader.TryBeginRead(12)) return null;
             reader.ReadValueSafe(out Vector3 position);
             if (!(position.sqrMagnitude < 16000000f)) return null;
+            if (reader.Position < reader.Length && reader.TryBeginRead(1))
+            {
+                reader.ReadValueSafe(out byte variant);
+                if (variant<4) kind=variant;
+            }
             return position;
         }
 
@@ -318,7 +324,7 @@ namespace WarZone.Net
                 if (!r.TryBeginRead(2)) return;
                 r.ReadValueSafe(out pose);
             }
-            var shell = ReadShell(r, ref mode);
+            var shell = ReadShell(r, ref mode, out byte shellKind);
             dropping &= mode == 0;
             if (mode >= 4 + drivers.Length || !(p.sqrMagnitude < 16000000f) || !(Mathf.Abs(yaw) < 1000000f)) return;
             if (!dropping || !alive || mode!=0 || !PlayerController.AtCabin(p)) aircraft = 0;
@@ -326,8 +332,8 @@ namespace WarZone.Net
             if (!AcceptDrive(mode, sender, p, yaw)) return;
             if (mode >= 4 && !alive) { Release((byte)(mode - 4)); return; }
             if (mode == 0 && shell.HasValue && (shell.Value - p).sqrMagnitude > 10000f) shell = null;
-            ApplyState(sender, p, yaw, alive, mode, shell, pose, dropping, aircraft);
-            Broadcast(sender, p, yaw, alive, mode, shell, pose, dropping, aircraft);
+            ApplyState(sender, p, yaw, alive, mode, shell, pose, dropping, aircraft, shellKind);
+            Broadcast(sender, p, yaw, alive, mode, shell, pose, dropping, aircraft, shellKind);
         }
 
         void OnClientGotState(ulong sender, FastBufferReader r)
@@ -345,14 +351,14 @@ namespace WarZone.Net
                 if (!r.TryBeginRead(2)) return;
                 r.ReadValueSafe(out pose);
             }
-            var shell = ReadShell(r, ref mode);
+            var shell = ReadShell(r, ref mode, out byte shellKind);
             dropping &= mode == 0;
             if (mode == 3 && !NetWorldSync.RemoteFlight) return;
             if (id == nm.LocalClientId || mode >= 4 + drivers.Length || (mode >= 4 && drivers[mode - 4] != id)) return;
-            ApplyState(id, p, yaw, alive, mode, shell, pose, dropping, aircraft);
+            ApplyState(id, p, yaw, alive, mode, shell, pose, dropping, aircraft, shellKind);
         }
 
-        void Broadcast(ulong id, Vector3 p, float yaw, bool alive, byte mode, Vector3? shell, ushort pose, bool dropping, byte aircraft)
+        void Broadcast(ulong id, Vector3 p, float yaw, bool alive, byte mode, Vector3? shell, ushort pose, bool dropping, byte aircraft, byte shellKind)
         {
             if (dropping) mode |= (byte)(64 | (aircraft << 4));
             if (shell.HasValue) mode |= 128;
@@ -363,7 +369,7 @@ namespace WarZone.Net
                 {
                     w.WriteValueSafe(id); w.WriteValueSafe(p); w.WriteValueSafe(yaw); w.WriteValueSafe(alive); w.WriteValueSafe(mode);
                     if ((mode & 127) == 3) w.WriteValueSafe(pose);
-                    if (shell.HasValue) w.WriteValueSafe(shell.Value);
+                    if (shell.HasValue) { w.WriteValueSafe(shell.Value); w.WriteValueSafe(shellKind); }
                     nm.CustomMessagingManager.SendNamedMessage(MsgToClients, cid, w, NetworkDelivery.UnreliableSequenced);
                 }
             }
@@ -403,15 +409,16 @@ namespace WarZone.Net
             bool dropping = mode == 0 && pc.Dropping;
             byte aircraft = dropping && pc.OnTransport ? (byte)(pc.AircraftIndex + 1) : (byte)0;
             ushort pose = mode == 3 && jetRef != null ? jetRef.FlightPose : (ushort)0;
+            byte shellKind = grenadeSource ? grenadeSource.InFlightKind : (byte)0;
             var shell = grenadeSource != null ? grenadeSource.InFlight : null;
-            if (nm.IsServer) { Broadcast(nm.LocalClientId, p, yaw, alive, mode, shell, pose, dropping, aircraft); return; }
+            if (nm.IsServer) { Broadcast(nm.LocalClientId, p, yaw, alive, mode, shell, pose, dropping, aircraft, shellKind); return; }
             if (dropping) mode |= (byte)(64 | (aircraft << 4));
             if (shell.HasValue) mode |= 128;
-            using (var w = new FastBufferWriter(32, Allocator.Temp))
+            using (var w = new FastBufferWriter(40, Allocator.Temp))
             {
                 w.WriteValueSafe(p); w.WriteValueSafe(yaw); w.WriteValueSafe(alive); w.WriteValueSafe(mode);
                 if ((mode & 127) == 3) w.WriteValueSafe(pose);
-                if (shell.HasValue) w.WriteValueSafe(shell.Value);
+                if (shell.HasValue) { w.WriteValueSafe(shell.Value); w.WriteValueSafe(shellKind); }
                 nm.CustomMessagingManager.SendNamedMessage(MsgToServer, NetworkManager.ServerClientId, w, NetworkDelivery.UnreliableSequenced);
             }
         }
@@ -577,7 +584,7 @@ namespace WarZone.Net
             return true;
         }
 
-        void ApplyState(ulong id, Vector3 p, float yaw, bool alive, byte mode, Vector3? shell, ushort pose, bool dropping, byte aircraft)
+        void ApplyState(ulong id, Vector3 p, float yaw, bool alive, byte mode, Vector3? shell, ushort pose, bool dropping, byte aircraft, byte shellKind)
         {
             Puppet pp;
             if (!puppets.TryGetValue(id, out pp))
@@ -616,7 +623,13 @@ namespace WarZone.Net
             if (shell.HasValue && grenadeSource != null)
             {
                 bool first = pp.shell == null || !pp.shell.gameObject.activeSelf;
-                if (pp.shell == null) pp.shell = grenadeSource.CreateReplica(pp.t);
+                if (pp.shell == null || pp.shellKind != shellKind)
+                {
+                    if (pp.shell) Destroy(pp.shell.gameObject);
+                    pp.shellKind = shellKind;
+                    pp.shell = grenadeSource.CreateReplica(pp.t,shellKind);
+                    first = true;
+                }
                 pp.shellPos = shell.Value;
                 if (first) { pp.shell.position = shell.Value; pp.shell.gameObject.SetActive(true); }
             }

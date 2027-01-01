@@ -39,6 +39,7 @@ before=original(crates).decode()
 expected=before.replace('var turn = Quaternion.Euler(0f, b.yaw, 0f);',
                         'var turn = Quaternion.Euler(0f, b.yaw, 0f);\n                var stretch = BuildingEntrances.LayoutScale(b.res);')
 expected=expected.replace('turn * new Vector3(s.x, s.y, s.z)', 'turn * Vector3.Scale(new Vector3(s.x, s.y, s.z), stretch)')
+expected=expected.replace('var mesh = GlbLoader.Clone("Crate_" + c.model, c.root.transform);', 'var mesh = c.model == 5 && i % 3 == 0\n                ? GlbLoader.Clone("airdrop_crate", c.root.transform) : null;\n            // Equal Y/Z scales keep the lid rigid as it rotates about X.\n            if (mesh)\n            {\n                mesh.name = "SupplyMesh";\n                mesh.transform.localScale = new Vector3(1.38f, .45f, .45f);\n            }\n            else mesh = GlbLoader.Clone("Crate_" + c.model, c.root.transform);').replace('holder.localPosition = new Vector3(0f, .24f, 0f);', 'holder.localPosition = new Vector3(0f, c.lid && c.lid.parent.name == "SupplyMesh" ? .31f : .24f, 0f);')
 assert crates.read_text()==expected
 spots={key:line.count('new Vector4(') for key,line in re.findall(r'\{ "(\w+)", (.*)',crates.read_text())}
 for key in set(s[0] for s in sites):

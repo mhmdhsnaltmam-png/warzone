@@ -25,6 +25,12 @@ namespace WarZone
         Text[] bagLabels;
         Text supplies;
         ThrowableGrenade grenade;
+        Text grenadeChoice;
+        void CycleGrenade()
+        {
+            grenade.Cycle();
+            SetT(grenadeChoice,"قنبلة • " + grenade.Label);
+        }
 
         void BuildBag()
         {
@@ -53,6 +59,10 @@ namespace WarZone
                 bagLabels[i].resizeTextMinSize = 18;
                 bagLabels[i].resizeTextMaxSize = 32;
             }
+            grenadeChoice = PBtn(panel,"قنبلة • " + grenade.Label,new Vector2(-280,-183),
+                new Vector2(520,96),CycleGrenade,out _).GetComponentInChildren<Text>(true);
+            grenadeChoice.resizeTextForBestFit=true;
+            grenadeChoice.resizeTextMaxSize=32;
             PBtn(panel, "الأسلحة الخاصة", new Vector2(385, -335), new Vector2(345, 80), OpenRifles, out _);
             BuildRifles(panel);
             PBtn(panel, "الشنط", new Vector2(0, -335), new Vector2(300, 80), OpenBackpacks, out _);

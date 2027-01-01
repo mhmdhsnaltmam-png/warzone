@@ -9,6 +9,36 @@ namespace WarZone
         Rigidbody projectile;
         float detonates;
         bool thrown;
+        static readonly string[] Models = { "grenade_gold", "grenade_mosaic", "grenade_fire", "grenade_emp" };
+        static readonly string[] Labels = { "ذهبية", "فسيفساء", "حارقة", "نبض كهرومغناطيسي" };
+        byte selected;
+        internal byte InFlightKind { get; private set; }
+        internal string Label => Labels[selected];
+        internal void Cycle() => selected = (byte)((selected+1)%Models.Length);
+
+        static void Dress(Transform shell, byte kind)
+        {
+            if (kind >= Models.Length) kind = 0;
+            Transform active = shell.Find(Models[kind]);
+            if (!active)
+            {
+                var model = GlbLoader.Spawn(Models[kind],.18f,null,Vector3.zero,0,false,true);
+                if (model)
+                {
+                    active = model.transform;
+                    active.SetParent(shell,false);
+                    active.localPosition = Vector3.down*.09f;
+                    active.localRotation = Quaternion.identity;
+                }
+            }
+            for (int i=0;i<shell.childCount;i++)
+            {
+                var child=shell.GetChild(i);
+                child.gameObject.SetActive(child==active);
+            }
+            shell.GetComponent<MeshRenderer>().enabled = !active;
+        }
+
         public int Count { get; private set; } = 2;
 
         public void Init(WeaponSystem owner)
@@ -27,12 +57,13 @@ namespace WarZone
 
         internal Vector3? InFlight => thrown && projectile != null ? (Vector3?)projectile.position : null;
 
-        internal Transform CreateReplica(Transform parent)
+        internal Transform CreateReplica(Transform parent, byte kind)
         {
             var shell = new GameObject("RemoteThrowable");
             shell.transform.SetParent(parent, false);
             shell.AddComponent<MeshFilter>().sharedMesh = shape;
             shell.AddComponent<MeshRenderer>().sharedMaterial = finish;
+            Dress(shell.transform,kind);
             return shell.transform;
         }
 
@@ -54,6 +85,8 @@ namespace WarZone
             if (Physics.CheckSphere(origin, .09f, ~(1 << 2), QueryTriggerInteraction.Ignore) ||
                 Physics.SphereCast(origin, .09f, dir, out _, .52f, ~(1 << 2),
                     QueryTriggerInteraction.Ignore)) return false;
+            InFlightKind = selected;
+            Dress(projectile.transform,InFlightKind);
             projectile.transform.position = origin + dir * .5f;
             projectile.gameObject.SetActive(true);
             projectile.velocity = dir * 12f + Vector3.up * 3f;
@@ -70,7 +103,7 @@ namespace WarZone
             thrown = false;
             var pos = projectile.position;
             projectile.gameObject.SetActive(false);
-            if (weapons != null) weapons.DetonateThrowable(pos);
+            if (weapons != null) weapons.DetonateThrowable(pos, InFlightKind);
         }
 
         Mesh shape;

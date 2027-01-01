@@ -697,10 +697,24 @@ namespace WarZone
             Sfx.Play2D("hit", .5f);
         }
 
-        internal void DetonateThrowable(Vector3 pos)
+        static readonly WeaponStats Mosaic = new WeaponStats { damage=75f, blast=6f };
+        static readonly WeaponStats Flame = new WeaponStats { damage=120f, blast=4f };
+        static readonly WeaponStats Pulse = new WeaponStats { damage=25f, blast=5f };
+
+        internal void DetonateThrowable(Vector3 pos, byte kind)
         {
             bool hit = false, killed = false;
-            Explode(pos, ThrowableStats, ref hit, ref killed);
+            var stats = kind==1 ? Mosaic : kind==2 ? Flame : kind==3 ? Pulse : ThrowableStats;
+            Explode(pos, stats, ref hit, ref killed);
+            if (kind==3)
+            {
+                foreach (var bot in EnemyAI.All)
+                    if (bot && bot.isActiveAndEnabled && !bot.IsDead && (bot.transform.position-pos).sqrMagnitude<=25f)
+                        bot.JamFire(3f);
+                Fx.Burst(pos,Vector3.up,Color.cyan,Color.blue,22,5f,.2f,.6f,0,90,true,true);
+            }
+            if (kind==2)
+                Fx.Burst(pos,Vector3.up,Color.yellow,Color.red,32,2f,.65f,1.6f,-.1f,80,true);
             if (hit) HitMarker?.Invoke(killed);
         }
 

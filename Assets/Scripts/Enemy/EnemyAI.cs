@@ -42,6 +42,11 @@ namespace WarZone
         float revealedUntil;
         public bool IsRevealedToPlayer => canSee || Time.time < revealedUntil;
 
+        internal void JamFire(float seconds)
+        {
+            nextFire = Mathf.Max(nextFire,Time.time+seconds);
+        }
+
         public void RevealFor(float seconds)
         {
             revealedUntil = Mathf.Max(revealedUntil, Time.time + Mathf.Max(0f, seconds));
