@@ -334,6 +334,19 @@ jobs:
                   public static void Run()
                   {
                       IslandValidation.Run();
+                      foreach (string name in new [] { "green_frame", "green_grid" })
+                      {
+                          string file="Assets/Resources/Reticles/"+name+".png";
+                          var ti=AssetImporter.GetAtPath(file) as TextureImporter;
+                          var tex=AssetDatabase.LoadAssetAtPath<Texture2D>(file);
+                          bool frame=name=="green_frame";
+                          if(!ti || !tex || ti.mipmapEnabled || !ti.alphaIsTransparency || ti.isReadable ||
+                             ti.npotScale!=TextureImporterNPOTScale.None ||
+                             ti.textureCompression!=TextureImporterCompression.Uncompressed ||
+                             tex.width!=(frame?768:1254) || tex.height!=(frame?960:1254))
+                              throw new Exception("Reticle import mismatch "+name);
+                          Debug.Log("RETICLE_OK "+name+" "+tex.width+"x"+tex.height);
+                      }
                       foreach (string key in new [] { "WhiteDroneGreen", "MiniDroneCyan" })
                       {
                           string path="Assets/Resources/CameraArt/"+key+".png";
@@ -369,7 +382,17 @@ jobs:
           done
           find Assets/Resources/WarZonePhase1 -maxdepth 1 -name "PlayerSoldier_FirstPersonArms_*.asset" -print -quit | grep -q .
           grep 'PHASE1_CHARACTER_OK' validation.log
-          sha256sum --check --quiet approved.sha256
+          test "$(grep -c '^RETICLE_OK green_' validation.log)" = 2
+          cp approved.sha256 imported.sha256
+          for f in Assets/Resources/Reticles/green_{frame,grid}.png.meta; do
+            git show "HEAD:$f" > /tmp/input.meta
+            grep -Fx "$(sha256sum /tmp/input.meta | cut -d' ' -f1)  $f" approved.sha256
+            grep -Fx "$(grep '^guid: ' /tmp/input.meta)" "$f"
+            git diff -- "$f" >> reticle-import.diff
+            sed -i "\|  $f$|s/^[a-f0-9]\{64\}/$(sha256sum "$f" | cut -d' ' -f1)/" imported.sha256
+          done
+          test "$(wc -l < imported.sha256)" = "$(wc -l < approved.sha256)"
+          sha256sum --check --quiet imported.sha256
           sha256sum --check --quiet runtime.sha256
       - id: actors
         name: Inspect all prepared humanoids, controller links and portrait map
@@ -379,7 +402,7 @@ jobs:
           for actor in PlayerSoldier EnemySoldier Hero{5..14}; do grep -F "$actor fingers=" actors.log; done
           grep -F 'Exiting batchmode successfully now!' actors.log
           if grep -inE 'error CS[0-9]+|Compilation failed|Scripts have compiler errors|Fatal Error|Shader error in|Error compiling shader' actors.log; then exit 1; fi
-          sha256sum --check --quiet approved.sha256
+          sha256sum --check --quiet imported.sha256
           sha256sum --check --quiet runtime.sha256
           echo "passed=yes" >> "$GITHUB_OUTPUT"
       - name: Check rig, clip, bag and equipment combinations without rendering
@@ -391,7 +414,7 @@ jobs:
           grep -F 'RACK_OK actors=12 packs=3 weapons=32' rig.log
           grep -F 'Exiting batchmode successfully now!' rig.log
           if grep -inE 'error CS[0-9]+|Compilation failed|Scripts have compiler errors|Fatal Error|Shader error in|Error compiling shader|Exception:|NullReferenceException' rig.log; then exit 1; fi
-          sha256sum --check --quiet approved.sha256
+          sha256sum --check --quiet imported.sha256
           sha256sum --check --quiet runtime.sha256
       - uses: actions/upload-artifact@v4
         if: success()
@@ -409,6 +432,8 @@ jobs:
           path: |
             source.txt
             approved.sha256
+            imported.sha256
+            reticle-import.diff
             runtime.sha256
             smoke.log
             replay.log
@@ -440,7 +465,7 @@ jobs:
           Path("Assets/Editor/IslandReviewBuild.cs").write_text(wrapper + "}\n#endif\n")
           PYTHON
           sha256sum --check --quiet runtime.sha256
-          sha256sum -c approved.sha256
+          sha256sum -c imported.sha256
           echo "Non-development + WZ_REVIEW (prepared assets from passed validation)"
           "$UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath "$PWD" -buildTarget Android -executeMethod WarZone.EditorTools.IslandReviewBuild.BuildAndroid -customBuildPath "$PWD/build/Android" -logFile "$PWD/unity.log" &
           UPID=$!
@@ -462,7 +487,7 @@ jobs:
           stat -c 'APK_BYTES=%s' "$apk" | tee size.txt
           grep -E 'WAR ZONE build result: Succeeded .*errors=0' unity.log
           sha256sum --check --quiet runtime.sha256
-          sha256sum -c approved.sha256
+          sha256sum -c imported.sha256
           if grep -E 'Shader error in|Error compiling shader|error CS[0-9]+' unity.log; then exit 1; fi
           python3 - <<'PYTHON'
           import zipfile, json, pathlib
@@ -515,7 +540,7 @@ jobs:
           grep -F 'RACK_OK actors=12 packs=3 weapons=32' rig.log
           grep -F 'Exiting batchmode successfully now!' rig.log
           if grep -inE 'error CS[0-9]+|Compilation failed|Scripts have compiler errors|Fatal Error|Shader error in|Error compiling shader|Exception:|NullReferenceException' rig.log; then exit 1; fi
-          sha256sum --check --quiet approved.sha256
+          sha256sum --check --quiet imported.sha256
           sha256sum --check --quiet runtime.sha256
       - uses: actions/upload-artifact@v4
         if: success() && steps.package.outcome == 'success' && steps.actors.outputs.passed == 'yes'
