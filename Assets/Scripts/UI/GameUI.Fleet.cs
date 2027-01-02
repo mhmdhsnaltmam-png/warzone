@@ -42,6 +42,8 @@ namespace WarZone
         {
             defencePad=Stretch("StationView",gameplay.transform.parent);
             Img(defencePad,Color.clear,null,true);
+            // Decorative screen art only; it has no input or state binding.
+            StationDisplayArtwork.Create(defencePad,font);
             defencePad.gameObject.AddComponent<TouchButton>().BindLook(new LookGesture(),RotateStation,0f);
             var mid=new Vector2(.5f,.5f);
             var cross=Txt(Rt("Sight",defencePad,mid,mid,Vector2.zero,new Vector2(80,80)),"+",52,Color.white);
@@ -281,6 +283,7 @@ namespace WarZone
             fleetReturn=PBtn(cv,"العودة للشاطئ",new Vector2(0,-332),new Vector2(330,65),LeaveShip,out _);
             fleetReturn.gameObject.SetActive(false);
             fleetUse.gameObject.SetActive(false);
+            BuildCarrierArtwork();
             fleetLaunch=PBtn(islandMapPanel.transform,"إطلاق",new Vector2(0,-478),new Vector2(660,76),LaunchNaval,out _);
             fleetTarget=fleetLaunch.GetComponentInChildren<Text>(true);
             fleetLaunch.gameObject.SetActive(false);

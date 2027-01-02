@@ -1127,6 +1127,7 @@ namespace WarZone
             if (islandMapPanel == null) return;
             if (!open) CloseFleetMap();
             islandMapPanel.SetActive(open);
+            SetCarrierArtworkVisible(open && navalMap);
             if (open) { mapZoom.ResetView(); UpdateIslandMap(); }
         }
 
