@@ -1,12 +1,12 @@
-name: WAR ZONE Validation and IslandReview APK 21047da
+name: WAR ZONE Validation and IslandReview APK 0052023
 on:
   push:
-    branches: [test/package-21047da]
+    branches: [test/avatar-camera-jan02]
 permissions:
   contents: read
 jobs:
   validate:
-    if: contains(github.event.head_commit.message, '[package-21047da]')
+    if: contains(github.event.head_commit.message, '[package-0052023]')
     runs-on: ubuntu-22.04
     timeout-minutes: 250
     steps:
@@ -19,14 +19,14 @@ jobs:
           df -h /
       - uses: actions/checkout@v4
         with:
-          ref: 21047daac5a0febe69153a72b9879a6734d4d18d
+          ref: 0052023895ce757f5637684c99e6dc3629a0ff89
           persist-credentials: false
-      - name: Verify exact source and 192 approved files
+      - name: Verify exact source and 206 approved files
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 21047daac5a0febe69153a72b9879a6734d4d18d
+          test "$(git rev-parse HEAD)" = 0052023895ce757f5637684c99e6dc3629a0ff89
           git log -1 --format='%H %T' | tee source.txt
-          test "$(git rev-parse HEAD^{tree})" = c4142c2e2d73873b26091b31462e54c57418b68a
+          test "$(git rev-parse HEAD^{tree})" = b50cff323a5449cd0e6178fae1a033b51a1b039e
           git diff --exit-code
           test -f Packages/manifest.json
           test -d Assets/Scripts
@@ -126,33 +126,43 @@ jobs:
           8245c6d7e4d6a1ca3ec0a3d65d3217afff3fa1cff97aa19ddd376cc74f5b990b  Assets/Scripts/Core/GameBootstrap.cs
           d91d5b99103e089801857984a6fa0f7b6769dbf5ce8ff1cbab4c848acfc6031e  Assets/Scripts/Core/GlbLoader.cs
           6f07977cfef28e9a2118348cdb0683ecd89697315ecb9c1f8bc4811e7120a12e  Assets/Scripts/Core/GrassField.cs
+          f36b73ec8fa23f860ce19e109fb670995794c4ff736716fac9c8e1b351c893ad  Assets/Scripts/Core/Health.cs
           96ee96dc4b32053fbb38ddda518fb44b6b39007d2dba7c780961eb716caba1b9  Assets/Scripts/Core/IslandDistrictBuilder.cs
           b2e81b27305a1a7795f0e63b5c4504a4b028a0e435a7954b51024c9a56b2468c  Assets/Scripts/Core/IslandReview.cs
           eacd0430c1ad4640a2bbeb7b82f2ff592f6d9ae083ce50caae55f5b927df5d53  Assets/Scripts/Core/IslandSkyline.cs
           3b51784158c7bc277a3c2c4125c33ad72c864444410536ba1815f4014b626fa5  Assets/Scripts/Core/IslandTerrainStreamer.cs
-          e87a55a951b8ba93e5c0a4bd4e52d7d332d1519481b3a5bfc7ad909629c62ec2  Assets/Scripts/Core/JetFlight.cs
+          0118f11f24209aad21daa132bd363033b9fe2de5a224ee20892c5b50fc958888  Assets/Scripts/Core/JetFlight.cs
           ceb87a358bb25dffc382853b9f5bfc200ccba11f961fb6ca759155f87cc4ea6a  Assets/Scripts/Core/MiniDroneProjectile.cs
           1696559f41e0a7a7b71ca21ebcff258a0bd85978a15f191c00d635e1a4f65a1c  Assets/Scripts/Core/MiniDroneSystem.cs
           7ec3a55821ed9a15ac79b1ac0e12dadc28e7eae9ffe947751991c42796e6fb89  Assets/Scripts/Core/Phase1CharacterFactory.cs
           df46c7b8c5ba3b7fa81048fb1d0a26b8b26863ed6263a78290939c21fa768852  Assets/Scripts/Core/ShowcaseProps.cs
           caa1575003222a4cbf0e7cf91f9105e3214d7095e806c61552d44158faa3408e  Assets/Scripts/Core/SkyDome.cs
-          2d52f113f8d4ba9eafd40f4333c4ae7c73ccb6a173808eb46845c4b74568d06f  Assets/Scripts/Core/TrainingCar.cs
+          7d08e2808cfa77d69cb0e118103445e83818e34889941cd5620d0c420594f762  Assets/Scripts/Core/TrainingCar.cs
           f329f3f6de627513d9eb05f71854940de814953ec835362e97e45061320967f2  Assets/Scripts/Core/UavFlight.cs
           b14ff582b18b9fd4b9f518fc1c4f59511f53e3e4c10267f358a955b59c612983  Assets/Scripts/Core/YemenBeacon.cs
-          b9f47a29a6f2cd1f1b6f9758dadf3e81c17f4d4205d82ee61124580535227211  Assets/Scripts/Enemy/EnemyAI.cs
+          6a9368bf5acc533c7d2bdff5eb99b7926bf2a401331e2d882a510a47346f98db  Assets/Scripts/Enemy/EnemyAI.cs
           141d4a2a7439142b07b329d3f3bb5337f4ad0830586ad4b81e37ac33d0d1ff9f  Assets/Scripts/FX/Fx.Rockets.cs
           68ad683334740953aa53b2272d8183fffa6e16003d003533aa04c2af55f2d18b  Assets/Scripts/FX/Fx.Rockets.cs.meta
           617bf2d9888d840e116bec626c67c6df3d968d819ca2de8487eeedcba4d8f1c3  Assets/Scripts/FX/Fx.cs
           c652c57434adf69a5f21bd7f4152a0309bed6de589cbe3ba20184b32891671a7  Assets/Scripts/FX/GroundContactFx.cs
-          fdf43bb45f245806afd1230e668decf2cabf9419d6d6d498b2733d309171f08b  Assets/Scripts/Net/NetLobby.Cabin.cs
+          1aa7f34d873843d082de0fac0797038a6ad7a6a3a9a9b65d2a12df2933963061  Assets/Scripts/Net/NetLobby.Cabin.cs
           ec10ab0bad1173b8f7be7e57be60aecdcba06fc270f3ac3ede540df50c1241f1  Assets/Scripts/Net/NetLobby.Cabin.cs.meta
+          3de94b9f63f59a42aae35e34f76a105d0eb0e3613da3ec008759b5df62526ec0  Assets/Scripts/Net/NetLobby.Cars.cs
+          a3d0427e18edf932167d1d0ba902a31e681720dc3f12ea1e36b99a4271941ddb  Assets/Scripts/Net/NetLobby.CoopBots.cs
+          3173778fcbf0253a97c201ada5426694078395d3f6c2cec67d1cecb343f2d467  Assets/Scripts/Net/NetLobby.CoopBots.cs.meta
           00211a381310ca22d157dd2fe620a465b0aa50093f02c45f3bc72ca665529454  Assets/Scripts/Net/NetLobby.Fleet.cs
           0202e1c29cfd7057939a02fe3ae8b3a9a7fd6ccf11c75445d1546a990e820a42  Assets/Scripts/Net/NetLobby.Fleet.cs.meta
-          474327865902d8002a73a83b3a2d30cef38ccd0eb453cc6a237e257708410ae1  Assets/Scripts/Net/NetLobby.Zone.cs
-          5cce1c7be80ac33086f5dc1cce538558319ae9e2f3f39e77556b1a83ba64045b  Assets/Scripts/Net/NetLobby.cs
-          eb0985741fbbf1cca172eb0f5e7d43f5c429f62a62389b618563f1eed658a1de  Assets/Scripts/Net/NetWeaponSync.cs
+          1b39fad69bbe26c8f90cd2f48893e4068caf36a4c1520a9d8bbde8d2023d0c7f  Assets/Scripts/Net/NetLobby.Passengers.cs
+          7a251bd7dd462027bdc36b6692f10c51e1a857171d1d6a82c23d19c0303f9159  Assets/Scripts/Net/NetLobby.Passengers.cs.meta
+          e7df4d9ad91eaa59ec868578346b380a87c8b0751e48c125489de79cf98dcf14  Assets/Scripts/Net/NetLobby.Rescue.cs
+          7e887ec63320295ce1e09068bfdc1169849aac739911f014708c70fcf62618f9  Assets/Scripts/Net/NetLobby.Rescue.cs.meta
+          f6f8278dd5af991db33124ebf7abbacb77a0e0452974ea27d985b733e2d27853  Assets/Scripts/Net/NetLobby.Teams.cs
+          8815eaa518c6222d9739fbeec51e0baaf251595da1c8a35c4cba5f27ad38ae5b  Assets/Scripts/Net/NetLobby.Teams.cs.meta
+          089d310758c5f77e68b2e588c6360af2a9289f83fe9dfad1a7feef7393ef3546  Assets/Scripts/Net/NetLobby.Zone.cs
+          9bde265c1c625c1154fd6cd51f1637d8ce4641318487bfae2fd857e23ebabdc2  Assets/Scripts/Net/NetLobby.cs
+          5c925c3295e80e730a01548303ec074fdf5cb018b78f8698247a491c5b029a3d  Assets/Scripts/Net/NetWeaponSync.cs
           7741032acc11a8e8568cc3f2b290cb452fbd2dd8aa0e92fa09a4e4d3574007fa  Assets/Scripts/Net/NetWorldSync.cs
-          883dd378db101098346b0061e2a32341988ff32742838796c226c4a4d92ac47d  Assets/Scripts/Net/RemotePresentation.cs
+          67d2f9cfa89f779ad3d7f5dcf5345ed1d11e909473e7622c7c02a75659af645a  Assets/Scripts/Net/RemotePresentation.cs
           5f89da79be7b032b58bbfc949dbb9291cb944e1c86256f3f9016cf1c9ab33228  Assets/Scripts/Net/RemotePresentation.cs.meta
           9ea2fb2e6e3ca6bc85ba2fe041809ac8f6691d64c8cd1cc2ca786b324b9f0f4e  Assets/Scripts/Player/BackPack.cs
           56fa5c81724ac6d041982d9fd6aed40affc2c2ef7daa2c153228df9dbea20ca4  Assets/Scripts/Player/CabinLayout.cs
@@ -171,7 +181,7 @@ jobs:
           a1efb0a7d33a694a39172864739a8829cd986505437f943d779b51dbf747999b  Assets/Scripts/Player/GaitResponse.cs
           18ce7fcd54857a8a0eefc4327bfd430143d96e3ddec1bb63c59b594bce1dd4f7  Assets/Scripts/Player/HeroTrain.cs
           d7cd7ef8ef0dc496ca3cf3c04081c685dd02a9dd5a0f6ea7b6a902b159fcd407  Assets/Scripts/Player/HeroTrain.cs.meta
-          8bb4a07ef0597184d497819bf6cfce7bad2c8515ff6a5ee28c8133f30fef2d22  Assets/Scripts/Player/PlayerController.cs
+          9a314abb64a941f31b30f7ae74488c14137948a8743800a7d9c370429c1b1f77  Assets/Scripts/Player/PlayerController.cs
           8e838b5d73812094aded36b8a6c6862b2edec4a5bffadf2c54ac1d6e5e45a420  Assets/Scripts/Player/PowerHands.cs
           45a14779a3fed345cbfb2185bde5b5696222d152f97789d4e8563f72e2cbf0d2  Assets/Scripts/Player/SoldierModel.cs
           5962c9005a155abcd6e5f3dadb8f38364d9f4bc8119f5b51ec32bdd02f4e69a5  Assets/Scripts/Player/StrapFit.cs
@@ -187,7 +197,7 @@ jobs:
           10001e4a363a82c02d6d9d8d6116b1bce1f3b3a49e0706be3707ff3d20352a63  Assets/Scripts/UI/GameUI.Fleet.cs
           74e3cd1f06dea696c4bbfef8f4e79e9150bb06cc2b39e2135320319a825b1c9a  Assets/Scripts/UI/GameUI.Fleet.cs.meta
           012860bb5d1070961c5d3a878cc622f9986c637ee7b0a5dd25654a20659e3f4b  Assets/Scripts/UI/GameUI.Rifles.cs
-          cc70a9d8433438a742c2d2a508071998fae00a44be341499a4496362e9758d87  Assets/Scripts/UI/GameUI.cs
+          872ce6cc870a81a8927af31407f07695cfb1724f585f368971230dc4290cb52d  Assets/Scripts/UI/GameUI.cs
           c3f6fc1722ca3bb54a8cd570799df332862c7c3a44697f11b6c0be72c5cce40f  Assets/Scripts/UI/MapPanZoom.cs
           4fe9bdbf3742116e3521c3a270236928a877ad19eaeb528571e8447422bca1a6  Assets/Scripts/UI/ScopeOverlay.cs
           f58b76337434e47ba0625e6872f88af77ffae6ea0d9628d8cc1d171536d57bf0  Assets/Scripts/UI/TouchButton.cs
@@ -196,7 +206,7 @@ jobs:
           8e8d83a72788d3a2cc27f0639f0f39e256f714d8b7f59ad9a5e9fa5b26d3ee16  Assets/Scripts/Weapons/GunModels.cs
           227e0d08e83c1097ba938feaf056c3677e13842c85dfed21d264bc50e756b10b  Assets/Scripts/Weapons/HdWeapon.cs
           7dbd777d222fe66d1cb157b52d774f0fc425e6ddaa791b98d98f4329108e76be  Assets/Scripts/Weapons/ThrowableGrenade.cs
-          f73c0ff258f09ba40298e52157b28765af978f1b9da6a06d89692a38838e0311  Assets/Scripts/Weapons/WeaponCrates.cs
+          6d7ab3a3d2a6edde9801920108c37dcd95baceeaccb97e0bee1bf0b04a78fa27  Assets/Scripts/Weapons/WeaponCrates.cs
           a97649ca884c7c2ddbeaead0a892a52935cb550a68682581034f2a78a83e35c4  Assets/Scripts/Weapons/WeaponStats.cs
           d56accd464784d5c44bfab8bbcbf17b330caf735ad29f2f81c65f783d01b189b  Assets/Scripts/Weapons/WeaponSystem.cs
           93fbe5e8841362be49403eec2b85b09fd6b20571aa3b16d500fcf27e1606caad  Assets/Scripts/Weapons/WeaponViewPolish.cs
@@ -224,8 +234,12 @@ jobs:
           80bb5878b2840240da67f55d93b2e97014cfb6d560caa1ccea0da3fab69f8726  Tools/controls/grid_replay.py
           ef5d6f7d012e9c675c42c664c546723eaf6c08669c0d354a0d2bf4614de5cc8b  Tools/controls/precision_compare.py
           330735bc0e3f19e879a5b8699cdee9af5e83b21c30b667282b5125c962f6fed6  Tools/controls/review_trace.py
+          8c27310fd7c3ef877e2e6d5b3cdd2c8108029674c14d7c7450e38895bc942a5d  Tools/controls/avatar_lifecycle.py
+          114f657c4788b069a7355f9f83cea98b3fc4971d7e55eaecb35cfdf4de0720fa  Tools/controls/avatar_recheck.py
+          ecd227a319bf221bdcab9c1a54ffea1fe999e0ec70e9bad99013cc9f31951c24  Tools/controls/passenger_camera.py
+          127f3f7dca62e1ed6ab808a8541231cc9cb0d6a460d857f6d2343d226ed77f2e  Tools/controls/passenger_flight_view.py
           HASHES
-          test "$(wc -l < approved.sha256)" = 192
+          test "$(wc -l < approved.sha256)" = 206
           sha256sum -c approved.sha256
           git ls-files -z 'Assets/Scripts/*.cs' 'Assets/Editor/*.cs' 'Assets/Shaders/*' 'Assets/WarZoneOutfits/*.fbx' 'Assets/WarZoneOutfits/*.jpg' 'Assets/Resources/*.bytes' | xargs -0 sha256sum > runtime.sha256
       - name: Download and stage Phase 1 character assets
@@ -311,6 +325,15 @@ jobs:
           dotnet build Tools/controls/Replay.csproj -p:BaseIntermediateOutputPath="$RUNNER_TEMP/obj/" -o "$RUNNER_TEMP/replay/"
           dotnet "$RUNNER_TEMP/replay/Replay.dll" | tee replay.log
           grep 'PASS .* assertions. Synthetic replay only.' replay.log
+      - name: Replay avatar lifecycle and local passenger camera presentation
+        run: |
+          set -euo pipefail
+          {
+            python3 Tools/controls/avatar_lifecycle.py
+            python3 Tools/controls/avatar_recheck.py
+            python3 Tools/controls/passenger_camera.py
+            python3 Tools/controls/passenger_flight_view.py
+          } | tee avatar-camera.log
       - name: Install Unity Hub 3.19.5 (last version with the layout the setup action expects)
         run: |
           wget -qO - https://hub.unity3d.com/linux/keys/public | gpg --dearmor | sudo tee /usr/share/keyrings/Unity_Technologies_ApS.gpg > /dev/null
@@ -446,7 +469,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: checks-21047da
+          name: checks-0052023
           path: |
             source.txt
             approved.sha256
@@ -455,6 +478,7 @@ jobs:
             runtime.sha256
             smoke.log
             replay.log
+            avatar-camera.log
             validation.log
             actors.log
             rig.log
@@ -466,7 +490,7 @@ jobs:
           set -euo pipefail
           mkdir -p build/Android Assets/StreamingAssets
           {
-            echo "phase1=21047daac5a0febe69153a72b9879a6734d4d18d"
+            echo "phase1=0052023895ce757f5637684c99e6dc3629a0ff89"
             echo "review=$GITHUB_SHA"
             echo "run=$GITHUB_RUN_ID"
             echo "unity=2022.3.62f1 GLES3 ARM64 IL2CPP WZ_REVIEW"
@@ -526,7 +550,7 @@ jobs:
           test -n "$signer"
           chmod +x "$signer"
           "$signer" verify --verbose --print-certs "$apk" | tee current-cert.txt
-          if grep -qi 'certificate SHA-256 digest: 59840ce3378502ac1fe52ba8b27414f4e9832162d93fb78411b891271b419974' current-cert.txt; then echo MATCH_PREVIOUS_61624b0; else echo DIFFERENT_CERT_PREVIOUS_61624b0; fi
+          if grep -qi 'certificate SHA-256 digest: 6520871a7f1c4d0b8a3adf13b028248181feaf6ccd308dae0a83099e32d977bc' current-cert.txt; then echo MATCH_PREVIOUS_ff561b4; else echo DIFFERENT_CERT_PREVIOUS_ff561b4; fi
           aapt="$(dirname "$signer")/aapt"
           test -x "$aapt"
           if test -x "$aapt"; then
@@ -563,7 +587,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success() && steps.package.outcome == 'success' && steps.actors.outputs.passed == 'yes'
         with:
-          name: WarZone-21047da-APK
+          name: WarZone-0052023-APK
           compression-level: 0
           path: build/Android/*.apk
           if-no-files-found: error
@@ -578,14 +602,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.parts.outputs.split == 'yes'
         with:
-          name: phase1-21047da-part00
+          name: phase1-0052023-part00
           path: ${{ runner.temp }}/WarZone.part00
           compression-level: 0
           retention-days: 1
       - uses: actions/upload-artifact@v4
         if: steps.parts.outputs.split == 'yes'
         with:
-          name: phase1-21047da-part01
+          name: phase1-0052023-part01
           path: ${{ runner.temp }}/WarZone.part01
           compression-level: 0
           retention-days: 1
