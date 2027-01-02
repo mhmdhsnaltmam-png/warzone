@@ -154,7 +154,7 @@ namespace WarZone.Net
                 nm = go.AddComponent<NetworkManager>();
                 nm.NetworkConfig = new NetworkConfig();
                 // Old peers would resolve the same crate IDs at different locations.
-                nm.NetworkConfig.ProtocolVersion = 407; // Host-owned rescue timer and roster.
+                nm.NetworkConfig.ProtocolVersion = 408; // Inventory peers must understand resume and receipts.
                 nm.NetworkConfig.NetworkTransport = utp;
                 nm.NetworkConfig.EnableSceneManagement = false;
                 go.SetActive(true);
@@ -214,6 +214,7 @@ namespace WarZone.Net
                 nm.CustomMessagingManager.UnregisterNamedMessageHandler(FleetMessage);
                 nm.CustomMessagingManager.UnregisterNamedMessageHandler(nm.IsServer ? TeamChoiceMessage : TeamSnapshotMessage);
                 nm.CustomMessagingManager.UnregisterNamedMessageHandler(nm.IsServer ? BotDamageMessage : BotStateMessage);
+                nm.CustomMessagingManager.UnregisterNamedMessageHandler(BagMessage);
                 UnregisterObserverViews();
                 UnregisterTeamLocation();
                 if(nm.IsServer)nm.CustomMessagingManager.UnregisterNamedMessageHandler(PassengerRequest);
@@ -225,6 +226,7 @@ namespace WarZone.Net
 
         async void LeaveRoom()
         {
+            CheckpointBag();
             UnhookPowers();
             if (roundTask != null) { StopCoroutine(roundTask); roundTask = null; }
             roundEnding = true;
@@ -260,6 +262,7 @@ namespace WarZone.Net
             ResetCars();
             entryPending = false;
             InRoom = !on; AllowRespawn = on;
+            ResetBagSession();
             ResetTeams(on);
             ResetCoopBots(on);
             ResetPassengers();
@@ -305,6 +308,7 @@ namespace WarZone.Net
             cmm.RegisterNamedMessageHandler(FleetMessage, ReceiveFleet);
             cmm.RegisterNamedMessageHandler(CarMessage, ReceiveCar);
             cmm.RegisterNamedMessageHandler(MsgHit, OnHitMessage);
+            cmm.RegisterNamedMessageHandler(BagMessage, ReceiveBag);
             RegisterTeams();
             RegisterCoopBots();
             RegisterPassengers();
@@ -1044,6 +1048,7 @@ namespace WarZone.Net
 
         void DoRoundStart()
         {
+            ResetBagSession();
             ResetTeamLocation();
             coopMatchFinished=false;
             ResetPassengers();
@@ -1133,6 +1138,7 @@ namespace WarZone.Net
             }
             if (me == null || me.nm == null || !me.nm.IsListening || me.roundEnding ||
                 (!me.nm.IsServer && (!me.cratesSynced || !me.nm.IsConnectedClient))) return;
+            if (!me.nm.IsServer && !me.bagReady) return;
             if (me.nm.IsServer) me.ServerCrate(me.nm.LocalClientId, (byte)index, to);
             else me.AskServer((byte)index, to);
         }
@@ -1167,6 +1173,11 @@ namespace WarZone.Net
             else if (!puppets.TryGetValue(by, out var pp) || pp.rp == null || !pp.rp.Alive ||
                 pp.airMode != 0 || Time.unscaledTime - pp.last > .6f ||
                 !WeaponCrates.Reachable(index, pp.pos, pp.t, .45f)) return;
+            if(to==WeaponCrates.Taken && by!=nm.LocalClientId)
+            {
+                if(!bagPeers.TryGetValue(by,out var account) || account.Revision==0) return;
+                account.Grant(index);
+            }
             if(to==WeaponCrates.Taken) WeaponCrates.RecordRecipient(index,by);
             WeaponCrates.Apply(index, to, by == nm.LocalClientId);
             foreach (var cid in nm.ConnectedClientsIds)
@@ -1238,7 +1249,8 @@ namespace WarZone.Net
             }
             if (!cratesSynced || epoch != roundId || !r.TryBeginRead(9)) return;
             r.ReadValueSafe(out byte state); r.ReadValueSafe(out ulong by);
-            WeaponCrates.Apply(index, state, by == nm.LocalClientId);
+            WeaponCrates.Apply(index, state, by == nm.LocalClientId && bagReady);
+            if(by==nm.LocalClientId && state==WeaponCrates.Taken && bagReady) PublishBag();
         }
 
         void Update()

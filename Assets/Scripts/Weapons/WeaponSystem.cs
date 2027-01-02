@@ -72,6 +72,37 @@ namespace WarZone
 
         int ownedMask = -1;
         int chosenSeries = -1;
+        internal int InventoryMask => ownedMask;
+        internal int InventorySeries => chosenSeries;
+
+        // Restore only the owner's round state. Keep model availability and
+        // collection restrictions in the existing selection path.
+        internal void RestoreInventory(int[] data)
+        {
+            ownedMask=data[2];
+            RiflesUnlocked=false;
+            if(data[6]!=0) UnlockRifles();
+            chosenSeries=-1;
+            if(data[5]>=0) EquipSeries(data[5]-Arsenal.First,-1);
+            if(data[4]>=0 && data[4]!=data[3]) Select(data[4]);
+            Select(data[3]);
+            if(data[4]<0 && carried!=null)
+            {
+                if(carried.model)
+                {
+                    carried.model.SetActive(false);
+                    carried.model.transform.SetParent(modelRoot,false);
+                }
+                carried=null;
+                if(sling) sling.gameObject.SetActive(false);
+            }
+            for(int i=0;i<slots.Length;i++)
+            {
+                slots[i].mag=data[7+i*2];
+                slots[i].reserve=data[8+i*2];
+            }
+            Changed?.Invoke();
+        }
         internal bool EquipSeries(int n, int sight)
         {
             if (!Arsenal.Valid(n, sight) || !CollectionLocks.IsOpen(n) || Reloading || Striking || slots == null) return false;

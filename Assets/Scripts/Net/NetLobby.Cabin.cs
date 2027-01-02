@@ -131,6 +131,8 @@ namespace WarZone.Net
         void LateUpdate()
         {
             if(!InRoom) return;
+            // Capture inventory after gameplay Update, including late equipment changes.
+            TickBag();
             ulong exteriorOwner=ulong.MaxValue;
             foreach(var kv in puppets)
                 if(kv.Value.epoch==roundId && kv.Value.rp && kv.Value.rp.Boarded && kv.Value.rp.Alive && kv.Key<exteriorOwner)

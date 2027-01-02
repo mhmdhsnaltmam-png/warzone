@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace WarZone
 {
     /// صناديق الأسلحة داخل المباني. أماكنها ومحتواها ثابتة على كل الأجهزة (محسوبة من Layout)،
-    /// وحالتها (مغلق / مفتوح / مأخوذ) هي الشيء الوحيد الذي يُزامن عبر الشبكة (NetLobby).
+    /// ويحفظ المضيف حالة الصندوق وإيصال المستلم بشكل مستقل عن عرض المجسم.
     public class WeaponCrates : MonoBehaviour
     {
         public const byte Closed = 0, Open = 1, Taken = 2;
@@ -45,6 +45,8 @@ namespace WarZone
         static WeaponCrates inst;
         static byte[] states = new byte[0];
         static bool[] awarded = new bool[0];
+        internal static bool HasReceipt(int i) => awarded[i];
+        internal static void RestoreReceipt(int i) => awarded[i]=true;
         static ulong[] recipients = new ulong[0];
         readonly List<Crate> crates = new List<Crate>();
         PlayerController pc; Health hp; WeaponSystem weapons;
@@ -149,7 +151,7 @@ namespace WarZone
         }
 
         /// mine = this device's player did it, so he receives the weapon.
-        public static void Apply(int i, byte state, bool mine, bool snapshot=false)
+        public static void Apply(int i, byte state, bool mine, bool snapshot=false, bool recovering=false)
         {
             if (inst == null || i < 0 || i >= states.Length || state > Taken) return;
             bool changed=state>states[i];
@@ -185,7 +187,7 @@ namespace WarZone
                 second=inst.weapons.TakeFromCrate(crate.secondWeapon);
                 inst.weapons.RefillAmmo(true);
             }
-            bool heal=inst.hp && !inst.hp.IsDead && inst.hp.health<inst.hp.maxHealth;
+            bool heal=!recovering && inst.hp && !inst.hp.IsDead && inst.hp.health<inst.hp.maxHealth;
             if(heal) inst.hp.Heal(50f);
             string names=(first??"")+(first!=null&&second!=null?" + ":"")+(second??"");
             Net.NetLobby.Toast((names.Length>0?"أخذت "+names+" + ":"")+"ذخيرة"+

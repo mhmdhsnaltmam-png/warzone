@@ -25,6 +25,14 @@ namespace WarZone
         Text[] bagLabels;
         Text supplies;
         ThrowableGrenade grenade;
+        internal int InventoryDoses => doses;
+        internal void RestoreSupplies(int medicine,int count)
+        {
+            doses=medicine;
+            grenade.RestoreGrenadeCount(count);
+            if(medicineCount) SetT(medicineCount,doses.ToString());
+            RefreshBag();
+        }
         Text grenadeChoice;
         internal bool AddGrenadesFromCrate(Health recipient)
         {

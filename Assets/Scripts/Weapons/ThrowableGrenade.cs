@@ -46,6 +46,7 @@ namespace WarZone
 
         public int Count { get; private set; } = 2;
         // Virtual inventory only: one confirmed crate receipt adds three items.
+        internal void RestoreGrenadeCount(int value) => Count=value;
         internal void AddCrateGrenades() { Count+=3; }
 
         public void Init(WeaponSystem owner)
