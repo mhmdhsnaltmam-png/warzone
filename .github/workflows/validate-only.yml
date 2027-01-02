@@ -87,7 +87,8 @@ jobs:
           test -f Packages/manifest.json
           test -d Assets/Scripts
           grep -F 'm_EditorVersion: 2022.3.62f1' ProjectSettings/ProjectVersion.txt
-          cat > approved.sha256           3a1b6fc7c35b360a0c78442a4fd4cf1069c5ab2e187cd396755071cea7aaec42  Assets/Editor/CharacterSurfaceImporter.cs
+          cat > approved.sha256 <<'HASHES'
+          3a1b6fc7c35b360a0c78442a4fd4cf1069c5ab2e187cd396755071cea7aaec42  Assets/Editor/CharacterSurfaceImporter.cs
           f5dc9bbd1ff8da18887fd417dfcfb8fb78d7ba099653aa8f7bdf0f4a72ed75f1  Assets/Editor/LocalRoadmapReview.cs
           4534d9e2cec1047e887cb013c20ab20f909c39861f2e5fa38cbacdb3bd492311  Assets/Editor/LocalRoadmapReview.cs.meta
           1b1fa64767a002de268b0cd087712fc35e66db4e16a5120d886189388d08ce6c  Assets/Editor/Phase1AssetImporter.cs
