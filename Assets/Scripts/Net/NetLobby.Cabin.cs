@@ -62,6 +62,7 @@ namespace WarZone.Net
                     w.WriteValueSafe(pc ? pc.AircraftIndex : (byte)0);
                     w.WriteValueSafe((byte)cabinSlots.Count);
                     foreach(var pair in cabinSlots) { w.WriteValueSafe(pair.Key); w.WriteValueSafe(pair.Value); }
+                    w.WriteValueSafe(NextVisualOrder());
                     nm.CustomMessagingManager.SendNamedMessage(CabinMessage,id,w,NetworkDelivery.ReliableSequenced);
                 }
             }
@@ -85,20 +86,20 @@ namespace WarZone.Net
                 if(slot>=NetConfig.MaxPlayers || next.ContainsKey(id) || (used&(1<<slot))!=0) return;
                 next[id]=slot; used|=1<<slot;
             }
-            if(!next.ContainsKey(nm.LocalClientId)) return;
+            if(!next.ContainsKey(nm.LocalClientId) || !AcceptRoster(reader,ref cabinOrder)) return;
             // A delayed movement packet must not resurrect a disconnected peer.
             foreach (var id in cabinSlots.Keys)
-                if (!next.ContainsKey(id)) confirmedDepartures.Add(id);
+                if (!next.ContainsKey(id) && !PreserveNewerMotion(id)) confirmedDepartures.Add(id);
             foreach (var id in next.Keys) confirmedDepartures.Remove(id);
             departedSlots.Clear();
             foreach (var entry in puppets)
-                if (!next.ContainsKey(entry.Key) && Time.unscaledTime-entry.Value.last>StaleStateSeconds)
+                if (!next.ContainsKey(entry.Key) && !PreserveNewerMotion(entry.Key) && Time.unscaledTime-entry.Value.last>StaleStateSeconds)
                     departedSlots.Add(entry.Key);
             foreach (var id in departedSlots) confirmedDepartures.Add(id);
             foreach (var id in confirmedDepartures)
                 if (puppets.TryGetValue(id,out var gone))
                 {
-                    if (gone.t) Destroy(gone.t.gameObject);
+                    if (gone.t) { gone.t.gameObject.SetActive(false); Destroy(gone.t.gameObject); }
                     puppets.Remove(id);
                 }
             cabinSlots.Clear();
@@ -129,18 +130,17 @@ namespace WarZone.Net
         // Share a single exterior aircraft while any passengers remain aboard.
         void LateUpdate()
         {
-            if(!InRoom || !pc) return;
+            if(!InRoom) return;
             ulong exteriorOwner=ulong.MaxValue;
             foreach(var kv in puppets)
-                if(kv.Value.rp && kv.Value.rp.Boarded && kv.Value.rp.Alive && kv.Key<exteriorOwner)
+                if(kv.Value.epoch==roundId && kv.Value.rp && kv.Value.rp.Boarded && kv.Value.rp.Alive && kv.Key<exteriorOwner)
                     exteriorOwner=kv.Key;
             foreach(var kv in puppets)
             {
                 var pp=kv.Value;
                 if(!pp.rp || !pp.t) continue;
-                if(!pp.rp.Boarded || !pp.rp.Alive) { pp.cabin?.Hide(); continue; }
-                if(pp.vis && pp.vis.activeSelf) pp.vis.SetActive(false);
-                if(!pc.OnTransport && !pc.TransportVisible && kv.Key==exteriorOwner && pp.aircraft!=0)
+                if(pp.epoch!=roundId || !pp.rp.Boarded || !pp.rp.Alive) { pp.cabin?.Hide(); continue; }
+                if(pc && !pc.OnTransport && !pc.TransportVisible && kv.Key==exteriorOwner && pp.aircraft!=0)
                 {
                     if(pp.cabin==null) pp.cabin=new DropAircraft();
                     if(pp.cabin.Select((byte)(pp.aircraft-1),pp.t)) pp.cabin.Place(pp.pos);
@@ -148,6 +148,8 @@ namespace WarZone.Net
                 else pp.cabin?.Hide();
             }
             RenderPassengerSeats();
+            LatePassengerCarCamera();
+            LatePassengerFlightView();
         }
     }
 }

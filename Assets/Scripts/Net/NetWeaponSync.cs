@@ -356,6 +356,7 @@ namespace WarZone.Net
                 bool known = looks.TryGetValue(rp.ClientId, out look);
                 if (rp.Canopy != null) rp.Canopy.Show(known && rp.Alive && rp.Dropping && !rp.Boarded && !rp.Riding && rp.AirMode == 0 && (look.stance & 64) != 0);
                 int outfit = SoldierModel.NormalizeOutfit(((look.stance >> 2) & 7) | ((look.weapon & 128) >> 4));
+                if(known) rp.SeatOutfit=outfit;
                 if (known && rp.Outfit != outfit && NetLobby.ChangeOutfit(rp, outfit))
                 {
                     if (bodies.ContainsKey(rp.ClientId) && rp.Alive && rp.AirMode==0)
@@ -365,7 +366,6 @@ namespace WarZone.Net
                 }
                 if(rp.Boarded || rp.Riding)
                 {
-                    if(rp.CabinVisual && rp.CabinVisual.gameObject.activeSelf) rp.CabinVisual.gameObject.SetActive(false);
                     if(h!=null)
                     {
                         h.dance.Stop();
@@ -525,7 +525,7 @@ namespace WarZone.Net
         Body Pose(RemotePlayer rp, Stance stance, bool known, byte flags, float pitch, bool canopy)
         {
             Body b;
-            if (!bodies.TryGetValue(rp.ClientId, out b) || b.visual == null)
+            if (!bodies.TryGetValue(rp.ClientId, out b) || b.visual == null || b.visual != rp.CabinVisual)
             {
                 var visual = rp.transform.Find("V");
                 if (visual == null) return null;
