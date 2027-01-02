@@ -408,6 +408,8 @@ jobs:
           sed -i 's/"soldier.PlayFireAnimation()"/"rig.RecordShot()", "modelRoot.localRotation = restRot;", "modelRoot.localPosition = restPos;"/;s/"PlayFireAnimation"/"void ApplyArmIK("/' Tools/ci/roadmap_smoke.py
           grep -F 'internal void RecordShot() => shotHold = .18f;' Assets/Scripts/Player/CameraRig.cs
           if grep -En 'recoilStep|AddRecoil|FireKick|VisualKick' Assets/Scripts/{Player/CameraRig,Weapons/WeaponSystem,Net/NetWeaponSync,Player/SoldierModel}.cs; then exit 1; fi
+          sed -i 's/static AudioSource AcquireVoice()/static AudioSource AcquireVoice(bool longCue)/;s/var a = AcquireVoice()/var a = AcquireVoice(longCue)/' Tools/ci/roadmap_smoke.py
+          grep -F 'const int LongCueVoiceCount = 4;' Assets/Scripts/FX/Fx.cs
           python3 Tools/ci/roadmap_smoke.py | tee smoke.log
       - name: Replay touch, movement and sight transitions
         run: |
