@@ -26,6 +26,14 @@ namespace WarZone
         Text supplies;
         ThrowableGrenade grenade;
         Text grenadeChoice;
+        internal bool AddGrenadesFromCrate(Health recipient)
+        {
+            if(!grenade || hp==null || hp!=recipient || hp.IsDead) return false;
+            grenade.AddCrateGrenades();
+            RefreshBag();
+            return true;
+        }
+
         void CycleGrenade()
         {
             grenade.Cycle();
@@ -89,8 +97,12 @@ namespace WarZone
         void RefreshBag()
         {
             if (bag == null || !bag.activeSelf) return;
-            SetT(supplies, "دواء " + doses + "    •    قنابل " + grenade.Count + "    •    الصحة " +
-                Mathf.CeilToInt(hp.health) + "    •    الدرع " + Mathf.CeilToInt(hp.armor));
+            int totalAmmo=0;
+            if(ws && ws.slots!=null)
+                foreach(var slot in ws.slots)
+                    if(slot!=null && slot.s!=null && slot.s.mag>0) totalAmmo+=Mathf.Max(0,slot.mag)+Mathf.Max(0,slot.reserve);
+            SetT(supplies,"دواء "+doses+"    •    قنابل "+grenade.Count+"    •    ذخيرة "+totalAmmo+
+                "\nالصحة "+Mathf.CeilToInt(hp.health)+"    •    الدرع "+Mathf.CeilToInt(hp.armor));
             for (int i = 0; i < bagLabels.Length; i++)
             {
                 var item = ws.slots[i];
@@ -159,25 +171,45 @@ namespace WarZone
             if(!throwPanel)
             {
                 var bottom=new Vector2(.5f,0f);
-                var panel=Rt("ThrowControls",gameplay.transform,bottom,bottom,new Vector2(0,225),new Vector2(680,84));
+                var panel=Rt("ThrowHint",gameplay.transform,bottom,bottom,new Vector2(0,225),new Vector2(660,52));
                 throwPanel=panel.gameObject;
-                PBtn(panel,"إلغاء",new Vector2(-225,0),new Vector2(190,78),CancelThrow,out _);
-                rangeLabel=PBtn(panel,"المدى",Vector2.zero,new Vector2(235,78),()=>{
-                    grenade.Nearby=!grenade.Nearby;
-                    RefreshRange();
-                },out _).GetComponentInChildren<Text>(true);
-                PBtn(panel,"رمي",new Vector2(225,0),new Vector2(190,78),ThrowGrenade,out _);
+                Img(panel,new Color(.015f,.025f,.04f,.65f),icePanel,false);
+                Txt(Stretch("Hint",panel),"اضغط زر القنبلة ثم ارفع إصبعك",28,Color.white).raycastTarget=false;
             }
-            RefreshRange();
+            grenadePrepared=true;
+            grenadeHeld=false;
             throwPanel.SetActive(true);
         }
 
         GameObject throwPanel;
-        Text rangeLabel;
-        void RefreshRange() => SetT(rangeLabel,grenade.Nearby?"المدى: قريب":"المدى: بعيد");
+        bool grenadePrepared, grenadeHeld;
+
+        void BindGrenadeButton(TouchButton button)
+        {
+            button.onDown=GrenadeButtonDown;
+            button.onConfirmedUp=GrenadeButtonUp;
+            button.onCanceled=CancelThrow;
+        }
+
+        void GrenadeButtonDown()
+        {
+            if(!grenadePrepared) { OpenGrenades(); return; }
+            if(!grenade || !grenade.Previewing || !CanUseGroundButton()) { CancelThrow(); return; }
+            grenadeHeld=true;
+        }
+
+        void GrenadeButtonUp()
+        {
+            // Selection, menu dismissal, focus loss and other cancelled
+            // touches are not commits. Only a second deliberate release is.
+            if(!grenadeHeld || !grenadePrepared) return;
+            grenadeHeld=false;
+            ThrowGrenade();
+        }
 
         void CancelThrow()
         {
+            grenadeHeld=grenadePrepared=false;
             if(throwPanel) throwPanel.SetActive(false);
             if(grenade) grenade.CancelPreview();
         }

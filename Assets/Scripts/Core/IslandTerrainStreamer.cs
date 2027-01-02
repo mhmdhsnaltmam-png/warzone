@@ -199,13 +199,14 @@ namespace WarZone
             }
             ground = WorldSurface.IslandGround(terrainMaterial, rockMaterial, sandMaterial, bank);
             if (!ground) asphalt = Gfx.Mat(new Color(.18f,.17f,.16f),.18f);
-            waterMaterial = Gfx.Mat(new Color(.035f, .20f, .30f), .82f);
+            waterMaterial = Gfx.Mat(new Color(.035f,.32f,.40f),.88f);
         }
 
         void BuildWater()
         {
             var water = GameObject.CreatePrimitive(PrimitiveType.Plane);
             water.name = "Island_Ocean";
+            water.AddComponent<OceanAmbience>();
             water.transform.SetParent(transform, false);
             water.transform.position = new Vector3(0f, River.Ocean, 0f);
             water.transform.localScale = new Vector3(520f, 1f, 520f);
@@ -215,7 +216,7 @@ namespace WarZone
             if (renderer != null && waterMaterial != null)
             {
                 renderer.sharedMaterial = waterMaterial;
-                water.AddComponent<WaterSurface>().Bind(renderer as MeshRenderer,waterMaterial,new Color(.035f,.20f,.30f));
+                water.AddComponent<WaterSurface>().Bind(renderer as MeshRenderer,waterMaterial,new Color(.035f,.32f,.40f));
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
             }

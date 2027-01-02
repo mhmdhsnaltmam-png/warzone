@@ -214,6 +214,8 @@ namespace WarZone.Net
                 nm.CustomMessagingManager.UnregisterNamedMessageHandler(FleetMessage);
                 nm.CustomMessagingManager.UnregisterNamedMessageHandler(nm.IsServer ? TeamChoiceMessage : TeamSnapshotMessage);
                 nm.CustomMessagingManager.UnregisterNamedMessageHandler(nm.IsServer ? BotDamageMessage : BotStateMessage);
+                UnregisterObserverViews();
+                UnregisterTeamLocation();
                 if(nm.IsServer)nm.CustomMessagingManager.UnregisterNamedMessageHandler(PassengerRequest);
                 else{nm.CustomMessagingManager.UnregisterNamedMessageHandler(PassengerRoster);nm.CustomMessagingManager.UnregisterNamedMessageHandler(PassengerExit);}
                 if(nm.IsServer)nm.CustomMessagingManager.UnregisterNamedMessageHandler(RescueCommand);
@@ -247,6 +249,8 @@ namespace WarZone.Net
         {
             if (GameUI.Instance) GameUI.Instance.StopRemoteControl();
             if (!on && remoteRockets == null) remoteRockets = new RpgProjectiles(NetConfig.MaxPlayers - 1, null);
+            ProximityProp.ResetSceneryDamage();
+            SheetFx.ClearSceneryHorizon();
             if (Fleet.Live) Fleet.Live.ResetAmmo();
             remoteRockets?.Clear();
             NetWorldSync.ResetJet(!on);
@@ -480,6 +484,16 @@ namespace WarZone.Net
         void GetAirState(out byte mode, out Vector3 pos, out float yaw)
         {
             mode = 0; pos = pc.transform.position; yaw = pc.transform.eulerAngles.y;
+            if (localRideActive && localRide != null)
+            {
+                // Report the current passenger seat, never the last walking pose.
+                if (FollowLocalPassengerSeat())
+                {
+                    pos = pc.transform.position;
+                    yaw = pc.transform.eulerAngles.y;
+                }
+                return;
+            }
             var car = TrainingCar.Instance;
             if (car != null)
             {
@@ -1030,11 +1044,14 @@ namespace WarZone.Net
 
         void DoRoundStart()
         {
+            ResetTeamLocation();
             coopMatchFinished=false;
             ResetPassengers();
             ResetRescue();
             winningTeam = NoTeam;
             nextTeamSnapshot = 0f;
+            ProximityProp.ResetSceneryDamage();
+            SheetFx.ClearSceneryHorizon();
             if (Fleet.Live) Fleet.Live.ResetAmmo();
             remoteRockets?.Clear();
             ResetPowers();
@@ -1107,6 +1124,7 @@ namespace WarZone.Net
         public static void UseCrate(int index, byte to)
         {
             var me = inst;
+            if(index<0 || index>=WeaponCrates.Count || index>=CrateSync) return;
             if (!InRoom)
             {
                 if ((me == null || !me.busy) && WeaponCrates.CanAdvance(index, to))
@@ -1130,7 +1148,17 @@ namespace WarZone.Net
 
         void ServerCrate(ulong by, byte index, byte to)
         {
-            if (!InRoom || roundEnding || IsRidePassenger(by) || IsRescueDowned(by) || !WeaponCrates.CanAdvance(index, to)) return;
+            if (!InRoom || roundEnding || index>=WeaponCrates.Count || to>WeaponCrates.Taken ||
+                IsRidePassenger(by) || IsRescueDowned(by)) return;
+            if(!WeaponCrates.CanAdvance(index,to))
+            {
+                // Return the authoritative prior result to a retrying peer.
+                // Only the recorded recipient can receive a taken receipt.
+                byte current=WeaponCrates.State(index);
+                if(by!=nm.LocalClientId && current>=to && to!=WeaponCrates.Closed)
+                    SendCrate(by,index,current,current==WeaponCrates.Taken?WeaponCrates.Recipient(index):ulong.MaxValue);
+                return;
+            }
             if (by == nm.LocalClientId)
             {
                 if (pc == null || !pc.isActiveAndEnabled || (playerHp != null && playerHp.IsDead) ||
@@ -1139,6 +1167,7 @@ namespace WarZone.Net
             else if (!puppets.TryGetValue(by, out var pp) || pp.rp == null || !pp.rp.Alive ||
                 pp.airMode != 0 || Time.unscaledTime - pp.last > .6f ||
                 !WeaponCrates.Reachable(index, pp.pos, pp.t, .45f)) return;
+            if(to==WeaponCrates.Taken) WeaponCrates.RecordRecipient(index,by);
             WeaponCrates.Apply(index, to, by == nm.LocalClientId);
             foreach (var cid in nm.ConnectedClientsIds)
                 if (cid != NetworkManager.ServerClientId) SendCrate(cid, index, to, by);
@@ -1155,6 +1184,7 @@ namespace WarZone.Net
 
         void OnServerGotCrate(ulong sender, FastBufferReader r)
         {
+            if(!InRoom || !nm || !nm.IsServer || !nm.ConnectedClients.ContainsKey(sender) || !r.TryBeginRead(6)) return;
             r.ReadValueSafe(out byte index); r.ReadValueSafe(out byte to);
             r.ReadValueSafe(out uint epoch);
             if (!InRoom) return;
@@ -1180,16 +1210,20 @@ namespace WarZone.Net
 
         void OnClientGotCrate(ulong sender, FastBufferReader r)
         {
-            if (!InRoom || sender != NetworkManager.ServerClientId) return;
+            if (!InRoom || sender != NetworkManager.ServerClientId || !r.TryBeginRead(5)) return;
             r.ReadValueSafe(out byte index); r.ReadValueSafe(out uint epoch);
             if (epoch < roundId) return;
             if (index == CrateSync)
             {
+                if(!r.TryBeginRead(5)) return;
                 r.ReadValueSafe(out bool ending); r.ReadValueSafe(out int count);
                 if (count != WeaponCrates.Count || !r.TryBeginRead(count)) return;
+                bool reset=!cratesSynced || epoch!=roundId;
                 roundId = epoch;
                 roundEnding = ending;
-                WeaponCrates.ResetAll();
+                // Repeated same-round snapshots are monotonic and do not clear
+                // already-issued local inventory receipts.
+                if(reset) WeaponCrates.ResetAll();
                 for (int i = 0; i < count; ++i)
                 {
                     r.ReadValueSafe(out byte value);
@@ -1202,7 +1236,7 @@ namespace WarZone.Net
                 if (entryPending && !waitForZone && !ending && trainingRouteKnown) EnterByParachute();
                 return;
             }
-            if (!cratesSynced || epoch != roundId) return;
+            if (!cratesSynced || epoch != roundId || !r.TryBeginRead(9)) return;
             r.ReadValueSafe(out byte state); r.ReadValueSafe(out ulong by);
             WeaponCrates.Apply(index, state, by == nm.LocalClientId);
         }

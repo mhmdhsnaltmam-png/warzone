@@ -11,6 +11,9 @@ namespace WarZone
     {
         public Action onDown;
         public Action onUp;
+        // A game action that commits only on a genuine pointer release.
+        public Action onConfirmedUp;
+        public Action onCanceled;
         public Action<Vector2> onDrag;
 
         LookGesture look;
@@ -62,6 +65,18 @@ namespace WarZone
             if (activePointers.Count == 0)
             {
                 transform.localScale = Vector3.one;
+                if(onConfirmedUp!=null || onCanceled!=null)
+                {
+                    bool canceled=false;
+                    for(int i=0;i<Input.touchCount;i++)
+                    {
+                        var touch=Input.GetTouch(i);
+                        if(touch.fingerId==eventData.pointerId && touch.phase==TouchPhase.Canceled)
+                        { canceled=true; break; }
+                    }
+                    if(canceled) onCanceled?.Invoke();
+                    else onConfirmedUp?.Invoke();
+                }
                 onUp?.Invoke();
             }
         }
@@ -85,6 +100,7 @@ namespace WarZone
             if (look != null) foreach (int id in activePointers) look.End(id);
             activePointers.Clear();
             transform.localScale = Vector3.one;
+            if(wasPressed) onCanceled?.Invoke();
             if (wasPressed && deliverUp) onUp?.Invoke();
         }
 

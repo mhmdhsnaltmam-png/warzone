@@ -8,13 +8,15 @@ namespace WarZone
     {
         internal static Fleet Live;
         internal static readonly Vector3 Shore = new Vector3(-1093.75f,0,-1756.25f);
-        internal static readonly Vector3 Ship = new Vector3(-1093.75f,-4,-1806.25f);
+        // Keep the scene ship hull slightly immersed, with its entire footprint over water.
+        internal static readonly Vector3 Ship = new Vector3(-1093.75f,River.Ocean-.8f,-1856.25f);
         internal static readonly Vector3[] Points = {
             Ship + new Vector3(0,16,0),
             new Vector3(-831.25f,0,881.25f), new Vector3(806.25f,0,775),
             new Vector3(650,0,-912.5f), new Vector3(-937.5f,0,-612.5f),
             new Vector3(306.25f,0,56.25f), new Vector3(-587.5f,0,375),
-            new Vector3(1193.75f,0,-12.5f), new Vector3(-1187.5f,0,0)
+            new Vector3(1193.75f,0,-12.5f), new Vector3(-1060f,0,-1100f),
+            new Vector3(0f,0,90f)
         };
         readonly string[] models={"aircraft_carrier","ground_launcher","truck_camo_8x8","truck_desert_8x8","truck_crane_8x8"};
         internal readonly byte[] rounds = new byte[Points.Length];

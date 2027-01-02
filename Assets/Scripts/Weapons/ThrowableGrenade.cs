@@ -45,6 +45,8 @@ namespace WarZone
         }
 
         public int Count { get; private set; } = 2;
+        // Virtual inventory only: one confirmed crate receipt adds three items.
+        internal void AddCrateGrenades() { Count+=3; }
 
         public void Init(WeaponSystem owner)
         {
@@ -83,6 +85,7 @@ namespace WarZone
         const float Fuse = 2.5f;
         const int Segments = 25, RingSteps = 24;
         LineRenderer arc, ring;
+        Material guideMaterial;
         CameraRig preview;
         internal bool Nearby { get; set; }
         internal bool Previewing => isActiveAndEnabled && Ready(preview);
@@ -98,8 +101,16 @@ namespace WarZone
             var line=go.AddComponent<LineRenderer>();
             line.enabled=false;
             line.useWorldSpace=true;
-            line.sharedMaterial=Fx.Mat;
+            if(!guideMaterial)
+            {
+                var shader=Shader.Find("Sprites/Default");
+                if(shader) guideMaterial=new Material(shader) {mainTexture=Texture2D.whiteTexture,name="Game arc display"};
+            }
+            line.sharedMaterial=guideMaterial ? guideMaterial : Fx.Mat;
             line.startWidth=line.endWidth=width;
+            line.numCapVertices=4;
+            line.numCornerVertices=4;
+            line.alignment=LineAlignment.View;
             line.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             line.receiveShadows=false;
             return line;
@@ -110,9 +121,9 @@ namespace WarZone
             if(!Ready(view) || !Fx.Mat) return false;
             if(!arc)
             {
-                arc=Guide("GrenadeArc",.025f);
-                arc.endWidth=.055f;
-                ring=Guide("GrenadeContact",.045f);
+                arc=Guide("GrenadeArc",.085f);
+                arc.endWidth=.13f;
+                ring=Guide("GrenadeContact",.095f);
                 ring.loop=true;
                 ring.positionCount=RingSteps;
             }
@@ -176,7 +187,10 @@ namespace WarZone
                 arc.SetPosition(i,end);
             }
             var color=contact ? new Color(.12f,1f,.3f) : new Color(1f,.65f,.1f);
-            arc.startColor=arc.endColor=ring.startColor=ring.endColor=color;
+            // Presentation styling only; retain the existing game preview points.
+            arc.startColor=new Color(1f,.19f,.09f,1f);
+            arc.endColor=new Color(1f,.53f,.23f,1f);
+            ring.startColor=ring.endColor=color;
             var plane=Quaternion.FromToRotation(Vector3.up,normal);
             for(int i=0;i<RingSteps;i++)
             {
@@ -242,6 +256,7 @@ namespace WarZone
 
         void OnDestroy()
         {
+            if(guideMaterial) Destroy(guideMaterial);
             if (projectile != null) Destroy(projectile.gameObject);
             if (shape != null) Destroy(shape);
             if (finish != null) Destroy(finish);

@@ -65,6 +65,7 @@ namespace WarZone.Net
 
         void RegisterPassengers()
         {
+            RegisterObserverViews();
             if (nm.IsServer) nm.CustomMessagingManager.RegisterNamedMessageHandler(PassengerRequest, ReceivePassengerRequest);
             else
             {
@@ -73,7 +74,7 @@ namespace WarZone.Net
             }
         }
 
-        bool RideDriverValid(ulong id, byte kind)
+        bool RideDriverValid(ulong id, byte kind, bool requireFresh = true)
         {
             if (!nm || (nm.IsServer && !nm.ConnectedClients.ContainsKey(id))) return false;
             if (kind < TrainingCar.VehicleCount)
@@ -82,7 +83,7 @@ namespace WarZone.Net
             if (id == nm.LocalClientId) return JetFlight.Instance && JetFlight.Instance.Piloted;
             if (nm.IsServer && !NetWorldSync.HasSeat(id)) return false;
             return puppets.TryGetValue(id, out var peer) && peer.rp && peer.rp.Alive &&
-                peer.airMode == 3 && Time.unscaledTime - peer.last <= StaleStateSeconds;
+                peer.airMode == 3 && (!requireFresh || Time.unscaledTime - peer.last <= StaleStateSeconds);
         }
 
         bool GetRideFrame(ulong driver, byte kind, bool passenger, out Vector3 position, out Quaternion rotation, out Transform vehicle)
@@ -91,7 +92,7 @@ namespace WarZone.Net
             if (kind < TrainingCar.VehicleCount)
             {
                 TrainingCar car = TrainingCar.At(kind);
-                if (!car) return false;
+                if (!car || drivers[kind] != driver) return false;
                 vehicle = car.transform; position = car.SeatAnchor(passenger); rotation = car.PassengerHeading;
                 return true;
             }
@@ -322,6 +323,7 @@ namespace WarZone.Net
 
         void ResetPassengerChase()
         {
+            ResetObserverPresentation();
             chaseVehicle=null;
             chaseVelocity=Vector3.zero;
             chaseYawSpeed=0f;
@@ -394,25 +396,28 @@ namespace WarZone.Net
                     bool passengerAlive=l.passenger==nm.LocalClientId?playerHp && !playerHp.IsDead:
                         puppets.TryGetValue(l.passenger,out var p) && p.rp && p.rp.Alive;
                     if(!nm.ConnectedClients.ContainsKey(l.passenger) || IsRescueDowned(l.passenger) || !passengerAlive || !SameTeam(l.passenger,l.driver) ||
-                        !RideDriverValid(l.driver,l.kind)) rideRemoved.Add(l.passenger);
+                        !RideDriverValid(l.driver,l.kind,false)) rideRemoved.Add(l.passenger);
                 }
                 foreach(ulong id in rideRemoved) HostExitPassenger(id,true);
                 if(Time.unscaledTime>=nextRideRoster){nextRideRoster=Time.unscaledTime+2f;PublishPassengerRoster();}
             }
-            if(localRideActive && localRide!=null)
-            {
-                if(GetRideFrame(localRide.driver,localRide.kind,true,out Vector3 seat,out Quaternion rot,out Transform vehicle))
-                {
-                    pc.transform.SetPositionAndRotation(seat,rot);
-                }
-                else if(nm.IsServer) HostExitPassenger(nm.LocalClientId,true);
-            }
+            // Body presentation is sampled after every vehicle Update, not only
+            // when the network tick arrives. A missing visual is not a dismount.
+            FollowLocalPassengerSeat();
             if(localWatching)
             {
                 if(!puppets.TryGetValue(watching,out var drone) || drone.airMode!=2 || !drone.air || !drone.rp.Alive ||
                     !SameTeam(nm.LocalClientId,watching)) EndLocalRide(false,default);
             }
             if(Time.unscaledTime>=nextRideUi){nextRideUi=Time.unscaledTime+.25f;RefreshPassengerUi();}
+        }
+
+        bool FollowLocalPassengerSeat()
+        {
+            if (!localRideActive || localRide == null || !pc ||
+                !GetRideFrame(localRide.driver,localRide.kind,true,out var seat,out var rotation,out _)) return false;
+            pc.transform.SetPositionAndRotation(seat,rotation);
+            return true;
         }
 
         // Sample the same final pose as the seat. A second world-space chase
@@ -422,6 +427,8 @@ namespace WarZone.Net
             if(!localRideActive || localRide==null || localRide.kind==PlaneSeat ||
                 !rideRig || !rideRig.cam || !GetRideFrame(localRide.driver,localRide.kind,true,
                     out _,out var heading,out var vehicle) || !vehicle) return;
+            if(PresentObserverView(localRide.driver,vehicle,(byte)(4+localRide.kind))) return;
+            ObserverViewFallback();
             Vector3 forward=Vector3.ProjectOnPlane(heading*Vector3.forward,Vector3.up);
             if(forward.sqrMagnitude<.0001f) return;
             forward.Normalize();
@@ -448,13 +455,25 @@ namespace WarZone.Net
             if(localRideActive && localRide!=null && localRide.kind==PlaneSeat)
             {
                 if(GetRideFrame(localRide.driver,localRide.kind,true,out _,out var rotation,out var vehicle) && vehicle)
-                    PlaceFlightView(vehicle,rotation,false);
+                {
+                    if(!PresentObserverView(localRide.driver,vehicle,3))
+                    {
+                        ObserverViewFallback();
+                        PlaceFlightView(vehicle,rotation,false);
+                    }
+                }
                 return;
             }
             if(localWatching && puppets.TryGetValue(watching,out var peer) && peer.rp &&
                 peer.rp.Alive && peer.epoch==roundId && peer.airMode==2 && peer.air &&
                 SameTeam(nm.LocalClientId,watching))
-                PlaceFlightView(peer.air.transform,peer.air.transform.rotation,true);
+            {
+                if(!PresentObserverView(watching,peer.air.transform,2))
+                {
+                    ObserverViewFallback();
+                    PlaceFlightView(peer.air.transform,peer.air.transform.rotation,true);
+                }
+            }
         }
 
         void PlaceFlightView(Transform vehicle,Quaternion rotation,bool preview)
@@ -540,6 +559,7 @@ namespace WarZone.Net
 
         void ResetPassengers()
         {
+            ResetObserverViews();
             pendingSeatDeath=false;
             EndLocalRide(false,default);
             rideLinks.Clear();
@@ -571,7 +591,7 @@ namespace WarZone.Net
 
         bool DriverPresent(ulong driver,byte kind)
         {
-            if(!RideDriverValid(driver,kind)) return false;
+            if(!RideDriverValid(driver,kind,false)) return false;
             if(driver==nm.LocalClientId)
                 return playerHp && !playerHp.IsDead && (kind==PlaneSeat ||
                     (TrainingCar.Instance && TrainingCar.Instance.Index==kind));
@@ -599,6 +619,11 @@ namespace WarZone.Net
             {
                 RideLink l=pair.Value;
                 if(!DriverPresent(l.driver,l.kind) || !PassengerPresent(l.passenger)) continue;
+                // Even if the seated model cannot load this frame, keep the
+                // ordinary remote avatar at the same visual seat, not at its old position.
+                if(l.passenger!=nm.LocalClientId && puppets.TryGetValue(l.passenger,out var passenger) &&
+                    passenger.t && GetRideFrame(l.driver,l.kind,true,out var anchor,out var heading,out _))
+                    passenger.t.SetPositionAndRotation(anchor + Vector3.up * passenger.yOff,heading);
                 if(l.driver==nm.LocalClientId) RenderSeat(l.driver,l.kind,false,l.driver);
                 RenderSeat(l.driver,l.kind,true,l.passenger);
             }

@@ -555,47 +555,95 @@ namespace WarZone
                 Net.NetWorldSync.RequestAircraft(drone,pc.transform.position);
         }
 
+        // Generic virtual scene placement around the player's game character.
+        // This is only spawn-site selection; network ownership and vehicle
+        // behavior remain unchanged.
+        static readonly float[] LandRings={0f,4f,8f,14f,22f,34f,46f};
+        static readonly float[] LandSpokes={0f,45f,-45f,90f,-90f,135f,-135f,180f};
+
+        static bool DryPlacementSurface(Vector3 candidate,out RaycastHit floor)
+        {
+            floor=default;
+            if(Mathf.Abs(candidate.x)>1980f || Mathf.Abs(candidate.z)>1980f) return false;
+            float terrain=IslandTerrainStreamer.SampleHeight(candidate.x,candidate.z);
+            if(terrain<=River.SurfaceAt(new Vector3(candidate.x,terrain,candidate.z))+.12f) return false;
+            Vector3 probe=new Vector3(candidate.x,terrain+5f,candidate.z);
+            if(!Physics.Raycast(probe,Vector3.down,out floor,10f,~(1<<2),QueryTriggerInteraction.Ignore)) return false;
+            // Do not place on a roof, water surface, or a disconnected level.
+            return floor.normal.y>=.97f && Mathf.Abs(floor.point.y-terrain)<=1.15f &&
+                floor.point.y>River.SurfaceAt(floor.point)+.12f;
+        }
+
+        static bool TryVirtualLandPlacement(Vector3 start,float yaw,bool compact,out Vector3 position,out float rotation)
+        {
+            position=default; rotation=yaw;
+            Vector3 half=compact ? new Vector3(4,3,5) : new Vector3(7,3,9);
+            float baseDistance=compact ? 7f : 14f;
+            foreach(float ring in LandRings)
+            {
+                foreach(float spoke in LandSpokes)
+                {
+                    Vector3 candidate=start+Quaternion.Euler(0,yaw+spoke,0)*Vector3.forward*(baseDistance+ring);
+                    if(!DryPlacementSurface(candidate,out var floor)) continue;
+                    Vector3 at=floor.point+Vector3.up*.08f;
+                    for(int orientation=0;orientation<2;orientation++)
+                    {
+                        float heading=yaw+orientation*90f;
+                        Quaternion turn=Quaternion.Euler(0,heading,0);
+                        if(Physics.CheckBox(at+Vector3.up*3.35f,half,turn,~(1<<2),QueryTriggerInteraction.Ignore)) continue;
+                        bool supported=true;
+                        for(int side=0;side<4;side++)
+                        {
+                            Vector3 axis=side<2 ? turn*Vector3.forward*(compact?3.75f:7f) :
+                                turn*Vector3.right*(compact?3f:5f);
+                            Vector3 probe=at+(side%2==0?axis:-axis);
+                            if(!DryPlacementSurface(probe,out var ground) ||
+                                Mathf.Abs(ground.point.y-floor.point.y)>(compact ? .65f : .35f))
+                            { supported=false; break; }
+                        }
+                        if(!supported) continue;
+                        // A summon is a virtual spawn, not travel through space.
+                        // There is no need for a straight unobstructed path from
+                        // the player to an otherwise valid dry scene location.
+                        position=at; rotation=heading;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         internal bool StartAircraft(bool drone)
         {
             if(!CanUseGroundButton() || !pc.GroundedNow) return false;
             Vector3 start=pc.transform.position;
             float yaw=pc.transform.eulerAngles.y;
-            var turn=Quaternion.Euler(0,yaw,0);
-            var forward=turn*Vector3.forward;
-            for(int i=0;i<4;i++)
+            if(!TryVirtualLandPlacement(start,yaw,drone,out var point,out float heading))
             {
-                var point=start+forward*((drone?7f:14f)+4*i);
-                if(Mathf.Abs(point.x)>1980 || Mathf.Abs(point.z)>1980) continue;
-                if(!Physics.Raycast(point+Vector3.up*3,Vector3.down,out var floor,6f,~(1<<2),QueryTriggerInteraction.Ignore)
-                    || floor.normal.y<.97f || floor.point.y<-.2f) continue;
-                point=floor.point+Vector3.up*.08f;
-                var half=drone ? new Vector3(4,3,5) : new Vector3(7,3,9);
-                if(Physics.CheckBox(point+Vector3.up*3.35f,half,turn,~(1<<2),QueryTriggerInteraction.Ignore)) continue;
-                if(!drone)
-                {
-                    // Both ends and wing tips must have support on the same level.
-                    bool supported=true;
-                    for(int n=0;n<4;n++)
-                    {
-                        Vector3 axis=n<2 ? forward*7 : turn*Vector3.right*5;
-                        Vector3 probe=point+(n%2==0 ? axis : -axis);
-                        if(!Physics.Raycast(probe+Vector3.up,Vector3.down,out var ground,2,~(1<<2),QueryTriggerInteraction.Ignore)
-                            || Mathf.Abs(ground.point.y-floor.point.y)>.35f)
-                        { supported=false; break; }
-                    }
-                    if(!supported) continue;
-                }
-                if(Physics.Linecast(start+Vector3.up*1.6f+forward,point+Vector3.up*1.6f,~(1<<2),QueryTriggerInteraction.Ignore)) continue;
-                if(drone)
-                {
-                    var uav=FindFirstObjectByType<UavFlight>();
-                    return uav && uav.Summon(point,yaw);
-                }
-                var jet=JetFlight.Instance;
-                return jet && jet.Summon(point,yaw);
+                Net.NetLobby.Toast("لا توجد مساحة يابسة مناسبة قريبة، تحرك قليلاً ثم حاول");
+                return false;
             }
-            Net.NetLobby.Toast("اتجه إلى مساحة مفتوحة أمامك");
-            return false;
+            bool placed;
+            if(drone)
+            {
+                var uav=FindFirstObjectByType<UavFlight>();
+                placed=uav && uav.Summon(point,heading);
+            }
+            else
+            {
+                var jet=JetFlight.Instance;
+                placed=jet && jet.Summon(point,heading);
+            }
+            if(placed)
+            {
+                Vector3 delta=point-start;
+                Vector3 relative=Quaternion.Euler(0,-yaw,0)*delta;
+                string side=Mathf.Abs(relative.z)>=Mathf.Abs(relative.x)?(relative.z>=0?"أمامك":"خلفك"):
+                    (relative.x>=0?"يمينك":"يسارك");
+                int distance=Mathf.RoundToInt(new Vector2(delta.x,delta.z).magnitude);
+                Net.NetLobby.Toast("تم الاستدعاء على اليابسة • "+distance+" م "+side,3f);
+            }
+            return placed;
         }
 
         void BoardStealthJet()
@@ -691,7 +739,7 @@ namespace WarZone
             var drone = RBtn("drone", BR, BRp(1518, 452), 138, 138, out tmp);
             drone.onDown = () => { if (!pc.Dropping) miniDrones.TryLaunch(); };
             droneCount = Label(drone.transform, c, new Vector2(52 * K, 46 * K), 40, 26, 24, Color.white);
-            RBtn("grenade", BR, BRp(1456, 620), 116, 116, out tmp).onDown = OpenGrenades;
+            BindGrenadeButton(RBtn("grenade", BR, BRp(1456, 620), 116, 116, out tmp));
             RBtn("prone", BR, BRp(1692, 788), 92, 92, out proneImg).onDown = () => pc.ToggleProne();
             RBtn("jump", BR, BRp(1800, 763), 104, 104, out tmp).onDown = () => pc.Jump();
             RBtn("sprint", BL, BLp(357, 404), 122, 122, out sprintImg).onDown = () => pc.ToggleSprint();
@@ -856,7 +904,7 @@ namespace WarZone
             Hit("ReloadHit", BC, BCp(795, 778), 100, 46, () => ws.Reload());
             Hit("NextWeaponHit", BC, BCp(915, 748), 140, 90, CycleWeapon);
             Hit("PistolHit", BC, BCp(1072, 755), 140, 94, SelectPistol);
-            Hit("GrenadeHit", BC, BCp(676, 756), 100, 90, OpenGrenades);
+            BindGrenadeButton(Hit("GrenadeHit", BC, BCp(676, 756), 100, 90, null));
             Hit("KnifeHit", BC, BCp(1208, 756), 100, 90, ws.Melee);
             hpBarFill = RefBar(BC, BCp(942, 821), 640, 11, new Color(.15f, .75f, 1f));
             flightHide.Add(hpBarFill.parent.gameObject);
@@ -1088,6 +1136,7 @@ namespace WarZone
             Txt(Rt("MapLegend", panel, new Vector2(.5f, 0f), new Vector2(.5f, 0f),
                 new Vector2(0, 48), new Vector2(680, 38)),
                 "الأصفر سيارات   •   السماوي قوارب   •   الأحمر عدو   •   الأخضر زميل", 19, Color.white);
+            BuildTeamLocationUi(panel);
             islandMapPanel.SetActive(false);
         }
 
@@ -1125,10 +1174,10 @@ namespace WarZone
         void SetIslandMap(bool open)
         {
             if (islandMapPanel == null) return;
-            if (!open) CloseFleetMap();
+            if (!open) { choosingMapNote=false; CloseFleetMap(); }
             islandMapPanel.SetActive(open);
             SetCarrierArtworkVisible(open && navalMap);
-            if (open) { mapZoom.ResetView(); UpdateIslandMap(); }
+            if (open) { mapZoom.ResetView(); UpdateIslandMap(); UpdateTeamLocationUi(); }
         }
 
         void UpdateIslandMap()
@@ -1159,6 +1208,7 @@ namespace WarZone
                 if (!teammate && (pos - player).sqrMagnitude > RadarRange * RadarRange &&
                     (scanSource == null || !scanSource.HasContact(enemy))) continue;
                 islandMapEnemyDots[shown].anchoredPosition = WorldToMap(pos.x, pos.z);
+                islandMapEnemyDots[shown].GetComponent<Image>().color=teammate ? new Color(.2f,1f,.62f) : new Color(1f,.22f,.16f);
                 islandMapEnemyDots[shown].gameObject.SetActive(true);
                 shown++;
             }
@@ -1866,7 +1916,7 @@ namespace WarZone
             }
             // الخريطة المصغّرة والرادار بمعدّل 30 مرة/ثانية تكفي بصرياً وتوفّر عملاً كل إطار ثانٍ.
             bool mapTick = (Time.frameCount & 1) == 0;
-            if (mapTick) UpdateMiniMap();
+            if (mapTick) { UpdateMiniMap(); UpdateTeamLocationUi(); }
             if (radarRoot != null)
             {
                 bool showMap = !flight && (islandMapPanel == null || !islandMapPanel.activeSelf);

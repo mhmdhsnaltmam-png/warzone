@@ -46,6 +46,7 @@ namespace WarZone.Net
 
         void ResetTeams(bool offline)
         {
+            ResetTeamLocation();
             teams.Clear();
             teamMode = !offline && nm && nm.IsServer && createTeamMode;
             teamsReady = offline;
@@ -57,6 +58,7 @@ namespace WarZone.Net
 
         void RegisterTeams()
         {
+            RegisterTeamLocation();
             if (nm.IsServer)
                 nm.CustomMessagingManager.RegisterNamedMessageHandler(TeamChoiceMessage, OnTeamChoice);
             else

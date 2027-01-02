@@ -62,6 +62,116 @@ namespace WarZone
             transform.position = p;
         }
 
+        // Round-local destruction of fictional scenery. Its existing Break/Restore
+        // lifecycle owns the original model and colliders; no original assets are deleted.
+        static readonly PowerDebris[] sceneryPieces=new PowerDebris[4];
+        PowerDebris sceneryEffect;
+        bool sceneryCollapsed;
+        GameObject rubble;
+        Mesh rubbleMesh;
+
+        internal static void CollapseScenery(Vector3 point)
+        {
+            ProximityProp selected=null;
+            float best=float.PositiveInfinity;
+            foreach(var site in FindObjectsByType<ProximityProp>(FindObjectsSortMode.None))
+            {
+                if(!site || !site.enterable) continue;
+                // Use the fixed scene footprint on every client, regardless of
+                // whether its detailed scenery model is currently streamed in.
+                Vector3 delta=site.transform.InverseTransformPoint(point);
+                float extent=Mathf.Max(1f,site.size*.5f);
+                if(Mathf.Abs(delta.x)>extent || Mathf.Abs(delta.z)>extent) continue;
+                float score=delta.x*delta.x+delta.z*delta.z;
+                if(score<best || (score==best && selected &&
+                    string.CompareOrdinal(site.res,selected.res)<0)) { best=score; selected=site; }
+            }
+            if(!selected || selected.sceneryCollapsed) return;
+            selected.sceneryCollapsed=true;
+            // The fragment animation is optional and locally budgeted; the
+            // collapsed scenery state must not depend on that budget.
+            if(selected.inst && selected.inst.activeInHierarchy && Fx.DistanceSquared(point)<=300f*300f)
+            {
+                int slot=System.Array.FindIndex(sceneryPieces,e=>!e);
+                if(slot>=0)
+                {
+                    var effect=new GameObject("Scenery visual fragments").AddComponent<PowerDebris>();
+                    effect.transform.position=point;
+                    if(effect.BeginSceneryVisual(selected.inst,point))
+                    {
+                        sceneryPieces[slot]=effect;
+                        selected.sceneryEffect=effect;
+                    }
+                    else Destroy(effect.gameObject);
+                }
+            }
+            selected.Break(null);
+            selected.CreateRubble();
+        }
+
+        // Single, collision-free decorative rubble mesh per collapsed scene object.
+        // Deterministic local art, not a structural or physical simulation.
+        void CreateRubble()
+        {
+            if(rubble) return;
+            const int chunks=18;
+            float span=Mathf.Max(1.5f,size*.46f);
+            var vertices=new System.Collections.Generic.List<Vector3>(chunks*6);
+            var triangles=new System.Collections.Generic.List<int>(chunks*24);
+            int[] faces={0,2,1,0,3,2,0,1,4,1,2,4,2,3,4,3,0,4,
+                         0,5,3,3,5,2,2,5,1,1,5,0};
+            for(int i=0;i<chunks;i++)
+            {
+                float angle=i*2.399963f;
+                float radius=span*Mathf.Sqrt((i+.5f)/chunks)*.68f;
+                Vector3 centre=new Vector3(Mathf.Cos(angle)*radius,.12f,Mathf.Sin(angle)*radius);
+                float width=span*(.12f+.035f*(i%4));
+                float length=width*(.75f+.2f*(i%3));
+                float height=span*(.075f+.035f*(i%5));
+                Quaternion rot=Quaternion.Euler(0,angle*Mathf.Rad2Deg,0);
+                int offset=vertices.Count;
+                foreach(Vector3 q in new[]{new Vector3(-width,0,-length),new Vector3(width,0,-length*.8f),
+                    new Vector3(width*.8f,0,length),new Vector3(-width*.65f,0,length*.9f),
+                    new Vector3(width*.2f,height,-length*.15f),new Vector3(0,-.04f,0)})
+                    vertices.Add(centre+rot*q);
+                foreach(int index in faces) triangles.Add(offset+index);
+            }
+            rubbleMesh=new Mesh {name="Decorative rubble"};
+            rubbleMesh.SetVertices(vertices);
+            rubbleMesh.SetTriangles(triangles,0);
+            rubbleMesh.RecalculateNormals();
+            rubbleMesh.RecalculateBounds();
+            rubbleMesh.UploadMeshData(true);
+            rubble=new GameObject("Collapsed scenery");
+            rubble.transform.SetParent(transform,false);
+            rubble.AddComponent<MeshFilter>().sharedMesh=rubbleMesh;
+            var renderer=rubble.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial=Gfx.Mat(new Color(.32f,.29f,.25f),.86f);
+            renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        void ReleaseRubble()
+        {
+            if(rubble) Destroy(rubble);
+            if(rubbleMesh) Destroy(rubbleMesh);
+            rubble=null; rubbleMesh=null;
+            if(sceneryEffect) Destroy(sceneryEffect.gameObject);
+            sceneryEffect=null;
+        }
+
+        internal static void ResetSceneryDamage()
+        {
+            foreach(var site in FindObjectsByType<ProximityProp>(FindObjectsSortMode.None))
+            {
+                if(!site || !site.sceneryCollapsed) continue;
+                site.sceneryCollapsed=false;
+                site.ReleaseRubble();
+                site.Restore(false);
+            }
+        }
+
+        void OnDestroy() => ReleaseRubble();
+
         int fractures;
         float restoreAt;
         internal void Break(PowerDebris effect)

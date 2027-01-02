@@ -2,18 +2,19 @@ using UnityEngine;
 
 namespace WarZone
 {
-    // Keep original materials on low tiers and when the URP pass is unavailable.
+    // Preserve the lightweight ocean animation on low tiers; retain a safe fallback.
     [DefaultExecutionOrder(560)]
     internal sealed class WaterSurface : MonoBehaviour
     {
         MeshRenderer surface;
         Material original,reflection;
-        bool rich, samples;
+        bool rich, samples, isChannel, lite;
 
         internal void Bind(MeshRenderer target,Material source,Color tint, bool channel = false)
         {
             surface=target;
             original=source;
+            isChannel=channel;
             var shader=Resources.Load<Shader>("Shaders/IslandWater");
             if (!shader || !shader.isSupported || !source || !target ||
                 !(UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset))
@@ -24,14 +25,27 @@ namespace WarZone
             reflection=new Material(shader);
             reflection.color=tint;
             reflection.SetFloat("_Channel",channel ? 1f : 0f);
+            if (!channel)
+            {
+                var slope=Resources.Load<Texture2D>("Textures/OceanSlope");
+                if (slope) reflection.SetTexture("_OceanSlope",slope);
+            }
             if (source.mainTexture) reflection.mainTexture=source.mainTexture;
         }
 
         void LateUpdate()
         {
             if (!surface || !original || !reflection) return;
-            bool desired=AdaptiveGraphics.ActiveQuality>=1 && !Gfx.Unlit;
-            bool scene = desired && ShoreView.Sampling;
+            bool low=AdaptiveGraphics.ActiveQuality<1 || Gfx.Unlit;
+            bool desired=!isChannel || !low;
+            bool cheap=!isChannel && low;
+            if(cheap!=lite)
+            {
+                lite=cheap;
+                if(lite) reflection.EnableKeyword("WZ_WATER_LITE");
+                else reflection.DisableKeyword("WZ_WATER_LITE");
+            }
+            bool scene=desired && !lite && ShoreView.Sampling;
             if (scene != samples)
             {
                 samples = scene;

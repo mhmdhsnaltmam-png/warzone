@@ -12,8 +12,8 @@ namespace WarZone
 
         class Crate
         {
-            public Vector3 pos; public float yaw; public string weapon; public int model;
-            public GameObject root, gun, medicine; public Transform lid; public float angle;
+            public Vector3 pos; public float yaw; public string weapon, secondWeapon; public int model;
+            public GameObject root, gun, gun2, medicine, supplies; public Transform lid; public float angle;
         }
 
         // Free floor spots inside each building, in the building's own space:
@@ -44,12 +44,15 @@ namespace WarZone
 
         static WeaponCrates inst;
         static byte[] states = new byte[0];
+        static bool[] awarded = new bool[0];
+        static ulong[] recipients = new ulong[0];
         readonly List<Crate> crates = new List<Crate>();
         PlayerController pc; Health hp; WeaponSystem weapons;
         int near = -1; float nextScan;
         GUIStyle style; Rect button;
-        string openLabel, takeLabel;
-        readonly RaycastHit[] obstacles = new RaycastHit[16];
+        string openLabel, takeLabel, waitingLabel;
+        int pendingIndex=-1; byte pendingState; float nextRetry, pendingDeadline;
+        readonly RaycastHit[] obstacles = new RaycastHit[32];
         readonly List<int> moving = new List<int>(40);
 
         public static bool Reachable(int i, Vector3 position, Transform actor, float tolerance = 0f)
@@ -67,6 +70,11 @@ namespace WarZone
             for (int j = 0; j < count; j++)
             {
                 Transform hit = inst.obstacles[j].transform;
+                if(!hit) continue;
+                // Other avatars may stand next to a crate. They must not block
+                // an inventory interaction; solid scene walls still do.
+                if(hit.GetComponentInParent<PlayerController>() || hit.GetComponentInParent<Net.RemotePlayer>() ||
+                    hit.GetComponentInParent<EnemyAI>()) continue;
                 if (hit.IsChildOf(actor) || (crate.root != null && hit.IsChildOf(crate.root.transform))) continue;
                 return false;
             }
@@ -76,12 +84,16 @@ namespace WarZone
         public static int Count { get { return states.Length; } }
         public static byte State(int i) { return i >= 0 && i < states.Length ? states[i] : Closed; }
         public static bool CanAdvance(int i, byte to) { return i >= 0 && i < states.Length && to <= Taken && to == states[i] + 1; }
+        internal static ulong Recipient(int i) => i>=0 && i<recipients.Length ? recipients[i] : ulong.MaxValue;
+        internal static void RecordRecipient(int i,ulong owner)
+        { if(i>=0 && i<recipients.Length) recipients[i]=owner; }
 
         public void Init(PlayerController player, Health health, WeaponSystem ws)
         {
             inst = this; pc = player; hp = health; weapons = ws;
             openLabel = ArabicText.Fix("افتح الصندوق");
-            takeLabel = ArabicText.Fix("خذ السلاح + الدواء");
+            takeLabel = ArabicText.Fix("خذ سلاحين + ذخيرة + دواء + ٣ قنابل");
+            waitingLabel = ArabicText.Fix("جاري تأكيد الصندوق...");
             var all = WeaponStats.CreateAll();
             foreach (var b in GameBootstrap.Layout)
             {
@@ -92,8 +104,10 @@ namespace WarZone
                 var stretch = BuildingEntrances.LayoutScale(b.res);
                 foreach (var s in spots)
                 {
-                    var w = all[(crates.Count * 3 + 1) % WeaponStats.StandardCount];
-                    bool big = w.id == "ice_sniper" || w.id == "launcher" || w.id == "lmg";
+                    int first=(crates.Count*5+1)%WeaponStats.StandardCount;
+                    int second=(first+1+(crates.Count/WeaponStats.StandardCount)%(WeaponStats.StandardCount-1))%WeaponStats.StandardCount;
+                    var w=all[first]; var w2=all[second];
+                    bool big=LargeLoot(w.id)||LargeLoot(w2.id);
                     int model = big ? 4 : 1 + crates.Count % 3;
                     if (b.res.StartsWith("Nb_", System.StringComparison.Ordinal))
                     {
@@ -105,18 +119,25 @@ namespace WarZone
                         pos = origin + turn * Vector3.Scale(new Vector3(s.x, s.y, s.z), stretch),
                         yaw = b.yaw + s.w + 180f,          // back against the nearest wall
                         weapon = w.id,
+                        secondWeapon=w2.id,
                         model = model
                     });
                 }
             }
             states = new byte[crates.Count];
+            awarded = new bool[crates.Count];
+            recipients=new ulong[crates.Count];
+            for(int i=0;i<recipients.Length;i++) recipients[i]=ulong.MaxValue;
         }
+
+        static bool LargeLoot(string id) => id=="ice_sniper" || id=="launcher" || id=="lmg";
 
         public static void ResetAll()
         {
-            for (int i = 0; i < states.Length; i++) states[i] = Closed;
+            for (int i = 0; i < states.Length; i++) { states[i] = Closed; awarded[i]=false; recipients[i]=ulong.MaxValue; }
             if (inst == null) return;
             inst.moving.Clear();
+            inst.pendingIndex=-1;
             inst.near = -1;
             inst.nextScan = 0;
             foreach (var c in inst.crates)
@@ -131,54 +152,59 @@ namespace WarZone
         public static void Apply(int i, byte state, bool mine, bool snapshot=false)
         {
             if (inst == null || i < 0 || i >= states.Length || state > Taken) return;
-            if (state <= states[i]) return;
-            states[i] = state;
-            var crate = inst.crates[i];
-            if (crate.root != null && crate.root.activeSelf)
+            bool changed=state>states[i];
+            var crate=inst.crates[i];
+            if(changed)
             {
-                inst.Refresh(crate, state);
-                if (!snapshot && state==Open && Fx.DistanceSquared(crate.pos)<32f*32f)
+                states[i]=state;
+                if(crate.root && crate.root.activeSelf)
                 {
-                    Sfx.Play("latch",crate.pos,.7f,1f,1f);
-                    FlashLighting.Pulse(crate.pos+Vector3.up*.46f,new Color(1,.72f,.36f),1.65f,.94f,.37f);
-                    Fx.Burst(crate.pos+Vector3.up*.25f,Vector3.up,new Color(1,.82f,.42f,.83f),
-                        new Color(.98f,.62f,.21f,.25f),6,.85f,.035f,.48f,.04f,40,false);
+                    inst.Refresh(crate,state);
+                    if(!snapshot && state==Open && Fx.DistanceSquared(crate.pos)<32f*32f)
+                    {
+                        Sfx.Play("latch",crate.pos,.7f,1f,1f);
+                        FlashLighting.Pulse(crate.pos+Vector3.up*.46f,new Color(1,.72f,.36f),1.65f,.94f,.37f);
+                        Fx.Burst(crate.pos+Vector3.up*.25f,Vector3.up,new Color(1,.82f,.42f,.83f),
+                            new Color(.98f,.62f,.21f,.25f),6,.85f,.035f,.48f,.04f,40,false);
+                    }
+                    if(crate.lid && !inst.moving.Contains(i)) inst.moving.Add(i);
                 }
-                if (crate.lid != null && !inst.moving.Contains(i)) inst.moving.Add(i);
             }
-            if (mine && !snapshot && state == Taken)
+            if(inst.pendingIndex==i && states[i]>=inst.pendingState) inst.pendingIndex=-1;
+
+            // A reliable receipt is independent of the visual snapshot. A
+            // duplicate or delayed receipt must never award inventory twice.
+            if(!mine || snapshot || state!=Taken || awarded[i]) return;
+            awarded[i]=true;
+            bool medicine=GameUI.Instance && GameUI.Instance.AddMedicineFromCrate(inst.hp);
+            bool grenades=GameUI.Instance && GameUI.Instance.AddGrenadesFromCrate(inst.hp);
+            string first=null, second=null;
+            if(inst.weapons)
             {
-                // Award inventory medicine once, even when the recipient is already healthy.
-                bool medicine = GameUI.Instance && GameUI.Instance.AddMedicineFromCrate(inst.hp);
-                if (inst.weapons == null)
-                {
-                    if (medicine) Net.NetLobby.Toast("أضفت دواء إلى الحقيبة", 2.5f);
-                    return;
-                }
-                string name = inst.weapons.TakeFromCrate(inst.crates[i].weapon);
-                if (name == null)
-                {
-                    if (medicine) Net.NetLobby.Toast("أضفت دواء إلى الحقيبة", 2.5f);
-                    return;
-                }
-                // Preserve the existing supply and immediate healing behavior.
-                inst.weapons.RefillAmmo();
-                bool heal = inst.hp != null && !inst.hp.IsDead && inst.hp.health < inst.hp.maxHealth;
-                if (heal) inst.hp.Heal(50f);
-                Net.NetLobby.Toast("أخذت " + name + " + ذخيرة" +
-                    (medicine ? " + دواء للحقيبة" : "") + (heal ? " + علاج" : ""), 2.5f);
+                first=inst.weapons.TakeFromCrate(crate.weapon);
+                second=inst.weapons.TakeFromCrate(crate.secondWeapon);
+                inst.weapons.RefillAmmo(true);
             }
+            bool heal=inst.hp && !inst.hp.IsDead && inst.hp.health<inst.hp.maxHealth;
+            if(heal) inst.hp.Heal(50f);
+            string names=(first??"")+(first!=null&&second!=null?" + ":"")+(second??"");
+            Net.NetLobby.Toast((names.Length>0?"أخذت "+names+" + ":"")+"ذخيرة"+
+                (medicine?" + دواء":"")+(grenades?" + ٣ قنابل":"")+(heal?" + علاج":""),3.5f);
         }
 
         static void Show(Crate c, byte state)
         {
             if (c.gun != null) c.gun.SetActive(state == Open);
+            if (c.gun2 != null) c.gun2.SetActive(state == Open);
+            if (c.supplies != null) c.supplies.SetActive(state == Open);
             if (c.medicine != null) c.medicine.SetActive(state == Open);
         }
 
         void Refresh(Crate c, byte state)
         {
-            if (state == Open && c.gun == null) c.gun = BuildGun(c);
+            if (state == Open && c.gun == null) c.gun = BuildGun(c,c.weapon,-.10f);
+            if (state == Open && c.gun2 == null) c.gun2 = BuildGun(c,c.secondWeapon,.075f);
+            if (state == Open && c.supplies == null) c.supplies = BuildSupplies(c);
             if (state == Open && c.medicine == null) c.medicine = BuildMedicine(c);
             Show(c, state);
         }
@@ -197,9 +223,37 @@ namespace WarZone
                 if (c.angle == -105f) moving.RemoveAt(j);
             }
             // the last scan may be a quarter of a second old: check the state again
-            if (near >= 0 && states[near] < Taken && Pressed() && pc.isActiveAndEnabled &&
-                Time.timeScale > 0f && (hp == null || !hp.IsDead) && Reachable(near, pc.transform.position, pc.transform))
-                Net.NetLobby.UseCrate(near, (byte)(states[near] + 1));
+            TickPending();
+            if(pendingIndex<0 && near>=0 && states[near]<Taken && Pressed() && pc.isActiveAndEnabled &&
+                Time.timeScale>0f && (hp==null || (!hp.IsDead && !hp.IsDowned)) &&
+                Reachable(near,pc.transform.position,pc.transform))
+            {
+                pendingIndex=near; pendingState=(byte)(states[near]+1);
+                pendingDeadline=Time.unscaledTime+2.4f;
+                nextRetry=Time.unscaledTime+.35f;
+                Net.NetLobby.UseCrate(pendingIndex,pendingState);
+            }
+        }
+
+        void TickPending()
+        {
+            if(pendingIndex<0) return;
+            if(states[pendingIndex]>=pendingState || !pc.isActiveAndEnabled ||
+                (hp && (hp.IsDead || hp.IsDowned)) ||
+                !Reachable(pendingIndex,pc.transform.position,pc.transform))
+            { pendingIndex=-1; return; }
+            float now=Time.unscaledTime;
+            if(now>=pendingDeadline)
+            {
+                pendingIndex=-1;
+                Net.NetLobby.Toast("لم يصل تأكيد الصندوق، اقترب وحاول مجدداً",2f);
+                return;
+            }
+            if(now<nextRetry) return;
+            // A tap can arrive before the host receives the latest walking pose.
+            // Retry the same idempotent state transition, not the inventory grant.
+            nextRetry=now+.35f;
+            Net.NetLobby.UseCrate(pendingIndex,pendingState);
         }
 
         bool Pressed()
@@ -217,7 +271,7 @@ namespace WarZone
         void Scan()
         {
             Vector3 p = pc.transform.position;
-            bool able = pc.enabled && (hp == null || !hp.IsDead);
+            bool able = pc.enabled && (hp == null || (!hp.IsDead && !hp.IsDowned));
             near = -1; float best = UseRange * UseRange;
             for (int i = 0; i < crates.Count; i++)
             {
@@ -273,11 +327,11 @@ namespace WarZone
         }
 
         /// A copy of the weapon model lying flat inside the crate.
-        GameObject BuildGun(Crate c)
+        GameObject BuildGun(Crate c,string id,float side)
         {
             if (weapons == null || weapons.slots == null) return null;
             WeaponSystem.Slot slot = null;
-            foreach (var s in weapons.slots) if (s != null && s.s != null && s.s.id == c.weapon) slot = s;
+            foreach (var s in weapons.slots) if (s != null && s.s != null && s.s.id == id) slot = s;
             if (slot == null || slot.model == null) return null;
 
             var holder = new GameObject("Gun").transform;
@@ -285,7 +339,7 @@ namespace WarZone
             copy.SetActive(true);
             copy.transform.localPosition = Vector3.zero;
             copy.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);    // barrel along the crate
-            foreach (var col in copy.GetComponentsInChildren<Collider>(true)) Destroy(col);
+            foreach (var col in copy.GetComponentsInChildren<Collider>(true)) { col.enabled=false; Destroy(col); }
             foreach (var t in copy.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 0;
 
             var renderers = copy.GetComponentsInChildren<MeshRenderer>();
@@ -293,12 +347,12 @@ namespace WarZone
             {
                 var bounds = renderers[0].bounds;
                 foreach (var r in renderers) bounds.Encapsulate(r.bounds);
-                float scale = (Wide(c.model) ? 1.15f : .8f) / Mathf.Max(.01f, bounds.size.x);
+                float scale = Mathf.Min((Wide(c.model)?1.05f:.72f)/Mathf.Max(.01f,bounds.size.x),.15f/Mathf.Max(.01f,bounds.size.z));
                 copy.transform.localScale *= scale;
                 copy.transform.localPosition = -(bounds.center - holder.position) * scale;
             }
             holder.SetParent(c.root.transform, false);
-            holder.localPosition = new Vector3(0f, c.lid && c.lid.parent.name == "SupplyMesh" ? .31f : .24f, 0f);
+            holder.localPosition = new Vector3(0f, c.lid && c.lid.parent.name == "SupplyMesh" ? .31f : .24f, side);
             return holder.gameObject;
         }
 
@@ -319,6 +373,22 @@ namespace WarZone
             return holder.gameObject;
         }
 
+        // Small game inventory icons for the additional supplies, no physics.
+        GameObject BuildSupplies(Crate c)
+        {
+            var holder=new GameObject("CrateSupplies").transform;
+            holder.SetParent(c.root.transform,false);
+            float surface=c.lid && c.lid.parent.name=="SupplyMesh" ? .31f : .24f;
+            holder.localPosition=new Vector3(-(Wide(c.model) ? .45f : .29f),surface+.035f,.165f);
+            Material ammo=Gfx.Mat(new Color(.36f,.30f,.17f),.65f);
+            Material icon=Gfx.Mat(new Color(.18f,.38f,.22f),.65f);
+            MedicinePart(holder,"AmmoCase",new Vector3(0,0,-.14f),new Vector3(.16f,.069f,.105f),ammo);
+            for(int j=0;j<3;j++)
+                MedicinePart(holder,"GrenadeSupply"+j,new Vector3((j-1)*.062f,0,.01f),
+                    new Vector3(.051f,.065f,.06f),icon);
+            return holder.gameObject;
+        }
+
         static void MedicinePart(Transform parent, string name, Vector3 position, Vector3 scale, Material material)
         {
             var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -335,11 +405,11 @@ namespace WarZone
         {
             if (near < 0 || near >= crates.Count || states[near] == Taken) return;
             float s = Screen.height / 1080f;
-            button = new Rect(Screen.width * .5f - 230f * s, Screen.height * .66f, 460f * s, 100f * s);
+            button = new Rect(Screen.width * .5f - 390f * s, Screen.height * .66f, 780f * s, 100f * s);
             if (style == null) style = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-            style.fontSize = Mathf.RoundToInt(40f * s);
+            style.fontSize = Mathf.RoundToInt(32f * s);
             style.normal.textColor = Color.white;
-            GUI.Box(button, states[near] == Closed ? openLabel : takeLabel, style);
+            GUI.Box(button,pendingIndex==near?waitingLabel:states[near]==Closed?openLabel:takeLabel,style);
         }
     }
 }

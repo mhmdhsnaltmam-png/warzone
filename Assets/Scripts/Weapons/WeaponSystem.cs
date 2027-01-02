@@ -189,7 +189,7 @@ namespace WarZone
                 if (sl == null || sl.s == null || sl.s.series >= 0 || sl.s.PrivateRifle || sl.s.id != id || sl.model == null) continue;
                 StopAllCoroutines(); Reloading = false;
                 ownedMask |= 1 << i;
-                sl.mag = sl.s.mag; sl.reserve = sl.s.reserve + sl.s.mag * 2;
+                sl.mag = sl.s.mag; sl.reserve = Mathf.Max(sl.reserve,sl.s.reserve+sl.s.mag*2);
                 if (index == i) { reloadT = 0f; Changed?.Invoke(); }
                 else Select(i);
                 return sl.s.nameAr;
@@ -197,13 +197,16 @@ namespace WarZone
             return null;
         }
 
-        public void RefillAmmo()
+        public void RefillAmmo(bool allInventory=false)
         {
             if (slots == null) return;
             for (int i = 0; i < slots.Length; i++)
             {
                 var sl = slots[i];
-                if (sl == null || sl.s == null || sl.s.series >= 0 || (ownedMask & (1 << i)) == 0) continue;
+                if (sl==null || sl.s==null || sl.s.mag<=0) continue;
+                // Crate supplies refill every virtual inventory ammo slot,
+                // including locked slots, but never change ownership.
+                if(!allInventory && (sl.s.series>=0 || (ownedMask & (1<<i))==0)) continue;
                 sl.reserve = Mathf.Max(sl.reserve, sl.s.reserve + sl.s.mag * 2);
             }
             Changed?.Invoke();

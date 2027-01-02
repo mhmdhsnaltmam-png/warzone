@@ -61,7 +61,8 @@ namespace WarZone
             internal int first, count;
             internal Vector3 pos, vel, axis, normal = Vector3.up;
             internal float gravity, floorY = -1e9f;
-            internal bool landed, flipX;
+            internal bool landed, flipX, sceneryHorizon;
+            internal float sceneryHeight;
             internal Color tint = Color.white;
             internal int lastFrame = -1;
             internal float lastAlpha = -1f;
@@ -83,7 +84,9 @@ namespace WarZone
             new SheetDef("shell_40a", 8, 4), new SheetDef("shell_40b", 8, 4)
         };
 
-        const int Limit = 28;
+        const int OrdinaryLimit = 28;
+        const int HorizonLimit = 8;
+        const int Limit = OrdinaryLimit + HorizonLimit;
         static readonly Inst[] pool = new Inst[Limit];
         static SheetFx driver;
         static Camera cam;
@@ -125,11 +128,13 @@ namespace WarZone
             return inst;
         }
 
-        static Inst Acquire()
+        static Inst Acquire(bool horizon)
         {
             Ensure();
-            int oldest = 0; float oldestBorn = float.MaxValue;
-            for (int i = 0; i < Limit; i++)
+            int start = horizon ? OrdinaryLimit : 0;
+            int end = horizon ? Limit : OrdinaryLimit;
+            int oldest = start; float oldestBorn = float.MaxValue;
+            for (int i = start; i < end; i++)
             {
                 var p = pool[i];
                 if (p == null) return Make(i);
@@ -141,15 +146,19 @@ namespace WarZone
 
         /// ينشئ مؤثراً. pivot: موضع نقطة الارتباط داخل الإطار (0..1) بالنسبة لأسفل-يسار الإطار.
         internal static Inst Spawn(SheetDef def, Face face, Vector3 pos, float width, float height, float life,
-            Color tint, float pivotX = .5f, float pivotY = .5f, int first = 0, int count = -1)
+            Color tint, float pivotX = .5f, float pivotY = .5f, int first = 0, int count = -1, bool horizon = false)
         {
             if (def == null || life <= 0f) return null;
             var mat = def.Material;
             if (mat == null) return null;
-            var inst = Acquire();
+            var inst = Acquire(horizon);
             if (inst == null) return null;
             inst.def = def;
             inst.face = face;
+            inst.sceneryHorizon = horizon;
+            inst.sceneryHeight = height;
+            inst.t.localScale = Vector3.one;
+            inst.renderer.enabled = !horizon;
             inst.pos = pos;
             inst.vel = Vector3.zero;
             inst.axis = Vector3.forward;
@@ -173,6 +182,7 @@ namespace WarZone
             inst.verts[2] = new Vector3((1f - pivotX) * width, (1f - pivotY) * height, 0);
             inst.verts[3] = new Vector3(-pivotX * width, (1f - pivotY) * height, 0);
             inst.mesh.vertices = inst.verts;
+            if(horizon) inst.mesh.RecalculateBounds();
             inst.renderer.sharedMaterial = mat;
             inst.t.position = pos;
             inst.active = true;
@@ -251,6 +261,29 @@ namespace WarZone
                 float alpha = 1f;
                 if (s.fadeIn > 0f) alpha = Mathf.Min(alpha, age / s.fadeIn);
                 if (s.fadeOut > 0f) alpha = Mathf.Min(alpha, (s.life - age) / s.fadeOut);
+                Vector3 displayPosition=s.pos;
+                if(s.sceneryHorizon)
+                {
+                    // Decorative atmospheric view only: preserve the source in
+                    // world space, with a screen-readable silhouette on distant
+                    // views. Do not feed the proxy back to any gameplay system.
+                    Vector3 delta=s.pos-cam.transform.position;
+                    float distance=delta.magnitude;
+                    float distant=Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(185f,280f,distance));
+                    bool visible=distant>.002f && cam.farClipPlane>100f && !cam.orthographic;
+                    s.renderer.enabled=visible;
+                    alpha*=distant;
+                    if(visible)
+                    {
+                        float displayDistance=Mathf.Min(distance,cam.farClipPlane*.70f);
+                        displayPosition=cam.transform.position+delta*(displayDistance/Mathf.Max(.01f,distance));
+                        float viewHeight=2f*displayDistance*Mathf.Tan(cam.fieldOfView*.5f*Mathf.Deg2Rad);
+                        // A bounded atmospheric sprite occupies a small part of
+                        // the screen even when the actual scenery is far away.
+                        float height=Mathf.Max(s.sceneryHeight,viewHeight*.08f);
+                        s.t.localScale=Vector3.one*(height/Mathf.Max(1f,s.sceneryHeight));
+                    }
+                }
                 alpha = Mathf.Clamp01(alpha);
                 if (Mathf.Abs(alpha - s.lastAlpha) > .02f) SetAlpha(s, alpha);
 
@@ -283,7 +316,7 @@ namespace WarZone
                         rot = camRot;
                         break;
                 }
-                s.t.SetPositionAndRotation(s.pos, rot);
+                s.t.SetPositionAndRotation(displayPosition, rot);
             }
         }
 
@@ -313,6 +346,24 @@ namespace WarZone
             if (s == null) return false;
             s.fadeOut = .3f;
             return true;
+        }
+
+        // Distant scenery art reuses the game's existing painted atlas. This
+        // does not move, identify or modify any interactive object in the scene.
+        internal static void SceneryHorizon(Vector3 point)
+        {
+            var fire=Spawn(Explosion,Face.Upright,point+Vector3.up*.2f,24f,42f,2.5f,
+                new Color(1f,.93f,.8f,.92f),.5f,.06f,0,25,true);
+            if(fire!=null) fire.fadeOut=.65f;
+            var smoke=Spawn(Explosion,Face.Upright,point+Vector3.up*3f,34f,60f,14f,
+                new Color(.75f,.74f,.72f,.88f),.5f,.06f,25,28,true);
+            if(smoke!=null) { smoke.fadeIn=.75f; smoke.fadeOut=3f; }
+        }
+
+        internal static void ClearSceneryHorizon()
+        {
+            for(int i=OrdinaryLimit;i<Limit;i++)
+                if(pool[i]!=null && pool[i].active) Deactivate(pool[i]);
         }
 
         /// ظرف فارغ يتطاير ويسقط ثم يرتاح على الأرض ويتلاشى.

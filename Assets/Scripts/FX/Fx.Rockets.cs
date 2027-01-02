@@ -81,16 +81,29 @@ namespace WarZone
 
         internal static void FleetBlast(Vector3 pos,bool air)
         {
-            if(DistanceSquared(pos)>700*700) return;
+            // Ground scenery cues remain in the shared world even for distant
+            // listeners; the normal camera frustum and mobile tier handle cost.
+            if(air && DistanceSquared(pos)>700*700) return;
             if(!air)
             {
+                Vector3 scenePoint=pos;
                 if(GameUI.Instance) pos=GameUI.Instance.StrikeSurface(pos);
-                Explosion(pos,15);
-                // Horizontal dust at foundation level and a rising, slower plume.
-                Emit(pos-Vector3.up*.7f,Vector3.up,new Color(.51f,.43f,.34f,.72f),
-                    new Color(.34f,.30f,.27f,.54f),14,10,4.5f,2.1f,.16f,89,true,false,Style.Smoke);
-                Emit(pos+Vector3.up*2,Vector3.up,new Color(.16f,.15f,.14f,.93f),
-                    new Color(.31f,.28f,.25f,.8f),10,7,7,4.8f,-.12f,22,true,false,Style.Smoke);
+                // Existing game event supplies the scene location. Only scenery
+                // presentation is changed; no projectile or damage calculation.
+                ProximityProp.CollapseScenery(scenePoint);
+                SheetFx.SceneryHorizon(scenePoint);
+                if(!SheetFx.Blast(pos,18f)) Explosion(pos,15);
+                Emit(pos+Vector3.up*.4f,Vector3.up,new Color(1,.9f,.56f),
+                    new Color(1,.31f,.045f),16,5.2f,10.5f,1.5f,-.06f,90,true,true,Style.Fire,true);
+                Emit(pos-Vector3.up*.4f,Vector3.up,new Color(.51f,.43f,.34f,.84f),
+                    new Color(.34f,.30f,.27f,.64f),16,6f,8.5f,4.5f,.08f,89,true,false,Style.Smoke,true);
+                Emit(pos+Vector3.up*2,Vector3.up,new Color(.09f,.085f,.08f,.95f),
+                    new Color(.27f,.25f,.23f,.86f),16,2.2f,14f,14f,-.025f,25,true,false,Style.Smoke,true);
+                Emit(pos+Vector3.up*.4f,Vector3.up,new Color(1,.55f,.09f),
+                    new Color(.54f,.16f,.04f),12,.85f,5f,8f,-.035f,70,true,false,Style.Fire,true);
+                Emit(pos+Vector3.up*.8f,Vector3.up,new Color(.53f,.46f,.37f),
+                    new Color(.24f,.22f,.21f),14,4.5f,.42f,2.5f,.75f,85,false,true,Style.Chip);
+                if(MobileDetail(pos)>0) FlashLighting.Pulse(pos+Vector3.up,new Color(1,.58f,.22f),12,2.1f,.35f);
                 return;
             }
             Emit(pos,Vector3.up,Color.white,new Color(1,.62f,.18f),10,7,2.2f,.48f,0,90,true,true,Style.Fire);

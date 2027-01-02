@@ -23,6 +23,7 @@ namespace WarZone
         GameObject heart;
         float rewindAt=-1,rewindAge,pulse;
         int budget;
+        bool sceneryOnly;
         float nextDust;
         Color tint;
         Vector3 Target=>cast.point;
@@ -47,6 +48,18 @@ namespace WarZone
                 Fx.Burst(Target,Vector3.up,tint,Color.clear,20,13,.8f,1.4f,.4f,120,true);
             }
             if(state.type!=8) Scatter();
+        }
+
+        // Reuse the existing cosmetic mesh partitioner, without activating any
+        // ability or changing the building or its colliders.
+        internal bool BeginSceneryVisual(GameObject model, Vector3 point)
+        {
+            sceneryOnly=true;
+            cast=new PowerField.CastState { point=point, type=4, start=Time.time };
+            budget=AdaptiveGraphics.ActiveQuality>=2 ? 20 : 10;
+            Fracture(model);
+            Destroy(gameObject,5f);
+            return pieces.Count>0;
         }
 
         static Vector3 Radial(float a)=>new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
@@ -269,7 +282,7 @@ namespace WarZone
             }
             art?.Draw(rewindAt>=0 ? Time.time-rewindAt : age,rewindAt>=0);
             if(heart) heart.transform.localScale=Vector3.one*(4*Mathf.Clamp01(5-age));
-            if(rewindAt<0 && Time.time>=pulse && age<(cast.type==8?.55f:cast.type==6 || cast.type==4 ? 1.45f : 4f))
+            if(!sceneryOnly && rewindAt<0 && Time.time>=pulse && age<(cast.type==8?.55f:cast.type==6 || cast.type==4 ? 1.45f : 4f))
             {
                 pulse=Time.time+.28f;
 

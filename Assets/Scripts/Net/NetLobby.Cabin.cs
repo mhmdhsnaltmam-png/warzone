@@ -147,9 +147,11 @@ namespace WarZone.Net
                 }
                 else pp.cabin?.Hide();
             }
+            FollowLocalPassengerSeat();
             RenderPassengerSeats();
             LatePassengerCarCamera();
             LatePassengerFlightView();
+            SampleObserverView();
         }
     }
 }

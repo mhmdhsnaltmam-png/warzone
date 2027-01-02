@@ -271,10 +271,12 @@ namespace WarZone
             return t;
         }
 
-        static readonly ParticleSystem[] bursts = new ParticleSystem[32];
+        const int OrdinaryBurstCount = 32;
+        const int SceneryBurstCount = 12;
+        static readonly ParticleSystem[] bursts = new ParticleSystem[OrdinaryBurstCount + SceneryBurstCount];
         static readonly ParticleSystemRenderer[] renderers = new ParticleSystemRenderer[bursts.Length];
         static BurstVisuals visuals;
-        static int nextBurst;
+        static int nextBurst, nextSceneryBurst;
         // Presentation only. Local and replicated effects share the active audio viewpoint.
         static Transform listener;
         static float lastPass = -1f;
@@ -336,16 +338,20 @@ namespace WarZone
             return ps;
         }
 
-        static ParticleSystem AcquireBurst(out ParticleSystemRenderer renderer)
+        static ParticleSystem AcquireBurst(out ParticleSystemRenderer renderer, bool scenery)
         {
-            int slot = nextBurst;
+            int start = scenery ? OrdinaryBurstCount : 0;
+            int count = scenery ? SceneryBurstCount : OrdinaryBurstCount;
+            int cursor = scenery ? nextSceneryBurst : nextBurst;
+            int slot = start + cursor;
             // Prefer a finished burst to interrupting long smoke with a short flash.
-            for (int offset=0; offset<bursts.Length; offset++)
+            for (int offset=0; offset<count; offset++)
             {
-                int i = (nextBurst+offset) % bursts.Length;
+                int i = start + (cursor+offset) % count;
                 if (!bursts[i] || !bursts[i].IsAlive(false)) { slot=i; break; }
             }
-            nextBurst = (slot + 1) % bursts.Length;
+            if (scenery) nextSceneryBurst = (slot - start + 1) % count;
+            else nextBurst = (slot + 1) % count;
             var ps = bursts[slot] ? bursts[slot] : CreateBurst(slot);
             renderer = renderers[slot];
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -359,13 +365,13 @@ namespace WarZone
         }
 
         static void Emit(Vector3 pos, Vector3 dir, Color c0, Color c1, int count, float speed, float size,
-            float life, float gravity, float angle, bool grow, bool sphere, Style style)
+            float life, float gravity, float angle, bool grow, bool sphere, Style style, bool scenery = false)
         {
             if (count <= 0 || life <= 0) return;
             int tier = MobileDetail(pos);
             int cap = tier == 0 ? 6 : tier == 1 ? 8 : tier == 2 ? 12 : 16;
             count = Mathf.Min(count,cap);
-            var ps = AcquireBurst(out var renderer);
+            var ps = AcquireBurst(out var renderer, scenery);
             var go = ps.gameObject;
             if (dir.sqrMagnitude < .001f) dir = Vector3.up;
             Vector3 up = Mathf.Abs(dir.normalized.y) > .99f ? Vector3.forward : Vector3.up;
@@ -396,7 +402,7 @@ namespace WarZone
         {
             // Cosmetic calls yield to combat bursts when the shared pool is busy.
             int available = 0;
-            for (int i=0; i<bursts.Length && available<4; i++)
+            for (int i=0; i<OrdinaryBurstCount && available<4; i++)
                 if (!bursts[i] || !bursts[i].IsAlive(false)) available++;
             if (available < 4) return;
             Color edge = warm ? new Color(1,.25f,.025f,.83f) : new Color(.16f,.61f,1,.68f);
@@ -628,10 +634,12 @@ namespace WarZone
     {
         const int SR = 44100;
         const int VoiceCount = 16;
+        const int LongCueVoiceCount = 4;
         static readonly Dictionary<string, AudioClip> cache = new Dictionary<string, AudioClip>();
         static AudioSource[] voices;
         static float[] voiceStartedAt;
         static int nextVoice;
+        static int nextLongCueVoice;
         static GameObject voiceRoot;
 
         // A small reusable pool avoids creating and destroying GameObjects/AudioSources
@@ -641,9 +649,9 @@ namespace WarZone
             if (voices != null) return;
             voiceRoot = new GameObject("WAR ZONE SFX Pool");
             Object.DontDestroyOnLoad(voiceRoot);
-            voices = new AudioSource[VoiceCount];
-            voiceStartedAt = new float[VoiceCount];
-            for (int i = 0; i < VoiceCount; i++)
+            voices = new AudioSource[VoiceCount + LongCueVoiceCount];
+            voiceStartedAt = new float[voices.Length];
+            for (int i = 0; i < voices.Length; i++)
             {
                 var voiceObject = new GameObject("SFX Voice " + i);
                 voiceObject.transform.SetParent(voiceRoot.transform, false);
@@ -657,24 +665,30 @@ namespace WarZone
             }
         }
 
-        static AudioSource AcquireVoice()
+        static AudioSource AcquireVoice(bool longCue)
         {
             EnsureVoicePool();
-            for (int offset = 0; offset < VoiceCount; offset++)
+            // Long presentation cues have their own bounded pool, so frequent
+            // footsteps and short effects cannot cut off their audible tail.
+            int start = longCue ? VoiceCount : 0;
+            int count = longCue ? LongCueVoiceCount : VoiceCount;
+            int cursor = longCue ? nextLongCueVoice : nextVoice;
+            for (int offset = 0; offset < count; offset++)
             {
-                int index = (nextVoice + offset) % VoiceCount;
+                int index = start + (cursor + offset) % count;
                 if (!voices[index].isPlaying)
                 {
-                    nextVoice = (index + 1) % VoiceCount;
+                    if (longCue) nextLongCueVoice = (index - start + 1) % count;
+                    else nextVoice = (index + 1) % count;
                     return voices[index];
                 }
             }
 
             // Unity priorities run from 0 (critical) to 256 (least important).
             // Recycle the oldest voice in the least important band.
-            int oldest = 0;
-            float oldestTime = voiceStartedAt[0];
-            for (int i = 1; i < VoiceCount; i++)
+            int oldest = start;
+            float oldestTime = voiceStartedAt[start];
+            for (int i = start + 1; i < start + count; i++)
             {
                 if (voices[i].priority > voices[oldest].priority ||
                     (voices[i].priority == voices[oldest].priority && voiceStartedAt[i] < oldestTime))
@@ -683,7 +697,8 @@ namespace WarZone
                     oldestTime = voiceStartedAt[i];
                 }
             }
-            nextVoice = (oldest + 1) % VoiceCount;
+            if (longCue) nextLongCueVoice = (oldest - start + 1) % count;
+            else nextVoice = (oldest + 1) % count;
             return voices[oldest];
         }
 
@@ -882,6 +897,9 @@ namespace WarZone
         public static void Play(string id, Vector3 pos, float vol = 1f, float pitch = 1f, float spatial = .8f)
         {
             int priority = 32;
+            // Existing shared game presentation cues have a quiet room-wide
+            // audio layer, while nearby players still hear the positional sound.
+            bool roomCue = Net.NetLobby.InRoom && (id == "uav_launch" || id == "building_blast");
             float reach=150f;
             if (spatial > 0f)
             {
@@ -891,15 +909,18 @@ namespace WarZone
                     System.Array.IndexOf(WalkSteps,id)>=0 || System.Array.IndexOf(RunSteps,id)>=0 || id=="water" || id=="tyre" ||
                     id=="release" || id=="seat" || id=="slide" || id=="mag_in" || id=="mag_out" || id=="rack" || id=="spark" || id=="fabric" || id=="latch";
                 reach = id == "shot_w16" ? 55f : blast ? 330f : detail ? 46f : 150f;
-                if (distance >= reach) return;
-                // Fade the remaining 2D component too, including the final rolloff interval.
-                vol *= 1f - Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(reach*.55f,reach,distance));
+                if (distance >= reach && !roomCue) return;
+                float distant = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(reach*.55f,reach,distance));
+                vol *= roomCue ? Mathf.Lerp(1f,.20f,distant) : 1f-distant;
                 spatial = Mathf.Lerp(spatial,1f,Mathf.InverseLerp(4f,32f,distance));
+                if (roomCue) spatial *= 1f-distant;
                 priority = detail ? (distance<8f ? 100 : 192) : distance < 8f ? 48 : blast ? 72 : distance < 45f ? 96 : 160;
             }
             var clip = Get(id);
             if (clip == null) return;
-            var a = AcquireVoice();
+            bool longCue = id == "uav_launch" || id == "building_blast";
+            if (longCue) priority = Mathf.Min(priority, 24);
+            var a = AcquireVoice(longCue);
             if (a.isPlaying && a.priority < priority) return;
             a.priority = priority;
             a.maxDistance = reach;

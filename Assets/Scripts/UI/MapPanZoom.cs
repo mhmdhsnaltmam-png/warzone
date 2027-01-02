@@ -10,11 +10,17 @@ namespace WarZone
     public sealed class MapPanZoom : MonoBehaviour, IBeginDragHandler, IDragHandler, IScrollHandler, IPointerClickHandler
     {
         internal System.Action<Vector2> BuildingTap;
+        internal System.Func<Vector2,bool> NoteTap;
         public void OnPointerClick(PointerEventData e)
         {
-            if (BuildingTap != null && !pinching && !e.dragging && Input.touchCount < 2 &&
+            if(!pinching && !e.dragging && Input.touchCount<2 &&
                 RectTransformUtility.ScreenPointToLocalPointInRectangle(rect,e.position,e.pressEventCamera,out var point))
-                BuildingTap(point);
+            {
+                // Ordinary map notes consume their own gesture. They never
+                // forward it to another map mode.
+                if(NoteTap!=null && NoteTap(point)) return;
+                BuildingTap?.Invoke(point);
+            }
         }
         RectTransform rect;
         Canvas rootCanvas;
